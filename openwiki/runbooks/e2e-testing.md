@@ -3,10 +3,10 @@ type: Runbook
 title: E2E testing (BFF container modes & flakiness diagnosis)
 description: The three BFF-fronting modes for end-to-end tests (Metro dev, dev-container HTTP, prod-container HTTPS), the CI integration-tier gate with its per-suite skip-escalation flags, the two agent-test tiers that decide what blocks a merge, the security-policy walk that only the browser can see, why the dev-container run is the deterministic baseline for flaky-vs-broken triage, and the shared-state, instrument and Playwright-image-pin traps that make a green run prove less than it looks.
 resource: docs/runbooks/e2e-testing.md
-resource-sha256: 40012c5cdb889ef7b3a57a4f5f72dc18639e97bcdf1471ae3ff5bbfd2e2f0b28
+resource-sha256: 117b301529e52082e543203de71c9a3ca7a4c225aeca41e32b5ca66da1c3290d
 tags: [e2e, testing, playwright, ci, flakiness, runbook, integration, keycloak, backups]
 generated: { by: "openwiki/0.7.1", at: "2026-11-07T19:55:04.696Z" }
-timestamp: 2026-11-29T19:44:18.961Z
+timestamp: 2026-11-29T23:42:53.952Z
 ---
 
 # E2E testing (BFF container modes & flakiness diagnosis)
@@ -195,6 +195,10 @@ Agent tests carry `@gate` or `@model-decision`. The rule — and what the gate s
   `continue-on-error: true` so model drift cannot fail the job.
 - The selection is `E2E_TIER=gate` / `E2E_TIER=model`, applied by `grepInvert`/`grep` **inside**
   `frontend/mcm-app/playwright.config.ts`. Unset `E2E_TIER` runs everything (local default).
+- **`E2E_JSON_REPORT` adds a machine-readable report, nothing else** (feature 108): naming a file there adds
+  Playwright's built-in `json` reporter beside `dot`, console output unchanged. app-e2e sets it per tier, into
+  `runner.temp` mounted at `/mcm-reports`, so a proposal's merge gets each tier's counts as separate rows, the model
+  row labelled non-blocking; a retried test counts once, and failed-then-passed is `flaky`.
 - An **unclassified** agent test fails the gate rather than defaulting into a tier
   (`scripts/__tests__/agent-test-classification.test.mjs`). That guard pins the *partition* — union
   complete, intersection empty, both sides non-empty — not the counts, so the numbers move as specs

@@ -1158,11 +1158,25 @@ no pnpm install. **Re-run** one merge commit by dispatch (idempotent: nothing is
 node scripts/forge-pr.mjs dispatch feature-merged.yml --ref main --input sha=<merge sha>
 ```
 
-Each in-scope CI job (today guardrails' `naming` and `agent-gates`) also gains a **last-but-one step**, "Post the suite
-outcomes for a proposal's merge (push to main only)": `feature-outcomes.mjs` reads the reports that job's own test
-steps already wrote (`scripts/feature-outcomes.config.json` lists them) and posts one outcomes comment per job per
-merge. It is `always()` + `continue-on-error: true` and always exits 0. On a PR, or on a merge not from a proposal, it
-does nothing.
+Each in-scope CI job — guardrails' `naming` and `agent-gates`, and app-ci's `affected`, `mc-service-checks`,
+`mc-service-checks-integration`, `dev-usage-integration` and `app-e2e` — also gains a step **right before its failure
+digest** (in the kvm jobs, cleanup steps follow the digest), "Post the suite outcomes for a proposal's merge (push to
+main only)": `feature-outcomes.mjs` reads the reports that job's own test steps already wrote
+(`scripts/feature-outcomes.config.json` lists them; a guard holds the list equal to the workflows) and posts one
+outcomes comment per job per merge. It is `always()` + `continue-on-error: true` and always exits 0. On a PR, or on a
+merge not from a proposal, it does nothing. Where each count comes from:
+
+| Source | Targets |
+| --- | --- |
+| a report flag, into `${{ runner.temp }}` | node:test collector (`scripts`), pytest `--junitxml` (movie-assistant unit/golden, agent integration, the three MCP suites), Jest `--json --outputFile` (BFF integration) |
+| Playwright's `json` reporter beside `dot` | `web-e2e` gate and model tiers, separate rows (the model row labelled non-blocking): `E2E_JSON_REPORT` names the file, in `runner.temp` mounted into the container at `/mcm-reports` |
+| the step's own `ci-log-step.sh` log | cargo's libtest `test result:` lines (`mc-service-unit`, `mc-service-integration`), dev-usage's last `ℹ` summary, the DAST harness's `passed=N failed=M` |
+| a TSV the mobile script appends after its retry loop | `maestro-agent-flows` (`MCM_OUTCOMES_TSV`) |
+| nothing: it runs nothing on `main` by design | `nx-affected` → `not run on main: tested in PR #<n>'s checks` |
+
+A missing report is `not run (…)`, an unreadable one `unknown (…)` (never 0), and a cancelled job's comment says the
+counts may be partial. A job a change filter skips posts nothing; the closing comment lists the in-scope jobs, so the
+absence is visible.
 
 **Don't type a `git credential fill` command.** On 2026-11-19 a session reused a copy with
 `protocol=https` hard-coded. Origin is `http://`, and the forge on :3000 speaks only HTTP.

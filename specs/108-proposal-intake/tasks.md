@@ -577,14 +577,24 @@ here who approved and when:
 
 ## Phase 12: Polish for PR B, and open PR B `[Full Feature]`
 
-- [ ] T077 Run the full script suite and the gates (as T055–T056).
+- [x] T077 Run the full script suite and the gates (as T055–T056).
   - **Done when**: as T055–T056.
-- [ ] T078 [P] Update `docs/runbooks/ci-diagnostics.md` and `docs/runbooks/e2e-testing.md` for the app-ci posting
+  - **Result** 2026-11-29: 2744 tests, 2743 pass, 1 fail (the known local `check-pnpm-version`), 0 skipped, 0 todo.
+    Every naming-job and okf-job gate passes selftest + scan; `check-resource-naming` passes; `check-version-pins` 47
+    pins, 0 unmanaged.
+- [x] T078 [P] Update `docs/runbooks/ci-diagnostics.md` and `docs/runbooks/e2e-testing.md` for the app-ci posting
   steps and the Playwright JSON report; refresh their wiki pages (`wiki-refresh.mjs --stale`, `--diff`, `--record`).
   - **Done when**: `--stale` prints nothing; okf and governance gates pass.
-- [ ] T079 **Close-out re-search** (REQUIRED; constitution "Documentation"): re-run every T005 search for the old
+  - **Done**: `ci-diagnostics.md` (the seven in-scope jobs, a source-by-target table, `not run` / `unknown`),
+    `e2e-testing.md` (`E2E_JSON_REPORT`); wiki pages `runbooks/ci-diagnostics`, `runbooks/e2e-testing` edited and
+    `gotchas/playwright-testid-mapping` fingerprint-only (the reporter change does not touch testID); `--stale` prints
+    nothing; okf and governance pass.
+- [x] T079 **Close-out re-search** (REQUIRED; constitution "Documentation"): re-run every T005 search for the old
   identifiers on the combined diff of both PRs, and record the result here.
   - **Done when**: no stale hit remains outside history.
+  - **Result**: the T005 terms plus "ten of them", "Ten labels", "last-but-one step", "today guardrails", "6165",
+    "reporter: 'dot'" and "mcm-test-reports" over `*.md` outside specs/proposals/decisions: no stale hit ("6165" only
+    inside an unrelated hash).
 - [ ] T080 **Open the PR** (PR B): commit, push `HEAD:108-proposal-intake-outcomes`, then open it titled
   `feat(ci): suite outcomes from app-ci's own runs [Full Feature]`. `forge-pr.mjs` refuses it while any earlier task is
   unchecked (this task and the `(after merge)` ones are exempt, FR-016b), so every other task must be `[x]` first.

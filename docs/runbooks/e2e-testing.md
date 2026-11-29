@@ -641,6 +641,13 @@ An **unclassified** agent test fails the gate rather than defaulting into a tier
 (`scripts/__tests__/agent-test-classification.test.mjs`). Both tiers publish their own counts into the
 same bundle, on green runs as well as red.
 
+**A second, machine-readable report, only when asked for (feature 108).** With `E2E_JSON_REPORT` naming a file,
+`playwright.config.ts` adds Playwright's built-in `json` reporter beside `dot`; the console output is unchanged, and
+with it unset (every local run) the reporter is `dot` alone. app-e2e sets it on both `docker run`s, into
+`${{ runner.temp }}` mounted at `/mcm-reports`, so its outcomes step can post each tier's passed / failed / skipped /
+flaky counts on a proposal's merge. A retried test counts once, by its final attempt; a test that failed and then
+passed is `flaky`. No test is added or re-run for it.
+
 ## A local run is only evidence if you check the instrument (2026-08-10)
 
 Three ways a local E2E run produced a confident, wrong answer in one session:
