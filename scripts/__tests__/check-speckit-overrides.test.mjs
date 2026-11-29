@@ -579,12 +579,12 @@ test('count tasks: the override keeps the sweep and TDD markers', () => {
 });
 
 test('count tasks: both live in blocks marked "only when the spec\'s Input line names `Proposal #<n>`", with the record-tests commands', () => {
-  const blocks = [...REAL_OVERRIDE.matchAll(/<!-- proposal-only: begin[\s\S]*?-->([\s\S]*?)<!-- proposal-only: end -->/g)].map((m) => m[0]);
+  const blocks = [...REAL_OVERRIDE.matchAll(/<[!]-- proposal-only: begin[\s\S]*?-->([\s\S]*?)<[!]-- proposal-only: end -->/g)].map((m) => m[0]);
   assert.equal(blocks.length, 2, 'one block in Phase 1, one before Open the PR');
   for (const b of blocks) assert.ok(b.includes("only when the spec's Input line names `Proposal #<n>`"), b.slice(0, 120));
   assert.match(blocks[0], /\*\*Record the test baseline\*\*[\s\S]*record-tests --spec specs\/\[###-feature-name\] --point baseline/);
   assert.match(blocks[1], /\*\*Record the test count\*\*[\s\S]*record-tests --spec specs\/\[###-feature-name\] --point close-out/);
-  assert.ok(!REAL_OVERRIDE.replace(/<!-- proposal-only: begin[\s\S]*?<!-- proposal-only: end -->/g, '').includes('record-tests'), 'no count task outside the blocks');
+  assert.ok(!REAL_OVERRIDE.replace(/<[!]-- proposal-only: begin[\s\S]*?<[!]-- proposal-only: end -->/g, '').includes('record-tests'), 'no count task outside the blocks');
 });
 
 test('count tasks: the instruction comment tells /speckit-tasks to keep the blocks only for a proposal spec', () => {

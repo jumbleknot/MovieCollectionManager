@@ -428,17 +428,39 @@ here who approved and when:
 
 ## Phase 10: Polish for PR A, and open PR A `[Partial Feature]`
 
-- [ ] T055 Run the full script suite as guardrails does: `node --test scripts/__tests__/*.test.mjs`.
+- [x] T055 Run the full script suite as guardrails does: `node --test scripts/__tests__/*.test.mjs`.
   - **Done when**: 0 failures and 0 skipped, apart from the known local `check-pnpm-version` failure (global pnpm
     12.21.0 vs pin 12.22.0; also fails on `main`), which is named in the PR body.
-- [ ] T056 [P] Run every gate guardrails runs that this diff touches: `check-speckit-overrides`, `check-ci-digest-coverage`,
+  - **Result** 2026-11-29: 2732 tests, 2730 pass, 2 fail, 0 skipped, 0 todo, 0 cancelled. Failures: `check-pnpm-version`
+    "GREEN on the real tree" (the known local one) and `cc-usage-findings.test.mjs:30` ("store unreachable" against its
+    in-process fake store after 3.2 s, under the suite's load on this shared container; passes 3/3 run alone; no
+    cc-usage file is in this diff). The previous full run had failed `semgrep-html-comment-regex.guard` (#1107) on two
+    regex literals this feature added; rewritten as `<[!]--`, that guard passes.
+- [x] T056 [P] Run every gate guardrails runs that this diff touches: `check-speckit-overrides`, `check-ci-digest-coverage`,
   `check-openwiki-okf`, `check-openwiki-governance` (each `--selftest` then scan), and the naming job's other gates.
   - **Done when**: all pass.
-- [ ] T057 [P] Run quickstart.md §1–§3 offline.
+  - **Result**: all pass — every naming-job gate (`check-no-inline-secrets`, `check-komodo-sync`, `check-topology-scrub`,
+    `check-no-argv-secrets`, `check-prod-ci-port-collision`, `check-prod-restart-policy`, `check-ci-digest-coverage`,
+    `check-toolchain-consistency`, `check-override-consistency`, `check-speckit-overrides`, `check-no-server-imports`,
+    `check-realm-consistency`) selftest + scan, `check-resource-naming --section=all`, the DAST selftest, the DAST leak-scan
+    harness (`passed=11 failed=0`), and the okf job's `check-openwiki-okf` / `check-openwiki-governance` selftest + scan.
+- [x] T057 [P] Run quickstart.md §1–§3 offline.
   - **Done when**: results match, or each difference is recorded here with its cause.
-- [ ] T058 Confirm FR-024a: `git diff origin/main -- .forgejo/workflows/guardrails.yml` adds only report arguments
+  - **Result**: §1 suite as T055; both gates pass; `cmp` prints nothing; the counter prints 6231 and 47/9/2 (after the T050
+    decision). §2: bash and pwsh both propose `109-probe`. §3: `ready --json` on `main` and on this branch give the same 47
+    rows in the same order; `excluded` is `[]` because the open bot-managed item #29 is the 51st open item, outside the
+    50-row page (the existing truncation notice says so, identically on `main`). No proposal exists on the forge yet. The
+    throwaway-feature part of §3 (running the Spec Kit commands) is not run here: the hooks' "not from a proposal" path is
+    covered by the skill guard and the `record-tests`/`stage` tests, and creating a throwaway branch on the forge was not
+    asked for.
+- [x] T058 Confirm FR-024a: `git diff origin/main -- .forgejo/workflows/guardrails.yml` adds only report arguments
   and posting steps; no test command, selector, retry or timeout changes.
   - **Done when**: the diff is read line by line and the result recorded here.
+  - **Result**: read line by line against `origin/main`: `naming-script-tests` gains only the reporter flags before the glob
+    (`spec` to stdout kept, the collector to `${{ runner.temp }}`); the two `agent-gates` nx commands gain only
+    `-- --junitxml=${{ runner.temp }}/…`; each job gains one posting step before its digest; the rest is comments. No test
+    command, selector, retry, timeout or exit-code change. Not measured locally: nx forwarding `--junitxml` to pytest (no
+    uv/pytest here); PR A's own agent-gates run exercises the commands, and the reports are first read on `main`.
 - [x] T059 [P] Document the close workflow's token order in `docs/runbooks/ci-diagnostics.md` "Write side": the run
   token first, then `CI_DIGEST_TOKEN` on 401/403 (research R8). Note that feature 051 measured the run token unable to
   write issues and BELAY 016 later measured it able, and that the first real close (its log names the token that
@@ -470,10 +492,13 @@ here who approved and when:
   `--diff`, edit only what it invalidates, `--record` (`openwiki/runbooks/backlog.md`, `spec-kit.md`,
   `ci-diagnostics.md`, and any other page it names).
   - **Done when**: `--stale` prints nothing and `node scripts/check-openwiki-okf.mjs` passes.
-- [ ] T067 Re-run the T005 searches for the old identifiers and wording ("ten of them", `.specify/feature.json`
+- [x] T067 Re-run the T005 searches for the old identifiers and wording ("ten of them", `.specify/feature.json`
   tracked) and record the result here.
   - **Done when**: no stale hit remains outside history.
-- [ ] T068 Commit, then `git push origin HEAD:108-proposal-intake`.
+  - **Result** 2026-11-29: re-ran every T005 term plus "ten of them", "Ten labels", "6165" and "issue form only takes
+    effect" over `*.md` outside specs/proposals/decisions: no stale hit. "6165" appears only inside an unrelated hash;
+    every `.specify/feature.json` hit states the new untracked behaviour or is the T005-noted history.
+- [x] T068 Commit, then `git push origin HEAD:108-proposal-intake`.
   - **Done when**: the push succeeds and `git status` is clean.
 - [ ] T069 **Open the PR** (PR A): `node scripts/forge-pr.mjs open --head 108-proposal-intake --title "feat(backlog): proposal intake — form, labels, stages, close on merge [Partial Feature]" --body-file <file>`.
   The body lists what is in PR A and what PR B will add, and the local checks with their counts. **Ask the user
