@@ -30,19 +30,19 @@ Phases 11–12. No merge without asking the user.
 
 ## Phase 1: Setup (Shared Infrastructure)
 
-- [ ] T001 Give the worktree `/home/coder/worktrees/proposal-intake` a real install: remove the `node_modules` symlink
+- [x] T001 Give the worktree `/home/coder/worktrees/proposal-intake` a real install: remove the `node_modules` symlink
   (`rm node_modules`), then `CI=true pnpm install --frozen-lockfile`. Never run `pnpm`/`npx` while a symlink into
   `/workspaces/mcm` exists (worktree relink trap).
   - **Done when**: `ls -la node_modules` shows a directory, not a link, and `node --test scripts/__tests__/backlog.test.mjs`
     passes.
-- [ ] T002 [P] Copy BELAY's master contract into fixtures: `scripts/__tests__/fixtures/pdlc-contract/proposal.yaml` and
+- [x] T002 [P] Copy BELAY's master contract into fixtures: `scripts/__tests__/fixtures/pdlc-contract/proposal.yaml` and
   `proposal-labels.json` from BELAY `mcp-servers/pdlc/contract/` at `cdaf325`, plus `SOURCE.md` naming the BELAY repo,
   paths and commit and the "Keeping in step" rule (research R1).
   - **Done when**: `cmp` against the BELAY clone prints nothing for both files.
-- [ ] T003 [P] Copy BELAY's trailer fixtures `transitions.json`, `render.json`, `read.json` from
+- [x] T003 [P] Copy BELAY's trailer fixtures `transitions.json`, `render.json`, `read.json` from
   `scripts/__tests__/fixtures/stage-trailer/` at `cdaf325` into the same path here, unchanged.
   - **Done when**: `cmp` prints nothing for all three.
-- [ ] T004 Untrack `.specify/feature.json` (research R4): `git rm --cached .specify/feature.json` (the file stays on
+- [x] T004 Untrack `.specify/feature.json` (research R4): `git rm --cached .specify/feature.json` (the file stays on
   disk; `.specify/.gitignore` already lists it).
   - **Done when**: `git ls-files .specify/feature.json` prints nothing and `git check-ignore .specify/feature.json`
     prints it.
@@ -81,37 +81,38 @@ Phases 11–12. No merge without asking the user.
 fail).** Before T006, the user approves the test tasks in this file (every task with a **Verify RED** field). Record
 here who approved and when:
 
-- [ ] **Test tasks approved by the user**: _date, and any changes requested_
+- [x] **Test tasks approved by the user**: 2026-11-29, approved as written (26 tasks with Verify RED: T006–T054,
+  T071); no changes requested
 
-- [ ] T006 [P] Test the trailer library against BELAY's fixtures in `scripts/__tests__/stage-trailer.test.mjs` (copy
+- [x] T006 [P] Test the trailer library against BELAY's fixtures in `scripts/__tests__/stage-trailer.test.mjs` (copy
   BELAY's test at `cdaf325`, fixing paths): render, parse, read latest/withdrawn/warnings, `stageFromLabels`,
   `checkTransition` for every allowed and a sample of refused triples.
   - **Scenarios covered**: US1-AC4, US2-AC3, EC "two stage labels", EC "malformed trailer"
   - **Verify RED**: `node --test scripts/__tests__/stage-trailer.test.mjs` → expected: fails — `Cannot find module '../lib/stage-trailer.mjs'`
-- [ ] T007 Copy `scripts/lib/stage-trailer.mjs` from BELAY `cdaf325`, changing only comments that name BELAY paths
+- [x] T007 Copy `scripts/lib/stage-trailer.mjs` from BELAY `cdaf325`, changing only comments that name BELAY paths
   (contracts/stages.md).
   - **Verify GREEN**: `node --test scripts/__tests__/stage-trailer.test.mjs` → expected: 0 failures
-- [ ] T008 [P] Test `findProposalNumbers` in `scripts/__tests__/proposal-marker.test.mjs`: none, one, two distinct,
+- [x] T008 [P] Test `findProposalNumbers` in `scripts/__tests__/proposal-marker.test.mjs`: none, one, two distinct,
   repeats, a number outside the Input line ignored (data-model.md "Spec link").
   - **Scenarios covered**: US4-AC2, EC "two proposals"
   - **Verify RED**: `node --test scripts/__tests__/proposal-marker.test.mjs` → expected: fails — `Cannot find module`
-- [ ] T009 Copy `scripts/lib/proposal-marker.mjs` from BELAY `cdaf325`.
+- [x] T009 Copy `scripts/lib/proposal-marker.mjs` from BELAY `cdaf325`.
   - **Verify GREEN**: `node --test scripts/__tests__/proposal-marker.test.mjs` → expected: 0 failures
-- [ ] T010 [P] Test `scripts/lib/feature-locator.mjs` in `scripts/__tests__/feature-locator.test.mjs`: branch →
+- [x] T010 [P] Test `scripts/lib/feature-locator.mjs` in `scripts/__tests__/feature-locator.test.mjs`: branch →
   feature number (`108-x`, `108-x-part1`, `chore/108-x`, none); exactly one `specs/NNN-*/spec.md` at a commit (none,
   one, two); PR from `/commits/{sha}/pull` with `head.ref` or `head.label` after deletion; merge-subject fallback;
   title suffix `full` / `partial` / `none` (contracts/feature-merged.md "Locating the proposal", "Full or partial").
   - **Scenarios covered**: US3-AC1, US3-AC2, US3-AC3, EC "no suffix"
   - **Verify RED**: `node --test scripts/__tests__/feature-locator.test.mjs` → expected: fails — `Cannot find module`
-- [ ] T011 Implement `scripts/lib/feature-locator.mjs` (injected `request` and `git`; no I/O of its own).
+- [x] T011 Implement `scripts/lib/feature-locator.mjs` (injected `request` and `git`; no I/O of its own).
   - **Verify GREEN**: `node --test scripts/__tests__/feature-locator.test.mjs` → expected: 0 failures
-- [ ] T012 [P] Test `scripts/feature-dir.mjs` in `scripts/__tests__/feature-dir.test.mjs` on scratch git repos: env
+- [x] T012 [P] Test `scripts/feature-dir.mjs` in `scripts/__tests__/feature-dir.test.mjs` on scratch git repos: env
   wins; the branch's number beats a stale `feature.json` naming 107 (research R4); missing `feature.json` is written in
   Spec Kit's format; two folders with one number exit 2 writing nothing; no folder exit 2; `--print` writes nothing
   (contracts/backlog-cli.md "feature-dir hook").
   - **Scenarios covered**: US2-AC2, EC "branch name does not match the folder"
   - **Verify RED**: `node --test scripts/__tests__/feature-dir.test.mjs` → expected: fails — `Cannot find module` / ENOENT for the script
-- [ ] T013 Implement `scripts/feature-dir.mjs` (resolution order in contracts/backlog-cli.md; never runs Spec Kit
+- [x] T013 Implement `scripts/feature-dir.mjs` (resolution order in contracts/backlog-cli.md; never runs Spec Kit
   scripts; never edits a tracked file).
   - **Verify GREEN**: `node --test scripts/__tests__/feature-dir.test.mjs` → expected: 0 failures
 
