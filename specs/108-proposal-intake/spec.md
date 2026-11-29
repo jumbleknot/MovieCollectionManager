@@ -52,6 +52,17 @@ Reference material (read-only): BELAY at commit `cdaf325`, the files listed in i
 - Q: Which CI jobs should post a test-outcomes comment on the proposal when its feature merges? → A: Every job that
   runs tests: guardrails (script tests, pytest), app-ci's unit jobs (`nx affected`, Rust unit), the integration jobs
   (Rust against live Mongo and Keycloak, dev-usage), and app-e2e (web Playwright and Maestro mobile).
+- Q: If the stage step after `/speckit-specify` or `/speckit-plan` can't update the proposal's issue, should that
+  command stop, or finish and warn? → A: Finish and warn: print a clear "stage not recorded" warning with the exact
+  command to re-run; stop only when the Input line names two different proposals.
+- Q: When a proposal's feature ships in more than one pull request, which merge should close the proposal? → A: By PR
+  title convention: a proposal's feature PR ends `[Partial Feature]` or `[Full Feature]`; a `[Full Feature]` PR is
+  opened only when every task is complete; only its merge closes the proposal; any earlier merge posts "partly
+  merged".
+- Q: How should the app-ci unit-test job report outcomes for a merge, given that its affected set is empty on a push
+  to `main`? → A: Leave CI unchanged. This feature adds no test run anywhere; outcomes are read only from runs CI
+  already makes on that commit, and a job that ran nothing on `main` reports "not run on main: tested in PR #<n>'s
+  checks". The created-test count is a static count from git objects and runs no test either.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -300,18 +311,14 @@ script in both its forms and check the number proposed.
   tests: guardrails' script-test and pytest jobs; app-ci's `nx affected` and Rust unit jobs; its integration jobs
   (Rust against live Mongo and Keycloak, and dev-usage); and app-e2e, for both web Playwright and the Maestro mobile
   flows.
-- Q: If the stage step after `/speckit-specify` or `/speckit-plan` can't update the proposal's issue, should that
-  command stop, or finish and warn? → A: Finish and warn: print a clear "stage not recorded" warning with the exact
-  command to re-run; stop only when the Input line names two different proposals.
-- Q: When a proposal's feature ships in more than one pull request, which merge should close the proposal? → A: By PR
-  title convention: a proposal's feature PR ends `[Partial Feature]` or `[Full Feature]`; a `[Full Feature]` PR is
-  opened only when every task is complete; only its merge closes the proposal; any earlier merge posts "partly
-  merged".
 - **FR-022**: The list of reported targets MUST live in one config file, and a guard MUST fail when it disagrees with
   the CI test steps.
 - **FR-023**: Playwright outcomes MUST be reported separately for the `@gate` and `@model-decision` tiers.
 - **FR-024**: A target that did not run (unaffected, skipped by a change filter, or cancelled) MUST be reported as not
-  run, with the reason, never as zero.
+  run, with the reason, never as zero. A job whose `main` run executes nothing (app-ci's `nx affected` job) reports
+  "not run on main: tested in PR #<n>'s checks".
+- **FR-024a**: This feature MUST NOT add a test run, a second invocation of an existing run, or a change to which
+  tests run, in any CI job. Outcomes come only from the runs CI already makes.
 - **FR-025**: The app-ci part of the outcomes MUST ship in its own pull request (A8).
 
 **The count tasks (item 7)**
