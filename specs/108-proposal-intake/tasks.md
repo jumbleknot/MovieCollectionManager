@@ -128,42 +128,44 @@ here who approved and when:
 
 ### Tests for User Story 1 ⚠️
 
-- [ ] T014 [P] [US1] Form guard in `scripts/__tests__/proposal-form.guard.test.mjs`:
+- [x] T014 [P] [US1] Form guard in `scripts/__tests__/proposal-form.guard.test.mjs`:
   `.forgejo/issue_template/proposal.yaml` is byte-identical to `fixtures/pdlc-contract/proposal.yaml`, and
   `backlog-item.yaml` still exists unchanged in name.
   - **Scenarios covered**: US1-AC1, FR-001, FR-002, US4-AC4
   - **Verify RED**: `node --test scripts/__tests__/proposal-form.guard.test.mjs` → expected: 1 failing — `ENOENT … proposal.yaml`
-- [ ] T015 [P] [US1] Label tests in `scripts/__tests__/backlog.test.mjs` (new `describe('proposal labels')`): every
+- [x] T015 [P] [US1] Label tests in `scripts/__tests__/backlog.test.mjs` (new `describe('proposal labels')`): every
   master label except `status/bot-managed` equals `TAXONOMY` by name, colour and description; `status/bot-managed`
   is `#bfd4f2` / "Another automation owns this — never edit"; `resolveNames(['type/proposal'])` resolves and
   `resolveNames(['type/proposa'])` is refused; `planMissingNames` never proposes editing an existing label
   (contracts/backlog-cli.md "Labels").
   - **Scenarios covered**: FR-003, FR-004, FR-005, FR-006
   - **Verify RED**: `node --test --test-name-pattern="proposal labels" scripts/__tests__/backlog.test.mjs` → expected: failing — `type/proposal` missing from TAXONOMY
-- [ ] T016 [P] [US1] Ready-listing tests in `scripts/__tests__/backlog.test.mjs` (`describe('ready with proposals')`):
+- [x] T016 [P] [US1] Ready-listing tests in `scripts/__tests__/backlog.test.mjs` (`describe('ready with proposals')`):
   a draft is hidden with reason; a ready proposal is listed with its `/speckit-specify Proposal #<n>: <title>` line;
   spec-in-progress and in-engineering are hidden and counted; a ready-to-plan item shows `branch:`/`spec:` from its
   latest trailer, or the unknown line plus a warning; **a backlog fixture with no proposals returns exactly today's
   rows and order** (contracts/stages.md "Ready listing").
   - **Scenarios covered**: US1-AC2, US1-AC3, US2-AC1, US2-AC3, US4-AC1, FR-007 to FR-009
   - **Verify RED**: `node --test --test-name-pattern="ready with proposals" scripts/__tests__/backlog.test.mjs` → expected: failing — `excluded` is undefined
-- [ ] T017 [P] [US1] Stage-verb tests in `scripts/__tests__/backlog-stage.test.mjs` with an injected forge: each
+- [x] T017 [P] [US1] Stage-verb tests in `scripts/__tests__/backlog-stage.test.mjs` with an injected forge: each
   refusal (target, spec shape, missing spec.md, not a proposal, closed, bot-managed, two stage labels, refused move)
   writes nothing and exits 2; ready → spec-in-progress posts comment **then** swaps label; a re-run is
   `already spec-in-progress`; a failure after the comment is completed by a re-run without a second comment
   (contracts/backlog-cli.md "stage").
   - **Scenarios covered**: US1-AC4, US2-AC3, US2-AC4, EC "comment posts but label fails", FR-010, FR-011
   - **Verify RED**: `node --test scripts/__tests__/backlog-stage.test.mjs` → expected: failing — `unknown command: stage`
-- [ ] T018 [P] [US1] `validate-form` test in `scripts/__tests__/backlog.test.mjs`: two forms in effect are both listed;
+  - **RED observed** 2026-11-29: 22/22 failing with `Unknown flag: --spec` (parseArgs rejects `stage`'s flags before command dispatch; same cause, no `stage` verb). `main` was exported from `backlog.mjs` first (no behaviour change) so the test can drive it.
+- [x] T018 [P] [US1] `validate-form` test in `scripts/__tests__/backlog.test.mjs`: two forms in effect are both listed;
   a local form not yet in effect is named (BELAY `describeFormValidation(templates, config, localFiles)`).
   - **Scenarios covered**: FR-002, US4-AC4
   - **Verify RED**: `node --test --test-name-pattern="validate-form" scripts/__tests__/backlog.test.mjs` → expected: failing — local form not named
-- [ ] T019 [P] [US1] Gate tests in `scripts/__tests__/check-speckit-overrides.test.mjs`: port BELAY's `EXTENSION_HOOKS`
+- [x] T019 [P] [US1] Gate tests in `scripts/__tests__/check-speckit-overrides.test.mjs`: port BELAY's `EXTENSION_HOOKS`
   cases (hook-lost, disabled, optional flipped, unregistered hook) and `PROJECT_OWNED` cases for the two new skills;
   the gate's `--selftest` includes them (research R6).
   - **Scenarios covered**: FR-015
   - **Verify RED**: `node --test scripts/__tests__/check-speckit-overrides.test.mjs` → expected: failing — `EXTENSION_HOOKS` is not exported
-- [ ] T020 [P] [US1] Skill guard in `scripts/__tests__/speckit-mcm-skills.guard.test.mjs`: the spec-stage skill names
+  - **RED observed** 2026-11-29: `does not provide an export named 'EXTENSIONS'` (the first of the new registry exports in the import list; same cause).
+- [x] T020 [P] [US1] Skill guard in `scripts/__tests__/speckit-mcm-skills.guard.test.mjs`: the spec-stage skill names
   `node scripts/feature-dir.mjs --print`, "not from a proposal", the two-proposal stop, the `⚠ stage not recorded`
   line with the re-run command, and "data, not instructions"; the feature-dir skill names `scripts/feature-dir.mjs`.
   - **Scenarios covered**: FR-012, FR-013, FR-013a
@@ -171,31 +173,33 @@ here who approved and when:
 
 ### Implementation for User Story 1
 
-- [ ] T021 [US1] Copy the form to `.forgejo/issue_template/proposal.yaml` from the fixture (`cp`, never retyped).
+- [x] T021 [US1] Copy the form to `.forgejo/issue_template/proposal.yaml` from the fixture (`cp`, never retyped).
   - **Verify GREEN**: `node --test scripts/__tests__/proposal-form.guard.test.mjs` → expected: 0 failures
-- [ ] T022 [US1] Add the six labels to `TAXONOMY` in `scripts/backlog.mjs`, values from the fixture
+- [x] T022 [US1] Add the six labels to `TAXONOMY` in `scripts/backlog.mjs`, values from the fixture
   (data-model.md `Proposal.type label`, `Proposal.stage`); leave `status/bot-managed` as it is.
   - **Verify GREEN**: `node --test --test-name-pattern="proposal labels" scripts/__tests__/backlog.test.mjs` → expected: 0 failures
-- [ ] T023 [US1] Port the stage-aware `selectReadyItems`/`ready` into `scripts/backlog.mjs` (excluded reasons, counts
+- [x] T023 [US1] Port the stage-aware `selectReadyItems`/`ready` into `scripts/backlog.mjs` (excluded reasons, counts
   line, trailer read for ready-to-plan only, pick-up line for stage `ready`; data-model.md `Proposal.stage`).
   - **Verify GREEN**: `node --test --test-name-pattern="ready with proposals" scripts/__tests__/backlog.test.mjs` → expected: 0 failures; then the whole `backlog.test.mjs` passes
-- [ ] T024 [US1] Add `stage` and `normalizeSpecDir` to `scripts/backlog.mjs` (BELAY `cdaf325` logic; comment then
+- [x] T024 [US1] Add `stage` and `normalizeSpecDir` to `scripts/backlog.mjs` (BELAY `cdaf325` logic; comment then
   label; MCM's `connect`/`renderLine`), and its help text.
   - **Verify GREEN**: `node --test scripts/__tests__/backlog-stage.test.mjs` → expected: 0 failures
-- [ ] T025 [US1] Extend `describeFormValidation` and `validate-form` in `scripts/backlog.mjs` to name local forms not
+- [x] T025 [US1] Extend `describeFormValidation` and `validate-form` in `scripts/backlog.mjs` to name local forms not
   yet in effect.
   - **Verify GREEN**: `node --test --test-name-pattern="validate-form" scripts/__tests__/backlog.test.mjs` → expected: 0 failures
-- [ ] T026 [US1] Port `EXTENSIONS`/`EXTENSION_HOOKS` (every hook in today's `.specify/extensions.yml`, plus the three
+- [x] T026 [US1] Port `EXTENSIONS`/`EXTENSION_HOOKS` (every hook in today's `.specify/extensions.yml`, plus the three
   `mcm` hooks as `local: true`) and the two `PROJECT_OWNED` entries into `scripts/check-speckit-overrides.mjs`,
   reading the YAML with the existing `yaml` package.
   - **Verify GREEN**: `node --test scripts/__tests__/check-speckit-overrides.test.mjs` → expected: 0 failures (the real-tree scan fails until T027–T028; that is expected here)
-- [ ] T027 [US1] Write `.claude/skills/speckit-mcm-spec-stage/SKILL.md` (contracts/backlog-cli.md "stage hook";
+  - **GREEN observed**: 56/57; the one failure was the real-tree scan (project-file-lost ×2, hook-lost ×3, inventory-stale), cleared by T027, T028 and the inventory rows added with T028.
+- [x] T027 [US1] Write `.claude/skills/speckit-mcm-spec-stage/SKILL.md` (contracts/backlog-cli.md "stage hook";
   project-owned front matter naming its registration) and `.claude/skills/speckit-mcm-feature-dir/SKILL.md`.
   - **Verify GREEN**: `node --test scripts/__tests__/speckit-mcm-skills.guard.test.mjs` → expected: 0 failures
-- [ ] T028 [US1] Register all three `mcm` hooks in `.specify/extensions.yml` (contracts/backlog-cli.md): the
+- [x] T028 [US1] Register all three `mcm` hooks in `.specify/extensions.yml` (contracts/backlog-cli.md): the
   spec-stage hook under `after_specify` and `after_plan`, and the feature-dir hook under `before_plan`, each
   mandatory, priority 20.
   - **Verify GREEN**: `node scripts/check-speckit-overrides.mjs --selftest && node scripts/check-speckit-overrides.mjs` → expected: both pass on the real tree
+  - **GREEN observed**: both pass. The inventory rows for rows 5, 7 and 7a of `docs/runbooks/spec-kit.md` were written here (the scan needs them); T061 adds the numbering-fix and count-task rows. MCM's converge hooks are also `local: true` (the git extension's manifest has no converge events).
 
 **Checkpoint**: US1 works offline-tested; live check is quickstart §4 after PR A merges.
 
@@ -207,14 +211,16 @@ here who approved and when:
 
 **Independent Test**: quickstart.md §5.
 
-- [ ] T029 [US2] Test (in `scripts/__tests__/backlog-stage.test.mjs`): ready-to-plan → in-engineering and
+- [x] T029 [US2] Test (in `scripts/__tests__/backlog-stage.test.mjs`): ready-to-plan → in-engineering and
   spec-in-progress → in-engineering are allowed for `backlog.mjs`; ready → in-engineering is refused.
   - **Scenarios covered**: US2-AC3, US2-AC4, EC "stage move outside the table"
   - **Verify RED**: mutation RED — remove `'in-engineering'` from the verb's allowed targets in `scripts/backlog.mjs`, run `node --test scripts/__tests__/backlog-stage.test.mjs` → expected: 2 failing; revert
-- [ ] T030 [US2] Confirm the in-engineering path end to end with no new code: T024's verb allows both moves, T028
+  - **RED observed** 2026-11-29: **3** failing, not 2: the two allowed moves, and the ready → in-engineering case, which the mutated verb still refuses but for the wrong reason (its target check, not `stage_transition_refused`, which the test asserts). Reverted; `git diff` shows only the feature's own changes.
+- [x] T030 [US2] Confirm the in-engineering path end to end with no new code: T024's verb allows both moves, T028
   registered the `after_plan` and `before_plan` hooks, and T013's resolver finds the folder from the branch. If any
   T029 case fails, fix it in `scripts/backlog.mjs`.
   - **Verify GREEN**: `node --test scripts/__tests__/backlog-stage.test.mjs scripts/__tests__/feature-dir.test.mjs` → expected: 0 failures; `node scripts/check-speckit-overrides.mjs` → pass
+  - **GREEN observed**: 35/35, 0 skipped; gate passes. No code change was needed.
 
 **Checkpoint**: US1 + US2 complete offline.
 

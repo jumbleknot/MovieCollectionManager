@@ -708,3 +708,192 @@ test('(ex2) the exit path does not call process.exit() directly', () => {
   assert.ok(/process\.exitCode = code/.test(src), 'exitWith no longer sets process.exitCode');
   assert.ok(/setTimeout\(\(\) => process\.exit\(code\), \d+\)\.unref\(\)/.test(src), "the force-exit fallback must stay unref'd");
 });
+
+// ── Feature 108: proposals (contracts/backlog-cli.md "Labels", contracts/stages.md "Ready listing") ─────────────────
+//
+// The labels, form and stage table are BELAY's master contract, copied unchanged into
+// fixtures/pdlc-contract/ (SOURCE.md). The pdlc server's check_setup compares label NAMES only, so MCM keeps its own
+// colour and description for status/bot-managed (spec A3) — pinned here so the exception cannot drift either way.
+
+import { describe } from 'node:test';
+import { runBacklog, issue as forgeIssue } from './backlog-forge-stub.mjs';
+
+const MASTER_LABELS = JSON.parse(readFileSync(join(HERE, 'fixtures', 'pdlc-contract', 'proposal-labels.json'), 'utf8'));
+
+describe('proposal labels', () => {
+  test('every master label except status/bot-managed is in TAXONOMY with the master\'s colour and description', () => {
+    for (const want of MASTER_LABELS.filter((l) => l.name !== 'status/bot-managed')) {
+      const mine = TAXONOMY.find((l) => l.name === want.name);
+      assert.ok(mine, `TAXONOMY is missing ${want.name}`);
+      assert.deepEqual({ name: mine.name, color: mine.color, description: mine.description }, want, want.name);
+    }
+  });
+
+  test('status/bot-managed keeps MCM\'s values (#bfd4f2, "Another automation owns this — never edit"), not the master\'s', () => {
+    const mine = TAXONOMY.find((l) => l.name === 'status/bot-managed');
+    assert.deepEqual({ color: mine.color, description: mine.description }, { color: '#bfd4f2', description: 'Another automation owns this — never edit' });
+    assert.ok(MASTER_LABELS.some((l) => l.name === 'status/bot-managed'), 'the master still lists the label by name');
+  });
+
+  test('the six new labels are exactly type/proposal and the five proposal stages, and nothing else was added', () => {
+    const before = ['type/bug', 'type/feature', 'type/tech-debt', 'type/chore', 'priority/p1', 'priority/p2', 'priority/p3',
+      'status/blocked', 'status/needs-spec', 'status/bot-managed'];
+    const added = TAXONOMY.map((l) => l.name).filter((n) => !before.includes(n)).sort();
+    assert.deepEqual(added, ['status/in-engineering', 'status/merged', 'status/proposal-draft', 'status/ready-to-plan',
+      'status/spec-in-progress', 'type/proposal']);
+  });
+
+  test('resolveNames resolves type/proposal and refuses the typo type/proposa', () => {
+    assert.equal(resolveNames(['type/proposal'], TAXONOMY, 'label')[0].name, 'type/proposal');
+    assert.throws(() => resolveNames(['type/proposa'], TAXONOMY, 'label'), /No such label: "type\/proposa"/);
+  });
+
+  test('setup-labels plans only missing labels: an existing label with other values is never queued for an edit', () => {
+    const existing = TAXONOMY.filter((l) => l.name !== 'type/proposal').map((l) => ({ ...l, color: '#000000', description: 'edited' }));
+    assert.deepEqual(planMissingNames(TAXONOMY.map((l) => l.name), existing), ['type/proposal']);
+  });
+
+  test('setup-labels --dry-run against a forge that has today\'s ten labels would create exactly the six new ones', async () => {
+    const today = TAXONOMY.filter((l) => !MASTER_LABELS.some((m) => m.name === l.name) || ['status/needs-spec', 'priority/p1', 'priority/p2', 'priority/p3', 'status/bot-managed'].includes(l.name));
+    const r = await runBacklog(['setup-labels', '--dry-run'], (method, path) => (path.endsWith('/labels') ? { data: today.map((l, i) => ({ id: i + 1, ...l })) } : { data: [] }));
+    assert.equal(r.code, 0, r.out);
+    assert.deepEqual(r.writes, []);
+    assert.match(r.out, /would create: type\/proposal, status\/proposal-draft, status\/spec-in-progress, status\/ready-to-plan, status\/in-engineering, status\/merged/);
+  });
+});
+
+const stageTrailer = (stage, branch) => `Text.\n\n<!-- pdlc-stage: stage=${stage} branch=${branch} spec=specs/${branch}/ -->`;
+
+function readyRoute(items, commentsByNumber = {}) {
+  return (method, path) => {
+    if (/\/issues$/.test(path)) return { data: items, headers: { 'x-total-count': String(items.length) } };
+    const m = /\/issues\/(\d+)\/comments$/.exec(path);
+    if (m) return { data: (commentsByNumber[m[1]] ?? []).map((body) => ({ body })) };
+    if (/\/dependencies$/.test(path)) return { data: [] };
+    return { data: [] };
+  };
+}
+
+describe('ready with proposals', () => {
+  test('selectReadyItems hides draft, spec-in-progress and in-engineering items and returns each in excluded with its reason', () => {
+    const { ready, excluded } = selectReadyItems([
+      item(1, ['type/proposal', 'status/proposal-draft']),
+      item(2, ['type/proposal', 'status/spec-in-progress']),
+      item(3, ['type/proposal', 'status/in-engineering']),
+      item(4, ['type/proposal', 'status/needs-spec']),
+      item(5, ['type/proposal', 'status/ready-to-plan']),
+      item(29, ['status/bot-managed']),
+    ], {});
+    assert.deepEqual(ready.map((i) => i.number), [4, 5]);
+    assert.deepEqual(excluded, [
+      { number: 1, reason: 'status/proposal-draft' },
+      { number: 2, reason: 'status/spec-in-progress' },
+      { number: 3, reason: 'status/in-engineering' },
+      { number: 29, reason: 'status/bot-managed' },
+    ]);
+  });
+
+  test('a backlog with no proposals gives exactly today\'s rows, in today\'s order', () => {
+    const backlog = [
+      item(12, ['type/chore', 'priority/p3']),
+      item(29, ['status/bot-managed']),
+      item(7, ['type/bug', 'priority/p1']),
+      item(40, ['type/feature', 'status/needs-spec', 'priority/p2']),
+      item(8, ['type/tech-debt', 'status/blocked', 'priority/p1']),
+      item(3, ['type/feature', 'priority/p1']),
+      item(50, ['type/chore']),
+    ];
+    const { ready, warnings, excluded } = selectReadyItems(backlog, { 7: [], 40: [], 3: [], 12: [], 50: [] });
+    // Today's answer (feature 049 rules): bot-managed and labelled-blocked out; p1, p2, p3, then unprioritised.
+    assert.deepEqual(ready.map((i) => i.number), [3, 7, 40, 12, 50]);
+    assert.deepEqual(warnings, []);
+    assert.deepEqual(excluded, [{ number: 29, reason: 'status/bot-managed' }]);
+  });
+
+  test('ready lists a ready proposal with its /speckit-specify pick-up line, and a non-proposal needs-spec item without one', async () => {
+    const items = [
+      forgeIssue(5, ['type/proposal', 'status/needs-spec', 'priority/p2'], { title: 'Proposal: Import export' }),
+      forgeIssue(6, ['type/feature', 'status/needs-spec', 'priority/p2'], { title: 'Big feature' }),
+    ];
+    const r = await runBacklog(['ready'], readyRoute(items));
+    assert.equal(r.code, 0, r.out);
+    assert.match(r.out, /#5 /);
+    assert.match(r.out, /\/speckit-specify Proposal #5: Proposal: Import export {2}\(and the proposal's body\)/);
+    assert.doesNotMatch(r.out, /Proposal #6/);
+    assert.match(r.out, /#6 /);
+  });
+
+  test('ready hides draft, spec-in-progress and in-engineering proposals and prints one count per reason', async () => {
+    const items = [
+      forgeIssue(1, ['type/proposal', 'status/proposal-draft']),
+      forgeIssue(2, ['type/proposal', 'status/proposal-draft']),
+      forgeIssue(3, ['type/proposal', 'status/spec-in-progress']),
+      forgeIssue(4, ['type/proposal', 'status/in-engineering']),
+      forgeIssue(9, ['type/feature', 'priority/p1']),
+    ];
+    const r = await runBacklog(['ready'], readyRoute(items));
+    assert.equal(r.code, 0, r.out);
+    for (const n of [1, 2, 3, 4]) assert.doesNotMatch(r.out, new RegExp(`#${n} `), `#${n} hidden`);
+    assert.match(r.out, /\(2 draft proposal\(s\) not listed\) \(1 spec\(s\) in progress not listed\) \(1 item\(s\) in engineering not listed\)/);
+  });
+
+  test('a ready-to-plan proposal shows branch: and spec: from its LATEST trailer', async () => {
+    const items = [forgeIssue(1, ['type/proposal', 'status/ready-to-plan', 'priority/p1'])];
+    const r = await runBacklog(['ready'], readyRoute(items, { 1: [stageTrailer('spec-in-progress', '107-old'), stageTrailer('ready-to-plan', '109-ready-one')] }));
+    assert.match(r.out, /branch: 109-ready-one {2}spec: specs\/109-ready-one\//);
+  });
+
+  test('a ready-to-plan proposal with no trailer is listed with the unknown line; a malformed trailer is a warning', async () => {
+    const items = [forgeIssue(1, ['type/proposal', 'status/ready-to-plan', 'priority/p1'])];
+    const r = await runBacklog(['ready'], readyRoute(items, { 1: ['no trailer\n\n<!-- pdlc-stage: stage=shipped branch=x spec=specs/x/ -->'] }));
+    assert.match(r.out, /#1 /);
+    assert.match(r.out, /branch: \(unknown: no stage record on the issue\)/);
+    assert.match(r.out, /⚠ item #1: /);
+  });
+
+  test('only ready-to-plan survivors cost a comments call', async () => {
+    const items = [
+      forgeIssue(1, ['type/proposal', 'status/ready-to-plan']),
+      forgeIssue(2, ['type/proposal', 'status/needs-spec']),
+      forgeIssue(3, ['type/feature']),
+      forgeIssue(4, ['type/proposal', 'status/spec-in-progress']),
+    ];
+    const r = await runBacklog(['ready'], readyRoute(items, { 1: [stageTrailer('ready-to-plan', '109-x')] }));
+    const commentCalls = r.calls.filter((c) => /\/comments$/.test(c.path)).map((c) => c.path.split('/').at(-2));
+    assert.deepEqual([...new Set(commentCalls)], ['1']);
+  });
+
+  test('ready --json carries excluded and excludedCount, and branch/spec on a ready-to-plan row', async () => {
+    const items = [forgeIssue(1, ['type/proposal', 'status/ready-to-plan', 'priority/p1']), forgeIssue(2, ['type/proposal', 'status/spec-in-progress'])];
+    const r = await runBacklog(['ready', '--json'], readyRoute(items, { 1: [stageTrailer('ready-to-plan', '109-ready-one')] }));
+    const json = JSON.parse(r.out);
+    assert.deepEqual(json.ready.map((i) => [i.number, i.branch, i.spec]), [[1, '109-ready-one', 'specs/109-ready-one/']]);
+    assert.deepEqual(json.excluded, [{ number: 2, reason: 'status/spec-in-progress' }]);
+    assert.deepEqual(json.excludedCount, { 'status/spec-in-progress': 1 });
+  });
+});
+
+describe('validate-form', () => {
+  const backlogForm = { name: 'Backlog item', file_name: '.forgejo/issue_template/backlog-item.yaml', body: [{ id: 'context', type: 'textarea' }] };
+  const proposalForm = { name: 'Proposal', file_name: '.forgejo/issue_template/proposal.yaml', body: [{ id: 'feature-name', type: 'input' }] };
+
+  test('two forms in effect are both listed, and no local form is reported as pending', () => {
+    const msg = describeFormValidation([backlogForm, proposalForm], { valid: true }, ['backlog-item.yaml', 'proposal.yaml']);
+    assert.match(msg, /Backlog item — fields: context/);
+    assert.match(msg, /Proposal — fields: feature-name/);
+    assert.doesNotMatch(msg, /not yet on the default branch/);
+  });
+
+  test('a local form not yet in effect is named as pending', () => {
+    const msg = describeFormValidation([backlogForm], { valid: true }, ['backlog-item.yaml', 'proposal.yaml']);
+    assert.match(msg, /Backlog item/);
+    assert.match(msg, /proposal\.yaml — in this working tree, not yet on the default branch/);
+    assert.doesNotMatch(msg, /backlog-item\.yaml — in this working tree/);
+  });
+
+  test('with no form in effect at all, the pending local forms are still named', () => {
+    const msg = describeFormValidation([], { valid: true }, ['proposal.yaml']);
+    assert.match(msg, /no issue form is in effect/i);
+    assert.match(msg, /proposal\.yaml — in this working tree, not yet on the default branch/);
+  });
+});

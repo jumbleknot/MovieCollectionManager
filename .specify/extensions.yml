@@ -21,6 +21,14 @@ hooks:
     prompt: Execute speckit.agent-context.update?
     description: Refresh agent context after specification
     condition: null
+  - extension: mcm
+    command: speckit.mcm.spec-stage
+    enabled: true
+    optional: false
+    priority: 20
+    prompt: Record the spec's stage on the proposal it came from?
+    description: Move the source proposal to spec in progress (after specify) or in engineering (after plan) (feature 108)
+    condition: null
   after_plan:
   - extension: git
     command: speckit.git.commit
@@ -37,6 +45,14 @@ hooks:
     priority: 10
     prompt: Execute speckit.agent-context.update?
     description: Refresh agent context after planning
+    condition: null
+  - extension: mcm
+    command: speckit.mcm.spec-stage
+    enabled: true
+    optional: false
+    priority: 20
+    prompt: Record the spec's stage on the proposal it came from?
+    description: Move the source proposal to spec in progress (after specify) or in engineering (after plan) (feature 108)
     condition: null
   before_constitution:
   - extension: git
@@ -73,6 +89,14 @@ hooks:
     priority: 10
     prompt: Commit outstanding changes before planning?
     description: Auto-commit before implementation planning
+    condition: null
+  - extension: mcm
+    command: speckit.mcm.feature-dir
+    enabled: true
+    optional: false
+    priority: 20
+    prompt: Resolve the feature folder from the branch before planning?
+    description: Resolve the spec folder from the branch's feature number and write the untracked .specify/feature.json (feature 108)
     condition: null
   before_tasks:
   - extension: git
