@@ -35,15 +35,23 @@ Reference material (read-only): BELAY at commit `cdaf325`, the files listed in i
 | A2 | The six new labels match BELAY's master label list exactly (names, colours, descriptions). |
 | A3 | **Exception**: `status/bot-managed` keeps MCM's colour `#bfd4f2` and description "Another automation owns this — never edit". The tool's setup check compares label names only and does not require this label. Label setup stays create-only, so no existing label on the forge is edited. |
 | A4 | Close on merge uses the run token first and the existing `CI_DIGEST_TOKEN` (already `write:issue`) on a 401 or 403. No new secret. |
-| A5 | Each CI test job reports its own outcomes. |
+| A5 | Each CI test job reports its own outcomes; every job that runs tests is in scope (see Clarifications). |
 | A6 | The test counter's rule covers every MCM test kind (FR-030 to FR-038); the measurement log notes the method change. |
 | A7 | The new hook skills are named `speckit-mcm-spec-stage` and `speckit-mcm-feature-dir`. |
-| A8 | Delivered as two pull requests under this one spec: PR A (everything except the app-ci outcomes) and PR B (outcomes reporting in the app-ci workflow), so an app-ci failure is never ambiguous. |
+| A8 | Delivered as two pull requests under this one spec: PR A `[Partial Feature]` (everything except the app-ci outcomes) and PR B `[Full Feature]` (outcomes reporting in the app-ci workflow), so an app-ci failure is never ambiguous. |
 | A9 | Playwright outcomes are reported separately for the `@gate` and `@model-decision` tiers. |
 | A10 | Projects that `nx affected` skips are reported as "not run (unaffected)", never as zero. |
 | A11 | The two count tasks appear in a feature's task list only when its spec came from a proposal. |
 | A12 | The closing count uses MCM's own counter. |
 | A13 | The feature-numbering defect in Spec Kit's branch script (both forms) is fixed in this feature, not filed separately. |
+
+## Clarifications
+
+### Session 2026-11-29
+
+- Q: Which CI jobs should post a test-outcomes comment on the proposal when its feature merges? → A: Every job that
+  runs tests: guardrails (script tests, pytest), app-ci's unit jobs (`nx affected`, Rust unit), the integration jobs
+  (Rust against live Mongo and Keycloak, dev-usage), and app-e2e (web Playwright and Maestro mobile).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -116,15 +124,17 @@ comment with the created count, `status/merged`, closed; then one outcomes comme
 
 **Acceptance Scenarios**:
 
-1. **Given** a merge into `main` whose spec's Input line names one open proposal, **When** the close-on-merge workflow
-   runs, **Then** the issue gets a comment with the test declarations created (merge commit minus its parent, by
+1. **Given** a merge into `main` of a PR titled `[Full Feature]` whose spec's Input line names one open proposal,
+   **When** the close-on-merge workflow runs, **Then** the issue gets a comment with the test declarations created (merge commit minus its parent, by
    kind), is relabelled `status/merged`, and is closed.
-2. **Given** a merge whose spec names no proposal, or that has no spec, **When** the workflow runs, **Then** it logs
+2. **Given** a `[Partial Feature]` merge for that proposal, **When** the workflow runs, **Then** it posts "partly
+   merged: PR #<n>" and the proposal stays open at its stage.
+3. **Given** a merge whose spec names no proposal, or that has no spec, **When** the workflow runs, **Then** it logs
    one line and succeeds without touching any issue.
-3. **Given** the workflow is re-run for a merge already processed, **Then** nothing is posted twice.
-4. **Given** a merge from a proposal, **When** each CI test job finishes on `main`, **Then** it posts that job's
+4. **Given** the workflow is re-run for a merge already processed, **Then** nothing is posted twice.
+5. **Given** a merge from a proposal, **When** each CI test job finishes on `main`, **Then** it posts that job's
    outcomes from its own run, and the comment says which targets did not run and why.
-5. **Given** an outcomes report cannot be read, **Then** the comment says "unknown" with the reason and the job does
+6. **Given** an outcomes report cannot be read, **Then** the comment says "unknown" with the reason and the job does
    not fail.
 
 ---
@@ -194,8 +204,8 @@ script in both its forms and check the number proposed.
 
 ### Edge Cases
 
-- A spec's Input line names two proposals, or a closed one, or an issue that is not a proposal: the stage verb
-  refuses, and the hook reports it without blocking Spec Kit.
+- A spec's Input line names a closed issue or one that is not a proposal: the stage verb refuses, and the hook warns
+  "stage not recorded" without blocking Spec Kit (FR-013a). Two different proposals: the hook stops and asks which.
 - A stage move outside the stage table (for example draft to in-engineering): refused, nothing posted.
 - The stage comment posts but the label change fails: re-running completes the change without a second comment.
 - An issue somehow carries two stage labels: the verb reports it and leaves exactly one when it completes.
@@ -203,6 +213,10 @@ script in both its forms and check the number proposed.
   warns.
 - A spec folder exists on a branch whose name does not match the folder: the before-plan hook uses the spec folder
   on the branch, and says when there is more than one.
+- A proposal's PR is merged without a `[Partial Feature]` or `[Full Feature]` suffix: treated as partial; the
+  comment names the missing suffix and the proposal stays open.
+- Two `[Full Feature]` PRs for the same spec: the first closes the proposal; the second finds it closed and does
+  nothing.
 - The run token cannot comment or close: the workflow uses `CI_DIGEST_TOKEN`; with neither able to, it fails loudly
   naming the missing permission, without touching other issues.
 - A later push to `main` cancels a run mid-way: an outcomes comment that still posts says the run was cancelled and
@@ -253,15 +267,25 @@ script in both its forms and check the number proposed.
 - **FR-012**: A mandatory hook after `/speckit-specify` MUST move the named proposal to spec-in-progress, and one after
   `/speckit-plan` to in-engineering, each reading `Proposal #<n>` from the spec's Input line.
 - **FR-013**: Both hooks MUST do nothing, and say so, when the Input line names no proposal.
+- **FR-013a**: When a hook cannot record the stage (no credential, permission refused, forge unreachable, the issue
+  is not an open proposal, or the move is refused), the Spec Kit command MUST still finish, and the hook MUST print a
+  "stage not recorded" warning naming the reason and the exact command to re-run. The hook stops the command only when
+  the Input line names two different proposals, and then asks which one.
 - **FR-014**: A hook before `/speckit-plan` MUST record the feature folder for Spec Kit 1.4.2 when the branch was
   checked out rather than created by Spec Kit.
 - **FR-015**: The new hook skills MUST be registered with MCM's Spec Kit override gate, and that gate MUST pass.
 
 **Close on merge (item 5)**
 
-- **FR-016**: On every push to `main`, a workflow MUST find the merged pull request, read the one proposal its spec's
-  Input line names, and, when that proposal is open, comment with the created-test count, label it `status/merged`
-  and close it.
+- **FR-016**: On every push to `main`, a workflow MUST find the merged pull request, find its spec folder by the
+  feature number leading its branch name (`NNN-…`, so several branches of one feature map to one spec), and read the
+  one proposal that spec's Input line names. When that proposal is open and the PR's title ends `[Full Feature]`, it
+  MUST comment with the created-test count, label the issue `status/merged` and close it.
+- **FR-016a**: When the PR's title ends `[Partial Feature]`, or has neither suffix, the workflow MUST post a one-line
+  "partly merged: PR #<n>" comment (naming the missing suffix when there is none) and leave the proposal open at its
+  current stage.
+- **FR-016b**: The PR tool MUST refuse to open a PR titled `[Full Feature]` while the spec's `tasks.md` has an
+  unchecked task, naming the first one. PRs whose spec names no proposal need no suffix.
 - **FR-017**: The workflow MUST NOT be a required check, MUST run no test, and MUST NOT fail a merge in any way.
 - **FR-018**: It MUST use the run token first and `CI_DIGEST_TOKEN` only on a 401 or 403 (A4), and MUST publish a
   failure digest like every MCM job.
@@ -272,7 +296,17 @@ script in both its forms and check the number proposed.
 - **FR-020**: Each CI test job MUST write a results report from its own run, using its runner's built-in report
   format; no new dependency or toolchain.
 - **FR-021**: On a push to `main` that merged a proposal, each test job MUST post its passed, failed, skipped and todo
-  counts as its last-but-one step, and MUST never fail its job doing so.
+  counts as its last-but-one step, and MUST never fail its job doing so. The jobs in scope are every job that runs
+  tests: guardrails' script-test and pytest jobs; app-ci's `nx affected` and Rust unit jobs; its integration jobs
+  (Rust against live Mongo and Keycloak, and dev-usage); and app-e2e, for both web Playwright and the Maestro mobile
+  flows.
+- Q: If the stage step after `/speckit-specify` or `/speckit-plan` can't update the proposal's issue, should that
+  command stop, or finish and warn? → A: Finish and warn: print a clear "stage not recorded" warning with the exact
+  command to re-run; stop only when the Input line names two different proposals.
+- Q: When a proposal's feature ships in more than one pull request, which merge should close the proposal? → A: By PR
+  title convention: a proposal's feature PR ends `[Partial Feature]` or `[Full Feature]`; a `[Full Feature]` PR is
+  opened only when every task is complete; only its merge closes the proposal; any earlier merge posts "partly
+  merged".
 - **FR-022**: The list of reported targets MUST live in one config file, and a guard MUST fail when it disagrees with
   the CI test steps.
 - **FR-023**: Playwright outcomes MUST be reported separately for the `@gate` and `@model-decision` tiers.
@@ -364,3 +398,7 @@ script in both its forms and check the number proposed.
 - When BELAY's form, labels, trailer or stage table change, MCM's copies are refreshed by hand in a pull request,
   as BELAY's runbook describes.
 - PR B (app-ci outcomes) merges after PR A, and until it does only the guardrails jobs post outcomes.
+- A ready proposal is picked up in Claude Code by starting `/speckit-specify` with `Proposal #<n>: <title>` followed
+  by its body, as in BELAY; the ready listing shows that command for each ready proposal.
+- Outcomes comments are posted for any merge from a proposal's feature, `[Partial Feature]` or `[Full Feature]`, so
+  each partial merge's test results are on record.
