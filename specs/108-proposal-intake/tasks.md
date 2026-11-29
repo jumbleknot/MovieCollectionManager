@@ -439,12 +439,12 @@ here who approved and when:
 - [ ] T058 Confirm FR-024a: `git diff origin/main -- .forgejo/workflows/guardrails.yml` adds only report arguments
   and posting steps; no test command, selector, retry or timeout changes.
   - **Done when**: the diff is read line by line and the result recorded here.
-- [ ] T059 [P] Document the close workflow's token order in `docs/runbooks/ci-diagnostics.md` "Write side": the run
+- [x] T059 [P] Document the close workflow's token order in `docs/runbooks/ci-diagnostics.md` "Write side": the run
   token first, then `CI_DIGEST_TOKEN` on 401/403 (research R8). Note that feature 051 measured the run token unable to
   write issues and BELAY 016 later measured it able, and that the first real close (its log names the token that
   succeeded) settles which, to be recorded there.
   - **Done when**: the runbook states the order, both measurements with their dates, and where the answer goes.
-- [ ] T060 [P] Update `docs/runbooks/backlog.md`: labels table (sixteen, the bot-managed exception), the proposal
+- [x] T060 [P] Update `docs/runbooks/backlog.md`: labels table (sixteen, the bot-managed exception), the proposal
   form beside the item form, stages and the stage verb, both pick-ups (the ready line, a checked-out branch), close
   on merge with `[Partial Feature]`/`[Full Feature]`, `record-tests`, and that all of it works without the tool.
   - **Done when**: every sweep hit for this file in T005 is addressed.
@@ -453,20 +453,20 @@ here who approved and when:
   the feature-dir resolver, the conditional count tasks.
   - **Done when**: `node scripts/check-speckit-overrides.mjs` passes (it checks the inventory names each item).
   - **Done** 2026-11-29: rows 5, 7, 7a (with T028), row 1's conditional count tasks and row 8 (numbering, `EXTENSION_EDITS`), and the six new failure codes; the gate passes and checks each name.
-- [ ] T062 [P] Update `docs/runbooks/ci-diagnostics.md`: the `feature-merged` workflow (not required, dispatch
+- [x] T062 [P] Update `docs/runbooks/ci-diagnostics.md`: the `feature-merged` workflow (not required, dispatch
   re-run), the posting steps, and `forge-pr.mjs open`'s `[Full Feature]` refusal beside line 1107.
   - **Done when**: the new workflow and refusal are described where the other forge tools are.
-- [ ] T063 [P] Update `.claude/skills/forgejo-issues/SKILL.md` with a "Proposals" section (stages, both pick-ups,
+- [x] T063 [P] Update `.claude/skills/forgejo-issues/SKILL.md` with a "Proposals" section (stages, both pick-ups,
   the PR-title rule, close on merge) and adjust lines 14, 55, 64 and 84.
   - **Done when**: the skill says what `ready` shows for proposals and that a ready proposal is `status/needs-spec` +
     `type/proposal`.
-- [ ] T064 [P] Add the method note to `docs/MCM-Learnings.md` above the measurement table: the counting rule changed
+- [x] T064 [P] Add the method note to `docs/MCM-Learnings.md` above the measurement table: the counting rule changed
   in feature 108; at `c514f05b` the old method gives 6184 and the new 6231 (contracts/counting-rule.md; 6184 corrected from 6165 in T050).
   - **Done when**: the note is in place and no existing column is edited.
-- [ ] T065 [P] Edit `openwiki/process/spec-driven-development.md` (canonical): Stage 1 can now live in the backlog
+- [x] T065 [P] Edit `openwiki/process/spec-driven-development.md` (canonical): Stage 1 can now live in the backlog
   as a proposal; the stage hooks; close on merge.
   - **Done when**: `node scripts/check-openwiki-governance.mjs` passes (protected passages intact).
-- [ ] T066 Refresh the wiki pages whose sources changed: `node scripts/wiki-refresh.mjs --stale`, then per page
+- [x] T066 Refresh the wiki pages whose sources changed: `node scripts/wiki-refresh.mjs --stale`, then per page
   `--diff`, edit only what it invalidates, `--record` (`openwiki/runbooks/backlog.md`, `spec-kit.md`,
   `ci-diagnostics.md`, and any other page it names).
   - **Done when**: `--stale` prints nothing and `node scripts/check-openwiki-okf.mjs` passes.

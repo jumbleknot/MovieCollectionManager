@@ -28,6 +28,9 @@ flowchart LR
 1. **Proposal** (`docs/proposals/**`) — an unstructured PRD or research document capturing an idea
    before it has a feature number or formal spec. Proposals are explicitly **pre-specification**:
    the moment a numbered `specs/NNN-feature-name/` folder exists, the proposal is superseded.
+   Since feature 108 Stage 1 can instead live **in the backlog**, as a `type/proposal` issue filed through the
+   proposal form or from Claude Desktop (BELAY's `pdlc` tool, which nothing here requires). It is picked up by
+   starting `/speckit-specify` with `Proposal #<n>: <title>` and its body, so the spec's **Input** line names it.
 2. **`spec.md`** — WHAT and WHY only: user stories, functional requirements, domain terms. Must stay
    technology-agnostic; this is a hard separation of concerns from `plan.md`, not a style preference.
 3. **`plan.md`** — HOW: the concrete tech stack, libraries, and implementation approach for that
@@ -36,6 +39,14 @@ flowchart LR
 5. **Implementation** — the actual code change. If implementation deviates from `plan.md`/`tasks.md`,
    those artifacts must be updated to stay aligned; a deviation from the **constitution**
    specifically requires human approval and a documented rationale, not just an updated plan.
+
+**A backlog proposal's stage follows the feature** (feature 108; [the backlog runbook](../runbooks/backlog.md)).
+Mandatory Spec Kit hooks move it: after `/speckit-specify` to *spec in progress*, after `/speckit-plan` to *in
+engineering*, each with a comment carrying a machine-readable stage trailer; before `/speckit-plan` a hook resolves the
+spec folder from the branch's feature number, so a spec approved in Claude Desktop plans from a fresh checkout. The
+hooks never stop a command except when a spec names two different proposals. The proposal **closes on merge**, in CI,
+only when a pull request titled `… [Full Feature]` merges, with the tests the feature created; a `[Partial Feature]`
+merge only comments. A spec with no `Proposal #<n>` on its Input line is untouched by all of this.
 
 ## Gotchas
 

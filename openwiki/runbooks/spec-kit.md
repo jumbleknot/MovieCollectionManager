@@ -1,11 +1,11 @@
 ---
 type: Runbook
 title: "Spec Kit: this repository's customisations, and upgrading it"
-description: The one inventory of every way the repository changes or adds to GitHub Spec Kit — the tasks-template override carrying the doc-impact sweep, the required tests and the Verify RED / Verify GREEN checkpoint format it shows, the three registered local edits (the /speckit-tasks skill's and the Copilot tasks agent's "tests are required" rule, and /speckit-converge appending its tasks in that format), the project-owned /speckit-taskstoissues skill that sends tasks to the Forgejo backlog, the constitution, the git and agent-context extension hooks, and the three CLI version pins — plus who owns which file, the order of preference for a new customisation, the guard that fails when any of them is lost or a Spec Kit-owned file is edited without being registered, its twelve failure codes, the upgrade procedure, and the known gaps (/speckit-constitution, the frozen Copilot files).
+description: The one inventory of every way the repository changes or adds to GitHub Spec Kit — the tasks-template override carrying the doc-impact sweep, the required tests and the Verify RED / Verify GREEN checkpoint format it shows, the three registered local edits (the /speckit-tasks skill's and the Copilot tasks agent's "tests are required" rule, and /speckit-converge appending its tasks in that format), the project-owned /speckit-taskstoissues skill that sends tasks to the Forgejo backlog, the constitution, the git and agent-context extension hooks and MCM's three mcm hooks with their two project-owned skills (feature 108), the feature-numbering fix in the git extension's branch scripts, and the three CLI version pins — plus who owns which file, the order of preference for a new customisation, the guard that fails when any of them is lost or a Spec Kit-owned file is edited without being registered, its eighteen failure codes, the upgrade procedure, and the known gaps (/speckit-constitution, the frozen Copilot files).
 resource: docs/runbooks/spec-kit.md
-resource-sha256: bd20548151b37142210849d2c3afdd56421f6caa8a15f9fff7a1eee8332de32e
+resource-sha256: 0b771d7f683907035d821bf9b087530050fe52cf0622d03982224c41450516e8
 tags: [spec-kit, sdd, templates, guardrails, upgrade, runbook]
-timestamp: 2026-11-24T23:30:55.463Z
+timestamp: 2026-11-29T22:29:00.622Z
 ---
 
 # Spec Kit: this repository's customisations, and upgrading it
@@ -32,7 +32,10 @@ a core template.
    final **Open the PR** task ticked in the branch's last commit. CI evidence never goes in
    `tasks.md`: a commit recording it would be a new head that reruns every required job, so the run
    ids and merge sha go in the PR and backlog-item closing comments. It resolves first because
-   `Resolve-Template` and `Resolve-TemplateContent` check `overrides/` first.
+   `Resolve-Template` and `Resolve-TemplateContent` check `overrides/` first. Since feature 108 it also carries two
+   **conditional** count tasks (`backlog.mjs record-tests`), in `proposal-only` blocks kept only when the spec's
+   Input line names `Proposal #<n>`, and the PR-title rule (`[Partial Feature]`, `[Full Feature]`) with an
+   `(after merge)` sample; being conditional, they are not gate markers.
 2. **Required tests in the TDD checkpoint format**: the same override replaces the core template's
    "tests are optional" with the constitution's rule. Its User Story 1 sample shows test tasks with a
    **Verify RED** (and expected failure) and a paired implementation task with a **Verify GREEN**. The
@@ -57,6 +60,16 @@ a core template.
    drops them) and **three CLI version pins** that must move together. `SPECKIT_VERSION` is
    deliberately excluded from Renovate (`.forgejo/version-pin-exclusions.json`, item #1128), so the
    upgrade procedure is the only way it moves.
+5. **Proposal stage hooks** (feature 108): mandatory `extension: mcm` hooks — `speckit.mcm.spec-stage` after
+   specify and after plan (`.claude/skills/speckit-mcm-spec-stage/`, moves the source proposal's stage through
+   `backlog.mjs stage`) and `speckit.mcm.feature-dir` before plan (`.claude/skills/speckit-mcm-feature-dir/`,
+   `scripts/feature-dir.mjs`: the folder from the branch's feature number before `.specify/feature.json`, which is
+   **untracked** since feature 108 because a tracked copy named the previous feature on every branch). Both skills
+   are project-owned.
+6. **Feature numbering ignores item branches** (feature 108): one line in each of the git extension's branch scripts
+   (bash and PowerShell), marked `MCM local edit (feature 108)`, skips a branch name containing `/` when no scope
+   prefix is configured, so `chore/1129-x` no longer makes the next feature 1130. No manifest lists extension files,
+   so the edit is registered in the gate's separate `EXTENSION_EDITS` list.
 
 ## The guard
 
@@ -73,9 +86,14 @@ a core template.
 - **Project-owned files** (former Spec Kit files, the `PROJECT_OWNED` list): one that is missing or
   lost its marker fails `project-file-lost`; one a manifest lists again, so the next `--force` would
   overwrite it, fails `project-file-managed`.
+- **Extensions and hooks** (feature 108): `EXTENSIONS` and `EXTENSION_HOOKS` register each installed extension's
+  version and manifest hash and every hook in `extensions.yml` (`local: true` for the five hand-added ones). A lost,
+  disabled or re-flagged hook fails `hook-lost`; an unlisted one `hook-unregistered`; a missing registry, file or
+  extension `extension-lost`; a changed version or manifest `extension-changed`; an unknown extension
+  `extension-unregistered`; and an `EXTENSION_EDITS` file missing its marker `extension-edit-lost`.
 - **Inventory:** `inventory-stale` fails if the runbook does not name the override, the TDD
-  template, every registered edit and every project-owned file, so the list cannot fall behind the
-  guard.
+  template, every registered edit and every project-owned file, `extensions.yml`, each hand-added hook's command
+  and each extension edit, so the list cannot fall behind the guard.
 
 The fork point on the override's line 1 is written only by `--record`, which refuses an override
 that lost the sweep or the TDD sample.
@@ -83,8 +101,8 @@ that lost the sweep or the TDD sample.
 **Upgrade procedure**, in one PR from a worktree: install the new CLI, run
 `specify integration upgrade claude --force` (which also deletes files that dropped out of the
 manifest), bump the three pins, reinstall the bundled `git` and `agent-context` extensions with
-`specify extension add <name> --force` (re-add the converge hooks and restore the Copilot files it
-deletes), run the gate, re-apply each `local-edit-reverted` file from git (merging what upstream
+`specify extension add <name> --force` (re-add the converge and three `mcm` hooks, re-apply the numbering edit,
+and restore the Copilot files it deletes), run the gate, re-apply each `local-edit-reverted` file from git (merging what upstream
 added), restore any `project-file-lost` file, merge any `core-changed` diff into the override,
 `--record`, then re-run the gate and its tests. The managed-file comparison replaces
 the old manual hunt for local edits before `--force`.

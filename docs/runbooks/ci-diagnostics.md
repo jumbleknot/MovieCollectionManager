@@ -785,6 +785,24 @@ the two).
 **Missing scopes fail loudly, naming the scope.** A bare `401`/`403` is indistinguishable from an
 expired credential and cost this design a full revision cycle to diagnose.
 
+### Proposal close and outcomes — the run token first, `CI_DIGEST_TOKEN` on 401/403 (feature 108)
+
+`feature-merged.mjs` (the close on merge) and `feature-outcomes.mjs` (each job's outcomes comment) write issue
+comments, labels and state. Both are given `GITHUB_TOKEN: ${{ github.token }}` and `CI_DIGEST_TOKEN`, and call with
+the **run token first**, repeating a call with `CI_DIGEST_TOKEN` **only on a 401 or 403** (a transport error is never
+retried with the other token). No new secret.
+
+The two measurements disagree, so the order covers both:
+
+- **2026-08-10, MCM feature 051**: this section's paragraph above records the run token as unable to write issues or
+  packages (the probe on guardrails run #1627 measured only its commit-status write).
+- **2026-11-27, BELAY feature 016 T006**, on the same forge, a throwaway workflow on BELAY's own runner: the run token
+  commented on and closed an issue in its own repository on a `push` event.
+
+**Where the answer goes.** The first real close on `main` settles it: the `feature-merged-close` step log ends
+`(writes used GITHUB_TOKEN)` or `(writes used CI_DIGEST_TOKEN; GITHUB_TOKEN was refused: 403)`. Record that line, the
+run id and the date here, and correct the 051 paragraph above if the run token wrote.
+
 ### When `CI_DIGEST_TOKEN` is empty — the degraded fallback
 
 `CI_DIGEST_TOKEN` is an Actions secret, so it is blank **exactly when a run is most confusing**. On
@@ -1119,6 +1137,32 @@ only when all of these hold:
 
 It then sends `head_commit_id`, so the forge enforces the same pin again, and deletes the branch.
 Whether to merge is still the operator's call; the script only does the mechanics.
+
+**`open` refuses a `[Full Feature]` title while the feature has an unchecked task** (feature 108, FR-016b). A merged
+`[Full Feature]` PR closes the backlog proposal its spec came from, so `open` reads the head branch's spec by its
+leading feature number (`108-x`, `chore/108-x` → the one `specs/108-*/` in the working tree) and exits 1, creating
+nothing, while its `tasks.md` has a `- [ ] T…` line, naming the first. Exempt: the task that opens the PR (its
+description starts `**Open the PR**`) and any task marked `(after merge)`. A title ending `[Partial Feature]`, no
+suffix, or a branch with no spec is not checked. Title a PR that does not complete its feature `[Partial Feature]`.
+
+### The close on merge: `feature-merged` (not a required check)
+
+`.forgejo/workflows/feature-merged.yml` runs on every push to `main` (its own concurrency group per sha, never
+cancelled by a later push) and runs `node scripts/feature-merged.mjs`: for a merge whose branch's spec names
+`Proposal #<n>`, a `[Full Feature]` title closes the proposal with the tests the feature created (counted from git
+objects; no test runs), and `[Partial Feature]` or no suffix posts one "partly merged" comment. Every other merge is
+one log line and exit 0. It is **not** a required context and runs after the merge, so it can never block one; it runs
+no pnpm install. **Re-run** one merge commit by dispatch (idempotent: nothing is posted twice):
+
+```bash
+node scripts/forge-pr.mjs dispatch feature-merged.yml --ref main --input sha=<merge sha>
+```
+
+Each in-scope CI job (today guardrails' `naming` and `agent-gates`) also gains a **last-but-one step**, "Post the suite
+outcomes for a proposal's merge (push to main only)": `feature-outcomes.mjs` reads the reports that job's own test
+steps already wrote (`scripts/feature-outcomes.config.json` lists them) and posts one outcomes comment per job per
+merge. It is `always()` + `continue-on-error: true` and always exits 0. On a PR, or on a merge not from a proposal, it
+does nothing.
 
 **Don't type a `git credential fill` command.** On 2026-11-19 a session reused a copy with
 `protocol=https` hard-coded. Origin is `http://`, and the forge on :3000 speaks only HTTP.

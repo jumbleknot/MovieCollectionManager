@@ -3,10 +3,10 @@ type: Runbook
 title: The agent-driven backlog (Forgejo Issues)
 description: How the MCM backlog lives in the repository's own Forgejo tracker and is worked by the coding assistant through scripts/backlog.mjs — the credential bounded server-side by its scope (issues only) and, for this tool, by a client-side guard on which repository it writes, the measured API traps that make a filter fail open, and why a present status/blocked label wins over the dependency graph.
 resource: docs/runbooks/backlog.md
-resource-sha256: 385821369363cdca9c8a0fe0fbcf542691b14732fcda8dfb22b74fc6335652fe
+resource-sha256: e19545490e8d39ff9a01239030a7ff9709d07b5e861ab05d342f2174f1700216
 tags: [backlog, forgejo, issues, tooling, runbook]
 generated: { by: "openwiki/0.9.0", at: "2026-11-14T15:19:42.527Z" }
-timestamp: 2026-11-14T15:29:37.842Z
+timestamp: 2026-11-29T22:28:44.743Z
 ---
 
 # The agent-driven backlog (Forgejo Issues)
@@ -20,8 +20,8 @@ where the SDD gate permits, and only anything larger is marked `status/needs-spe
 full spec → plan → tasks lifecycle.
 
 No backlog operation produces a commit, branch, pull request or CI run: issue changes are HTTP calls, so
-a one-line backlog edit costs nothing. Ten labels (`type/*`, `priority/*`, `status/*`) carry the
-machine-readable state; milestones map to feature directories (`NNN-slug`); an unmilestoned item is the
+a one-line backlog edit costs nothing. Sixteen labels (`type/*`, `priority/*`, `status/*`, six of them for
+proposals, added by feature 108) carry the machine-readable state; milestones map to feature directories (`NNN-slug`); an unmilestoned item is the
 free backlog, which is the normal case.
 
 The assistant is not the only writer. The operator files items in the web UI, and one in-repo script —
@@ -51,7 +51,9 @@ than the wording of the refusal.
 flowchart TD
     A["list open items, one page of at most 50 rows"] --> B{"bot-managed label present?"}
     B -- yes --> X["excluded from ready"]
-    B -- no --> C{"blocked label present?"}
+    B -- no --> P{"draft, spec-in-progress or in-engineering proposal?"}
+    P -- yes --> X2["excluded, counted per reason"]
+    P -- no --> C{"blocked label present?"}
     C -- yes --> Y["excluded, no graph call, no warning"]
     C -- no --> D["fetch blockers for the survivors, concurrency 4"]
     D --> E{"any blocker still open?"}
@@ -60,7 +62,9 @@ flowchart TD
 ```
 
 Ready-work selection: the label is a pre-filter that wins when it is present, and the dependency graph is
-consulted only for the items that survive it.
+consulted only for the items that survive it. A ready proposal is listed with its `/speckit-specify` pick-up line,
+and a ready-to-plan one with the branch and spec from its latest stage trailer; for a backlog with no proposals the
+rows are exactly what they were before feature 108.
 
 ## Gotchas
 
@@ -107,7 +111,15 @@ consulted only for the items that survive it.
 - **Pull requests are issues internally**, so a listing without `type=issues` returns them too — 143 rows
   where 1 was correct on this repository. Numbers also share ONE sequence, which is why prose says
   "item #N" and why merge-time `closes #N` auto-closing is deliberately not used: a mistyped number could
-  close an unrelated item.
+  close an unrelated item. The one thing CI closes is a **proposal**, and only through `feature-merged.yml` when a
+  `[Full Feature]` PR whose spec names it merges — never by a number in a commit message.
+- **A proposal is a `type/proposal` issue that moves through stage labels, one at a time** (draft →
+  `status/needs-spec` ready → spec in progress → ready to plan → in engineering → merged). `backlog.mjs stage`
+  (run by the mandatory Spec Kit hooks) posts its stage-trailer comment *before* swapping the one stage label, so a
+  failure between the two is completed by a re-run instead of doubled; a move outside the stage table is refused,
+  writing nothing. A `[Partial Feature]` or unsuffixed merge only comments. Everything works without BELAY's `pdlc`
+  tool, and the six proposal labels and the proposal form are its master contract copied unchanged — except
+  `status/bot-managed`, which keeps MCM's own colour and description.
 - **A page caps at 50 rows** (default 30), and totals come from `x-total-count`, never from the row count.
 - **`ready` answers from at most one page of open items, and says so when it did.** Without that notice the
   genuinely highest-priority item could lie outside the window — and "what should I work on next" is
@@ -142,8 +154,9 @@ consulted only for the items that survive it.
   label is. Both setup commands are idempotent and never re-create an entry that already exists, so a
   colour or description the operator adjusted in the web UI is left alone rather than reverted. No
   milestone is not an error; it is the free backlog, and the normal case.
-- **The issue form only takes effect from the default branch**, so on a feature branch `validate-form`
-  reports that no issue form is in effect — expected, not broken.
+- **The issue forms only take effect from the default branch** (the item form and, since feature 108, the
+  proposal form), so `validate-form` names a form that is only in the working tree as not yet on the default branch
+  — expected, not broken.
 - **`validate-form` decides from the ENUMERATED templates, not from the validator.**
   `issue_config/validate` answers `{"valid": true}` on a repository with zero forms — it validates the issue
   *config*, not the YAML — so treating it as a form parser would have reported a healthy form on a
