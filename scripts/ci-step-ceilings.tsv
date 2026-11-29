@@ -63,6 +63,8 @@ mcp-integration-web-api	300	n=40 max=4s x3=12s -> floor 300s; runs 3503..3103
 #   observations yet under this name. One pinned, sha256-checked download into the job-private DOCKER_CONFIG.
 # app-e2e-remove-docker-config	-	new in item #1147; NO observations yet. One rm -rf; the backstop bounds it.
 # app-e2e-remove-maestro	-	new in item #1147; NO observations yet. One rm -rf of the job-private Maestro.
+# app-e2e-feature-outcomes	-	new in feature 108; NO observations yet. Reads this job's report files and posts at most
+#   one forge comment, on a push to main only (always exits 0); the backstop bounds it.
 # app-image-scan-docker-config	-	new in item #1147; NO observations yet. A mkdir and one $GITHUB_ENV line.
 # app-image-scan-remove-docker-config	-	new in item #1147; NO observations yet. One rm -rf.
 #   The `app-image-scan` steps run in their own job, bounded by its CI_STEP_TIMEOUT_SECONDS (900s).

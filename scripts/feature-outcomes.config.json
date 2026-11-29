@@ -3,14 +3,135 @@
   "jobs": {
     "guardrails/naming": {
       "targets": [
-        { "target": "scripts", "runner": "node-test", "report": "mcm-outcomes-scripts.jsonl", "step": "Script unit tests (scripts/__tests__ — the gate scripts' own guards)" },
-        { "target": "dast-leak-scan", "runner": "shell", "report": "naming-dast-leak-scan-tests.log", "step": "DAST leak-scan guard (048 — fail-closed + canary, keyless)" }
+        {
+          "target": "scripts",
+          "runner": "node-test",
+          "report": "mcm-outcomes-scripts.jsonl",
+          "step": "Script unit tests (scripts/__tests__ — the gate scripts' own guards)"
+        },
+        {
+          "target": "dast-leak-scan",
+          "runner": "shell",
+          "report": "naming-dast-leak-scan-tests.log",
+          "step": "DAST leak-scan guard (048 — fail-closed + canary, keyless)"
+        }
       ]
     },
     "guardrails/agent-gates": {
       "targets": [
-        { "target": "movie-assistant-unit", "runner": "pytest", "report": "mcm-outcomes-movie-assistant-unit.xml", "step": "Unit tests (incl. SC-004 token-leak scan)" },
-        { "target": "movie-assistant-golden", "runner": "pytest", "report": "mcm-outcomes-movie-assistant-golden.xml", "step": "Golden-pair gate (cassette replay — keyless, drift-proof)" }
+        {
+          "target": "movie-assistant-unit",
+          "runner": "pytest",
+          "report": "mcm-outcomes-movie-assistant-unit.xml",
+          "step": "Unit tests (incl. SC-004 token-leak scan)"
+        },
+        {
+          "target": "movie-assistant-golden",
+          "runner": "pytest",
+          "report": "mcm-outcomes-movie-assistant-golden.xml",
+          "step": "Golden-pair gate (cassette replay — keyless, drift-proof)"
+        }
+      ]
+    },
+    "app-ci/affected": {
+      "targets": [
+        {
+          "target": "nx-affected",
+          "runner": "jest",
+          "report": "mcm-outcomes-nx-affected.json",
+          "step": "nx affected — lint + typecheck + unit + web bundle budget (remote-cache-backed)",
+          "onMain": "not-run"
+        }
+      ]
+    },
+    "app-ci/mc-service-checks": {
+      "targets": [
+        {
+          "target": "mc-service-unit",
+          "runner": "cargo",
+          "report": "mc-service-unit.log",
+          "step": "Unit tests (--lib; no Mongo)"
+        }
+      ]
+    },
+    "app-ci/mc-service-checks-integration": {
+      "targets": [
+        {
+          "target": "mc-service-integration",
+          "runner": "cargo",
+          "report": "mc-service-integration.log",
+          "step": "mc-service integration tests (rust container → live replica-set Mongo + Keycloak)"
+        }
+      ]
+    },
+    "app-ci/dev-usage-integration": {
+      "targets": [
+        {
+          "target": "dev-usage",
+          "runner": "node-test",
+          "report": "dev-usage-integration.log",
+          "step": "Usage store integration tests (Postgres + PostgREST + Keycloak, torn down by the target)"
+        }
+      ]
+    },
+    "app-ci/app-e2e": {
+      "targets": [
+        {
+          "target": "agent-integration",
+          "runner": "pytest",
+          "report": "mcm-outcomes-agent-integration.xml",
+          "step": "Agent integration tests (live stack; skips escalate to failures)"
+        },
+        {
+          "target": "mcp-movie",
+          "runner": "pytest",
+          "report": "mcm-outcomes-mcp-movie.xml",
+          "step": "MCP integration suites (movie-mcp + spreadsheet-mcp + web-api-mcp; skips escalate to failures)"
+        },
+        {
+          "target": "mcp-spreadsheet",
+          "runner": "pytest",
+          "report": "mcm-outcomes-mcp-spreadsheet.xml",
+          "step": "MCP integration suites (movie-mcp + spreadsheet-mcp + web-api-mcp; skips escalate to failures)"
+        },
+        {
+          "target": "mcp-web-api",
+          "runner": "pytest",
+          "report": "mcm-outcomes-mcp-web-api.xml",
+          "step": "MCP integration suites (movie-mcp + spreadsheet-mcp + web-api-mcp; skips escalate to failures)"
+        },
+        {
+          "target": "mc-service-integration",
+          "runner": "cargo",
+          "report": "mc-service-integration.log",
+          "step": "mc-service integration tests (rust container → live replica-set Mongo + Keycloak)"
+        },
+        {
+          "target": "bff-integration",
+          "runner": "jest",
+          "report": "mcm-outcomes-bff-integration.json",
+          "step": "BFF integration tests (live BFF + Keycloak + Redis + Mongo)"
+        },
+        {
+          "target": "web-e2e",
+          "tier": "gate",
+          "runner": "playwright",
+          "report": "mcm-outcomes-web-e2e-gate.json",
+          "step": "Web E2E (Playwright container; host network → dev BFF) — GATE tier, blocking"
+        },
+        {
+          "target": "web-e2e",
+          "tier": "model-decision",
+          "runner": "playwright",
+          "report": "mcm-outcomes-web-e2e-model.json",
+          "step": "Web E2E (Playwright container) — MODEL tier, non-blocking"
+        },
+        {
+          "target": "maestro-agent-flows",
+          "runner": "maestro",
+          "report": "mcm-outcomes-maestro-agent-flows.tsv",
+          "step": "Run agent E2E flows on emulator"
+        }
       ]
     }
   }
