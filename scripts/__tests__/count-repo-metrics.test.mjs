@@ -622,6 +622,12 @@ describe('counting rule by kind', () => {
     assert.equal(kind({ 'frontend/mcm-app/tests/e2e/web/a.spec.ts': src }, 'playwright'), 5);
   });
 
+  test('Playwright helpers (any JS/TS test file under frontend/mcm-app/tests/e2e/, not only .spec.ts) follow the Playwright rule: a conditional skip in a fixture is not a test (user decision 2026-11-29)', () => {
+    const helper = "export const gate = () => {\n  test.skip(!process.env.AGENT_STACK, 'needs the agent stack');\n};\n";
+    const files = { 'frontend/mcm-app/tests/e2e/web/setup/agent-stack-gate.ts': helper, 'frontend/mcm-app/tests/e2e/web/fixtures/watch.ts': helper };
+    assert.deepEqual([kind(files, 'playwright'), kind(files, 'jest')], [0, 0]);
+  });
+
   test('pytest: def test_ and async def test_ at any indent, methods of class Test* included; parametrize does not multiply', () => {
     const src = [
       'import pytest',

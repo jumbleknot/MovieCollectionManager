@@ -187,7 +187,7 @@ numbers.
 
 1. **Given** a fixture for each kind, **When** the counter runs, **Then** each kind's count matches the rule in
    FR-030 to FR-038.
-2. **Given** commit `c514f05b`, **When** the counter runs, **Then** the total is 6231 (6165 before this feature) and the
+2. **Given** commit `c514f05b`, **When** the counter runs, **Then** the total is 6231 (6184 before this feature; first written 6165, corrected in T050) and the
    per-kind counts explain the difference.
 3. **Given** any existing flag, output or field of the counter, **Then** it is still present with the same meaning.
 

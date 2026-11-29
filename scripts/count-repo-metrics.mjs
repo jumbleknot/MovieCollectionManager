@@ -224,7 +224,9 @@ export function countMetrics(snapshot) {
   // (after indentation), so a declaration quoted in a comment or mid-line string is not a test.
   const testFiles = files.filter(isTest);
   const JS = /\.(m?[jt]sx?|cjs)$/;
-  const isPlaywright = (path) => path.startsWith('frontend/mcm-app/tests/e2e/') && path.endsWith('.spec.ts');
+  // Every JS/TS test file under the Playwright tree, helpers included (fixtures/, setup/): a conditional
+  // `test.skip(!x, …)` in a helper is a runtime gate, not a declaration (user decision 2026-11-29, T050).
+  const isPlaywright = (path) => path.startsWith('frontend/mcm-app/tests/e2e/');
   const isNodeTest = (path) => /^(scripts|infrastructure-as-code)\//.test(path) && /\.(mjs|cjs|js)$/.test(path);
   const jsFiles = testFiles.filter((path) => JS.test(path));
   // Playwright: test( / test.only( always; test.skip( / test.fixme( / test.fail( only when the first argument is a

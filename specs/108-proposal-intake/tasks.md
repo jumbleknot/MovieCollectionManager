@@ -367,12 +367,12 @@ here who approved and when:
   pre-existing JSON key still present with `jsTs = nodeTest + jest + playwright`.
   - **Scenarios covered**: US5-AC1, US5-AC3, FR-030 to FR-038
   - **Verify RED**: `node --test --test-name-pattern="counting rule by kind" scripts/__tests__/count-repo-metrics.test.mjs` → expected: failing — `byKind` undefined
-- [ ] T050 [US5] Implement the rule in `scripts/count-repo-metrics.mjs` (`testCases.byKind`, `isTest` gains
+- [x] T050 [US5] Implement the rule in `scripts/count-repo-metrics.mjs` (`testCases.byKind`, `isTest` gains
   `*_test.rego`; markdown column unchanged in shape).
   - **Verify GREEN**: `node --test scripts/__tests__/count-repo-metrics.test.mjs` → 0 failures; quickstart §1's
     `--rev c514f05b` command prints `6231` with maestro/rego/shell 47/9/2. A different total is a finding: record it
     and the per-kind split here, and stop to explain before continuing.
-  - **FINDING** 2026-11-29 (stopped here to ask the user; T050 not checked). Measured at `c514f05b`:
+  - **FINDING** 2026-11-29 (stopped and asked the user). Measured at `c514f05b`:
     - Before (the unchanged script, here and on `main`): **6184**, JS/TS 4685, not 6165/4666. The research's "before" matches a
       line-by-line grep, not the script: the old regex `(it|test)(\.each\([^)]*\))?…\(` lets `[^)]*` span lines, so the
       script already counted 19 of the 28 multi-line `it.each([` tables (those with no `)` inside) — 4685 − 4666 = 19.
@@ -383,6 +383,11 @@ here who approved and when:
       that are not `.spec.ts` (`web/fixtures/security-policy-watch.ts:121`, `web/setup/agent-stack-gate.ts:69`); the
       contract's "every other JS/TS test file" rule makes them Jest, which still counts them. Treating every JS/TS test
       file under `frontend/mcm-app/tests/e2e/` with the Playwright rule gives **6231** (jest 2132) — the spec's number.
+    - **Decision** (user, 2026-11-29): every JS/TS test file under `frontend/mcm-app/tests/e2e/` follows the Playwright rule
+      (a helper's conditional skip is not a test), and the old total is corrected to 6184 in spec.md, research R11,
+      contracts/counting-rule.md and T064. Test added first (RED `[0, 2]`: both helpers counted as Jest), then the rule.
+  - **GREEN observed**: `count-repo-metrics.test.mjs` 33/33; quickstart §1 prints **6231** with nodeTest 2331, jest 2132,
+    playwright 211, pytest 1151, rust 348, maestro/rego/shell **47/9/2**.
 
 ---
 
@@ -452,7 +457,7 @@ here who approved and when:
   - **Done when**: the skill says what `ready` shows for proposals and that a ready proposal is `status/needs-spec` +
     `type/proposal`.
 - [ ] T064 [P] Add the method note to `docs/MCM-Learnings.md` above the measurement table: the counting rule changed
-  in feature 108; at `c514f05b` the old method gives 6165 and the new 6231 (contracts/counting-rule.md).
+  in feature 108; at `c514f05b` the old method gives 6184 and the new 6231 (contracts/counting-rule.md; 6184 corrected from 6165 in T050).
   - **Done when**: the note is in place and no existing column is edited.
 - [ ] T065 [P] Edit `openwiki/process/spec-driven-development.md` (canonical): Stage 1 can now live in the backlog
   as a proposal; the stage hooks; close on merge.

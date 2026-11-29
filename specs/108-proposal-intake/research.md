@@ -117,9 +117,11 @@ arguments inside a retry loop the guard tests pin; the TSV is one line per flow 
 ## R11 — Counting rule
 
 **Decision**: [contracts/counting-rule.md](contracts/counting-rule.md). Measured at `c514f05b`: 54 `it.each` lines, 26
-of them counted today (single-line tables only); 20 `test.skip(` lines in Playwright specs, all conditional skips
-inside a test body, all counted today; 47 Maestro flows and 8 sub-flows; 9 Rego `test_` rules in 2 files; 2
-`*.test.sh` harnesses. Expected total 6165 → 6231.
+single-line and 28 spanning lines; 20 `test.skip(` lines under the Playwright tree (18 in specs, 2 in helpers), all
+conditional skips, all counted today; 47 Maestro flows and 8 sub-flows; 9 Rego `test_` rules in 2 files; 2
+`*.test.sh` harnesses. Expected total 6165 → 6231. **Corrected in T050** (2026-11-29): the script, unlike a
+line-by-line grep, already counts 19 of the 28 multi-line tables (its `[^)]*` spans lines), so the old method gives
+**6184**, not 6165; the new rule gives 6231, with Playwright helpers under the e2e tree following the Playwright rule.
 
 ## R12 — The count tasks are emitted only for proposal specs
 
