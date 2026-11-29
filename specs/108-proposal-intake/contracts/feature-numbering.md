@@ -40,5 +40,7 @@ the gate.
 - GREEN after: both propose `108`.
 - With `branch_prefix: team` set, a `team/1129-x` branch still counts (upstream behaviour kept).
 
-The PowerShell case runs where `pwsh` is on PATH (the dev container, and CI's `ubuntu-latest` image) and otherwise
-fails, never skips, so a missing shell cannot read as a pass.
+The PowerShell case runs where `pwsh` is on PATH and otherwise fails, never skips, so a missing shell cannot read as a
+pass. The dev container bakes pwsh; CI's `ubuntu-latest` image (`node:22-bookworm`) has none (measured on PR #1167,
+run 8772), so guardrails' `naming` job installs a version- and sha256-pinned PowerShell first
+(`scripts/ci-install-pwsh.sh`, the dev container's version; user decision 2026-11-29).

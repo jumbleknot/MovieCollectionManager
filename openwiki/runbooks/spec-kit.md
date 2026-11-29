@@ -3,9 +3,9 @@ type: Runbook
 title: "Spec Kit: this repository's customisations, and upgrading it"
 description: The one inventory of every way the repository changes or adds to GitHub Spec Kit — the tasks-template override carrying the doc-impact sweep, the required tests and the Verify RED / Verify GREEN checkpoint format it shows, the three registered local edits (the /speckit-tasks skill's and the Copilot tasks agent's "tests are required" rule, and /speckit-converge appending its tasks in that format), the project-owned /speckit-taskstoissues skill that sends tasks to the Forgejo backlog, the constitution, the git and agent-context extension hooks and MCM's three mcm hooks with their two project-owned skills (feature 108), the feature-numbering fix in the git extension's branch scripts, and the three CLI version pins — plus who owns which file, the order of preference for a new customisation, the guard that fails when any of them is lost or a Spec Kit-owned file is edited without being registered, its eighteen failure codes, the upgrade procedure, and the known gaps (/speckit-constitution, the frozen Copilot files).
 resource: docs/runbooks/spec-kit.md
-resource-sha256: 0b771d7f683907035d821bf9b087530050fe52cf0622d03982224c41450516e8
+resource-sha256: 3c250f607f3ccd58cc81d8c6504f8ad82326539101d2aaee3a980eecf88feb4e
 tags: [spec-kit, sdd, templates, guardrails, upgrade, runbook]
-timestamp: 2026-11-29T22:29:00.622Z
+timestamp: 2026-11-29T23:13:27.567Z
 ---
 
 # Spec Kit: this repository's customisations, and upgrading it
@@ -69,7 +69,9 @@ a core template.
 6. **Feature numbering ignores item branches** (feature 108): one line in each of the git extension's branch scripts
    (bash and PowerShell), marked `MCM local edit (feature 108)`, skips a branch name containing `/` when no scope
    prefix is configured, so `chore/1129-x` no longer makes the next feature 1130. No manifest lists extension files,
-   so the edit is registered in the gate's separate `EXTENSION_EDITS` list.
+   so the edit is registered in the gate's separate `EXTENSION_EDITS` list. Its behaviour test runs both script forms and fails, never skips,
+   without pwsh, so guardrails' `naming` job installs a version- and sha256-pinned PowerShell
+   (`scripts/ci-install-pwsh.sh`, the dev container's version, moved by Renovate with it).
 
 ## The guard
 

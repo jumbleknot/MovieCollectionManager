@@ -1,0 +1,73 @@
+{
+  "numFailedTests": 1,
+  "numPassedTests": 3,
+  "numPendingTests": 1,
+  "numTodoTests": 1,
+  "numTotalTests": 6,
+  "success": false,
+  "testResults": [
+    {
+      "name": "/workspace/jumbleknot/mcm/backend/bff/tests/integration/session.test.ts",
+      "status": "failed",
+      "message": "",
+      "assertionResults": [
+        {
+          "ancestorTitles": [
+            "suite"
+          ],
+          "fullName": "suite passes",
+          "status": "passed",
+          "title": "passes",
+          "failureMessages": []
+        },
+        {
+          "ancestorTitles": [
+            "suite"
+          ],
+          "fullName": "suite fails",
+          "status": "failed",
+          "title": "fails",
+          "failureMessages": [
+            "Error: expect(received).toBe(expected)"
+          ]
+        },
+        {
+          "ancestorTitles": [
+            "suite"
+          ],
+          "fullName": "suite skipped",
+          "status": "pending",
+          "title": "skipped",
+          "failureMessages": []
+        },
+        {
+          "ancestorTitles": [
+            "suite"
+          ],
+          "fullName": "suite todo",
+          "status": "todo",
+          "title": "todo",
+          "failureMessages": []
+        },
+        {
+          "ancestorTitles": [
+            "suite"
+          ],
+          "fullName": "suite each 1",
+          "status": "passed",
+          "title": "each 1",
+          "failureMessages": []
+        },
+        {
+          "ancestorTitles": [
+            "suite"
+          ],
+          "fullName": "suite each 2",
+          "status": "passed",
+          "title": "each 2",
+          "failureMessages": []
+        }
+      ]
+    }
+  ]
+}

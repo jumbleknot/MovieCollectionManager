@@ -461,6 +461,20 @@ here who approved and when:
     `-- --junitxml=${{ runner.temp }}/…`; each job gains one posting step before its digest; the rest is comments. No test
     command, selector, retry, timeout or exit-code change. Not measured locally: nx forwarding `--junitxml` to pytest (no
     uv/pytest here); PR A's own agent-gates run exercises the commands, and the reports are first read on `main`.
+- [x] T058a **PR A's first CI run** (run 8772, head `7f347858`): `guardrails / naming` failed on two causes, both fixed.
+  - **Cause 1**: `.gitignore`'s Playwright rule `test-results/` (and `*.log`) matched `scripts/lib/test-results/` and
+    `scripts/__tests__/fixtures/test-results/`, so the converters and their fixtures were never committed (local runs passed
+    on the untracked files). Fix: scoped `!` exceptions; `git status --ignored` over every touched path now shows only
+    `.specify/feature.json`.
+  - **Cause 2**: CI's `ubuntu-latest` (`node:22-bookworm`) has no `pwsh`, so the two pwsh cases of T051 failed (by design,
+    never skipped). **User decision 2026-11-29**: install a pinned PowerShell in CI. Added `scripts/ci-install-pwsh.sh`
+    (PWSH_VERSION v7.6.5 = the dev container's `POWERSHELL_VERSION`; sha256 `b34ab3b1…6844` read from the release's
+    UTF-16LE `hashes.sha256` and equal to the downloaded tarball's), `scripts/__tests__/ci-install-pwsh.test.mjs`
+    (9 cases offline over file://, incl. the CI pin = dev container pin; mutation RED: dropping the second-source check
+    fails exactly the disagreeing-release case), a `pwsh` entry in `refresh-pinned-sha256.mjs` (`--check` live: matches
+    its publisher), a Renovate manager (depName `PowerShell/PowerShell`, the Dockerfile's, so both move in one branch;
+    `check-version-pins` 47 pins, 0 unmanaged) and a naming-job step before the script tests. Verified for real: the
+    installer against the genuine 7.6.5 release, and inside `node:22-bookworm` (`pwsh -Command` ran).
 - [x] T059 [P] Document the close workflow's token order in `docs/runbooks/ci-diagnostics.md` "Write side": the run
   token first, then `CI_DIGEST_TOKEN` on 401/403 (research R8). Note that feature 051 measured the run token unable to
   write issues and BELAY 016 later measured it able, and that the first real close (its log names the token that

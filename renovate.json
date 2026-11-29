@@ -259,6 +259,22 @@
     {
       "customType": "regex",
       "description": [
+        "Keep the pinned PowerShell for CI current (feature 108). guardrails' naming job installs it with",
+        "scripts/ci-install-pwsh.sh so the feature-numbering test can run Spec Kit's PowerShell branch script;",
+        "the ubuntu-latest image has none. Same depName as the dev container's ARG POWERSHELL_VERSION, so both",
+        "move in ONE update branch, and ci-install-pwsh.test.mjs fails if they ever differ. This manager moves",
+        "PWSH_VERSION ONLY: a bump arrives with PWSH_SHA256_FOR naming the old version, so the installer and",
+        "renovate-workflow.guard.test.mjs fail it until `node scripts/refresh-pinned-sha256.mjs --write` has",
+        "hashed the new tarball and matched the release's hashes.sha256."
+      ],
+      "managerFilePatterns": ["/^scripts/ci-install-pwsh\\.sh$/"],
+      "matchStrings": ["PWSH_VERSION=(?<currentValue>v[\\d.]+)"],
+      "depNameTemplate": "PowerShell/PowerShell",
+      "datasourceTemplate": "github-releases"
+    },
+    {
+      "customType": "regex",
+      "description": [
         "Keep the pinned Maestro CLI version current. Item #224.",
         "WHAT WAS WRONG. The install step piped a fixed URL into bash with MAESTRO_VERSION unset, and",
         "that installer's own source branches on exactly that variable: unset means",

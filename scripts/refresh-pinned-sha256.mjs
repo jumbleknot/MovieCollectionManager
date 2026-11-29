@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Item #1127 — the (version, sha256) pins in the CI installers, verified against their publishers.
 //
-// FIVE INSTALLERS pin a downloaded binary by version AND sha256: Trivy, rustup-init, cargo-audit and,
-// since item #1147, Docker Compose and Maestro.
+// SIX INSTALLERS pin a downloaded binary by version AND sha256: Trivy, rustup-init, cargo-audit,
+// since item #1147 Docker Compose and Maestro, and since feature 108 PowerShell (guardrails' naming job).
 // Renovate moves the `*_VERSION` alone (its managers match nothing else), and the `*_SHA256_FOR` beside
 // the checksum names the version it was taken for — so a bump arrives RED until the checksum follows.
 // Before this script, following meant a human reading a hash off a release page and pasting it.
@@ -17,7 +17,8 @@
 //
 // Publishers: Trivy's `trivy_<v>_checksums.txt`; rustup's `rustup-init.sha256` beside the binary;
 // cargo-audit's release-asset `digest` from the GitHub releases API; Compose's `checksums.txt` and
-// Maestro's `checksums_sha256.txt`, each beside its release assets.
+// Maestro's `checksums_sha256.txt`, each beside its release assets; PowerShell's `hashes.sha256` (UTF-16LE,
+// `<SHA256> *<asset>`, measured 2026-11-29).
 //
 // Node built-ins only: guardrails runs this before any `pnpm install`.
 
@@ -35,6 +36,7 @@ const RUSTUP = 'https://static.rust-lang.org/rustup/archive';
 const RUSTSEC = 'https://github.com/rustsec/rustsec/releases/download';
 const COMPOSE = 'https://github.com/docker/compose/releases/download';
 const MAESTRO = 'https://github.com/mobile-dev-inc/maestro/releases/download';
+const PWSH = 'https://github.com/PowerShell/PowerShell/releases/download';
 
 /**
  * Every pinned (version, sha256) pair. `assets(version)` lists each checksum line with the URL of the
@@ -125,7 +127,29 @@ export const PINS = [
       return { MAESTRO_SHA256: checksumFileEntry(text, 'maestro.zip') };
     },
   },
+  {
+    name: 'pwsh',
+    file: 'scripts/ci-install-pwsh.sh',
+    version: 'PWSH_VERSION',
+    shaFor: 'PWSH_SHA256_FOR',
+    assets: (v) => [{
+      variable: 'PWSH_SHA256_LINUX_X64',
+      name: `powershell-${v.slice(1)}-linux-x64.tar.gz`,
+      url: `${PWSH}/${v}/powershell-${v.slice(1)}-linux-x64.tar.gz`,
+    }],
+    async published(v, io) {
+      // Hex case is normalised: checksumFileEntry accepts lowercase only.
+      const text = decodeUtf16Aware(await io.bytes(`${PWSH}/${v}/hashes.sha256`)).replace(/^\s*[0-9A-Fa-f]{64}/gm, (m) => m.toLowerCase());
+      return { PWSH_SHA256_LINUX_X64: checksumFileEntry(text, `powershell-${v.slice(1)}-linux-x64.tar.gz`) };
+    },
+  },
 ];
+
+/** A checksum file's text: UTF-16LE when it opens with that byte-order mark (PowerShell's), else UTF-8. */
+export function decodeUtf16Aware(bytes) {
+  const b = Buffer.from(bytes);
+  return b[0] === 0xff && b[1] === 0xfe ? b.subarray(2).toString('utf16le') : b.toString('utf8');
+}
 
 // ── Pure helpers ─────────────────────────────────────────────────────────────────────────────────
 

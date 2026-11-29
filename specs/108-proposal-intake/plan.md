@@ -28,7 +28,7 @@ helpers. Built-in report formats only (node:test reporters, pytest `--junitxml`,
 
 **Testing**: `node:test` (`node --test scripts/__tests__/*.test.mjs`, the guardrails `naming` step). Forge calls are
 unit-tested through injected `request`/`git` functions (BELAY's `createFeatureMerged` shape). The branch scripts are
-tested by running them in a scratch git repository (bash and `pwsh`, both on PATH here and on `ubuntu-latest`). Gate
+tested by running them in a scratch git repository (bash and `pwsh`; pwsh is on PATH in the dev container, and guardrails' `naming` job installs a pinned one: `ubuntu-latest` has none, measured on PR #1167, user decision 2026-11-29). Gate
 self-tests (`--selftest`) for the Spec Kit and digest-coverage gates. Live forge checks are the operator steps in
 [quickstart.md](quickstart.md) §4–§6, not CI.
 

@@ -190,6 +190,17 @@ jobs:
       # i.e. a guard test that was silently 0%-executed. Same false-green class this feature removes.
       # Unquoted glob on purpose: bash expands it, so this does not depend on the runner's Node having
       # `--test` glob support (and `node --test <dir>` does not discover `__tests__/`).
+      # Feature 108 (user decision 2026-11-29): scripts/__tests__/feature-numbering.test.mjs runs Spec Kit's PowerShell
+      # branch script and FAILS, never skips, without pwsh; this image has none (PR #1167, run 8772). A version-pinned,
+      # sha256-verified install (never a piped installer); the pin lives in scripts/ci-install-pwsh.sh, equal to the dev
+      # container's, and Renovate moves both. Invariant globalization lets pwsh start whether or not libicu is present.
+      - name: Install pwsh (pinned; Spec Kit's PowerShell branch script in the feature-numbering test)
+        run: |
+          bash scripts/ci-log-step.sh naming-install-pwsh bash -e /dev/stdin <<'CI_LOG_STEP'
+          bash scripts/ci-install-pwsh.sh "${{ runner.temp }}/pwsh"
+          echo "${{ runner.temp }}/pwsh" >> "$GITHUB_PATH"
+          echo "DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1" >> "$GITHUB_ENV"
+          CI_LOG_STEP
       - name: Script unit tests (scripts/__tests__ — the gate scripts' own guards)
         # Feature 108: the reporter flags only ADD a report (the collector's JSON lines, read by the outcomes step
         # below); `spec` to stdout keeps the log exactly as before. Node's flags go BEFORE the glob. The destination is
