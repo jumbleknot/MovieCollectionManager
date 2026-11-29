@@ -49,6 +49,14 @@ description: "Task list template for feature implementation"
   number them in sequence with the rest. And every real test task keeps the Verify RED / Verify
   GREEN fields shown in the User Story 1 sample (constitution "TDD Checkpoint Format"): the sample
   tasks go, the format stays.
+
+  CONDITIONAL (project override, feature 108): the two blocks marked `proposal-only` (the
+  **Record the test baseline** task in Phase 1 and the **Record the test count** task before
+  **Open the PR**) are kept ONLY when the spec's **Input** line names `Proposal #<n>` (a spec
+  picked up from a backlog proposal). Then keep both tasks, numbered in sequence, without the
+  marker comments. Otherwise DROP both blocks entirely: a spec not from a proposal gets no count
+  task. For a proposal spec, the **Open the PR** task also titles each PR with `[Partial Feature]`
+  or, for the PR that completes the feature, `[Full Feature]`.
   See docs/runbooks/spec-kit.md for every way this repository customises Spec Kit.
   ============================================================================
 -->
@@ -75,6 +83,14 @@ description: "Task list template for feature implementation"
     Each hit needing a change becomes its own task in the Polish phase, naming the file.
     Dated records ("measured on …", incident logs, version history) are history: "no change".
   -->
+<!-- proposal-only: begin — keep only when the spec's Input line names `Proposal #<n>`; otherwise drop this block -->
+- [ ] T00X **Record the test baseline** (feature 108, FR-027). Before the first code task, run
+  `node scripts/backlog.mjs record-tests --spec specs/[###-feature-name] --point baseline` and record the count and the
+  commit it prints in this task. It comments the baseline on the proposal the spec came from. When that issue is not an
+  open proposal, nothing is posted and that is not a failure. On a non-zero exit (3 credential, 4 authorisation,
+  5 transport), record the counts and the exit code here, say so, and continue: the closing comment's count comes from
+  CI, not from this task.
+<!-- proposal-only: end -->
 
 ---
 
@@ -190,13 +206,24 @@ Examples of foundational tasks (adjust based on your project):
 - [ ] TXXX [P] Additional unit tests (if requested) in tests/unit/
 - [ ] TXXX Security hardening
 - [ ] TXXX Run quickstart.md validation
+<!-- proposal-only: begin — keep only when the spec's Input line names `Proposal #<n>`; otherwise drop this block -->
+- [ ] TXXX **Record the test count** (feature 108, FR-027), after the last code commit and immediately before opening
+  the PR: run `node scripts/backlog.mjs record-tests --spec specs/[###-feature-name] --point close-out` and record the
+  count, the delta since the merge base and the exit code in this task. When the issue is not an open proposal, nothing
+  is posted and that is not a failure. On a non-zero exit, record the counts and the exit code here, say so, and continue
+<!-- proposal-only: end -->
 - [ ] TXXX **Open the PR** from a real branch (`git push origin HEAD:<branch>`, per
-  `docs/runbooks/ci-diagnostics.md`). Tick this task in the branch's LAST commit and quote the
+  `docs/runbooks/ci-diagnostics.md`). For a spec from a proposal, end the title with `[Partial Feature]`, or with
+  `[Full Feature]` on the PR that completes the feature: only a merged `[Full Feature]` PR closes the proposal, and
+  `scripts/forge-pr.mjs open` refuses that title while any task above is unchecked (this task and `(after merge)` tasks
+  are exempt). Tick this task in the branch's LAST commit and quote the
   branch, the PR number and that commit's sha. **CI evidence is never recorded here**: a file cannot
   hold the CI result of the commit that contains it, and a commit added to record it is a new head
   that reruns every required job (app-e2e included, as its paths filter compares the whole PR with
   `main`). The run ids, the `ci-status.mjs` verdict and the merge sha go in the PR's closing comment
   and in each backlog item's closing comment, posted with `MCM_FORGE_ISSUE_TOKEN` (the `git credential fill` token answers 403)
+- [ ] TXXX (after merge) Any step that can only happen once the PR has merged (an operator run, a cleanup). Mark it
+  `(after merge)` in its first line, so `forge-pr.mjs open` does not count it against a `[Full Feature]` title
 
 ---
 

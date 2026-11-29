@@ -560,3 +560,38 @@ test('--selftest exercises the hook and extension failures', () => {
   assert.equal(rc, 0, out);
   for (const code of ['hook-lost', 'hook-unregistered', 'extension-lost', 'extension-unregistered', 'extension-changed']) assert.match(out, new RegExp(code));
 });
+
+// ── Feature 108 (FR-026, FR-016b; research R12): the tasks-template override's count tasks and PR-title rule ────────
+//
+// The two count tasks (BELAY's record-tests baseline and close-out) are emitted ONLY for a spec whose Input line names
+// `Proposal #<n>`: they sit in one marked block that /speckit-tasks is told to drop otherwise, so a non-proposal
+// tasks.md is unchanged (US4-AC3). They are conditional, so they are not required markers of the gate.
+
+const REAL_OVERRIDE = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', OVERRIDE), 'utf8');
+
+test('count tasks: the override keeps the sweep and TDD markers', () => {
+  assert.ok(REAL_OVERRIDE.includes('**Doc-impact sweep**'));
+  assert.ok(REAL_OVERRIDE.includes('**Verify RED**') && REAL_OVERRIDE.includes('**Verify GREEN**'));
+});
+
+test('count tasks: both live in blocks marked "only when the spec\'s Input line names `Proposal #<n>`", with the record-tests commands', () => {
+  const blocks = [...REAL_OVERRIDE.matchAll(/<!-- proposal-only: begin[\s\S]*?-->([\s\S]*?)<!-- proposal-only: end -->/g)].map((m) => m[0]);
+  assert.equal(blocks.length, 2, 'one block in Phase 1, one before Open the PR');
+  for (const b of blocks) assert.ok(b.includes("only when the spec's Input line names `Proposal #<n>`"), b.slice(0, 120));
+  assert.match(blocks[0], /\*\*Record the test baseline\*\*[\s\S]*record-tests --spec specs\/\[###-feature-name\] --point baseline/);
+  assert.match(blocks[1], /\*\*Record the test count\*\*[\s\S]*record-tests --spec specs\/\[###-feature-name\] --point close-out/);
+  assert.ok(!REAL_OVERRIDE.replace(/<!-- proposal-only: begin[\s\S]*?<!-- proposal-only: end -->/g, '').includes('record-tests'), 'no count task outside the blocks');
+});
+
+test('count tasks: the instruction comment tells /speckit-tasks to keep the blocks only for a proposal spec', () => {
+  const instructions = REAL_OVERRIDE.slice(0, REAL_OVERRIDE.indexOf('## Phase 1'));
+  assert.match(instructions, /proposal-only/);
+  assert.match(instructions, /Proposal #<n>/);
+});
+
+test('count tasks: the Open the PR sample names [Partial Feature] / [Full Feature] for proposal specs, and a post-merge sample is marked (after merge)', () => {
+  const polish = REAL_OVERRIDE.slice(REAL_OVERRIDE.indexOf('## Phase N: Polish'));
+  assert.match(polish, /^- \[ \] TXXX \*\*Open the PR\*\*/m);
+  assert.ok(polish.includes('[Partial Feature]') && polish.includes('[Full Feature]'));
+  assert.match(polish, /^- \[ \] TXXX \(after merge\)/m);
+});

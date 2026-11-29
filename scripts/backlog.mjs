@@ -19,10 +19,13 @@
 //   - `labels=<unknown-name>` is SILENTLY IGNORED and returns the UNFILTERED set — so a typo reads as
 //     "matched everything". Every label and milestone name is resolved locally first, and refused here.
 
+import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 
 import { redactForPublication } from './ci-digest-redact.mjs';
 import { forgeEndpoint, stripControlChars } from './ci-status.mjs';
+import { countTestDeclarations } from './count-repo-metrics.mjs';
+import { findProposalNumbers } from './lib/proposal-marker.mjs';
 import { join } from 'node:path';
 import {
   STAGE_LABELS, StageError, TrailerError, checkTransition, readTrailers, renderTrailer, stageFromLabels,
@@ -560,6 +563,11 @@ const HELP = `backlog.mjs — the agent-driven backlog on this repository's forg
         posts the stage comment with its machine-readable trailer FIRST, then swaps only the stage label. Never
         closes. Idempotent: a re-run says "already <stage>", and after a failure between the comment and the label
         it completes the label without a second comment. Refusals exit 2 and write nothing.
+    record-tests --spec specs/NNN-slug --point <baseline|close-out> [--json]
+        The tasks template's count tasks (proposal specs only): print the test declarations at the committed HEAD (and,
+        at close-out, at the merge base with origin/main) BEFORE any forge call, then comment them on the proposal the
+        spec's Input line names. Not from a proposal, two proposals, or not an open proposal: says why, posts nothing,
+        exit 0. Never changes a label or a stage.
 
   Exit codes: 0 ok · 1 unexpected · 2 usage/validation · 3 missing credential · 4 authorization · 5 transport
 
@@ -1008,6 +1016,55 @@ const COMMANDS = {
     if (from !== null) await c.call(`${c.R}/issues/${n}/labels/${idOf(STAGE_LABELS[from])}`, { method: 'DELETE' });
     await c.call(`${c.R}/issues/${n}/labels`, { method: 'POST', body: { labels: [idOf(STAGE_LABELS[target])] } });
     done(ours ? `move to ${target} completed (the stage comment was already posted)` : `moved to ${target}`);
+  },
+
+  /**
+   * The tasks template's two count tasks (feature 108; contracts/backlog-cli.md "record-tests"; BELAY cdaf325's verb,
+   * counting with count-repo-metrics.mjs's countTestDeclarations): count the test declarations at the committed HEAD
+   * (and, at close-out, at the merge base with origin/main, so tests other merges added are not counted), print them,
+   * and comment them on the proposal the spec came from. The counts are printed in EVERY case, before any forge call.
+   * No marker, two, or an issue that is not an open proposal: it says why, posts nothing, and exits 0. A forge failure
+   * keeps its exit code (3, 4, 5): the template task records it and implementation continues. Never touches a label.
+   */
+  async 'record-tests'(opts) {
+    if (!['baseline', 'close-out'].includes(opts.point)) {
+      throw new BacklogError(`record-tests needs --point baseline or --point close-out (got ${JSON.stringify(opts.point ?? '')})`, EXIT.usage);
+    }
+    const spec = normalizeSpecDir(opts.spec);
+    const git = (args) => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    const count = (rev) => countTestDeclarations({ root: process.cwd(), rev });
+    const byKind = (c) => Object.entries(c.byKind).map(([k, v]) => `${k} ${v}`).join(', ');
+    const head = git(['rev-parse', 'HEAD']);
+    const branch = git(['rev-parse', '--abbrev-ref', 'HEAD']);
+    const at = count(head);
+    emit(`test declarations at ${head.slice(0, 7)}: ${at.total} (${byKind(at)})`);
+    let delta = null;
+    let base = null;
+    if (opts.point === 'close-out') {
+      let upstream = 'origin/main';
+      try { upstream = git(['symbolic-ref', '--short', 'refs/remotes/origin/HEAD']); } catch { /* no origin/HEAD: origin/main */ }
+      base = git(['merge-base', 'HEAD', upstream]);
+      const then = count(base);
+      delta = at.total - then.total;
+      emit(`test declarations at the merge base ${base.slice(0, 7)} with ${upstream}: ${then.total} (${delta >= 0 ? '+' : ''}${delta})`);
+    }
+    const nothing = (why) => emit(`${why}; nothing posted`);
+    const specFile = join(spec, 'spec.md');
+    if (!existsSync(specFile)) return void nothing(`${specFile} does not exist in this working tree`);
+    const numbers = findProposalNumbers(readFileSync(specFile, 'utf8'));
+    if (numbers.length === 0) return void nothing('not from a proposal (no Proposal #<n> on the spec\'s Input line)');
+    if (numbers.length > 1) return void nothing(`the spec's Input line names more than one proposal (${numbers.map((x) => `#${x}`).join(', ')})`);
+    const c = connect({ write: true, intendedRepo: opts.repo });
+    const item = (await c.call(`${c.R}/issues/${numbers[0]}`)).data;
+    const names = labelNames(item);
+    if (item.pull_request || !names.includes(PROPOSAL_LABEL)) return void nothing(`item #${numbers[0]} is not a proposal`);
+    if (names.includes(BOT_MANAGED_LABEL)) return void nothing(`item #${numbers[0]} is bot-managed`);
+    if (item.state !== 'open') return void nothing(`proposal #${numbers[0]} is not open`);
+    const body = opts.point === 'baseline'
+      ? `Test baseline at ${head.slice(0, 7)} on branch \`${branch}\`: ${at.total} test declarations (${byKind(at)}; counted by \`scripts/count-repo-metrics.mjs\`).`
+      : `Test count at ${head.slice(0, 7)} on branch \`${branch}\`: ${at.total} test declarations (${delta >= 0 ? '+' : ''}${delta} since the merge base ${base.slice(0, 7)}; ${byKind(at)}; counted by \`scripts/count-repo-metrics.mjs\`).`;
+    await c.call(`${c.R}/issues/${numbers[0]}/comments`, { method: 'POST', body: { body } });
+    emit(`posted on proposal #${numbers[0]}`);
   },
 
   async 'validate-form'() {

@@ -175,3 +175,97 @@ describe('stage: in engineering (US2; the after_plan hook)', () => {
     assert.deepEqual(r.writes, []);
   });
 });
+
+// ── record-tests (feature 108; contracts/backlog-cli.md "record-tests"; FR-027) ──────────────────────────────────────
+//
+// The tasks template's two count tasks, kept only for a proposal spec. Counts are printed BEFORE any forge call, so a
+// forge failure still leaves the numbers in the task; nothing is posted unless the Input line names exactly one open
+// proposal; a label is never touched. Run in scratch git repositories (a fake origin; the forge is stubbed).
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const gitIn = (cwd, ...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', ...args], { cwd, encoding: 'utf8' }).trim();
+
+function countRepo(input) {
+  const root = mkdtempSync(join(tmpdir(), 'record-tests-'));
+  gitIn(root, 'init', '--quiet', '--initial-branch', 'main');
+  gitIn(root, 'remote', 'add', 'origin', 'http://forge.example:3000/o/r.git');
+  mkdirSync(join(root, 'scripts', '__tests__'), { recursive: true });
+  writeFileSync(join(root, 'scripts', '__tests__', 'a.test.mjs'), "test('a', () => {});\ntest('b', () => {});\n");
+  gitIn(root, 'add', '-A'); gitIn(root, 'commit', '--quiet', '-m', 'base');
+  gitIn(root, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
+  gitIn(root, 'checkout', '--quiet', '-b', '108-x');
+  mkdirSync(join(root, 'specs', '108-x'), { recursive: true });
+  writeFileSync(join(root, 'specs', '108-x', 'spec.md'), `# Spec\n\n**Input**: ${input}\n`);
+  writeFileSync(join(root, 'scripts', '__tests__', 'b.test.mjs'), "test('c', () => {});\n");
+  gitIn(root, 'add', '-A'); gitIn(root, 'commit', '--quiet', '-m', 'feature');
+  return { root, head: gitIn(root, 'rev-parse', 'HEAD'), cleanup: () => rmSync(root, { recursive: true, force: true }) };
+}
+async function inRepo(repo, argv, route, opts) {
+  const was = process.cwd();
+  process.chdir(repo.root);
+  try { return await runBacklog(argv, route, opts); } finally { process.chdir(was); }
+}
+const recordForge = (issueAt = proposal('status/in-engineering')) => stageForge(issueAt).route;
+
+describe('record-tests', () => {
+  test('baseline: prints the count at HEAD, then posts it on the one open proposal; no label is touched', async () => {
+    const repo = countRepo('Proposal #42: Proposal: Import');
+    try {
+      const f = stageForge(proposal('status/spec-in-progress'));
+      const r = await inRepo(repo, ['record-tests', '--spec', 'specs/108-x', '--point', 'baseline'], f.route);
+      assert.equal(r.code, 0, r.out);
+      assert.match(r.out.split('\n')[0], new RegExp(`^test declarations at ${repo.head.slice(0, 7)}: 3 \\(`));
+      assert.deepEqual(r.writes.map((w) => `${w.method} ${w.path.replace(/^\/repos\/[^/]+\/[^/]+/, '')}`), ['POST /issues/42/comments']);
+      assert.match(f.state.comments.at(-1).body, new RegExp(`^Test baseline at ${repo.head.slice(0, 7)} on branch \`108-x\`: 3 test declarations \\(`));
+    } finally { repo.cleanup(); }
+  });
+
+  test('close-out: also the count at the merge base with origin/main, and the delta', async () => {
+    const repo = countRepo('Proposal #42: Proposal: Import');
+    try {
+      const f = stageForge(proposal('status/in-engineering'));
+      const r = await inRepo(repo, ['record-tests', '--spec', 'specs/108-x', '--point', 'close-out'], f.route);
+      assert.equal(r.code, 0, r.out);
+      assert.match(r.out, /test declarations at the merge base [0-9a-f]{7} with origin\/main: 2 \(\+1\)/);
+      assert.match(f.state.comments.at(-1).body, /: 3 test declarations \(\+1 since the merge base [0-9a-f]{7}/);
+    } finally { repo.cleanup(); }
+  });
+
+  for (const [why, input, issueAt, re] of [
+    ['not from a proposal', 'User description: "plain"', null, /not from a proposal/],
+    ['two proposals', 'Proposal #42: a and Proposal #43: b', null, /more than one proposal/],
+    ['not an open proposal', 'Proposal #42: a', proposal('status/in-engineering', { state: 'closed' }), /not open/],
+    ['not a proposal at all', 'Proposal #42: a', issue(42, ['type/bug']), /not a proposal/],
+  ]) {
+    test(`${why}: the counts are printed, nothing is posted, exit 0`, async () => {
+      const repo = countRepo(input);
+      try {
+        const r = await inRepo(repo, ['record-tests', '--spec', 'specs/108-x', '--point', 'baseline'], recordForge(issueAt ?? undefined));
+        assert.equal(r.code, 0, r.out);
+        assert.match(r.out, /test declarations at [0-9a-f]{7}: 3/);
+        assert.match(r.out, re);
+        assert.match(r.out, /nothing posted/);
+        assert.deepEqual(r.writes, []);
+      } finally { repo.cleanup(); }
+    });
+  }
+
+  test('a forge failure keeps its exit code (5 transport, 4 authorisation), after the counts were printed', async () => {
+    const repo = countRepo('Proposal #42: a');
+    try {
+      const down = await inRepo(repo, ['record-tests', '--spec', 'specs/108-x', '--point', 'baseline'], () => ({ transport: true }));
+      assert.equal(down.code, 5, down.out);
+      assert.match(down.out, /test declarations at [0-9a-f]{7}: 3/);
+      const refused = await inRepo(repo, ['record-tests', '--spec', 'specs/108-x', '--point', 'baseline'], () => ({ status: 403 }));
+      assert.equal(refused.code, 4, refused.out);
+    } finally { repo.cleanup(); }
+  });
+
+  test('--point other than baseline or close-out, or a bad --spec, is exit 2', async () => {
+    assert.equal((await runBacklog(['record-tests', '--spec', SPEC, '--point', 'middle'], recordForge())).code, 2);
+    assert.equal((await runBacklog(['record-tests', '--spec', 'docs/x', '--point', 'baseline'], recordForge())).code, 2);
+  });
+});

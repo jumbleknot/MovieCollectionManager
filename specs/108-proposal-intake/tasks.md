@@ -331,23 +331,23 @@ here who approved and when:
 
 **Independent Test**: quickstart.md §3.
 
-- [ ] T045 [US4] Test in `scripts/__tests__/check-speckit-overrides.test.mjs`: the override still carries the sweep and
+- [x] T045 [US4] Test in `scripts/__tests__/check-speckit-overrides.test.mjs`: the override still carries the sweep and
   TDD markers, and its count-task block is marked "only when the spec's Input line names `Proposal #<n>`"; the
   **Open the PR** sample names `[Partial Feature]` / `[Full Feature]` for proposal specs.
   - **Scenarios covered**: US4-AC3, FR-026
   - **Verify RED**: `node --test --test-name-pattern="count tasks" scripts/__tests__/check-speckit-overrides.test.mjs` → expected: failing — marker absent
-- [ ] T046 [US4] Edit `.specify/templates/overrides/tasks-template.md`: add BELAY's two count-task samples inside a
+- [x] T046 [US4] Edit `.specify/templates/overrides/tasks-template.md`: add BELAY's two count-task samples inside a
   conditional block (research R12), the PR-title rule, and the instruction comment; the Polish sample's PR task
   starts `**Open the PR**` and any post-merge sample task is marked `(after merge)` (FR-016b); the fork-point header
   is unchanged.
   - **Verify GREEN**: `node --test scripts/__tests__/check-speckit-overrides.test.mjs` → 0 failures; `node scripts/check-speckit-overrides.mjs` → pass
-- [ ] T047 [P] [US4] Test `record-tests` in `scripts/__tests__/backlog-stage.test.mjs` (`describe('record-tests')`):
+- [x] T047 [P] [US4] Test `record-tests` in `scripts/__tests__/backlog-stage.test.mjs` (`describe('record-tests')`):
   prints the counts before any forge call; at close-out also the merge-base count and delta; not from a proposal, two
   proposals, or not an open proposal → nothing posted, exit 0; a forge failure keeps exit 3/4/5; never changes a label
   (contracts/backlog-cli.md "record-tests").
   - **Scenarios covered**: FR-027, US4-AC2
   - **Verify RED**: `node --test --test-name-pattern="record-tests" scripts/__tests__/backlog-stage.test.mjs` → expected: failing — `unknown command: record-tests`
-- [ ] T048 [US4] Add `record-tests` to `scripts/backlog.mjs` (BELAY `cdaf325` logic, counting with T038's
+- [x] T048 [US4] Add `record-tests` to `scripts/backlog.mjs` (BELAY `cdaf325` logic, counting with T038's
   `countTestDeclarations`), and its help text.
   - **Verify GREEN**: `node --test --test-name-pattern="record-tests" scripts/__tests__/backlog-stage.test.mjs` → expected: 0 failures; then the whole file passes
 
