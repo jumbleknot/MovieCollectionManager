@@ -3,10 +3,10 @@ type: Runbook
 title: E2E testing (BFF container modes & flakiness diagnosis)
 description: The three BFF-fronting modes for end-to-end tests (Metro dev, dev-container HTTP, prod-container HTTPS), the CI integration-tier gate with its per-suite skip-escalation flags, the two agent-test tiers that decide what blocks a merge, the security-policy walk that only the browser can see, why the dev-container run is the deterministic baseline for flaky-vs-broken triage, and the shared-state, instrument and Playwright-image-pin traps that make a green run prove less than it looks.
 resource: docs/runbooks/e2e-testing.md
-resource-sha256: 1c5ceebb8065d5b4b7e75861209b3ff6b7eb8bca6a3369e8e1a2b4d070d49db4
+resource-sha256: 40012c5cdb889ef7b3a57a4f5f72dc18639e97bcdf1471ae3ff5bbfd2e2f0b28
 tags: [e2e, testing, playwright, ci, flakiness, runbook, integration, keycloak, backups]
 generated: { by: "openwiki/0.7.1", at: "2026-11-07T19:55:04.696Z" }
-timestamp: 2026-11-25T01:11:36.025Z
+timestamp: 2026-11-29T19:44:18.961Z
 ---
 
 # E2E testing (BFF container modes & flakiness diagnosis)
@@ -419,6 +419,9 @@ For mobile-specific tunneling and APK-rebuild decisions, see
   (3) A local subset pass is not evidence about a change to a shared hook — a fix that passed
   6/6 unit tests and 5/5 E2E produced 28 and 26 failures in the full CI suite because it exercised
   three spec files in isolation while the regression only appears under full concurrency.
+- **In a pipe, `pnpm nx run <target>` prints only Nx's own summary — the test counts never show.**
+  Pass `--output-style=static`. `rtk proxy` is not the fix, and it turns RTK's compression off.
+  Measured in BELAY on 2026-11-29.
 - **Nothing type-checks `tests/e2e/**` — a clean `typecheck` is not evidence about a spec.**
   `frontend/mcm-app/tsconfig.json` excludes `tests/e2e` (and `tests/load`, `tests/web-e2e`), and the
   `lint` target (`eslint .` since spec 097) lints them but checks no types. Verified by planting a type error in a spec and watching

@@ -413,6 +413,15 @@ container**, and `main` went red on a docs-and-uv merge. Two things follow:
 
 Every one of these produced a confident, wrong answer, and every one was checkable in seconds.
 
+- **IN A PIPE, `pnpm nx run <target>` PRINTS ONLY NX'S OWN SUMMARY — the test counts never show.**
+  In Nx's default output style, a piped run prints the run summary ("Re-run with
+  --output-style=static to inline logs", the duration, the cache line) and not the task's own
+  output, so `| tail` or a grep for the runner's pass/fail line finds nothing and reads like a run
+  with no tests. Pass `--output-style=static`. `rtk proxy` is not the fix, and it turns RTK's
+  compression off: under RTK the same run with `--output-style=static` keeps every test-count line.
+  Measured in BELAY on 2026-11-29 (its `openwiki/gotchas/instrument-traps.md`), where it had first
+  been blamed on RTK.
+
 - **NOTHING TYPE-CHECKS `tests/e2e/**` — a clean `typecheck` is not evidence about a spec.**
   `frontend/mcm-app/tsconfig.json` carries `exclude: ["tests/e2e", "tests/load", "tests/web-e2e"]`, and
   the `lint` target (`eslint .` since spec 097) lints them but checks no types. Verified 2026-09-26 the way this section demands — by
