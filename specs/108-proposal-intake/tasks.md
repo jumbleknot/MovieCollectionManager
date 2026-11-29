@@ -16,7 +16,7 @@ path (AGENTS.md instrument trap). Pass `--output-style=static` to any `pnpm nx r
 
 **Not from a proposal**: this spec's Input line names no proposal, so the two count tasks are omitted (spec A11).
 
-**Delivery**: PR A `[Partial Feature]` = Phases 1–10 (ends with T068, open PR A). PR B `[Full Feature]` =
+**Delivery**: PR A `[Partial Feature]` = Phases 1–10 (ends with T069, open PR A). PR B `[Full Feature]` =
 Phases 11–12. No merge without asking the user.
 
 **Scenario ids**: `US<n>-AC<m>` is acceptance scenario m of user story n in spec.md; `EC` is an Edge Case bullet.
@@ -55,20 +55,20 @@ Phases 11–12. No merge without asking the user.
     file is written, now untracked).
   - `docs/runbooks/devcontainer.md:1052`, `openwiki/process/spec-driven-development.md:90`,
     `docs/runbooks/spec-kit.md:65` (hand resolution without `pwsh`): no change, history of the no-`pwsh` fallback; the
-    new resolver is added as its own inventory row → T060.
+    new resolver is added as its own inventory row → T061.
   - `scripts/__tests__/fixtures/cc-usage/README.md:17-18`: no change, fixture data.
-  - `.claude/skills/forgejo-issues/SKILL.md:14,55,64,84` (`ready`, `status/needs-spec`, `validate-form`) → T062.
+  - `.claude/skills/forgejo-issues/SKILL.md:14,55,64,84` (`ready`, `status/needs-spec`, `validate-form`) → T063.
   - `docs/runbooks/backlog.md:18,25,27,76,82,88,91` (ready, setup-labels "ten of them", label table, item form,
-    validate-form) → T059.
-  - `openwiki/runbooks/backlog.md:19,132,145,147` → refreshed in T065.
+    validate-form) → T060.
+  - `openwiki/runbooks/backlog.md:19,132,145,147` → refreshed in T066.
   - `docs/runbooks/doc-drift.md:72,79`, `openwiki/runbooks/doc-drift.md:51`: no change, the procedure is unchanged.
-  - `AGENTS.md:8` (`forge-pr.mjs open`): no change, the gate's rule is unchanged; the refusal is documented → T061.
-  - `docs/runbooks/ci-diagnostics.md:1107`, `openwiki/runbooks/ci-diagnostics.md:601` → T061, refreshed in T065.
+  - `AGENTS.md:8` (`forge-pr.mjs open`): no change, the gate's rule is unchanged; the refusal is documented → T062.
+  - `docs/runbooks/ci-diagnostics.md:1107`, `openwiki/runbooks/ci-diagnostics.md:601` → T062, refreshed in T066.
   - `.claude/skills/speckit-git-feature/SKILL.md:66-69`, `.github/agents/speckit.git.feature.agent.md:49-52`,
     `.specify/extensions/git/README.md:116,118`, `.specify/extensions/git/commands/speckit.git.feature.md:60-63`: no
     change, the invocation is unchanged.
-  - `docs/runbooks/spec-kit.md:62` → T060 (inventory rows for the numbering fix, hooks, skills).
-  - `docs/MCM-Learnings.md:574,579,585` → T063 (method note).
+  - `docs/runbooks/spec-kit.md:62` → T061 (inventory rows for the numbering fix, hooks, skills).
+  - `docs/MCM-Learnings.md:574,579,585` → T064 (method note).
   - every `extensions.yml` hit is generic Spec Kit skill text: no change.
 
 ---
@@ -76,6 +76,12 @@ Phases 11–12. No merge without asking the user.
 ## Phase 2: Foundational (blocking prerequisites)
 
 **Purpose**: the shared libraries every story uses. No story work starts before T013.
+
+**Gate: test approval (constitution "Test-Driven Development": test cases written, then user approval, then tests
+fail).** Before T006, the user approves the test tasks in this file (every task with a **Verify RED** field). Record
+here who approved and when:
+
+- [ ] **Test tasks approved by the user**: _date, and any changes requested_
 
 - [ ] T006 [P] Test the trailer library against BELAY's fixtures in `scripts/__tests__/stage-trailer.test.mjs` (copy
   BELAY's test at `cdaf325`, fixing paths): render, parse, read latest/withdrawn/warnings, `stageFromLabels`,
@@ -185,10 +191,10 @@ Phases 11–12. No merge without asking the user.
 - [ ] T027 [US1] Write `.claude/skills/speckit-mcm-spec-stage/SKILL.md` (contracts/backlog-cli.md "stage hook";
   project-owned front matter naming its registration) and `.claude/skills/speckit-mcm-feature-dir/SKILL.md`.
   - **Verify GREEN**: `node --test scripts/__tests__/speckit-mcm-skills.guard.test.mjs` → expected: 0 failures
-- [ ] T028 [US1] Register the `after_specify` hook (`extension: mcm`, `speckit.mcm.spec-stage`, mandatory,
-  priority 20) in `.specify/extensions.yml`.
-  - **Done when**: `node scripts/check-speckit-overrides.mjs --selftest && node scripts/check-speckit-overrides.mjs`
-    passes on the real tree only after T030 adds the other two hooks; run it there.
+- [ ] T028 [US1] Register all three `mcm` hooks in `.specify/extensions.yml` (contracts/backlog-cli.md): the
+  spec-stage hook under `after_specify` and `after_plan`, and the feature-dir hook under `before_plan`, each
+  mandatory, priority 20.
+  - **Verify GREEN**: `node scripts/check-speckit-overrides.mjs --selftest && node scripts/check-speckit-overrides.mjs` → expected: both pass on the real tree
 
 **Checkpoint**: US1 works offline-tested; live check is quickstart §4 after PR A merges.
 
@@ -204,9 +210,10 @@ Phases 11–12. No merge without asking the user.
   spec-in-progress → in-engineering are allowed for `backlog.mjs`; ready → in-engineering is refused.
   - **Scenarios covered**: US2-AC3, US2-AC4, EC "stage move outside the table"
   - **Verify RED**: mutation RED — remove `'in-engineering'` from the verb's allowed targets in `scripts/backlog.mjs`, run `node --test scripts/__tests__/backlog-stage.test.mjs` → expected: 2 failing; revert
-- [ ] T030 [US2] Register the `after_plan` spec-stage hook and the `before_plan` feature-dir hook in
-  `.specify/extensions.yml` (contracts/backlog-cli.md).
-  - **Verify GREEN**: `node scripts/check-speckit-overrides.mjs --selftest && node scripts/check-speckit-overrides.mjs` → expected: both pass; and `node --test scripts/__tests__/backlog-stage.test.mjs` → 0 failures
+- [ ] T030 [US2] Confirm the in-engineering path end to end with no new code: T024's verb allows both moves, T028
+  registered the `after_plan` and `before_plan` hooks, and T013's resolver finds the folder from the branch. If any
+  T029 case fails, fix it in `scripts/backlog.mjs`.
+  - **Verify GREEN**: `node --test scripts/__tests__/backlog-stage.test.mjs scripts/__tests__/feature-dir.test.mjs` → expected: 0 failures; `node scripts/check-speckit-overrides.mjs` → pass
 
 **Checkpoint**: US1 + US2 complete offline.
 
@@ -235,13 +242,15 @@ Phases 11–12. No merge without asking the user.
   - **Verify RED**: `node --test scripts/__tests__/feature-merged.test.mjs` → expected: fails — `Cannot find module`
 - [ ] T033 [P] [US3] Workflow guard in `scripts/__tests__/feature-merged-workflow.guard.test.mjs`: push to main +
   dispatch with `sha`; per-sha concurrency with `cancel-in-progress: false`; `fetch-depth: 2`; both tokens in env;
-  digest step last with `always()` and `continue-on-error: true`; the job name appears in no required-context list
-  (contracts/feature-merged.md "Workflow").
+  digest step last with `always()` and `continue-on-error: true`; the job name appears in no required-context list;
+  no pnpm install step, and `feature-merged.mjs` with every module it imports, followed transitively, imports only
+  `node:` built-ins and relative paths (contracts/feature-merged.md "Workflow").
   - **Scenarios covered**: FR-017, FR-018, SC-008
   - **Verify RED**: `node --test scripts/__tests__/feature-merged-workflow.guard.test.mjs` → expected: fails — ENOENT `.forgejo/workflows/feature-merged.yml`
 - [ ] T034 [P] [US3] Test the `[Full Feature]` refusal in `scripts/__tests__/forge-pr.test.mjs`: refused with the first
-  unchecked task named and nothing POSTed; allowed when every task is `[x]`; `[Partial Feature]`, no suffix, and a
-  branch with no spec are not checked (contracts/feature-merged.md "[Full Feature] is only opened…").
+  unchecked task named and nothing POSTed; allowed when every task is `[x]`; allowed when the only unchecked tasks are
+  the `**Open the PR**` task and `(after merge)` tasks; `[Partial Feature]`, no suffix, and a branch with no spec are
+  not checked (contracts/feature-merged.md "[Full Feature] is only opened…").
   - **Scenarios covered**: FR-016b
   - **Verify RED**: `node --test --test-name-pattern="Full Feature" scripts/__tests__/forge-pr.test.mjs` → expected: failing — PR was created
 - [ ] T035 [P] [US3] Converter tests in `scripts/__tests__/test-results.test.mjs` with one fixture each under
@@ -254,7 +263,8 @@ Phases 11–12. No merge without asking the user.
   - **Verify RED**: `node --test scripts/__tests__/test-results.test.mjs` → expected: fails — `Cannot find module`
 - [ ] T036 [P] [US3] Test `scripts/feature-outcomes.mjs` in `scripts/__tests__/feature-outcomes.test.mjs`: one comment
   per job per sha with the table and marker; gate and model-decision rows separate, model labelled non-blocking;
-  missing report → `not run (…)`; the `nx-affected` target → `not run on main: tested in PR #<n>'s checks`;
+  missing report → `not run (…)`; a target with `onMain: "not-run"` (data-model.md `Outcomes config.onMain`) →
+  `not run on main: tested in PR #<n>'s checks` even when a report exists;
   unreadable → `unknown (…)`; cancelled → partial note; not a proposal's merge → one line; **always exit 0**, even
   when the forge throws (contracts/outcomes.md; data-model.md `Outcomes comment.marker`).
   - **Scenarios covered**: US3-AC4, US3-AC5, EC "cancelled", EC "not a proposal merge", EC "model-decision row", FR-021, FR-023, FR-024
@@ -275,8 +285,8 @@ Phases 11–12. No merge without asking the user.
 - [ ] T039 [US3] Implement `scripts/feature-merged.mjs` with `createFeatureMerged` (BELAY's shape; locator from T011;
   counter from T038).
   - **Verify GREEN**: `node --test scripts/__tests__/feature-merged.test.mjs` → expected: 0 failures
-- [ ] T040 [US3] Write `.forgejo/workflows/feature-merged.yml` (contracts/feature-merged.md "Workflow"; every `run:`
-  wrapped in `scripts/ci-log-step.sh`).
+- [ ] T040 [US3] Write `.forgejo/workflows/feature-merged.yml` (contracts/feature-merged.md "Workflow": checkout and
+  setup-node only, no pnpm install; every `run:` wrapped in `scripts/ci-log-step.sh`).
   - **Verify GREEN**: `node --test scripts/__tests__/feature-merged-workflow.guard.test.mjs` → 0 failures; `node scripts/check-ci-digest-coverage.mjs --selftest && node scripts/check-ci-digest-coverage.mjs` → pass
 - [ ] T041 [US3] Add the `[Full Feature]` refusal to `cmdOpen` in `scripts/forge-pr.mjs` (spec by feature number from
   the working tree).
@@ -310,14 +320,19 @@ Phases 11–12. No merge without asking the user.
   - **Scenarios covered**: US4-AC3, FR-026
   - **Verify RED**: `node --test --test-name-pattern="count tasks" scripts/__tests__/check-speckit-overrides.test.mjs` → expected: failing — marker absent
 - [ ] T046 [US4] Edit `.specify/templates/overrides/tasks-template.md`: add BELAY's two count-task samples inside a
-  conditional block (research R12), the PR-title rule, and the instruction comment; the fork-point header is unchanged.
+  conditional block (research R12), the PR-title rule, and the instruction comment; the Polish sample's PR task
+  starts `**Open the PR**` and any post-merge sample task is marked `(after merge)` (FR-016b); the fork-point header
+  is unchanged.
   - **Verify GREEN**: `node --test scripts/__tests__/check-speckit-overrides.test.mjs` → 0 failures; `node scripts/check-speckit-overrides.mjs` → pass
-- [ ] T047 [US4] Add `record-tests` to `scripts/backlog.mjs` (contracts/backlog-cli.md), with tests first in
-  `scripts/__tests__/backlog-stage.test.mjs` (`describe('record-tests')`): prints counts before any forge call; not
-  from a proposal → nothing posted, exit 0; forge failure keeps exit 3/4/5.
+- [ ] T047 [P] [US4] Test `record-tests` in `scripts/__tests__/backlog-stage.test.mjs` (`describe('record-tests')`):
+  prints the counts before any forge call; at close-out also the merge-base count and delta; not from a proposal, two
+  proposals, or not an open proposal → nothing posted, exit 0; a forge failure keeps exit 3/4/5; never changes a label
+  (contracts/backlog-cli.md "record-tests").
   - **Scenarios covered**: FR-027, US4-AC2
-  - **Verify RED** (before the code): `node --test --test-name-pattern="record-tests" scripts/__tests__/backlog-stage.test.mjs` → expected: failing — unknown command
-  - **Verify GREEN**: same command → 0 failures
+  - **Verify RED**: `node --test --test-name-pattern="record-tests" scripts/__tests__/backlog-stage.test.mjs` → expected: failing — `unknown command: record-tests`
+- [ ] T048 [US4] Add `record-tests` to `scripts/backlog.mjs` (BELAY `cdaf325` logic, counting with T038's
+  `countTestDeclarations`), and its help text.
+  - **Verify GREEN**: `node --test --test-name-pattern="record-tests" scripts/__tests__/backlog-stage.test.mjs` → expected: 0 failures; then the whole file passes
 
 ---
 
@@ -327,7 +342,7 @@ Phases 11–12. No merge without asking the user.
 
 **Independent Test**: quickstart.md §1 (the `c514f05b` total) and the tests below.
 
-- [ ] T048 [P] [US5] Rule tests in `scripts/__tests__/count-repo-metrics.test.mjs` (`describe('counting rule by kind')`),
+- [ ] T049 [P] [US5] Rule tests in `scripts/__tests__/count-repo-metrics.test.mjs` (`describe('counting rule by kind')`),
   one in-memory snapshot per kind: node:test (incl. `await t.test`, `.todo`); Jest (`it.each([` spanning lines counts
   1; `describe.each` 0); Playwright (`test.skip(!x, 'r')` 0, `test.skip('title', …)` 1, multi-line conditional skip 0,
   `test.describe`/`test.step` 0); pytest (method in `class Test*`, parametrize 1); Rust (`#[tokio::test(flavor…)]`,
@@ -335,7 +350,7 @@ Phases 11–12. No merge without asking the user.
   pre-existing JSON key still present with `jsTs = nodeTest + jest + playwright`.
   - **Scenarios covered**: US5-AC1, US5-AC3, FR-030 to FR-038
   - **Verify RED**: `node --test --test-name-pattern="counting rule by kind" scripts/__tests__/count-repo-metrics.test.mjs` → expected: failing — `byKind` undefined
-- [ ] T049 [US5] Implement the rule in `scripts/count-repo-metrics.mjs` (`testCases.byKind`, `isTest` gains
+- [ ] T050 [US5] Implement the rule in `scripts/count-repo-metrics.mjs` (`testCases.byKind`, `isTest` gains
   `*_test.rego`; markdown column unchanged in shape).
   - **Verify GREEN**: `node --test scripts/__tests__/count-repo-metrics.test.mjs` → 0 failures; quickstart §1's
     `--rev c514f05b` command prints `6231` with maestro/rego/shell 47/9/2. A different total is a finding: record it
@@ -349,16 +364,16 @@ Phases 11–12. No merge without asking the user.
 
 **Independent Test**: quickstart.md §2.
 
-- [ ] T050 [P] [US6] Test in `scripts/__tests__/feature-numbering.test.mjs` (scratch repo with `specs/107-a/`, branches
+- [ ] T051 [P] [US6] Test in `scripts/__tests__/feature-numbering.test.mjs` (scratch repo with `specs/107-a/`, branches
   `107-a`, `chore/1129-x`, `feat/042-y`): bash and pwsh dry runs propose `108`; with `branch_prefix: team` a
   `team/1129-x` branch still counts; a missing `pwsh` fails the test, never skips.
   - **Scenarios covered**: US6-AC1, FR-040
   - **Verify RED**: `node --test scripts/__tests__/feature-numbering.test.mjs` → expected: 2 failing — proposed `1130`
-- [ ] T051 [P] [US6] Gate test in `scripts/__tests__/check-speckit-overrides.test.mjs`: an `EXTENSION_EDITS` entry
+- [ ] T052 [P] [US6] Gate test in `scripts/__tests__/check-speckit-overrides.test.mjs`: an `EXTENSION_EDITS` entry
   whose file lacks the marker `MCM local edit (feature 108)` fails `extension-edit-lost`.
   - **Scenarios covered**: FR-040 (survives an upgrade)
   - **Verify RED**: `node --test --test-name-pattern="extension edit" scripts/__tests__/check-speckit-overrides.test.mjs` → expected: failing — not exported
-- [ ] T052 [US6] Apply the one-line edit to both branch scripts
+- [ ] T053 [US6] Apply the one-line edit to both branch scripts
   (`.specify/extensions/git/scripts/bash/create-new-feature-branch.sh`, `…/powershell/create-new-feature-branch.ps1`)
   and register both in `EXTENSION_EDITS` in `scripts/check-speckit-overrides.mjs`.
   - **Verify GREEN**: `node --test scripts/__tests__/feature-numbering.test.mjs scripts/__tests__/check-speckit-overrides.test.mjs` → 0 failures; `node scripts/check-speckit-overrides.mjs` → pass
@@ -367,7 +382,7 @@ Phases 11–12. No merge without asking the user.
 
 ## Phase 9: No dependency on the server (FR-029, cross-cutting)
 
-- [ ] T053 Copy BELAY's `pdlc-independence.guard.test.mjs` to `scripts/__tests__/`, scanning `scripts/*.mjs`,
+- [ ] T054 Copy BELAY's `pdlc-independence.guard.test.mjs` to `scripts/__tests__/`, scanning `scripts/*.mjs`,
   `scripts/lib/`, `.specify/`, `.claude/skills/`, `.forgejo/issue_template/` and `.forgejo/workflows/` (research R13).
   - **Scenarios covered**: FR-029, SC-002
   - **Verify RED**: mutation RED — add a line `mcp__pdlc__check_setup` to `.claude/skills/speckit-mcm-spec-stage/SKILL.md`, run `node --test scripts/__tests__/pdlc-independence.guard.test.mjs` → expected: 1 failing naming that file; revert
@@ -377,55 +392,57 @@ Phases 11–12. No merge without asking the user.
 
 ## Phase 10: Polish for PR A, and open PR A `[Partial Feature]`
 
-- [ ] T054 Run the full script suite as guardrails does: `node --test scripts/__tests__/*.test.mjs`.
+- [ ] T055 Run the full script suite as guardrails does: `node --test scripts/__tests__/*.test.mjs`.
   - **Done when**: 0 failures and 0 skipped, apart from the known local `check-pnpm-version` failure (global pnpm
     12.21.0 vs pin 12.22.0; also fails on `main`), which is named in the PR body.
-- [ ] T055 [P] Run every gate guardrails runs that this diff touches: `check-speckit-overrides`, `check-ci-digest-coverage`,
+- [ ] T056 [P] Run every gate guardrails runs that this diff touches: `check-speckit-overrides`, `check-ci-digest-coverage`,
   `check-openwiki-okf`, `check-openwiki-governance` (each `--selftest` then scan), and the naming job's other gates.
   - **Done when**: all pass.
-- [ ] T056 [P] Run quickstart.md §1–§3 offline.
+- [ ] T057 [P] Run quickstart.md §1–§3 offline.
   - **Done when**: results match, or each difference is recorded here with its cause.
-- [ ] T057 Confirm FR-024a: `git diff origin/main -- .forgejo/workflows/guardrails.yml` adds only report arguments
+- [ ] T058 Confirm FR-024a: `git diff origin/main -- .forgejo/workflows/guardrails.yml` adds only report arguments
   and posting steps; no test command, selector, retry or timeout changes.
   - **Done when**: the diff is read line by line and the result recorded here.
-- [ ] T058 [P] Measure the run token's issue permissions without writing: record in this task how the first close
-  will show it (research R8), and add the open question to `docs/runbooks/ci-diagnostics.md` "Write side".
-  - **Done when**: the runbook says which token closes proposals and that the first close confirms it.
-- [ ] T059 [P] Update `docs/runbooks/backlog.md`: labels table (sixteen, the bot-managed exception), the proposal
+- [ ] T059 [P] Document the close workflow's token order in `docs/runbooks/ci-diagnostics.md` "Write side": the run
+  token first, then `CI_DIGEST_TOKEN` on 401/403 (research R8). Note that feature 051 measured the run token unable to
+  write issues and BELAY 016 later measured it able, and that the first real close (its log names the token that
+  succeeded) settles which, to be recorded there.
+  - **Done when**: the runbook states the order, both measurements with their dates, and where the answer goes.
+- [ ] T060 [P] Update `docs/runbooks/backlog.md`: labels table (sixteen, the bot-managed exception), the proposal
   form beside the item form, stages and the stage verb, both pick-ups (the ready line, a checked-out branch), close
   on merge with `[Partial Feature]`/`[Full Feature]`, `record-tests`, and that all of it works without the tool.
   - **Done when**: every sweep hit for this file in T005 is addressed.
-- [ ] T060 [P] Update `docs/runbooks/spec-kit.md` inventory: the two `mcm` skills, the three hooks, the
+- [ ] T061 [P] Update `docs/runbooks/spec-kit.md` inventory: the two `mcm` skills, the three hooks, the
   `EXTENSION_HOOKS`/`EXTENSION_EDITS` registries, the numbering fix in both scripts, the untracked `feature.json` and
   the feature-dir resolver, the conditional count tasks.
   - **Done when**: `node scripts/check-speckit-overrides.mjs` passes (it checks the inventory names each item).
-- [ ] T061 [P] Update `docs/runbooks/ci-diagnostics.md`: the `feature-merged` workflow (not required, dispatch
+- [ ] T062 [P] Update `docs/runbooks/ci-diagnostics.md`: the `feature-merged` workflow (not required, dispatch
   re-run), the posting steps, and `forge-pr.mjs open`'s `[Full Feature]` refusal beside line 1107.
   - **Done when**: the new workflow and refusal are described where the other forge tools are.
-- [ ] T062 [P] Update `.claude/skills/forgejo-issues/SKILL.md` with a "Proposals" section (stages, both pick-ups,
+- [ ] T063 [P] Update `.claude/skills/forgejo-issues/SKILL.md` with a "Proposals" section (stages, both pick-ups,
   the PR-title rule, close on merge) and adjust lines 14, 55, 64 and 84.
   - **Done when**: the skill says what `ready` shows for proposals and that a ready proposal is `status/needs-spec` +
     `type/proposal`.
-- [ ] T063 [P] Add the method note to `docs/MCM-Learnings.md` above the measurement table: the counting rule changed
+- [ ] T064 [P] Add the method note to `docs/MCM-Learnings.md` above the measurement table: the counting rule changed
   in feature 108; at `c514f05b` the old method gives 6165 and the new 6231 (contracts/counting-rule.md).
   - **Done when**: the note is in place and no existing column is edited.
-- [ ] T064 [P] Edit `openwiki/process/spec-driven-development.md` (canonical): Stage 1 can now live in the backlog
+- [ ] T065 [P] Edit `openwiki/process/spec-driven-development.md` (canonical): Stage 1 can now live in the backlog
   as a proposal; the stage hooks; close on merge.
   - **Done when**: `node scripts/check-openwiki-governance.mjs` passes (protected passages intact).
-- [ ] T065 Refresh the wiki pages whose sources changed: `node scripts/wiki-refresh.mjs --stale`, then per page
+- [ ] T066 Refresh the wiki pages whose sources changed: `node scripts/wiki-refresh.mjs --stale`, then per page
   `--diff`, edit only what it invalidates, `--record` (`openwiki/runbooks/backlog.md`, `spec-kit.md`,
   `ci-diagnostics.md`, and any other page it names).
   - **Done when**: `--stale` prints nothing and `node scripts/check-openwiki-okf.mjs` passes.
-- [ ] T066 Re-run the T005 searches for the old identifiers and wording ("ten of them", `.specify/feature.json`
+- [ ] T067 Re-run the T005 searches for the old identifiers and wording ("ten of them", `.specify/feature.json`
   tracked) and record the result here.
   - **Done when**: no stale hit remains outside history.
-- [ ] T067 Commit, then `git push origin HEAD:108-proposal-intake`.
+- [ ] T068 Commit, then `git push origin HEAD:108-proposal-intake`.
   - **Done when**: the push succeeds and `git status` is clean.
-- [ ] T068 Open PR A: `node scripts/forge-pr.mjs open --head 108-proposal-intake --title "feat(backlog): proposal intake — form, labels, stages, close on merge [Partial Feature]" --body-file <file>`.
+- [ ] T069 **Open the PR** (PR A): `node scripts/forge-pr.mjs open --head 108-proposal-intake --title "feat(backlog): proposal intake — form, labels, stages, close on merge [Partial Feature]" --body-file <file>`.
   The body lists what is in PR A and what PR B will add, and the local checks with their counts. **Ask the user
   before merging.**
   - **Done when**: PR A is open and its CI is green, or each red check is diagnosed and reported to the user.
-- [ ] T069 After the user approves and PR A merges: `node scripts/backlog.mjs setup-labels --dry-run`, then
+- [ ] T070 (after merge) After the user approves and PR A merges: `node scripts/backlog.mjs setup-labels --dry-run`, then
   `setup-labels` once; then `validate-form`.
   - **Done when**: the six labels exist on the forge, no other label changed, and both forms are in effect.
 
@@ -436,27 +453,28 @@ Phases 11–12. No merge without asking the user.
 **Goal**: contracts/outcomes.md for `affected`, `mc-service-checks`, `mc-service-checks-integration`,
 `dev-usage-integration` and `app-e2e`. Start from a branch off the updated `main` (`108-proposal-intake-outcomes`).
 
-- [ ] T070 [US3] Extend the config guard's scope (T037) to the five app-ci jobs, and add a Playwright-config test in
+- [ ] T071 [US3] Extend the config guard's scope (T037) to the five app-ci jobs, and add a Playwright-config test in
   `scripts/__tests__/feature-outcomes-config.guard.test.mjs`: with `E2E_JSON_REPORT` set the reporter list is
   `dot` plus `json` to that file; unset, it is `dot` only.
   - **Scenarios covered**: FR-021, FR-022, FR-023, FR-024a
   - **Verify RED**: `node --test scripts/__tests__/feature-outcomes-config.guard.test.mjs` → expected: failing — app-ci jobs have no posting step
-- [ ] T071 [US3] Add the app-ci entries to `scripts/feature-outcomes.config.json` and change
+- [ ] T072 [US3] Add the app-ci entries to `scripts/feature-outcomes.config.json` (the `nx-affected` target with
+  `"onMain": "not-run"`, data-model.md `Outcomes config.onMain`) and change
   `.forgejo/workflows/app-ci.yml`: posting step last but one in all five jobs; `--junitxml` on the four app-e2e pytest
   commands; `--json --outputFile` on the BFF integration jest command; `-e E2E_JSON_REPORT` on both Playwright
   `docker run`s; report dir under `${{ runner.temp }}` (kvm) or the workspace for the Playwright container.
   - **Verify GREEN**: `node --test scripts/__tests__/feature-outcomes-config.guard.test.mjs` → 0 failures
-- [ ] T072 [US3] `frontend/mcm-app/playwright.config.ts`: add `['json', { outputFile }]` beside `dot` when
+- [ ] T073 [US3] `frontend/mcm-app/playwright.config.ts`: add `['json', { outputFile }]` beside `dot` when
   `E2E_JSON_REPORT` is set.
-  - **Verify GREEN**: the T070 Playwright-config test passes; `node --test scripts/__tests__/agent-test-classification.test.mjs` → 0 failures
-- [ ] T073 [US3] `scripts/ci-mobile-agent-flows.sh`: after the existing retry loop, append `flow, result, attempts` to
+  - **Verify GREEN**: the T071 Playwright-config test passes; `node --test scripts/__tests__/agent-test-classification.test.mjs` → 0 failures
+- [ ] T074 [US3] `scripts/ci-mobile-agent-flows.sh`: after the existing retry loop, append `flow, result, attempts` to
   a TSV under the report dir. The loop, retries and exit code are unchanged.
   - **Verify GREEN**: `node --test scripts/__tests__/app-ci-mobile-full.guard.test.mjs scripts/__tests__/test-results.test.mjs` → 0 failures
-- [ ] T074 [US3] Update the guards pinned to app-e2e's layout at their premise (contracts/outcomes.md "Guards this
+- [ ] T075 [US3] Update the guards pinned to app-e2e's layout at their premise (contracts/outcomes.md "Guards this
   touches"): `scripts/ci-step-ceilings.tsv` rows for the new step names; `app-e2e-env.guard`'s forwarded env;
   `host-runner-shared-state.guard` (reports under `runner.temp`). Never delete an assertion.
   - **Verify GREEN**: `node --test scripts/__tests__/ci-log-step.test.mjs scripts/__tests__/app-e2e-env.guard.test.mjs scripts/__tests__/host-runner-shared-state.guard.test.mjs scripts/__tests__/mc-service-lint-all-targets.guard.test.mjs scripts/__tests__/check-toolchain-consistency.test.mjs scripts/__tests__/allowlist-expiry-wiring.guard.test.mjs` → 0 failures
-- [ ] T075 [US3] Confirm FR-024a for app-ci: `git diff origin/main -- .forgejo/workflows/app-ci.yml frontend/mcm-app/playwright.config.ts scripts/ci-mobile-agent-flows.sh`
+- [ ] T076 [US3] Confirm FR-024a for app-ci: `git diff origin/main -- .forgejo/workflows/app-ci.yml frontend/mcm-app/playwright.config.ts scripts/ci-mobile-agent-flows.sh`
   adds only report arguments, the reporter, the TSV rows and posting steps.
   - **Done when**: read line by line and recorded here.
 
@@ -464,19 +482,20 @@ Phases 11–12. No merge without asking the user.
 
 ## Phase 12: Polish for PR B, and open PR B `[Full Feature]`
 
-- [ ] T076 Run the full script suite and the gates (as T054–T055).
-  - **Done when**: as T054–T055.
-- [ ] T077 [P] Update `docs/runbooks/ci-diagnostics.md` and `docs/runbooks/e2e-testing.md` for the app-ci posting
+- [ ] T077 Run the full script suite and the gates (as T055–T056).
+  - **Done when**: as T055–T056.
+- [ ] T078 [P] Update `docs/runbooks/ci-diagnostics.md` and `docs/runbooks/e2e-testing.md` for the app-ci posting
   steps and the Playwright JSON report; refresh their wiki pages (`wiki-refresh.mjs --stale`, `--diff`, `--record`).
   - **Done when**: `--stale` prints nothing; okf and governance gates pass.
-- [ ] T078 **Close-out re-search** (REQUIRED; constitution "Documentation"): re-run every T005 search for the old
+- [ ] T079 **Close-out re-search** (REQUIRED; constitution "Documentation"): re-run every T005 search for the old
   identifiers on the combined diff of both PRs, and record the result here.
   - **Done when**: no stale hit remains outside history.
-- [ ] T079 Commit, push `HEAD:108-proposal-intake-outcomes`, then open PR B titled
-  `feat(ci): suite outcomes from app-ci's own runs [Full Feature]`. `forge-pr.mjs` refuses it while any task above is
-  unchecked: every task must be `[x]` first. **Ask the user before merging.**
+- [ ] T080 **Open the PR** (PR B): commit, push `HEAD:108-proposal-intake-outcomes`, then open it titled
+  `feat(ci): suite outcomes from app-ci's own runs [Full Feature]`. `forge-pr.mjs` refuses it while any earlier task is
+  unchecked (this task and the `(after merge)` ones are exempt, FR-016b), so every other task must be `[x]` first.
+  **Ask the user before merging.**
   - **Done when**: PR B is open with full app-ci (incl. app-e2e) green, or each red check diagnosed and reported.
-- [ ] T080 After PR B merges, hand over to the user for the BELAY runbook's "Confirm the hand-off" steps in Claude
+- [ ] T081 (after merge) After PR B merges, hand over to the user for the BELAY runbook's "Confirm the hand-off" steps in Claude
   Desktop (quickstart.md §4–§6), and remove both worktrees after checking the main checkout's `node_modules` links.
   - **Done when**: the user has the steps; no worktree link points into a removed path.
 
@@ -492,7 +511,7 @@ Phases 11–12. No merge without asking the user.
 - **US5 (Phase 7)** extends T038; can run after Phase 5.
 - **US6 (Phase 8)** is independent after Phase 1; its gate part needs T026.
 - **Phase 9** after all skills and scripts exist.
-- **Phase 10** after Phases 3–9; T068 opens PR A; T069 only after the user approves the merge.
+- **Phase 10** after Phases 3–9; T069 opens PR A; T070 only after the user approves the merge.
 - **Phases 11–12** start from `main` after PR A merges.
 
 ## Parallel Opportunities
@@ -500,8 +519,8 @@ Phases 11–12. No merge without asking the user.
 - T002, T003 (fixtures); T006, T008, T010, T012 (foundational tests, different files).
 - In US1: T014–T020 are all different files or `describe` blocks.
 - In US3: T031–T037 are different files.
-- T048, T050, T051 (different files).
-- Docs: T058–T064 are different files.
+- T049, T051, T052 (different files).
+- Docs: T059–T065 are different files.
 
 ## Implementation Strategy
 

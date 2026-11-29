@@ -8,9 +8,9 @@ a CI report file that lives only for one job.
 | Field | Source | Rule |
 | --- | --- | --- |
 | number | issue number | the only id used in `Proposal #<n>` |
-| title | issue title | `Proposal: <feature name>` (form and server both write it) |
+| title | issue title | `Proposal: <feature name>`; enforced by the form and the server, not by MCM's tooling |
 | type label | `type/proposal` | exactly one `type/*` label |
-| priority | one of `priority/p1`…`p3` | exactly one, asked at intake |
+| priority | one of `priority/p1`…`p3` | exactly one, asked at intake; enforced by the form and the server, not by MCM's tooling |
 | stage | exactly one stage label ([stages.md](contracts/stages.md)) | none or two → `stage_ambiguous`, refused |
 | state | open, or closed at `merged` | closed only by `feature-merged.mjs` on a `[Full Feature]` merge |
 | sections | the form's `###` headings, in order | contract with the server; the form is byte-identical to the master |
@@ -73,12 +73,14 @@ runner's own report:
   "jobs": {
     "<workflow>/<job id>": {
       "targets": [
-        { "target": "<id>", "runner": "node-test|jest|pytest|cargo|playwright|maestro|shell", "report": "<file under the job's report dir>", "step": "<the CI step name that writes it>" }
+        { "target": "<id>", "runner": "node-test|jest|pytest|cargo|playwright|maestro|shell", "report": "<file under the job's report dir, or a ci-log-step log name>", "step": "<the CI step name that produces it>", "onMain": "reported|not-run" }
       ]
     }
   }
 }
 ```
 
-A guard test holds every `step` equal to a step in that job, and every test step in the in-scope jobs present in the
+`onMain` defaults to `reported`. `not-run` marks a target whose step runs nothing on a push to `main` by design (today
+only app-ci's `nx-affected`): its row is always `not run on main: tested in PR #<n>'s checks`, whatever reports
+exist, and the script needs no special case. A guard test holds every `step` equal to a step in that job, and every test step in the in-scope jobs present in the
 config, so the list cannot fall behind CI (FR-022).

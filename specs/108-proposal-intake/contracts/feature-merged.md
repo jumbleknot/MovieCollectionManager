@@ -10,9 +10,11 @@
   needed for the created count).
 - **Not** a required check: it is not listed in the branch protection's required contexts, and it runs after the
   merge. It runs no test.
-- Steps: checkout, set up Node (constitution pin), install pnpm and the frozen lockfile (the counter imports nothing
-  outside Node, but `ci-status.mjs` and the redaction helper are shared code), the close step, and **Publish failure
-  digest** (`if: always()`, `continue-on-error: true`), which `check-ci-digest-coverage.mjs` requires of every job.
+- Steps: checkout, set up Node (constitution pin), the close step, and **Publish failure digest** (`if: always()`,
+  `continue-on-error: true`), which `check-ci-digest-coverage.mjs` requires of every job. **No pnpm install**:
+  `feature-merged.mjs` and everything it imports (`ci-status.mjs`, `ci-digest-redact.mjs`, `count-repo-metrics.mjs`,
+  `scripts/lib/*`) use Node built-ins only (checked 2026-11-29). A guard test fails if one of them gains a package
+  import, so the workflow cannot start failing on a missing module.
 - Env: `GITHUB_TOKEN: ${{ github.token }}` and `CI_DIGEST_TOKEN: ${{ secrets.CI_DIGEST_TOKEN }}`. The script calls with
   the run token first and repeats a call with `CI_DIGEST_TOKEN` only on 401 or 403 (A4). No new secret.
 
@@ -77,5 +79,12 @@ With no suffix, the first sentence ends `… merged into main in <sha7>, with ne
 ## `[Full Feature]` is only opened when every task is done (FR-016b)
 
 `scripts/forge-pr.mjs open` refuses (exit 1, nothing created) a title ending `[Full Feature]` when the head branch's
-spec (by feature number, as above, read from the local working tree) has a `tasks.md` with a line `- [ ]`, naming
-the first unchecked task. A title without the suffix, `[Partial Feature]`, or a branch with no spec is not checked.
+spec (by feature number, as above, read from the local working tree) has a `tasks.md` with an unchecked task line
+(`- [ ] T…`), naming the first one. Two kinds of unchecked task are allowed, because they cannot be done before the PR
+exists:
+
+- the task that opens the PR: its description starts `**Open the PR**`;
+- a task marked `(after merge)` anywhere in its first line.
+
+A title without the suffix, `[Partial Feature]`, or a branch with no spec is not checked. The tasks-template override
+writes both markers, so every generated `tasks.md` uses them.

@@ -12,7 +12,7 @@ Nothing here changes which tests run, their order, retries, timeouts or exit cod
 | `guardrails/naming` | A | `dast-leak-scan` | shell | the harness's last line `passed=N failed=M` in `naming-dast-leak-scan-tests.log` | none |
 | `guardrails/agent-gates` | A | `movie-assistant-unit` | pytest | `--junitxml=<report>` | append to the nx args |
 | `guardrails/agent-gates` | A | `movie-assistant-golden` | pytest | `--junitxml=<report>` | append to the nx args |
-| `app-ci/affected` | B | `nx-affected` | Jest, pytest | on `main` the affected set is empty: `not run on main: tested in PR #<n>'s checks` | none |
+| `app-ci/affected` | B | `nx-affected` | Jest, pytest | config `"onMain": "not-run"` (the affected set is empty on `main`): `not run on main: tested in PR #<n>'s checks` | none |
 | `app-ci/mc-service-checks` | B | `mc-service-unit` | cargo | libtest `test result:` lines in `mc-service-unit.log` (a cache replay prints the same lines) | none |
 | `app-ci/mc-service-checks-integration` | B | `mc-service-integration` | cargo | libtest lines in `mc-service-integration.log` | none (the guard's passthrough must stay empty) |
 | `app-ci/dev-usage-integration` | B | `dev-usage` | node:test | the final `ℹ tests/pass/fail/skipped/todo` block of the **last** attempt in `dev-usage-integration.log` | none |

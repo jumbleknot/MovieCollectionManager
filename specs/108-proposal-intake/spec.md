@@ -296,7 +296,9 @@ script in both its forms and check the number proposed.
   "partly merged: PR #<n>" comment (naming the missing suffix when there is none) and leave the proposal open at its
   current stage.
 - **FR-016b**: The PR tool MUST refuse to open a PR titled `[Full Feature]` while the spec's `tasks.md` has an
-  unchecked task, naming the first one. PRs whose spec names no proposal need no suffix.
+  unchecked task that must be done before the PR exists, naming the first one. Not checked: the task that opens the
+  PR itself (its description starts **Open the PR**) and tasks marked `(after merge)`. PRs whose spec names no
+  proposal need no suffix.
 - **FR-017**: The workflow MUST NOT be a required check, MUST run no test, and MUST NOT fail a merge in any way.
 - **FR-018**: It MUST use the run token first and `CI_DIGEST_TOKEN` only on a 401 or 403 (A4), and MUST publish a
   failure digest like every MCM job.
@@ -304,8 +306,8 @@ script in both its forms and check the number proposed.
 
 **The suite outcomes (item 6)**
 
-- **FR-020**: Each CI test job MUST write a results report from its own run, using its runner's built-in report
-  format; no new dependency or toolchain.
+- **FR-020**: Each CI test job MUST take its outcomes from its own run: its runner's built-in report where the runner
+  has one, otherwise the step log CI already writes. No new dependency or toolchain.
 - **FR-021**: On a push to `main` that merged a proposal, each test job MUST post its passed, failed, skipped and todo
   counts as its last-but-one step, and MUST never fail its job doing so. The jobs in scope are every job that runs
   tests: guardrails' script-test and pytest jobs; app-ci's `nx affected` and Rust unit jobs; its integration jobs
@@ -381,7 +383,7 @@ script in both its forms and check the number proposed.
 - **SC-001**: The tool's setup check reports MCM ready (form in step, no missing labels, default branch protected) and
   its Spec Kit check reports supported, on the first try after the merge and one label setup run.
 - **SC-002**: With the server stopped, a proposal filed through the web form goes from draft to closed at merge using
-  only the web form and Claude Code, with no manual label edits.
+  only the web form and Claude Code, with no manual label edit beyond the author marking the proposal ready.
 - **SC-003**: For a backlog with no proposals, the ready listing's output is identical to today's, and a feature not
   from a proposal touches no issue and gets no count tasks.
 - **SC-004**: The proposal's timeline shows each stage in turn, never two stage labels at once, and it closes only
