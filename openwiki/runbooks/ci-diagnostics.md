@@ -3,10 +3,10 @@ type: Runbook
 title: CI self-serve diagnostics
 description: How scripts/ci-status.mjs answers "is this commit mergeable" and "why did it fail" from a curated in-repo digest because the forge exposes no log, artifact or per-run-jobs endpoint and refuses actions/upload-artifact v4 or later — the four entry points and exit codes 0-4 including the item 823 exit 4 for a mergeable commit whose dispatched deploy failed, the derived check states and the skip-cause annotation model, exit 3 as runner starvation rather than failure, the advisory-versus-required divergence and the pipe-throws-the-exit-code trap, the dispatched-deploy resolver that reads runs because the deploy posts no commit status, the required app-ci / app-image-scan job that scans the six app images on the PR through the deploy gate's own scanner (spec 084 US3) with its exit 10 scanner-error versus exit 11 blocking-finding split, the one pinned Trivy installer all three scanning workflows share, and the labelled container holds that stop another run's prune deleting the scan tags, the event-versus-trigger_event split (including which run posted a check) and the measured quirks of GET /actions/runs including a queued run's epoch started, the bundle-named-after-the-job rule, the live-fetched required-check set, the read/write token split and the degraded fallback when the write token is empty, the container-registry credential trap where docker manifest inspect answers no such manifest when the CLI is unauthenticated, the AGit detached-head rule, the merge-verification traps, the item 879 branch reaper that deletes a merged branch heading no open PR on every push to main, on a daily 02:30 UTC cron and on dispatch, and the spec 084 US5 registry-retention posture — what the registry keeps, why children are kept by reference rather than by age, the two keys that gate a delete, and the generic packages that prune themselves at publish time.
 resource: docs/runbooks/ci-diagnostics.md
-resource-sha256: 852e584d45d3b6fc0e78b461083d4baa55875d2fe1ea51eaba21f096e78bc0b9
+resource-sha256: 5c71da53553f635d647c5a111cb804489c9251c42ef27f94944ad928906439f2
 tags: [ci, forgejo, diagnostics, deploy, tooling, runbook]
 generated: { by: "openwiki/0.7.1", at: "2026-11-07T19:55:04.696Z" }
-timestamp: 2026-11-26T01:44:22.422Z
+timestamp: 2026-11-29T22:29:14.956Z
 ---
 
 # CI self-serve diagnostics
@@ -598,7 +598,10 @@ covers is the other end of `app-image-scan`: what the registry is allowed to **f
   host's credential helper, but the fault was the scheme it had typed. `scripts/lib/forge-credential.mjs`
   reads the scheme and host from `git remote get-url origin`. When the helper returns nothing it fails
   immediately, naming the `protocol=… host=…` it asked for, rather than returning an empty token that
-  surfaces later as a 401. `forge-pr.mjs open` refuses a head that is not a branch on the forge.
+  surfaces later as a 401. `forge-pr.mjs open` refuses a head that is not a branch on the forge, and (feature 108)
+  a title ending `[Full Feature]` while the head branch's spec — found by its leading feature number — has an
+  unchecked task in `tasks.md`; the **Open the PR** task and `(after merge)` tasks are exempt, because a merged
+  `[Full Feature]` PR closes the backlog proposal that spec came from.
   `merge <N> --expect-head <sha>` acts only when the PR head equals that sha, `ci-status status --sha`
   exits 0 for it, and the forge reports the PR mergeable. It then pins `head_commit_id` and deletes the
   branch. An unknown flag is rejected (exit 2) and never falls through to an action.
@@ -795,6 +798,16 @@ covers is the other end of `app-image-scan`: what the registry is allowed to **f
   #1627 left a real status behind) but did NOT prove it is populated on a secretless run — that
   requires an AGit-headed push, which is forbidden. If a secretless run still publishes nothing,
   check this first.
+- **The proposal close and the outcomes comments try the run token FIRST, `CI_DIGEST_TOKEN` only on 401/403**
+  (feature 108). The measurements disagree: MCM's 051 records the run token as unable to write issues, while BELAY's
+  016 T006 (2026-11-27, same forge) measured it commenting on and closing an issue in its own repository. The order
+  works either way, a transport error is never retried with the other token, and the first real close settles it:
+  the `feature-merged-close` step log says which token wrote, and the runbook records that result. The close runs in
+  its own workflow, `feature-merged.yml`, on every push to `main` — its own per-sha concurrency group (never
+  cancelled), no pnpm install, no test run, **not a required check** — and can be re-run for one merge by dispatch
+  with `--input sha=<merge sha>`. Each in-scope job's last-but-one step posts that job's own suite outcomes for a
+  proposal's merge, from reports its test steps already write (`always()`, `continue-on-error`, always exit 0); no
+  test is added or re-run for it.
 - **The same credential split hits the CONTAINER REGISTRY, and there it lies in the other direction —
   `docker manifest inspect` is not a publish check.** The identical command
   `docker manifest inspect <forge registry>/<owner>/<image>:<sha>` answers **`no such manifest`** — not

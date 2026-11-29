@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PINS, readPin, setVar, checksumFileEntry, checkPin, refreshPin, resolveCommand } from '../refresh-pinned-sha256.mjs';
+import { PINS, readPin, setVar, checksumFileEntry, checkPin, refreshPin, resolveCommand, decodeUtf16Aware } from '../refresh-pinned-sha256.mjs';
 import { ArgvError } from '../lib/argv-contract.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -162,4 +162,24 @@ test('exactly one of --check / --write; --all only with --write; a bare call doe
   assert.throws(() => resolveCommand(['--check', '--write']), ArgvError);
   assert.throws(() => resolveCommand(['--check', '--all']), ArgvError);
   assert.throws(() => resolveCommand(['--chek']), ArgvError);
+});
+
+// Feature 108: PowerShell's publisher file is hashes.sha256, UTF-16LE with a byte-order mark and CRLF lines.
+const pwsh = PINS.find((p) => p.name === 'pwsh');
+
+test('pwsh: the publisher\'s UTF-16LE hashes.sha256 is decoded, its hex case normalised, and only the linux-x64 line taken', async () => {
+  const want = 'ab'.repeat(32);
+  const file = `${'C'.repeat(64)} *powershell-7.6.5-linux-musl-x64.tar.gz\r\n${want.toUpperCase()} *powershell-7.6.5-linux-x64.tar.gz\r\n`;
+  const bytes = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(file, 'utf16le')]);
+  assert.equal(decodeUtf16Aware(bytes), file);
+  const io = { bytes: async (url) => { assert.match(url, /\/v7\.6\.5\/hashes\.sha256$/); return bytes; } };
+  assert.deepEqual(await pwsh.published('v7.6.5', io), { PWSH_SHA256_LINUX_X64: want });
+});
+
+test('pwsh: --check reports a pinned sha256 the publisher does not state', async () => {
+  const file = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(`${'d'.repeat(64)} *powershell-7.6.5-linux-x64.tar.gz\r\n`, 'utf16le')]);
+  const text = `PWSH_VERSION=v7.6.5\nPWSH_SHA256_FOR=v7.6.5\nPWSH_SHA256_LINUX_X64=${'e'.repeat(64)}\n`;
+  const problems = await checkPin(pwsh, text, { bytes: async () => file });
+  assert.equal(problems.length, 1);
+  assert.match(problems[0], /the publisher states d{64}/);
 });

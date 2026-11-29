@@ -573,6 +573,13 @@ One line per lesson. **Landed** is the date the lesson was first written down, n
 
 Each column is one refresh. From 2026-11-17 on, a column is the output of [`scripts/count-repo-metrics.mjs`](../scripts/count-repo-metrics.mjs), and is dated by the commit it counted. Since 2026-11-24 the script writes the column itself (`--append-log`), between the `metrics-log` markers and in commit-date order, because copying a column by hand caused as much error as counting by hand did. Each scripted column names the version of the script that counted it (`Script version`), and only columns with the same version are comparable. The script reads the files committed at that commit, so an earlier commit can be counted later with `--rev`: the 2026-07-18 and 2026-10-22 columns were back-filled that way, each beside the hand count it re-measures.
 
+**Method note (feature 108): the "Test cases (static)" rule changed.** From the first column counted after feature 108
+merges, the row counts all eight MCM test kinds — node:test, Jest, Playwright, pytest, Rust, Maestro flows, Rego
+`test_` rules and `*.test.sh` harnesses — with each kind's own rule (`testCases.byKind` in `--json`;
+`specs/108-proposal-intake/contracts/counting-rule.md`): a multi-line `it.each` table counts once, a conditional
+`test.skip(!x, …)` inside a Playwright test or helper is not a test, and Maestro, Rego and shell are counted for the
+first time. At `c514f05b` the old method gives **6,184** and the new one **6,231**. Earlier columns are not recounted.
+
 <!-- metrics-log:start -->
 | Measure | 2026-07-17 | 2026-07-18 | 2026-10-21 | 2026-10-22 | 2026-11-17 |
 | --- | --- | --- | --- | --- | --- |

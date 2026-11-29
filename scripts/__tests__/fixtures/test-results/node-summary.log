@@ -1,0 +1,37 @@
+✔ p (0.9344ms)
+﹣ s (0.1489ms) # x
+✔ t (0.1411ms) # TODO
+✖ f (0.2761ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 1
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 1
+ℹ todo 1
+ℹ duration_ms 67.5275
+
+✖ failing tests:
+
+test at a.test.mjs:3:1
+✖ f (0.2761ms)
+  Error: x
+      at TestContext.<anonymous> (file://a.test.mjs:3:46)
+      at Test.runInAsyncScope (node:async_hooks:226:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+✔ p (0.821ms)
+﹣ s (0.1492ms) # x
+✔ t (0.3148ms) # TODO
+✔ f (0.2085ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 1
+ℹ todo 1
+ℹ duration_ms 71.5945

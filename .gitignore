@@ -483,6 +483,10 @@ coverage/
 
 # Playwright test artifacts (screenshots, traces, videos)
 test-results/
+# Feature 108: the outcome converters and their fixtures are source, not Playwright output.
+!scripts/lib/test-results/
+!scripts/__tests__/fixtures/test-results/
+!scripts/__tests__/fixtures/test-results/*.log
 playwright-report/
 
 # Playwright saved E2E auth session (machine-specific Keycloak cookies — never commit).

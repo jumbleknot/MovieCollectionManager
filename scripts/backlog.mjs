@@ -19,10 +19,17 @@
 //   - `labels=<unknown-name>` is SILENTLY IGNORED and returns the UNFILTERED set — so a typo reads as
 //     "matched everything". Every label and milestone name is resolved locally first, and refused here.
 
-import { readFileSync, existsSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
 
 import { redactForPublication } from './ci-digest-redact.mjs';
 import { forgeEndpoint, stripControlChars } from './ci-status.mjs';
+import { countTestDeclarations } from './count-repo-metrics.mjs';
+import { findProposalNumbers } from './lib/proposal-marker.mjs';
+import { join } from 'node:path';
+import {
+  STAGE_LABELS, StageError, TrailerError, checkTransition, readTrailers, renderTrailer, stageFromLabels,
+} from './lib/stage-trailer.mjs';
 
 /** Exit codes, so a caller (or CI) can branch without parsing prose. */
 export const EXIT = { ok: 0, unexpected: 1, usage: 2, credential: 3, authorization: 4, transport: 5 };
@@ -58,9 +65,57 @@ export const TAXONOMY = [
   { name: 'status/blocked', color: '#5319e7', description: 'Waiting on another item — graph is truth' },
   { name: 'status/needs-spec', color: '#1d76db', description: 'Too large to implement without spec→plan→tasks' },
   { name: 'status/bot-managed', color: '#bfd4f2', description: 'Another automation owns this — never edit' },
+  // Feature 108: proposals, and the stages a proposal moves through. Names, colours and descriptions are BELAY's
+  // master contract (scripts/__tests__/fixtures/pdlc-contract/proposal-labels.json, copied unchanged at cdaf325);
+  // a test holds them equal. The master's status/needs-spec and priority/* already match the entries above. Its
+  // status/bot-managed differs on purpose: MCM keeps its own colour and description (the server compares names only,
+  // spec A3), and a test pins that too. A proposal at stage `ready` is type/proposal + status/needs-spec.
+  { name: 'type/proposal', color: '#c2e0c6', description: 'A feature idea before it has a spec' },
+  { name: 'status/proposal-draft', color: '#fef2c0', description: 'Proposal still being shaped; not ready to specify' },
+  { name: 'status/spec-in-progress', color: '#fbca04', description: 'Spec being written and clarified by its author; not ready to plan' },
+  { name: 'status/ready-to-plan', color: '#0e8a16', description: 'Spec approved and published on its feature branch; pick up with /speckit-plan' },
+  { name: 'status/in-engineering', color: '#5319e7', description: 'Planning has started; the spec is locked from Claude Desktop' },
+  { name: 'status/merged', color: '#6f42c1', description: 'Feature branch merged into the default branch; the issue is closed' },
 ];
 
 const PRIORITY_ORDER = ['priority/p1', 'priority/p2', 'priority/p3'];
+
+// ── Proposals (feature 108; contracts/stages.md) ───────────────────────────────────────────────────
+
+export const BOT_MANAGED_LABEL = 'status/bot-managed';
+export const PROPOSAL_LABEL = 'type/proposal';
+export const PROPOSAL_DRAFT_LABEL = STAGE_LABELS.draft;
+export const SPEC_IN_PROGRESS_LABEL = STAGE_LABELS['spec-in-progress'];
+export const IN_ENGINEERING_LABEL = STAGE_LABELS['in-engineering'];
+export const READY_TO_PLAN_LABEL = STAGE_LABELS['ready-to-plan'];
+
+/** What `ready` deliberately leaves out, in the order its note reports it. */
+const EXCLUDED_REASONS = [
+  { label: BOT_MANAGED_LABEL, note: (n) => `(${n} bot-managed item(s) not listed)` },
+  { label: PROPOSAL_DRAFT_LABEL, note: (n) => `(${n} draft proposal(s) not listed)` },
+  { label: SPEC_IN_PROGRESS_LABEL, note: (n) => `(${n} spec(s) in progress not listed)` },
+  { label: IN_ENGINEERING_LABEL, note: (n) => `(${n} item(s) in engineering not listed)` },
+];
+
+/** How many items `ready` left out, per reason label. */
+export function excludedCounts(excluded) {
+  const counts = {};
+  for (const { reason } of excluded) counts[reason] = (counts[reason] ?? 0) + 1;
+  return counts;
+}
+
+/** The one line `ready` prints for what it deliberately did not list, or null. */
+export function excludedNote(excluded) {
+  const counts = excludedCounts(excluded);
+  const parts = EXCLUDED_REASONS.filter((r) => counts[r.label]).map((r) => r.note(counts[r.label]));
+  return parts.length ? parts.join(' ') : null;
+}
+
+/** A proposal at stage `ready`: type/proposal + status/needs-spec (status/needs-spec alone keeps its old meaning). */
+const isReadyProposal = (item) => {
+  const names = labelNames(item);
+  return names.includes(PROPOSAL_LABEL) && names.includes(STAGE_LABELS.ready);
+};
 
 // ── Credentials (FR-005, FR-006) ───────────────────────────────────────────────────────────────────
 
@@ -302,7 +357,9 @@ export function wouldCreateCycle(subject, object, blockers = {}, maxDepth = 32) 
 const labelNames = (item) => (item.labels ?? []).map((l) => l.name);
 
 /**
- * Open, not bot-managed, not blocked, ordered by priority then number.
+ * Open, not bot-managed, not blocked, ordered by priority then number. Feature 108: a draft proposal, a spec in
+ * progress and an item in engineering are hidden too, each recorded in `excluded` with its reason; nothing else in the
+ * selection or the order changes, so a backlog with no proposals gives exactly the rows it always did.
  *
  * `status/blocked` is the CHEAP pre-filter; the dependency graph is the AUTHORITY. When `blockers` has
  * an entry for an item, the graph decides — including overriding a stale label. When it has none, the
@@ -312,9 +369,14 @@ const labelNames = (item) => (item.labels ?? []).map((l) => l.name);
 export function selectReadyItems(items, blockers = {}) {
   const warnings = [];
   const candidates = [];
+  const excluded = [];
   for (const item of items) {
     const names = labelNames(item);
-    if (names.includes('status/bot-managed')) continue;
+    const hidden = EXCLUDED_REASONS.find((r) => names.includes(r.label));
+    if (hidden) {
+      excluded.push({ number: item.number, reason: hidden.label });
+      continue;
+    }
     const labelled = names.includes('status/blocked');
     const consulted = Object.prototype.hasOwnProperty.call(blockers, item.number);
     const openBlockers = consulted
@@ -335,7 +397,7 @@ export function selectReadyItems(items, blockers = {}) {
     return i === -1 ? PRIORITY_ORDER.length : PRIORITY_ORDER.indexOf(labelNames(item)[i]);
   };
   candidates.sort((a, b) => rank(a) - rank(b) || a.number - b.number);
-  return { ready: candidates, warnings };
+  return { ready: candidates, warnings, excluded };
 }
 
 // ── Distillation (FR-008) ──────────────────────────────────────────────────────────────────────────
@@ -444,15 +506,24 @@ export function planMissingNames(desired, existing) {
  * on a pushed feature branch (`contents/…?ref=<branch>` → 200) and `issue_templates` still returned
  * `null` — which is what makes the default-branch claim proven rather than merely plausible.
  */
-export function describeFormValidation(templates, config) {
+export function describeFormValidation(templates, config, localFiles = []) {
   const list = Array.isArray(templates) ? templates : [];
+  // Feature 108: a form committed on this branch but not yet merged is in the working tree and absent from the
+  // forge's list (proposal.yaml is exactly this until its PR merges). BELAY measured `file_name` as the full
+  // repository path (.forgejo/issue_template/<file>).
+  const enumerated = new Set(list.map((t) => String(t.file_name ?? '').replace(/^\.forgejo\/issue_template\//, '')));
+  const pending = localFiles
+    .filter((f) => !enumerated.has(f))
+    .map((f) => `\n  ○ ${f} — in this working tree, not yet on the default branch (re-run after it merges)`)
+    .join('');
   if (!list.length) {
     return (
       'No issue form is in effect: `issue_templates` enumerates none. The forge reads ' +
       '.forgejo/issue_template/ from the DEFAULT BRANCH only (measured), so this is the expected answer ' +
       'while the form is on a feature branch — re-run after it merges. Note that ' +
       '`issue_config/validate` reporting valid is NOT evidence of a working form: it answers valid with ' +
-      'zero templates present, because it validates the issue config rather than the YAML.'
+      'zero templates present, because it validates the issue config rather than the YAML.' +
+      pending
     );
   }
   // Filter by TYPE, not by `id`: the forge assigns the markdown intro block `id: "0"` — a truthy string
@@ -467,7 +538,7 @@ export function describeFormValidation(templates, config) {
     .join('\n');
   const configNote =
     config && config.valid === false ? `\n⚠ issue config reports invalid: ${config.message}` : '';
-  return `Issue form(s) in effect on the default branch:\n${described}${configNote}`;
+  return `Issue form(s) in effect on the default branch:\n${described}${pending}${configNote}`;
 }
 
 // ── Command layer ──────────────────────────────────────────────────────────────────────────────────
@@ -487,6 +558,16 @@ const HELP = `backlog.mjs — the agent-driven backlog on this repository's forg
     dep <n> (--blocked-by <m> | --blocks <m>) [--remove]
     setup-labels [--dry-run]
     setup-milestone <name> [--description D]
+    stage <n> <spec-in-progress|in-engineering> --spec specs/NNN-slug --branch <branch> [--json]
+        Move a proposal to its next stage (run by the Spec Kit stage hook, .claude/skills/speckit-mcm-spec-stage/):
+        posts the stage comment with its machine-readable trailer FIRST, then swaps only the stage label. Never
+        closes. Idempotent: a re-run says "already <stage>", and after a failure between the comment and the label
+        it completes the label without a second comment. Refusals exit 2 and write nothing.
+    record-tests --spec specs/NNN-slug --point <baseline|close-out> [--json]
+        The tasks template's count tasks (proposal specs only): print the test declarations at the committed HEAD (and,
+        at close-out, at the merge base with origin/main) BEFORE any forge call, then comment them on the proposal the
+        spec's Input line names. Not from a proposal, two proposals, or not an open proposal: says why, posts nothing,
+        exit 0. Never changes a label or a stage.
 
   Exit codes: 0 ok · 1 unexpected · 2 usage/validation · 3 missing credential · 4 authorization · 5 transport
 
@@ -530,6 +611,9 @@ function parseArgs(argv) {
     else if (a === '--blocks') out.blocks = Number(val());
     else if (a === '--description') out.description = val();
     else if (a === '--repo') out.repo = val();
+    else if (a === '--spec') out.spec = val();
+    else if (a === '--branch') out.branch = val();
+    else if (a === '--point') out.point = val();
     else if (a === '--json') out.json = true;
     else if (a === '--dry-run') out.dryRun = true;
     else if (a === '--remove') out.remove = true;
@@ -589,7 +673,7 @@ async function resolveMilestoneId(c, name) {
 const priorityOf = (item) => labelNames(item).find((n) => PRIORITY_ORDER.includes(n)) ?? '—';
 const typeOf = (item) => labelNames(item).find((n) => n.startsWith('type/')) ?? '—';
 
-function renderTable(items) {
+function renderTable(items, extraLine = () => null) {
   if (!items.length) {
     emit('(no matching backlog items)');
     return;
@@ -600,6 +684,8 @@ function renderTable(items) {
       `#${String(i.number).padEnd(w)}  ${priorityOf(i).padEnd(12)} ${typeOf(i).padEnd(15)} ` +
         `${i.state.padEnd(6)} ${i.milestone?.title ? `[${i.milestone.title}] ` : ''}${i.title}`,
     );
+    const extra = extraLine(i);
+    if (extra) emit(`${' '.repeat(w + 3)}${extra}`);
   }
 }
 
@@ -651,11 +737,28 @@ const COMMANDS = {
     // exactly the question where a silently partial answer is worse than no answer.
     const truncated = describeTruncation(total, items.length);
     // The label is the cheap pre-filter; only the survivors cost a dependency call.
-    const preFiltered = items.filter((i) => !labelNames(i).includes('status/blocked') && !labelNames(i).includes('status/bot-managed'));
+    const hiddenLabels = ['status/blocked', ...EXCLUDED_REASONS.map((r) => r.label)];
+    const preFiltered = items.filter((i) => !hiddenLabels.some((l) => labelNames(i).includes(l)));
     const blockers = await blockersFor(c, preFiltered);
-    const { ready, warnings } = selectReadyItems(items, blockers);
+    const { ready, warnings, excluded } = selectReadyItems(items, blockers);
+    // Feature 108: a ready-to-plan proposal names its branch and spec folder from its LATEST stage trailer (a spec
+    // approved in Claude Desktop). Only those items cost a comments call.
+    const records = {};
+    for (const i of ready.filter((x) => labelNames(x).includes(READY_TO_PLAN_LABEL))) {
+      const { latest, warnings: bad } = readTrailers(await allComments(c, i.number));
+      records[i.number] = latest;
+      bad.forEach((w) => warnings.push(`⚠ item #${i.number}: ${w}`));
+    }
+    const where = (i) => (Object.hasOwn(records, i.number)
+      ? { branch: records[i.number]?.branch ?? null, spec: records[i.number]?.spec ?? null }
+      : null);
     if (opts.json) {
-      return void emit(JSON.stringify({ truncated: truncated ?? null, ready: ready.map((i) => distillItem(i)) }, null, 2));
+      return void emit(JSON.stringify({
+        truncated: truncated ?? null,
+        ready: ready.map((i) => ({ ...distillItem(i), ...(where(i) ?? {}) })),
+        excluded,
+        excludedCount: excludedCounts(excluded),
+      }, null, 2));
     }
     if (truncated) {
       emit(`${truncated}  ⚠ this answer is drawn from those rows only — the top priority may be outside it.`);
@@ -663,7 +766,15 @@ const COMMANDS = {
     }
     warnings.forEach(emit);
     if (warnings.length) emit('');
-    renderTable(ready);
+    renderTable(ready, (i) => {
+      // A ready proposal is picked up by starting /speckit-specify with this line and the proposal's body.
+      if (isReadyProposal(i)) return `/speckit-specify Proposal #${i.number}: ${i.title}  (and the proposal's body)`;
+      const w = where(i);
+      if (!w) return null;
+      return w.branch ? `branch: ${w.branch}  spec: ${w.spec}` : 'branch: (unknown: no stage record on the issue)';
+    });
+    const note = excludedNote(excluded);
+    if (note) emit(note);
   },
 
   async show(opts) {
@@ -842,13 +953,153 @@ const COMMANDS = {
     emit(`created milestone ${name}`);
   },
 
+  /**
+   * Move a proposal to `spec-in-progress` (after /speckit-specify) or `in-engineering` (after /speckit-plan)
+   * (feature 108; contracts/backlog-cli.md "stage"; BELAY cdaf325's verb, on MCM's connect/renderLine). The comment,
+   * with its stage trailer, is posted BEFORE the label swap, and only the stage label changes; the issue is never
+   * closed or edited here. A re-run that finds its own trailer as the latest record only completes the label swap:
+   * a failure between the two writes is finished by running the same command again, never doubled.
+   */
+  async stage(opts) {
+    const n = itemNumber(opts._[0]);
+    const target = opts._[1];
+    if (!['spec-in-progress', 'in-engineering'].includes(target)) {
+      throw new BacklogError(`stage moves a proposal to spec-in-progress or in-engineering only (got ${JSON.stringify(target ?? '')}); nothing was written`, EXIT.usage);
+    }
+    const spec = normalizeSpecDir(opts.spec);
+    if (!opts.branch) throw new BacklogError('stage needs --branch <feature branch>; nothing was written', EXIT.usage);
+    let trailer;
+    try {
+      trailer = renderTrailer({ stage: target, branch: opts.branch, spec: `${spec}/` });
+    } catch (e) {
+      if (e instanceof TrailerError) throw new BacklogError(`${e.message}; nothing was written`, EXIT.usage);
+      throw e;
+    }
+    if (!existsSync(join(spec, 'spec.md'))) {
+      throw new BacklogError(`${spec}/spec.md does not exist in this working tree; run stage from the feature branch; nothing was written`, EXIT.usage);
+    }
+    const c = connect({ write: true, intendedRepo: opts.repo });
+    const item = (await c.call(`${c.R}/issues/${n}`)).data;
+    const names = labelNames(item);
+    if (item.pull_request) throw new BacklogError(`#${n} is a pull request, not a proposal; nothing was written`, EXIT.usage);
+    if (!names.includes(PROPOSAL_LABEL)) throw new BacklogError(`item #${n} is not labelled ${PROPOSAL_LABEL}; stage moves proposals only; nothing was written`, EXIT.usage);
+    if (names.includes(BOT_MANAGED_LABEL)) throw new BacklogError(`item #${n} carries ${BOT_MANAGED_LABEL}; another automation owns it; nothing was written`, EXIT.usage);
+    if (item.state !== 'open') throw new BacklogError(`proposal #${n} is closed; stage moves open proposals only; nothing was written`, EXIT.usage);
+
+    const done = (status) => (opts.json
+      ? emit(JSON.stringify({ number: n, stage: target, branch: opts.branch, spec: `${spec}/`, status }))
+      : emit(`proposal #${n} ${status} (branch ${opts.branch}, ${spec}/)`));
+    const { latest } = readTrailers(await allComments(c, n));
+    const ours = latest?.stage === target && latest.branch === opts.branch;
+    const stageLabels = Object.values(STAGE_LABELS).filter((l) => names.includes(l));
+    let from = null;
+    try {
+      // Completing an interrupted move: our trailer is the latest record and the removal already happened, so the
+      // issue has no stage label; only the add is left. Every other case needs exactly one stage label.
+      if (!(ours && stageLabels.length === 0)) {
+        from = stageFromLabels(names);
+        if (from === target && ours) return void done(`already ${target}`);
+        checkTransition(from, target, 'backlog.mjs');
+      }
+    } catch (e) {
+      if (e instanceof StageError) throw new BacklogError(`${e.message}; nothing was written`, EXIT.usage);
+      throw e;
+    }
+    if (!ours) {
+      const text = target === 'spec-in-progress'
+        ? `Spec started on branch \`${opts.branch}\` in \`${spec}/\` (Claude Code).`
+        : `Planning started on branch \`${opts.branch}\`. The spec is locked from Claude Desktop.`;
+      await c.call(`${c.R}/issues/${n}/comments`, { method: 'POST', body: { body: `${text}\n\n${trailer}` } });
+    }
+    const labels = await fetchLabels(c);
+    const idOf = (name) => resolveNames([name], labels, 'label')[0].id;
+    if (from !== null) await c.call(`${c.R}/issues/${n}/labels/${idOf(STAGE_LABELS[from])}`, { method: 'DELETE' });
+    await c.call(`${c.R}/issues/${n}/labels`, { method: 'POST', body: { labels: [idOf(STAGE_LABELS[target])] } });
+    done(ours ? `move to ${target} completed (the stage comment was already posted)` : `moved to ${target}`);
+  },
+
+  /**
+   * The tasks template's two count tasks (feature 108; contracts/backlog-cli.md "record-tests"; BELAY cdaf325's verb,
+   * counting with count-repo-metrics.mjs's countTestDeclarations): count the test declarations at the committed HEAD
+   * (and, at close-out, at the merge base with origin/main, so tests other merges added are not counted), print them,
+   * and comment them on the proposal the spec came from. The counts are printed in EVERY case, before any forge call.
+   * No marker, two, or an issue that is not an open proposal: it says why, posts nothing, and exits 0. A forge failure
+   * keeps its exit code (3, 4, 5): the template task records it and implementation continues. Never touches a label.
+   */
+  async 'record-tests'(opts) {
+    if (!['baseline', 'close-out'].includes(opts.point)) {
+      throw new BacklogError(`record-tests needs --point baseline or --point close-out (got ${JSON.stringify(opts.point ?? '')})`, EXIT.usage);
+    }
+    const spec = normalizeSpecDir(opts.spec);
+    const git = (args) => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    const count = (rev) => countTestDeclarations({ root: process.cwd(), rev });
+    const byKind = (c) => Object.entries(c.byKind).map(([k, v]) => `${k} ${v}`).join(', ');
+    const head = git(['rev-parse', 'HEAD']);
+    const branch = git(['rev-parse', '--abbrev-ref', 'HEAD']);
+    const at = count(head);
+    emit(`test declarations at ${head.slice(0, 7)}: ${at.total} (${byKind(at)})`);
+    let delta = null;
+    let base = null;
+    if (opts.point === 'close-out') {
+      let upstream = 'origin/main';
+      try { upstream = git(['symbolic-ref', '--short', 'refs/remotes/origin/HEAD']); } catch { /* no origin/HEAD: origin/main */ }
+      base = git(['merge-base', 'HEAD', upstream]);
+      const then = count(base);
+      delta = at.total - then.total;
+      emit(`test declarations at the merge base ${base.slice(0, 7)} with ${upstream}: ${then.total} (${delta >= 0 ? '+' : ''}${delta})`);
+    }
+    const nothing = (why) => emit(`${why}; nothing posted`);
+    const specFile = join(spec, 'spec.md');
+    if (!existsSync(specFile)) return void nothing(`${specFile} does not exist in this working tree`);
+    const numbers = findProposalNumbers(readFileSync(specFile, 'utf8'));
+    if (numbers.length === 0) return void nothing('not from a proposal (no Proposal #<n> on the spec\'s Input line)');
+    if (numbers.length > 1) return void nothing(`the spec's Input line names more than one proposal (${numbers.map((x) => `#${x}`).join(', ')})`);
+    const c = connect({ write: true, intendedRepo: opts.repo });
+    const item = (await c.call(`${c.R}/issues/${numbers[0]}`)).data;
+    const names = labelNames(item);
+    if (item.pull_request || !names.includes(PROPOSAL_LABEL)) return void nothing(`item #${numbers[0]} is not a proposal`);
+    if (names.includes(BOT_MANAGED_LABEL)) return void nothing(`item #${numbers[0]} is bot-managed`);
+    if (item.state !== 'open') return void nothing(`proposal #${numbers[0]} is not open`);
+    const body = opts.point === 'baseline'
+      ? `Test baseline at ${head.slice(0, 7)} on branch \`${branch}\`: ${at.total} test declarations (${byKind(at)}; counted by \`scripts/count-repo-metrics.mjs\`).`
+      : `Test count at ${head.slice(0, 7)} on branch \`${branch}\`: ${at.total} test declarations (${delta >= 0 ? '+' : ''}${delta} since the merge base ${base.slice(0, 7)}; ${byKind(at)}; counted by \`scripts/count-repo-metrics.mjs\`).`;
+    await c.call(`${c.R}/issues/${numbers[0]}/comments`, { method: 'POST', body: { body } });
+    emit(`posted on proposal #${numbers[0]}`);
+  },
+
   async 'validate-form'() {
     const c = connect();
     const templates = (await c.call(`${c.R}/issue_templates`)).data;
     const config = (await c.call(`${c.R}/issue_config/validate`)).data;
-    emit(describeFormValidation(templates, config));
+    let local = [];
+    try {
+      local = readdirSync('.forgejo/issue_template').filter((f) => /\.ya?ml$/.test(f)).sort();
+    } catch {
+      // No forms folder in this working tree: nothing pending to name.
+    }
+    emit(describeFormValidation(templates, config, local));
   },
 };
+
+/** `specs/NNN-slug` (a trailing / allowed): the only shape a spec folder has. Anything else is refused. */
+export function normalizeSpecDir(raw) {
+  const spec = String(raw ?? '').trim().replace(/\\/g, '/').replace(/\/+$/, '');
+  if (!/^specs\/\d{3}-[a-z0-9]+(?:-[a-z0-9]+)*$/.test(spec)) {
+    throw new BacklogError(`--spec needs specs/NNN-slug (got ${raw === undefined ? 'nothing' : JSON.stringify(String(raw))}); nothing was written`, EXIT.usage);
+  }
+  return spec;
+}
+
+/** Every comment on an issue, a page of 50 at a time (at most 1000). */
+async function allComments(c, n) {
+  const out = [];
+  for (let page = 1; page <= 20; page++) {
+    const rows = (await c.call(`${c.R}/issues/${n}/comments?page=${page}&limit=${PAGE_LIMIT_CAP}`)).data ?? [];
+    out.push(...rows);
+    if (rows.length < PAGE_LIMIT_CAP) break;
+  }
+  return out;
+}
 
 /**
  * A refusal to close a blocked item must be distinguishable from every other failure (FR-010).
@@ -870,7 +1121,7 @@ export function classifyUpdateFailure(error, n) {
   return error;
 }
 
-async function main(argv) {
+export async function main(argv) {
   const opts = parseArgs(argv);
   const command = opts._.shift();
   if (opts.help || !command) {

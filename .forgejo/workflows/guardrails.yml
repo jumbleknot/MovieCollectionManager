@@ -190,8 +190,22 @@ jobs:
       # i.e. a guard test that was silently 0%-executed. Same false-green class this feature removes.
       # Unquoted glob on purpose: bash expands it, so this does not depend on the runner's Node having
       # `--test` glob support (and `node --test <dir>` does not discover `__tests__/`).
+      # Feature 108 (user decision 2026-11-29): scripts/__tests__/feature-numbering.test.mjs runs Spec Kit's PowerShell
+      # branch script and FAILS, never skips, without pwsh; this image has none (PR #1167, run 8772). A version-pinned,
+      # sha256-verified install (never a piped installer); the pin lives in scripts/ci-install-pwsh.sh, equal to the dev
+      # container's, and Renovate moves both. Invariant globalization lets pwsh start whether or not libicu is present.
+      - name: Install pwsh (pinned; Spec Kit's PowerShell branch script in the feature-numbering test)
+        run: |
+          bash scripts/ci-log-step.sh naming-install-pwsh bash -e /dev/stdin <<'CI_LOG_STEP'
+          bash scripts/ci-install-pwsh.sh "${{ runner.temp }}/pwsh"
+          echo "${{ runner.temp }}/pwsh" >> "$GITHUB_PATH"
+          echo "DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1" >> "$GITHUB_ENV"
+          CI_LOG_STEP
       - name: Script unit tests (scripts/__tests__ — the gate scripts' own guards)
-        run: bash scripts/ci-log-step.sh naming-script-tests node --test scripts/__tests__/*.test.mjs
+        # Feature 108: the reporter flags only ADD a report (the collector's JSON lines, read by the outcomes step
+        # below); `spec` to stdout keeps the log exactly as before. Node's flags go BEFORE the glob. The destination is
+        # runner.temp itself: node --test does not create a missing parent folder (measured: exit 7).
+        run: bash scripts/ci-log-step.sh naming-script-tests node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=./scripts/lib/collect-test-results.mjs --test-reporter-destination=${{ runner.temp }}/mcm-outcomes-scripts.jsonl scripts/__tests__/*.test.mjs
       # 048 US5: the DAST leak check's own guard. The step above globs `*.test.mjs`, so a SHELL
       # harness would be picked up by nothing — and shipping an unrun test harness is the exact
       # defect 048 removes elsewhere, so it is enrolled here rather than left to rot the way
@@ -204,6 +218,17 @@ jobs:
       # pass by grep-missing. Keyless, offline, ~1 s — the same posture as every gate in this job.
       - name: DAST leak-scan guard (048 — fail-closed + canary, keyless)
         run: bash scripts/ci-log-step.sh naming-dast-leak-scan-tests bash scripts/__tests__/dast-leak-scan.test.sh --all
+      # Feature 108 (contracts/outcomes.md): on a push to main, post this job's test outcomes on the proposal the merge
+      # belongs to, read from the reports the test steps above already wrote. No test is added, re-run or re-selected.
+      # Reporting only: always exit 0, and continue-on-error besides. Not a proposal's merge: one log line.
+      - name: Post the suite outcomes for a proposal's merge (push to main only)
+        if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          CI_DIGEST_TOKEN: ${{ secrets.CI_DIGEST_TOKEN }}
+          OUTCOMES_JOB_STATUS: ${{ job.status }}
+        run: bash scripts/ci-log-step.sh naming-feature-outcomes node scripts/feature-outcomes.mjs --job guardrails/naming --reports "${{ runner.temp }}" --sha "$GITHUB_SHA"
       # Feature 042 — publish an agent-readable failure digest. The forge API exposes no log or
       # artifact endpoint, so each job PUSHES a distilled, redacted digest into a channel the API can
       # already read (a PR comment, or a commit status on push).
@@ -304,11 +329,23 @@ jobs:
       - name: Lint (ruff + mypy)
         run: bash scripts/ci-log-step.sh agent-gates-lint pnpm nx lint movie-assistant
       - name: Unit tests (incl. SC-004 token-leak scan)
-        run: bash scripts/ci-log-step.sh agent-gates-test pnpm nx test movie-assistant
+        # Feature 108: --junitxml only adds a report for the outcomes step below; the tests run are unchanged.
+        run: bash scripts/ci-log-step.sh agent-gates-test pnpm nx test movie-assistant -- --junitxml=${{ runner.temp }}/mcm-outcomes-movie-assistant-unit.xml
       - name: Golden-pair gate (cassette replay — keyless, drift-proof)
         env:
           LLM_CASSETTE_MODE: replay
-        run: bash scripts/ci-log-step.sh agent-gates-golden pnpm nx test:golden movie-assistant
+        run: bash scripts/ci-log-step.sh agent-gates-golden pnpm nx test:golden movie-assistant -- --junitxml=${{ runner.temp }}/mcm-outcomes-movie-assistant-golden.xml
+      # Feature 108 (contracts/outcomes.md): on a push to main, post this job's test outcomes on the proposal the merge
+      # belongs to, read from the reports the test steps above already wrote. No test is added, re-run or re-selected.
+      # Reporting only: always exit 0, and continue-on-error besides. Not a proposal's merge: one log line.
+      - name: Post the suite outcomes for a proposal's merge (push to main only)
+        if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          CI_DIGEST_TOKEN: ${{ secrets.CI_DIGEST_TOKEN }}
+          OUTCOMES_JOB_STATUS: ${{ job.status }}
+        run: bash scripts/ci-log-step.sh agent-gates-feature-outcomes node scripts/feature-outcomes.mjs --job guardrails/agent-gates --reports "${{ runner.temp }}" --sha "$GITHUB_SHA"
       # Feature 042 — publish an agent-readable failure digest. The forge API exposes no log or
       # artifact endpoint, so each job PUSHES a distilled, redacted digest into a channel the API can
       # already read (a PR comment, or a commit status on push).

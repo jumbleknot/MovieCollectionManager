@@ -17,6 +17,7 @@ import { usageNamesEveryFlag } from '../lib/argv-contract.mjs';
 import {
   USAGE,
   countMetrics,
+  countTestDeclarations,
   isTest,
   lineCountOf,
   logColumn,
@@ -505,4 +506,195 @@ test('logColumn stamps the script version as a blob, keeping +dirty outside the 
   assert.equal(stampOf('untracked'), 'untracked');
   const rows = logColumn(metrics, { today: '2026-01-01', version: 'untracked' }).rows;
   assert.deepEqual(rows.slice(0, 3).map(([label]) => label), ['Method', 'Script version', 'Commit']);
+});
+
+// ── Feature 108 (FR-039, A12): the created-test count for record-tests and the close on merge ─────────────────────
+
+import { describe } from 'node:test';
+
+describe('countTestDeclarations', () => {
+  test('returns { total, byKind } at a revision, equal to countMetrics\'s test-case total, with byKind summing to it', () => {
+    for (const rev of ['HEAD', 'HEAD~1']) {
+      const got = countTestDeclarations({ root: repo, rev });
+      const want = countMetrics(readRevision(repo, rev)).code.testCases.total;
+      assert.equal(got.total, want, rev);
+      assert.equal(Object.values(got.byKind).reduce((a, b) => a + b, 0), got.total, rev);
+    }
+  });
+
+  test('counts the committed revision, so two revisions differ by the declarations added between them', () => {
+    write('scripts/__tests__/y.test.mjs', "test('c', () => {});\n");
+    git('add', '-A');
+    git('commit', '-q', '-m', 'third: one more test');
+    try {
+      const before = countTestDeclarations({ root: repo, rev: 'HEAD~1' });
+      const after = countTestDeclarations({ root: repo, rev: 'HEAD' });
+      assert.equal(after.total - before.total, 1);
+    } finally {
+      git('reset', '-q', '--hard', 'HEAD~1');
+    }
+  });
+
+  test('an unknown revision throws, never returns 0', () => {
+    assert.throws(() => countTestDeclarations({ root: repo, rev: 'no-such-rev' }), /not a commit/);
+  });
+});
+
+// ── Feature 108 (contracts/counting-rule.md; FR-030 to FR-038): the test-declaration rule, by kind ──────────────────
+//
+// One in-memory snapshot per kind, through countMetrics (pure). A STATIC count of declarations, never the number of
+// tests a runner executes. "A line starting X" means after leading whitespace, so a declaration quoted in a comment or
+// a string mid-line is not counted.
+
+const snapshotOf = (files) => ({
+  files: Object.keys(files),
+  text: new Map(Object.entries(files)),
+  commit: '0'.repeat(40),
+  date: '2026-11-29',
+  shallow: false,
+  commits: 1,
+});
+const byKind = (files) => countMetrics(snapshotOf(files)).code.testCases.byKind;
+const kind = (files, k) => byKind(files)[k];
+
+describe('counting rule by kind', () => {
+  test('node:test (scripts/, infrastructure-as-code/): test(, it(, t.test(, await t.test(, with .skip/.todo/.only', () => {
+    const src = [
+      "test('a', () => {});",
+      "it('b', () => {});",
+      "test.skip('c', () => {});",
+      "test.todo('d');",
+      "it.only('e', () => {});",
+      "test('outer', async (t) => {",
+      "  await t.test('inner one', () => {});",
+      "  t.test('inner two', () => {});",
+      '});',
+      "describe('suite', () => {});",
+      "// test('commented out', () => {});",
+      "const s = \"test('in a string')\";",
+    ].join('\n');
+    assert.equal(kind({ 'scripts/__tests__/a.test.mjs': src }, 'nodeTest'), 8);
+    assert.equal(kind({ 'infrastructure-as-code/docker/x/tests/b.test.mjs': "test('x', () => {});\n" }, 'nodeTest'), 1);
+  });
+
+  test('Jest: it( / test( with .skip/.only/.todo; it.each / test.each count ONCE however many lines the table spans; describe and describe.each never', () => {
+    const src = [
+      "describe('suite', () => {",
+      "  it('a', () => {});",
+      "  test.skip('b', () => {});",
+      "  it.todo('c');",
+      '  it.each([',
+      '    [1, 2],',
+      '    [3, 4],',
+      "  ])('adds %i', () => {});",
+      "  test.each([[1]])('one line %i', () => {});",
+      "  describe.each([[1]])('each suite %i', () => {",
+      "    it('inside', () => {});",
+      '  });',
+      '});',
+    ].join('\n');
+    assert.equal(kind({ 'frontend/mcm-app/src/__tests__/a.test.tsx': src }, 'jest'), 6);
+    assert.equal(kind({ 'backend/bff/tests/b.spec.ts': "it('x', () => {});\n" }, 'jest'), 1);
+  });
+
+  test('Playwright (.spec.ts under frontend/mcm-app/tests/e2e/): test( and test.only(; skip/fixme/fail only with a string-literal first argument', () => {
+    const src = [
+      "test.describe('suite', () => {",
+      "  test.describe.serial('nested', () => {});",
+      "  test.beforeEach(async () => {});",
+      "  test.use({ viewport: null });",
+      "  test('a @gate', async () => {",
+      "    test.skip(!process.env.X, 'needs X');",
+      "    test.skip(",
+      '      !process.env.Y,',
+      "      'needs Y',",
+      '    );',
+      "    await test.step('a step', async () => {});",
+      '  });',
+      "  test.only('b', async () => {});",
+      "  test.skip('c', async () => {});",
+      '  test.fixme(',
+      "    `d`, async () => {});",
+      "  test.fail(\"e\", async () => {});",
+      "  test.afterAll(async () => {});",
+      '});',
+    ].join('\n');
+    assert.equal(kind({ 'frontend/mcm-app/tests/e2e/web/a.spec.ts': src }, 'playwright'), 5);
+  });
+
+  test('Playwright helpers (any JS/TS test file under frontend/mcm-app/tests/e2e/, not only .spec.ts) follow the Playwright rule: a conditional skip in a fixture is not a test (user decision 2026-11-29)', () => {
+    const helper = "export const gate = () => {\n  test.skip(!process.env.AGENT_STACK, 'needs the agent stack');\n};\n";
+    const files = { 'frontend/mcm-app/tests/e2e/web/setup/agent-stack-gate.ts': helper, 'frontend/mcm-app/tests/e2e/web/fixtures/watch.ts': helper };
+    assert.deepEqual([kind(files, 'playwright'), kind(files, 'jest')], [0, 0]);
+  });
+
+  test('pytest: def test_ and async def test_ at any indent, methods of class Test* included; parametrize does not multiply', () => {
+    const src = [
+      'import pytest',
+      '@pytest.mark.parametrize("x", [1, 2, 3])',
+      'def test_a(x): pass',
+      'async def test_b(): pass',
+      'class TestThing:',
+      '    def test_method(self): pass',
+      '    async def test_async_method(self): pass',
+      'def helper_test_x(): pass',
+    ].join('\n');
+    assert.equal(kind({ 'agents/movie-assistant/tests/unit/test_a.py': src }, 'pytest'), 4);
+  });
+
+  test('Rust (every .rs): #[test], #[tokio::test], #[tokio::test(flavor = …)], #[sqlx::test]; not a quoted one', () => {
+    const src = [
+      '#[cfg(test)]',
+      'mod t {',
+      '    #[test] fn a() {}',
+      '    #[tokio::test] async fn b() {}',
+      '    #[tokio::test(flavor = "multi_thread")] async fn c() {}',
+      '    #[sqlx::test] async fn d() {}',
+      '    // see #[test] above',
+      '    #[cfg(test)] fn not_a_test() {}',
+      '}',
+    ].join('\n');
+    assert.equal(kind({ 'backend/mc-service/src/lib.rs': src }, 'rust'), 4);
+  });
+
+  test('Maestro: each flow file (a test YAML with appId:) counts once; a _sub-flow counts 0', () => {
+    const flow = 'appId: com.mcm\n---\n- launchApp\n';
+    assert.equal(kind({
+      'frontend/mcm-app/tests/e2e/mobile/login.yaml': flow,
+      'frontend/mcm-app/tests/e2e/mobile/_login-sub.yaml': flow,
+      'frontend/mcm-app/tests/e2e/mobile/config.yaml': 'flows: []\n',
+    }, 'maestro'), 1);
+  });
+
+  test('Rego: test_ rules in *_test.rego count, and the file is classed as test lines, not production', () => {
+    const src = 'package x_test\n\ntest_allows if { true }\ntest_denies if { true }\nallow if { true }\n';
+    const files = { 'security/policy/x_test.rego': src, 'security/policy/x.rego': 'package x\nallow if { true }\n' };
+    assert.equal(kind(files, 'rego'), 2);
+    const m = countMetrics(snapshotOf(files)).code;
+    assert.equal(m.test.byLanguage.Rego?.files, 1);
+    assert.equal(m.production.byLanguage.Rego?.files, 1);
+  });
+
+  test('shell: each *.test.sh harness counts once', () => {
+    assert.equal(kind({ 'scripts/__tests__/a.test.sh': '#!/bin/bash\n', 'scripts/b.sh': 'echo\n' }, 'shell'), 1);
+  });
+
+  test('every pre-existing key is still present; jsTs = nodeTest + jest + playwright; total = the sum of byKind', () => {
+    const files = {
+      'scripts/__tests__/a.test.mjs': "test('a', () => {});\n",
+      'frontend/mcm-app/src/a.test.tsx': "it('b', () => {});\n",
+      'frontend/mcm-app/tests/e2e/web/a.spec.ts': "test('c', async () => {});\n",
+      'agents/x/tests/test_a.py': 'def test_d(): pass\n',
+      'backend/x/src/lib.rs': '#[test] fn e() {}\n',
+      'frontend/mcm-app/tests/e2e/mobile/f.yaml': 'appId: x\n',
+      'security/p_test.rego': 'test_g if { true }\n',
+      'scripts/__tests__/h.test.sh': 'x\n',
+    };
+    const tc = countMetrics(snapshotOf(files)).code.testCases;
+    assert.deepEqual(Object.keys(tc).sort(), ['byKind', 'jsTs', 'pytest', 'rust', 'total']);
+    assert.deepEqual(tc.byKind, { nodeTest: 1, jest: 1, playwright: 1, pytest: 1, rust: 1, maestro: 1, rego: 1, shell: 1 });
+    assert.equal(tc.jsTs, 3);
+    assert.equal(tc.total, 8);
+    assert.ok(renderColumn(countMetrics(snapshotOf(files))).includes('Test cases (static)'));
+  });
 });

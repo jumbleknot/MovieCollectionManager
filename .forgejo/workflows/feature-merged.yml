@@ -1,0 +1,58 @@
+# feature-merged: close a proposal when its feature fully merges into main, or say it partly merged (feature 108;
+# contracts/feature-merged.md; research R8). NOT a required check: it runs after the merge, and nothing in it can block
+# or revert one.
+#
+# What it does: find the merged pull request, its branch's leading feature number, the one specs/NNN-*/spec.md at the
+# merge commit and the one `Proposal #<n>` on its Input line. A title ending [Full Feature]: count the test
+# declarations the feature created (count-repo-metrics.mjs at the merge commit and its parent, read from git objects —
+# NO TEST RUNS here), comment, swap the issue to status/merged and close it. [Partial Feature] or no suffix: one
+# "partly merged" comment, nothing else. A merge that did not come from a proposal is one log line and exit 0.
+#
+# Its own concurrency group per sha, never cancel-in-progress: main's guardrails and app-ci runs cancel each other, and
+# a cancelled job's always() steps do not run (BELAY measured), so the close must not live there.
+# No pnpm install: feature-merged.mjs imports Node built-ins and relative paths only
+# (scripts/__tests__/feature-merged-workflow.guard.test.mjs holds that).
+# Credential: the run token first; the script repeats a call with CI_DIGEST_TOKEN only on a 401 or 403, and its log
+# names which token wrote (docs/runbooks/ci-diagnostics.md "Write side").
+# Re-run: dispatch with the merge commit's sha. The script is idempotent.
+name: feature-merged
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: The merge commit on main to process again
+        required: true
+
+concurrency:
+  group: feature-merged-${{ inputs.sha || github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  feature-merged:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout (the merge commit and its parent, for the created count)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 2
+          ref: ${{ inputs.sha || github.sha }}
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with: { node-version: 26.13.1 }
+      - name: Close the proposal this merge completes, or report a partial merge (no test run)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          CI_DIGEST_TOKEN: ${{ secrets.CI_DIGEST_TOKEN }}
+          MERGE_SHA: ${{ inputs.sha || github.sha }}
+        run: bash scripts/ci-log-step.sh feature-merged-close node scripts/feature-merged.mjs --sha "$MERGE_SHA"
+      - name: Publish failure digest
+        if: always()
+        continue-on-error: true
+        env:
+          CI_DIGEST_TOKEN: ${{ secrets.CI_DIGEST_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
+          CI_DIGEST_JOB_STATUS: ${{ job.status }}
+        run: node scripts/ci-failure-digest.mjs

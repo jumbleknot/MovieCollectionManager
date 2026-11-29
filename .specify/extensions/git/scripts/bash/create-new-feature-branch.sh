@@ -147,6 +147,7 @@ _extract_highest_number() {
                 *) continue ;;
             esac
         fi
+        [ -z "$scope_prefix" ] && [[ "$name" == */* ]] && continue  # MCM local edit (feature 108): with no scope prefix, a <type>/<item>-<slug> item branch is not a feature number (chore/1129-x proposed 1130); registered in scripts/check-speckit-overrides.mjs EXTENSION_EDITS
         name="${name##*/}"
         if echo "$name" | grep -Eq '^[0-9]{3,}-' \
             && ! echo "$name" | grep -Eq '^[0-9]{8}-[0-9]{6}-' \

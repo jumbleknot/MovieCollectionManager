@@ -1,0 +1,4 @@
+{"file":"scripts/__tests__/a.test.mjs","name":"passes","outcome":"pass"}
+{"file":"scripts/__tests__/a.test.mjs","name":"suite > fails","outcome":"fail"}
+{"file":"scripts/__tests__/a.test.mjs","name":"skipped","outcome":"skip"}
+{"file":"scripts/__tests__/a.test.mjs","name":"todo","outcome":"todo"}

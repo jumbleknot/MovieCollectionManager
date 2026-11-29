@@ -21,13 +21,14 @@
 //
 // Tests: scripts/__tests__/forge-pr.test.mjs.
 
-import { readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { ArgvError, partitionArgsWithValues, wantsHelp } from './lib/argv-contract.mjs';
 import { ForgeCredentialError, forgeWriteToken, parseOrigin, readOrigin } from './lib/forge-credential.mjs';
+import { featureNumberOf, titleSuffix } from './lib/feature-locator.mjs';
 import { isMain } from './lib/is-main.mjs';
 
 export class ForgePrError extends Error {
@@ -174,13 +175,47 @@ function encodeBranch(name) {
 
 // ── subcommands ───────────────────────────────────────────────────────────────────────────────────
 
-export async function cmdOpen({ head, base, title, body }, { forge, repoPath = '', log = console.log }) {
+const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+
+/**
+ * Feature 108 (FR-016b): a merged `[Full Feature]` PR closes the proposal its spec came from, so that title is refused
+ * while the head branch's spec (found by its leading feature number, in this working tree) has an unchecked task. The
+ * task that opens the PR (`**Open the PR**`) and `(after merge)` tasks are exempt: they cannot be done before the PR
+ * exists. Any other title, or a branch with no spec, is not checked. Returns the refusal message, or null.
+ */
+export function fullFeatureRefusal({ head, title, root = REPO_ROOT }) {
+  if (titleSuffix(title) !== 'full') return null;
+  const number = featureNumberOf(head);
+  if (!number) return null;
+  let names = [];
+  try { names = readdirSync(join(root, 'specs')); } catch { return null; }
+  const folders = names.filter((n) => n.startsWith(`${number}-`) && existsSync(join(root, 'specs', n, 'spec.md'))).sort();
+  if (folders.length === 0) return null;
+  if (folders.length > 1) {
+    return `--title ends [Full Feature], but feature ${number} has more than one spec folder (${folders.map((f) => `specs/${f}/`).join(', ')}), so which tasks must be done cannot be told. Nothing was created.`;
+  }
+  const tasks = join(root, 'specs', folders[0], 'tasks.md');
+  if (!existsSync(tasks)) {
+    return `--title ends [Full Feature], but specs/${folders[0]}/ has no tasks.md, so nothing shows the feature is complete. Nothing was created.`;
+  }
+  const open = readFileSync(tasks, 'utf8').split(/\r?\n/)
+    .filter((l) => /^\s*- \[ \] T\d+/.test(l))
+    .filter((l) => !/^\s*- \[ \] T\d+(?:\s+\[[^\]]+\])*\s+\*\*Open the PR\*\*/.test(l) && !l.includes('(after merge)'));
+  if (!open.length) return null;
+  return `--title ends [Full Feature], which closes the proposal on merge, but specs/${folders[0]}/tasks.md still has ` +
+    `${open.length} unchecked task(s), the first: "${open[0].trim().replace(/^- \[ \] /, '')}". Finish and check them, or ` +
+    'title the PR [Partial Feature]. (The **Open the PR** task and (after merge) tasks are exempt.) Nothing was created.';
+}
+
+export async function cmdOpen({ head, base, title, body }, { forge, repoPath = '', log = console.log, root = REPO_ROOT }) {
   if (AGIT_HEAD.test(head)) {
     throw new ForgePrError(
       `--head ${head} is not a branch. An AGit head runs WITHOUT Actions secrets; push a real branch ` +
         `(git push origin HEAD:<branch>) and pass its name.`,
     );
   }
+  const refusal = fullFeatureRefusal({ head, title, root });
+  if (refusal) throw new ForgePrError(refusal);
   const branch = await forge.request('GET', `${repoPath}/branches/${encodeBranch(head)}`);
   if (branch.status === 404) {
     throw new ForgePrError(`branch ${head} does not exist on the forge. Push it first: git push origin HEAD:${head}`);

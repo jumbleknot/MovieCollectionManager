@@ -10,9 +10,14 @@ import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
+  EXTENSIONS,
+  EXTENSIONS_YML,
+  EXTENSION_EDITS,
+  EXTENSION_HOOKS,
   LOCAL_EDITS,
   PROJECT_OWNED,
   checkSpeckitOverrides,
+  extensionFixtureFiles,
   main,
   parseForkPoint,
   recordForkPoint,
@@ -43,10 +48,14 @@ const LOCAL_SKILL = '# taskstoissues\n\nnode scripts/backlog.mjs create --title 
 const REGISTRY = [{ file: SKILL, marker: 'scripts/backlog.mjs', why: 'Forgejo backlog (feature 049)' }];
 const inventoryFor = (files) => `# Spec Kit\n\n${files.map((f) => `- \`${f}\``).join('\n')}\n`;
 // Names every file either registry might hold: tests that pass no registry use the real LOCAL_EDITS.
+// Feature 108: also .specify/extensions.yml and every hand-added hook's command (EXTENSION_HOOKS `local: true`).
 const INVENTORY_OK = inventoryFor([
   '.specify/templates/overrides/tasks-template.md',
   TDD_TEMPLATE,
   ...new Set([SKILL, ...LOCAL_EDITS.map((e) => e.file), ...PROJECT_OWNED.map((e) => e.file)]),
+  '.specify/extensions.yml',
+  ...new Set(EXTENSION_HOOKS.filter((h) => h.local).map((h) => h.command)),
+  ...EXTENSION_EDITS.map((e) => e.file),
 ]);
 // The shape Spec Kit 0.16.x ships: an input-validation `return $null` BEFORE the override check
 // (harmless — it resolves nothing), and a second resolver, Resolve-TemplateContent, whose output is
@@ -100,6 +109,10 @@ function fixture({
   put(SETUP, setup);
   put('.specify/init-options.json', JSON.stringify({ speckit_version: '0.11.2' }));
   put(INVENTORY, inventory);
+  // Feature 108: the installed extensions and their hooks, as the real tree has them (a test patches one via `files`).
+  for (const [rel, body] of Object.entries(extensionFixtureFiles({ extensions: EXTENSIONS, hooks: EXTENSION_HOOKS }))) put(rel, body);
+  // Feature 108: the registered edits to extension files, in place (a test removes the marker via `files`).
+  for (const { file, marker } of EXTENSION_EDITS) put(file, `# extension script\n${marker}\n`);
   // Project-owned files are present by default, as in the real tree; a test removes one via `files`.
   for (const { file, marker } of PROJECT_OWNED) put(file, `# project skill
 ${marker}
@@ -436,4 +449,191 @@ test('CLI: --selftest passes', () => {
 
 test('CLI: --record and --selftest together exit 2', () => {
   assert.equal(quiet(() => main(['--record', '--selftest'], { root: fixture() })).rc, 2);
+});
+
+// ── Feature 108 (research R6): the hooks in .specify/extensions.yml are registered and guarded ─────────────────────
+//
+// `specify extension add` rewrites extensions.yml and silently drops hand-added hooks. MCM's three `mcm` hooks are
+// mandatory (the stage hook after specify and plan; the feature-dir hook before plan), so losing one would stop
+// recording a proposal's stage with nothing to say so. Ported from BELAY's gate at cdaf325.
+
+const MCM_HOOKS = [
+  { event: 'after_specify', extension: 'mcm', command: 'speckit.mcm.spec-stage' },
+  { event: 'after_plan', extension: 'mcm', command: 'speckit.mcm.spec-stage' },
+  { event: 'before_plan', extension: 'mcm', command: 'speckit.mcm.feature-dir' },
+];
+const realYmlHooks = () => {
+  const lines = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', '.specify', 'extensions.yml'), 'utf8').split('\n');
+  const out = [];
+  let event = null;
+  for (const l of lines) {
+    const e = /^ {2}([a-z_]+):$/.exec(l);
+    if (e) event = e[1];
+    const x = /^ {2}- extension: (\S+)$/.exec(l);
+    if (x) out.push({ event, extension: x[1] });
+    const c = /^ {4}command: (\S+)$/.exec(l);
+    if (c && out.length) out.at(-1).command = c[1];
+  }
+  return out;
+};
+const ymlWith = (hooks) => extensionFixtureFiles({ extensions: EXTENSIONS, hooks })[EXTENSIONS_YML];
+const mcmSpecStage = EXTENSION_HOOKS.find((h) => h.extension === 'mcm' && h.event === 'after_specify');
+
+test('EXTENSION_HOOKS registers every hook the real extensions.yml carries', () => {
+  const registered = new Set(EXTENSION_HOOKS.map((h) => `${h.event} ${h.extension} ${h.command}`));
+  for (const h of realYmlHooks()) assert.ok(registered.has(`${h.event} ${h.extension} ${h.command}`), `unregistered: ${JSON.stringify(h)}`);
+});
+
+test('EXTENSION_HOOKS carries the three mcm hooks, mandatory and hand-added (local: true)', () => {
+  for (const want of MCM_HOOKS) {
+    const got = EXTENSION_HOOKS.find((h) => h.event === want.event && h.extension === want.extension && h.command === want.command);
+    assert.ok(got, `missing ${JSON.stringify(want)}`);
+    assert.equal(got.optional, false, `${want.event} must be mandatory`);
+    assert.equal(got.local, true, `${want.event} is hand-added`);
+  }
+});
+
+test('a fixture tree with every registered hook and extension passes', () => {
+  assert.deepEqual(checkSpeckitOverrides({ root: fixture() }), { ok: true, failures: [] });
+});
+
+test('a lost mcm hook fails hook-lost, naming it as hand-added', () => {
+  const root = fixture({ files: { [EXTENSIONS_YML]: ymlWith(EXTENSION_HOOKS.filter((h) => h !== mcmSpecStage)) } });
+  const r = checkSpeckitOverrides({ root });
+  assert.deepEqual(codes(r), ['hook-lost']);
+  assert.match(r.failures[0].message, /after_specify → mcm speckit\.mcm\.spec-stage is missing \(a hand-added hook/);
+});
+
+test('a disabled hook fails hook-lost', () => {
+  const root = fixture({ files: { [EXTENSIONS_YML]: ymlWith(EXTENSION_HOOKS.map((h) => (h === mcmSpecStage ? { ...h, enabled: false } : h))) } });
+  const r = checkSpeckitOverrides({ root });
+  assert.deepEqual(codes(r), ['hook-lost']);
+  assert.match(r.failures[0].message, /is disabled/);
+});
+
+test('a mandatory hook flipped to optional fails hook-lost', () => {
+  const root = fixture({ files: { [EXTENSIONS_YML]: ymlWith(EXTENSION_HOOKS.map((h) => (h === mcmSpecStage ? { ...h, optional: true } : h))) } });
+  const r = checkSpeckitOverrides({ root });
+  assert.deepEqual(codes(r), ['hook-lost']);
+  assert.match(r.failures[0].message, /has optional: true, expected false/);
+});
+
+test('a hook nobody registered fails hook-unregistered', () => {
+  const extra = { event: 'after_tasks', extension: 'mcm', command: 'speckit.mcm.surprise', optional: true };
+  const r = checkSpeckitOverrides({ root: fixture({ files: { [EXTENSIONS_YML]: ymlWith([...EXTENSION_HOOKS, extra]) } }) });
+  assert.deepEqual(codes(r), ['hook-unregistered']);
+  assert.match(r.failures[0].message, /speckit\.mcm\.surprise/);
+});
+
+test('a missing or unreadable extensions.yml fails extension-lost', () => {
+  assert.deepEqual(codes(checkSpeckitOverrides({ root: fixture({ files: { [EXTENSIONS_YML]: null } }) })), ['extension-lost']);
+  assert.deepEqual(codes(checkSpeckitOverrides({ root: fixture({ files: { [EXTENSIONS_YML]: 'hooks: [unclosed\n' } }) })), ['extension-lost']);
+});
+
+test('an extension upgraded without updating EXTENSIONS fails extension-changed; an unknown one fails extension-unregistered', () => {
+  const reg = (edit) => {
+    const r = JSON.parse(extensionFixtureFiles({ extensions: EXTENSIONS, hooks: EXTENSION_HOOKS })['.specify/extensions/.registry']);
+    edit(r.extensions);
+    return `${JSON.stringify(r, null, 2)}\n`;
+  };
+  const [ext] = EXTENSIONS;
+  assert.deepEqual(codes(checkSpeckitOverrides({ root: fixture({ files: { '.specify/extensions/.registry': reg((e) => { e[ext.id].version = '9.9.9'; }) } }) })), ['extension-changed']);
+  assert.deepEqual(codes(checkSpeckitOverrides({ root: fixture({ files: { '.specify/extensions/.registry': reg((e) => { e.extra = { ...e[ext.id] }; }) } }) })), ['extension-unregistered']);
+});
+
+test('the inventory must name extensions.yml and each hand-added hook\'s command', () => {
+  const without = INVENTORY_OK.replace(/^- `speckit\.mcm\.feature-dir`\n/m, '');
+  const r = checkSpeckitOverrides({ root: fixture({ inventory: without }) });
+  assert.deepEqual(codes(r), ['inventory-stale']);
+  assert.match(r.failures[0].message, /speckit\.mcm\.feature-dir/);
+});
+
+test('PROJECT_OWNED registers the two mcm skills with their markers', () => {
+  const byFile = Object.fromEntries(PROJECT_OWNED.map((e) => [e.file, e.marker]));
+  assert.equal(byFile['.claude/skills/speckit-mcm-spec-stage/SKILL.md'], 'backlog.mjs stage');
+  assert.equal(byFile['.claude/skills/speckit-mcm-feature-dir/SKILL.md'], 'scripts/feature-dir.mjs');
+});
+
+test('a lost mcm skill fails project-file-lost', () => {
+  const r = checkSpeckitOverrides({ root: fixture({ files: { '.claude/skills/speckit-mcm-spec-stage/SKILL.md': null } }) });
+  assert.deepEqual(codes(r), ['project-file-lost']);
+});
+
+test('--selftest exercises the hook and extension failures', () => {
+  const { rc, out } = quiet(() => main(['--selftest']));
+  assert.equal(rc, 0, out);
+  for (const code of ['hook-lost', 'hook-unregistered', 'extension-lost', 'extension-unregistered', 'extension-changed']) assert.match(out, new RegExp(code));
+});
+
+// ── Feature 108 (FR-026, FR-016b; research R12): the tasks-template override's count tasks and PR-title rule ────────
+//
+// The two count tasks (BELAY's record-tests baseline and close-out) are emitted ONLY for a spec whose Input line names
+// `Proposal #<n>`: they sit in one marked block that /speckit-tasks is told to drop otherwise, so a non-proposal
+// tasks.md is unchanged (US4-AC3). They are conditional, so they are not required markers of the gate.
+
+const REAL_OVERRIDE = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', '..', OVERRIDE), 'utf8');
+
+test('count tasks: the override keeps the sweep and TDD markers', () => {
+  assert.ok(REAL_OVERRIDE.includes('**Doc-impact sweep**'));
+  assert.ok(REAL_OVERRIDE.includes('**Verify RED**') && REAL_OVERRIDE.includes('**Verify GREEN**'));
+});
+
+test('count tasks: both live in blocks marked "only when the spec\'s Input line names `Proposal #<n>`", with the record-tests commands', () => {
+  const blocks = [...REAL_OVERRIDE.matchAll(/<[!]-- proposal-only: begin[\s\S]*?-->([\s\S]*?)<[!]-- proposal-only: end -->/g)].map((m) => m[0]);
+  assert.equal(blocks.length, 2, 'one block in Phase 1, one before Open the PR');
+  for (const b of blocks) assert.ok(b.includes("only when the spec's Input line names `Proposal #<n>`"), b.slice(0, 120));
+  assert.match(blocks[0], /\*\*Record the test baseline\*\*[\s\S]*record-tests --spec specs\/\[###-feature-name\] --point baseline/);
+  assert.match(blocks[1], /\*\*Record the test count\*\*[\s\S]*record-tests --spec specs\/\[###-feature-name\] --point close-out/);
+  assert.ok(!REAL_OVERRIDE.replace(/<[!]-- proposal-only: begin[\s\S]*?<[!]-- proposal-only: end -->/g, '').includes('record-tests'), 'no count task outside the blocks');
+});
+
+test('count tasks: the instruction comment tells /speckit-tasks to keep the blocks only for a proposal spec', () => {
+  const instructions = REAL_OVERRIDE.slice(0, REAL_OVERRIDE.indexOf('## Phase 1'));
+  assert.match(instructions, /proposal-only/);
+  assert.match(instructions, /Proposal #<n>/);
+});
+
+test('count tasks: the Open the PR sample names [Partial Feature] / [Full Feature] for proposal specs, and a post-merge sample is marked (after merge)', () => {
+  const polish = REAL_OVERRIDE.slice(REAL_OVERRIDE.indexOf('## Phase N: Polish'));
+  assert.match(polish, /^- \[ \] TXXX \*\*Open the PR\*\*/m);
+  assert.ok(polish.includes('[Partial Feature]') && polish.includes('[Full Feature]'));
+  assert.match(polish, /^- \[ \] TXXX \(after merge\)/m);
+});
+
+// ── Feature 108 (FR-040; contracts/feature-numbering.md; research R5): edits to Spec Kit EXTENSION files ─────────────
+//
+// No .specify/integrations/*.manifest.json lists an extension's files, so LOCAL_EDITS cannot see an edit to one, or
+// its loss: `specify extension add git --force` would silently restore the 1130 numbering bug. EXTENSION_EDITS
+// registers each such edit by a marker string the local version carries.
+
+test('extension edit: EXTENSION_EDITS registers the numbering fix in both branch scripts, by the feature 108 marker', () => {
+  assert.deepEqual(EXTENSION_EDITS.map((e) => e.file).sort(), [
+    '.specify/extensions/git/scripts/bash/create-new-feature-branch.sh',
+    '.specify/extensions/git/scripts/powershell/create-new-feature-branch.ps1',
+  ]);
+  for (const e of EXTENSION_EDITS) assert.equal(e.marker, 'MCM local edit (feature 108)');
+});
+
+test('extension edit: a registered file that lost its marker fails extension-edit-lost', () => {
+  const [edit] = EXTENSION_EDITS;
+  const r = checkSpeckitOverrides({ root: fixture({ files: { [edit.file]: '# upstream script, reinstalled\n' } }) });
+  assert.deepEqual(codes(r), ['extension-edit-lost']);
+  assert.match(r.failures[0].message, /create-new-feature-branch/);
+});
+
+test('extension edit: a registered file that is missing fails extension-edit-lost too', () => {
+  const [, edit] = EXTENSION_EDITS;
+  assert.deepEqual(codes(checkSpeckitOverrides({ root: fixture({ files: { [edit.file]: null } }) })), ['extension-edit-lost']);
+});
+
+test('extension edit: the inventory must name each registered extension edit', () => {
+  const [edit] = EXTENSION_EDITS;
+  const r = checkSpeckitOverrides({ root: fixture({ inventory: INVENTORY_OK.replace(`- \`${edit.file}\`\n`, '') }) });
+  assert.deepEqual(codes(r), ['inventory-stale']);
+});
+
+test('extension edit: --selftest detects extension-edit-lost', () => {
+  const { rc, out } = quiet(() => main(['--selftest']));
+  assert.equal(rc, 0, out);
+  assert.match(out, /extension-edit-lost/);
 });

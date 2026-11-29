@@ -1,0 +1,17 @@
+{
+  "//": "The CI jobs whose test outcomes are posted on a proposal's merge, and where each target's outcomes come from (feature 108; contracts/outcomes.md; data-model.md 'Outcomes config'). `report`: a file the step writes under ${{ runner.temp }} through a built-in report flag, or (ending .log) the step's own scripts/ci-log-step.sh log. `step`: the exact name of the CI step that produces it. `onMain: not-run` marks a target whose step runs nothing on a push to main by design. scripts/__tests__/feature-outcomes-config.guard.test.mjs holds this list equal to the workflows. No test is added, re-run or re-selected for it (FR-024a).",
+  "jobs": {
+    "guardrails/naming": {
+      "targets": [
+        { "target": "scripts", "runner": "node-test", "report": "mcm-outcomes-scripts.jsonl", "step": "Script unit tests (scripts/__tests__ — the gate scripts' own guards)" },
+        { "target": "dast-leak-scan", "runner": "shell", "report": "naming-dast-leak-scan-tests.log", "step": "DAST leak-scan guard (048 — fail-closed + canary, keyless)" }
+      ]
+    },
+    "guardrails/agent-gates": {
+      "targets": [
+        { "target": "movie-assistant-unit", "runner": "pytest", "report": "mcm-outcomes-movie-assistant-unit.xml", "step": "Unit tests (incl. SC-004 token-leak scan)" },
+        { "target": "movie-assistant-golden", "runner": "pytest", "report": "mcm-outcomes-movie-assistant-golden.xml", "step": "Golden-pair gate (cassette replay — keyless, drift-proof)" }
+      ]
+    }
+  }
+}

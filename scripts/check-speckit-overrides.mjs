@@ -19,6 +19,12 @@
 //     that is not in LOCAL_EDITS below, or a registered edit has been reverted to upstream — the
 //     `--force` upgrade overwrites every managed file, and feature 049's taskstoissues edit was
 //     lost that way once, found only because someone looked;
+//   - an installed Spec Kit extension (EXTENSIONS below) is missing, disabled, edited or at another
+//     version than registered, or one is installed that is not registered (feature 108);
+//   - a hook in .specify/extensions.yml (EXTENSION_HOOKS below) is lost, disabled or has its
+//     `optional` flag flipped, or one is present that is not registered — `specify extension add`
+//     rewrites the file and silently drops hand-added hooks, and MCM's three `mcm` hooks are
+//     mandatory (feature 108, research R6; ported from BELAY at cdaf325);
 //   - the inventory runbook (docs/runbooks/spec-kit.md) no longer names every customisation guarded
 //     here, so the one list of what this repository changed in Spec Kit cannot fall behind.
 //
@@ -36,6 +42,7 @@ import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { parse as parseYaml } from 'yaml';
 import { dieOnArgvError, partitionArgs, wantsHelp } from './lib/argv-contract.mjs';
 import { isMain } from './lib/is-main.mjs';
 
@@ -89,7 +96,95 @@ export const PROJECT_OWNED = [
     marker: 'scripts/backlog.mjs',
     why: 'fans tasks out to the Forgejo backlog through scripts/backlog.mjs, not GitHub issues (feature 049); project-owned since Spec Kit 1.x moved taskstoissues out of core (item #1066)',
   },
+  {
+    file: '.claude/skills/speckit-mcm-spec-stage/SKILL.md',
+    marker: 'backlog.mjs stage',
+    why: 'the after_specify and after_plan hook (feature 108): moves the proposal a spec came from to spec in progress, then in engineering; MCM\'s own, in no manifest',
+  },
+  {
+    file: '.claude/skills/speckit-mcm-feature-dir/SKILL.md',
+    marker: 'scripts/feature-dir.mjs',
+    why: 'the before_plan hook (feature 108): resolves the spec folder from the branch\'s feature number before .specify/feature.json, so a spec published from Claude Desktop plans with no fix-up; MCM\'s own, in no manifest',
+  },
 ];
+
+export const EXTENSIONS_YML = '.specify/extensions.yml';
+export const EXTENSIONS_REGISTRY = '.specify/extensions/.registry';
+
+/**
+ * Spec Kit extensions this repository installs (`specify extension add <id>`). `version` is the one
+ * `.specify/extensions/.registry` records; `commands` are the commands it registers, each of which
+ * installs a skill at skillFileFor(command). Update in the same PR as an extension upgrade.
+ */
+export const EXTENSIONS = [
+  { id: 'git', version: '1.0.5', commands: ['speckit.git.feature', 'speckit.git.validate', 'speckit.git.remote', 'speckit.git.initialize', 'speckit.git.commit'] },
+  { id: 'agent-context', version: '1.0.3', commands: ['speckit.agent-context.update'] },
+];
+
+/**
+ * Every hook .specify/extensions.yml must carry, matched on event + extension + command.
+ * `local: true` marks a hook this repository added by hand: the installer does not write it, so a
+ * reinstall drops it and the gate reports hook-lost until it is re-added (docs/runbooks/spec-kit.md).
+ */
+export const EXTENSION_HOOKS = [
+  { event: 'before_constitution', extension: 'git', command: 'speckit.git.initialize', optional: false },
+  { event: 'before_specify', extension: 'git', command: 'speckit.git.feature', optional: false },
+  { event: 'before_clarify', extension: 'git', command: 'speckit.git.commit', optional: true },
+  { event: 'before_plan', extension: 'git', command: 'speckit.git.commit', optional: true },
+  { event: 'before_tasks', extension: 'git', command: 'speckit.git.commit', optional: true },
+  { event: 'before_implement', extension: 'git', command: 'speckit.git.commit', optional: true },
+  { event: 'before_checklist', extension: 'git', command: 'speckit.git.commit', optional: true },
+  { event: 'before_analyze', extension: 'git', command: 'speckit.git.commit', optional: true },
+  { event: 'before_taskstoissues', extension: 'git', command: 'speckit.git.commit', optional: true },
+  { event: 'after_constitution', extension: 'git', command: 'speckit.git.commit', optional: true },
+  { event: 'after_specify', extension: 'git', command: 'speckit.git.commit', optional: true },
+  { event: 'after_clarify', extension: 'git', command: 'speckit.git.commit', optional: true },
+  { event: 'after_plan', extension: 'git', command: 'speckit.git.commit', optional: true },
+  { event: 'after_tasks', extension: 'git', command: 'speckit.git.commit', optional: true },
+  { event: 'after_implement', extension: 'git', command: 'speckit.git.commit', optional: true },
+  { event: 'after_checklist', extension: 'git', command: 'speckit.git.commit', optional: true },
+  { event: 'after_analyze', extension: 'git', command: 'speckit.git.commit', optional: true },
+  { event: 'after_taskstoissues', extension: 'git', command: 'speckit.git.commit', optional: true },
+  { event: 'after_specify', extension: 'agent-context', command: 'speckit.agent-context.update', optional: true },
+  { event: 'after_plan', extension: 'agent-context', command: 'speckit.agent-context.update', optional: true },
+  // Hand-added: the git extension's manifest registers no converge hooks, so /speckit-converge would skip the
+  // commit offer every other command makes. A reinstall drops these two.
+  { event: 'before_converge', extension: 'git', command: 'speckit.git.commit', optional: true, local: true },
+  { event: 'after_converge', extension: 'git', command: 'speckit.git.commit', optional: true, local: true },
+  // Hand-added (feature 108): after /speckit-specify the proposal a spec came from moves to spec in progress, and
+  // after /speckit-plan to in engineering, through .claude/skills/speckit-mcm-spec-stage/ and `backlog.mjs stage`.
+  // Mandatory, so the backlog always says where a feature is. A reinstall drops both.
+  { event: 'after_specify', extension: 'mcm', command: 'speckit.mcm.spec-stage', optional: false, local: true },
+  { event: 'after_plan', extension: 'mcm', command: 'speckit.mcm.spec-stage', optional: false, local: true },
+  // Hand-added (feature 108, research R4): before /speckit-plan, resolve the spec folder from the branch's feature
+  // number (not the stale .specify/feature.json) through .claude/skills/speckit-mcm-feature-dir/ and
+  // scripts/feature-dir.mjs. A reinstall drops it.
+  { event: 'before_plan', extension: 'mcm', command: 'speckit.mcm.feature-dir', optional: false, local: true },
+];
+
+/**
+ * Deliberate edits to an installed EXTENSION's files (feature 108, research R5). No integration manifest lists
+ * extension files, so LOCAL_EDITS cannot see them, and `specify extension add <id> --force` overwrites them silently.
+ * Each edit carries `marker`; a file that lost it (or is missing) fails extension-edit-lost. Add an entry, and a row
+ * in docs/runbooks/spec-kit.md, in the same PR as the edit.
+ */
+export const EXTENSION_EDITS = [
+  {
+    file: '.specify/extensions/git/scripts/bash/create-new-feature-branch.sh',
+    marker: 'MCM local edit (feature 108)',
+    why: 'feature numbering skips <type>/<item>-<slug> item branches when no scope prefix is configured (chore/1129-x proposed 1130); contracts/feature-numbering.md',
+  },
+  {
+    file: '.specify/extensions/git/scripts/powershell/create-new-feature-branch.ps1',
+    marker: 'MCM local edit (feature 108)',
+    why: 'the same numbering fix in the PowerShell form of the branch script',
+  },
+];
+
+/** `speckit.git.feature` → `.claude/skills/speckit-git-feature/SKILL.md`. */
+export const skillFileFor = (command) => `.claude/skills/${command.replace(/\./g, '-')}/SKILL.md`;
+
+const extensionManifestFor = (id) => `.specify/extensions/${id}/extension.yml`;
 
 // How far back to look for the fork base. Spec Kit upgrades are rare; the core template has had a
 // handful of revisions in this repository's whole history.
@@ -199,10 +294,172 @@ function projectOwnedFailures(root, projectOwned) {
   return failures;
 }
 
+/**
+ * The files a clean install of `extensions` with `hooks` leaves behind: each extension's manifest and
+ * command skills, the registry, and extensions.yml in Spec Kit's layout. Used by --selftest and the
+ * tests to build a tree that passes, which a test then breaks one way at a time.
+ */
+export function extensionFixtureFiles({ extensions = EXTENSIONS, hooks = EXTENSION_HOOKS } = {}) {
+  const files = {};
+  const registry = { schema_version: '1.0', extensions: {} };
+  for (const { id, version, commands } of extensions) {
+    const manifest = `schema_version: "1.0"\nextension:\n  id: ${id}\n  version: "${version}"\n`;
+    files[extensionManifestFor(id)] = manifest;
+    registry.extensions[id] = {
+      version,
+      source: 'local',
+      manifest_hash: `sha256:${sha256(manifest)}`,
+      enabled: true,
+      priority: 10,
+      registered_commands: { claude: [...commands] },
+      registered_skills: [],
+    };
+    for (const command of commands) files[skillFileFor(command)] = `# ${command}\n`;
+  }
+  files[EXTENSIONS_REGISTRY] = `${JSON.stringify(registry, null, 2)}\n`;
+  const yml = ['installed:', ...extensions.map((e) => `- ${e.id}`), 'settings:', '  auto_execute_hooks: true', 'hooks:'];
+  for (const event of [...new Set(hooks.map((h) => h.event))]) {
+    yml.push(`  ${event}:`);
+    for (const h of hooks.filter((x) => x.event === event)) {
+      yml.push(`  - extension: ${h.extension}`, `    command: ${h.command}`, `    enabled: ${h.enabled !== false}`, `    optional: ${h.optional}`, '    priority: 10', '    condition: null');
+    }
+  }
+  files[EXTENSIONS_YML] = `${yml.join('\n')}\n`;
+  return files;
+}
+
+const hookKey = (h) => `${h.event} ${h.extension} ${h.command}`;
+
+/** The registry of installed extensions, or null when it is missing or not valid JSON. */
+function readInstalled(bytes) {
+  if (bytes === null) return null;
+  try {
+    return JSON.parse(bytes.toString('utf8')).extensions ?? {};
+  } catch {
+    return null;
+  }
+}
+
+/** extensions.yml's hooks as `[{event, extension, command, enabled, optional}]`; throws on a shape it cannot read. */
+function readHooks(text) {
+  const doc = parseYaml(text);
+  if (!doc || typeof doc !== 'object' || !doc.hooks || typeof doc.hooks !== 'object' || Array.isArray(doc.hooks)) {
+    throw new Error('it has no `hooks:` map');
+  }
+  return Object.entries(doc.hooks).flatMap(([event, list]) => {
+    if (!Array.isArray(list)) throw new Error(`hooks.${event} is not a list`);
+    return list.map((h) => ({
+      event,
+      extension: String(h?.extension ?? ''),
+      command: String(h?.command ?? ''),
+      // Spec Kit treats a hook without `enabled` as enabled.
+      enabled: h?.enabled === undefined || h?.enabled === null ? true : h.enabled === true,
+      optional: h?.optional === true,
+    }));
+  });
+}
+
+/** Installed extensions and extensions.yml hooks match the registries. */
+function extensionFailures(root, extensions, hooks) {
+  if (!extensions.length && !hooks.length) return [];
+  const read = (rel) => (existsSync(join(root, rel)) ? readFileSync(join(root, rel)) : null);
+  const failures = [];
+  const fail = (code, message) => failures.push({ code, message });
+  const REINSTALL = `reinstall with \`specify extension add <id> --force\`, re-apply the hand-added hooks listed in ${INVENTORY}, then re-run this gate`;
+
+  const registryBytes = read(EXTENSIONS_REGISTRY);
+  const installed = readInstalled(registryBytes);
+  if (installed === null) {
+    fail('extension-lost', `${EXTENSIONS_REGISTRY} is ${registryBytes === null ? 'missing' : 'not valid JSON'} — Spec Kit has no record of the installed extensions; ${REINSTALL}`);
+  } else {
+    for (const { id, version, commands } of extensions) {
+      const entry = installed[id];
+      const manifest = read(extensionManifestFor(id));
+      const problems = [];
+      if (!entry) problems.push(`${EXTENSIONS_REGISTRY} does not list it`);
+      else if (entry.enabled === false) problems.push(`it is disabled in ${EXTENSIONS_REGISTRY}`);
+      if (manifest === null) problems.push(`${extensionManifestFor(id)} is missing`);
+      const skills = commands.map(skillFileFor).filter((f) => read(f) === null);
+      if (skills.length) problems.push(`its command skill(s) ${skills.join(', ')} are missing`);
+      if (problems.length) {
+        fail('extension-lost', `extension ${id}: ${problems.join('; ')} — ${REINSTALL}`);
+        continue;
+      }
+      const changed = [];
+      if (entry.version !== version) changed.push(`${EXTENSIONS_REGISTRY} records version ${entry.version}, EXTENSIONS expects ${version}`);
+      if (String(entry.manifest_hash ?? '').replace(/^sha256:/, '') !== sha256(manifest)) {
+        changed.push(`${extensionManifestFor(id)} no longer matches the manifest_hash recorded at install`);
+      }
+      if (changed.length) {
+        fail('extension-changed', `extension ${id}: ${changed.join('; ')} — after an upgrade, update EXTENSIONS and EXTENSION_HOOKS (scripts/check-speckit-overrides.mjs) and ${INVENTORY}; otherwise restore the vendor file`);
+      }
+    }
+    const known = new Set(extensions.map((e) => e.id));
+    for (const id of Object.keys(installed).filter((x) => !known.has(x))) {
+      fail('extension-unregistered', `extension ${id} is installed (${EXTENSIONS_REGISTRY}) but not registered in EXTENSIONS — register it and its hooks in scripts/check-speckit-overrides.mjs and ${INVENTORY}, or \`specify extension remove ${id}\``);
+    }
+  }
+
+  const ymlBytes = read(EXTENSIONS_YML);
+  let actual = null;
+  let why = 'is missing';
+  if (ymlBytes !== null) {
+    try {
+      actual = readHooks(ymlBytes.toString('utf8'));
+    } catch (err) {
+      why = `cannot be read (${String(err.message).split('\n')[0]})`;
+    }
+  }
+  if (actual === null) {
+    fail('extension-lost', `${EXTENSIONS_YML} ${why} — no extension hooks will run; ${REINSTALL}`);
+    return failures;
+  }
+  const byKey = new Map(actual.map((h) => [hookKey(h), h]));
+  for (const want of hooks) {
+    const got = byKey.get(hookKey(want));
+    let problem = null;
+    if (!got) problem = 'is missing';
+    else if (!got.enabled) problem = 'is disabled';
+    else if (got.optional !== want.optional) problem = `has optional: ${got.optional}, expected ${want.optional}`;
+    if (problem) {
+      fail('hook-lost', `${EXTENSIONS_YML} hook ${want.event} → ${want.extension} ${want.command} ${problem}${want.local ? ' (a hand-added hook: an extension reinstall drops it)' : ''} — re-add it as listed in ${INVENTORY}`);
+    }
+  }
+  const expected = new Set(hooks.map(hookKey));
+  for (const h of actual.filter((x) => !expected.has(hookKey(x)))) {
+    fail('hook-unregistered', `${EXTENSIONS_YML} hook ${h.event} → ${h.extension} ${h.command} is not registered in EXTENSION_HOOKS — register it in scripts/check-speckit-overrides.mjs and ${INVENTORY}, or remove it`);
+  }
+  return failures;
+}
+
+/** Registered extension-file edits: present and still carrying their marker. */
+function extensionEditFailures(root, extensionEdits) {
+  const failures = [];
+  for (const { file, marker, why } of extensionEdits) {
+    const path = join(root, file);
+    const text = existsSync(path) ? readFileSync(path, 'utf8') : null;
+    if (text === null || !text.includes(marker)) {
+      failures.push({
+        code: 'extension-edit-lost',
+        message: `${file} (${why}) ${text === null ? 'is missing' : `no longer contains "${marker}"`} — an extension reinstall overwrites its files; re-apply the edit from git history (${INVENTORY})`,
+      });
+    }
+  }
+  return failures;
+}
+
 /** The inventory runbook must name every customisation this gate guards. */
-function inventoryFailure(root, localEdits, projectOwned) {
+function inventoryFailure(root, localEdits, projectOwned, extensionHooks = [], extensionEdits = []) {
   const path = join(root, INVENTORY);
-  const required = [OVERRIDE_TEMPLATE, TDD_TEMPLATE, ...localEdits.map((e) => e.file), ...projectOwned.map((e) => e.file)];
+  const required = [
+    OVERRIDE_TEMPLATE,
+    TDD_TEMPLATE,
+    ...localEdits.map((e) => e.file),
+    ...projectOwned.map((e) => e.file),
+    ...(extensionHooks.length ? [EXTENSIONS_YML] : []),
+    ...new Set(extensionHooks.filter((h) => h.local).map((h) => h.command)),
+    ...extensionEdits.map((e) => e.file),
+  ];
   const text = existsSync(path) ? readFileSync(path, 'utf8') : null;
   const missing = text === null ? required : required.filter((f) => !text.includes(f));
   if (!missing.length) return null;
@@ -278,7 +535,14 @@ function diffSinceForkBase(root, forkHash) {
 }
 
 /** @returns {{ok: boolean, failures: Array<{code: string, message: string}>}} */
-export function checkSpeckitOverrides({ root = REPO_ROOT, localEdits = LOCAL_EDITS, projectOwned = PROJECT_OWNED } = {}) {
+export function checkSpeckitOverrides({
+  root = REPO_ROOT,
+  localEdits = LOCAL_EDITS,
+  projectOwned = PROJECT_OWNED,
+  extensions = EXTENSIONS,
+  extensionHooks = EXTENSION_HOOKS,
+  extensionEdits = EXTENSION_EDITS,
+} = {}) {
   const read = (rel, enc = 'utf8') => (existsSync(join(root, rel)) ? readFileSync(join(root, rel), enc) : null);
   const failures = [];
   const fail = (code, message) => failures.push({ code, message });
@@ -315,7 +579,9 @@ export function checkSpeckitOverrides({ root = REPO_ROOT, localEdits = LOCAL_EDI
   }
   failures.push(...localEditFailures(root, localEdits));
   failures.push(...projectOwnedFailures(root, projectOwned));
-  const inventory = inventoryFailure(root, localEdits, projectOwned);
+  failures.push(...extensionFailures(root, extensions, extensionHooks));
+  failures.push(...extensionEditFailures(root, extensionEdits));
+  const inventory = inventoryFailure(root, localEdits, projectOwned, extensionHooks, extensionEdits);
   if (inventory) failures.push(inventory);
   return { ok: failures.length === 0, failures };
 }
@@ -353,7 +619,7 @@ function scan(root) {
   const r = checkSpeckitOverrides({ root });
   if (r.ok) {
     const fork = parseForkPoint(readFileSync(join(root, OVERRIDE_TEMPLATE), 'utf8').split('\n')[0]);
-    console.log(`✓ speckit-overrides gate passed (override present with sweep task and TDD checkpoint sample, core template matches fork point ${fork.sha256.slice(0, 12)}, override-first resolution intact, ${LOCAL_EDITS.length} registered local edit(s) in place and no unregistered ones, ${PROJECT_OWNED.length} project-owned file(s) present and unmanaged, inventory ${INVENTORY} complete)`);
+    console.log(`✓ speckit-overrides gate passed (override present with sweep task and TDD checkpoint sample, core template matches fork point ${fork.sha256.slice(0, 12)}, override-first resolution intact, ${LOCAL_EDITS.length} registered local edit(s) in place and no unregistered ones, ${PROJECT_OWNED.length} project-owned file(s) present and unmanaged, ${EXTENSIONS.length} extension(s) and ${EXTENSION_HOOKS.length} hook(s) registered and intact, ${EXTENSION_EDITS.length} extension edit(s) in place, inventory ${INVENTORY} complete)`);
     return 0;
   }
   for (const f of r.failures) console.error(`[speckit-overrides] ✗ ${f.code}: ${f.message}`);
@@ -369,10 +635,24 @@ function selftest() {
   const upstream = '# upstream skill\n';
   const managed = (files) => JSON.stringify({ integration: 'claude', files });
   const registered = Object.fromEntries(LOCAL_EDITS.map((e) => [e.file, sha256(upstream)]));
+  const [ext] = EXTENSIONS;
+  const hook = EXTENSION_HOOKS.find((h) => h.local && !h.optional) ?? EXTENSION_HOOKS[0];
+  const ymlWith = (hooks) => extensionFixtureFiles({ hooks })[EXTENSIONS_YML];
+  const registryWith = (edit) => {
+    const reg = JSON.parse(extensionFixtureFiles()[EXTENSIONS_REGISTRY]);
+    edit(reg.extensions);
+    return `${JSON.stringify(reg, null, 2)}\n`;
+  };
   const clean = {
     [CORE_TEMPLATE]: coreBody,
     [OVERRIDE_TEMPLATE]: `${forkPointLine(sha256(coreBody), '0.11.2')}\n${overrideBody}`,
-    [INVENTORY]: [OVERRIDE_TEMPLATE, TDD_TEMPLATE, ...LOCAL_EDITS.map((e) => e.file), ...PROJECT_OWNED.map((e) => e.file)].join('\n'),
+    [INVENTORY]: [
+      OVERRIDE_TEMPLATE, TDD_TEMPLATE, ...LOCAL_EDITS.map((e) => e.file), ...PROJECT_OWNED.map((e) => e.file),
+      EXTENSIONS_YML, ...new Set(EXTENSION_HOOKS.filter((h) => h.local).map((h) => h.command)),
+      ...EXTENSION_EDITS.map((e) => e.file),
+    ].join('\n'),
+    ...extensionFixtureFiles(),
+    ...Object.fromEntries(EXTENSION_EDITS.map((e) => [e.file, `# extension script\n${e.marker}\n`])),
     [`${INTEGRATIONS_DIR}/claude.manifest.json`]: managed(registered),
     ...Object.fromEntries(LOCAL_EDITS.map((e) => [e.file, `# local skill\n${e.marker}\n`])),
     ...Object.fromEntries(PROJECT_OWNED.map((e) => [e.file, `# project skill\n${e.marker}\n`])),
@@ -400,6 +680,14 @@ function selftest() {
     ['setup bypasses Resolve-Template', { [SETUP_TASKS_PS1]: "$t = '.specify/templates/tasks-template.md'\n" }, ['resolution-broken']],
     ['presets before overrides/', { [COMMON_PS1]: 'function Resolve-Template {\n  $p = ".specify/presets"\n  $o = "overrides/x.md"\n}\nfunction Resolve-TemplateContent {\n  $o = "overrides/x.md"\n}\n' }, ['resolution-broken']],
     ['setup bypasses Resolve-TemplateContent', { [SETUP_TASKS_PS1]: "$t = Resolve-Template -TemplateName 'tasks-template' -RepoRoot $r\n" }, ['resolution-broken']],
+    ['hook-lost', { [EXTENSIONS_YML]: ymlWith(EXTENSION_HOOKS.filter((h) => h !== hook)) }, ['hook-lost']],
+    ['hook disabled', { [EXTENSIONS_YML]: ymlWith(EXTENSION_HOOKS.map((h) => (h === hook ? { ...h, enabled: false } : h))) }, ['hook-lost']],
+    ['hook optional flipped', { [EXTENSIONS_YML]: ymlWith(EXTENSION_HOOKS.map((h) => (h === hook ? { ...h, optional: !h.optional } : h))) }, ['hook-lost']],
+    ['hook-unregistered', { [EXTENSIONS_YML]: ymlWith([...EXTENSION_HOOKS, { event: 'after_selftest', extension: ext.id, command: ext.commands[0], optional: true }]) }, ['hook-unregistered']],
+    ['extension-lost', { [EXTENSIONS_YML]: null }, ['extension-lost']],
+    ['extension-unregistered', { [EXTENSIONS_REGISTRY]: registryWith((e) => { e['selftest-extra'] = { ...e[ext.id] }; }) }, ['extension-unregistered']],
+    ['extension-changed', { [EXTENSIONS_REGISTRY]: registryWith((e) => { e[ext.id].version = '0.0.0-selftest'; }) }, ['extension-changed']],
+    ['extension-edit-lost', { [EXTENSION_EDITS[0].file]: '# upstream script\n' }, ['extension-edit-lost']],
   ];
   let broken = 0;
   for (const [name, patch, want] of scenarios) {
@@ -420,7 +708,7 @@ function selftest() {
     }
   }
   if (broken) return 1;
-  console.log('✓ speckit-overrides gate --selftest passed (clean tree passes; override-missing, header-invalid, sweep-missing, tdd-format-missing, core-changed, every resolution-broken shape, local-edit-reverted, unregistered-edit, registry-stale, project-file-lost, project-file-managed and inventory-stale are each detected)');
+  console.log('✓ speckit-overrides gate --selftest passed (clean tree passes; override-missing, header-invalid, sweep-missing, tdd-format-missing, core-changed, every resolution-broken shape, local-edit-reverted, unregistered-edit, registry-stale, project-file-lost, project-file-managed, hook-lost (missing, disabled, optional flipped), hook-unregistered, extension-lost, extension-unregistered, extension-changed, extension-edit-lost and inventory-stale are each detected)');
   return 0;
 }
 

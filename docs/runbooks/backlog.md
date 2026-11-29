@@ -15,16 +15,18 @@ one-line backlog edit.
 
 ```bash
 node scripts/backlog.mjs --help          # full flag reference, exit codes, measured API quirks
-node scripts/backlog.mjs ready           # open, unblocked, priority-ordered
+node scripts/backlog.mjs ready           # open, unblocked, priority-ordered; proposals by stage (below)
 node scripts/backlog.mjs list [--state open|closed|all] [--label L]... [--milestone M] [--q TEXT]
 node scripts/backlog.mjs show <n>
 node scripts/backlog.mjs create --title T --body-file F [--label L]... [--milestone M]
 node scripts/backlog.mjs update <n> [--state closed] [--add-label L] [--remove-label L] [--body-file F]
 node scripts/backlog.mjs comment <n> --body-file F
 node scripts/backlog.mjs dep <n> --blocked-by <m> [--remove]
-node scripts/backlog.mjs setup-labels [--dry-run]     # idempotent
+node scripts/backlog.mjs setup-labels [--dry-run]     # idempotent, create-only
 node scripts/backlog.mjs setup-milestone NNN-slug     # idempotent
-node scripts/backlog.mjs validate-form
+node scripts/backlog.mjs validate-form                # every form in effect, and local forms not yet merged
+node scripts/backlog.mjs stage <n> <spec-in-progress|in-engineering> --spec specs/NNN-slug --branch <branch>
+node scripts/backlog.mjs record-tests --spec specs/NNN-slug --point <baseline|close-out>
 ```
 
 Deliberately **not** an Nx target, unlike the gates: an Nx invocation costs ~60 s in this workspace
@@ -73,13 +75,19 @@ not been widened; re-run it if either credential is ever re-minted.
 
 ## Conventions
 
-**Labels** (created once by `setup-labels`, ten of them):
+**Labels** (created by `setup-labels`, sixteen of them; it only creates missing ones and never edits one that exists):
 
 | Family | Names |
 | --- | --- |
-| type | `type/bug` `type/feature` `type/tech-debt` `type/chore` — exactly one |
+| type | `type/bug` `type/feature` `type/tech-debt` `type/chore` `type/proposal` — exactly one |
 | priority | `priority/p1` `priority/p2` `priority/p3` — exactly one |
-| status | `status/blocked` (the dependency graph is the intended authority — but `ready` skips the graph for a labelled item, so a stale label silently hides it; it warns only for an unlabelled item with an open blocker) · `status/needs-spec` (the bridge into the SDD lifecycle) · `status/bot-managed` (another automation owns it) |
+| status | `status/blocked` (the dependency graph is the intended authority — but `ready` skips the graph for a labelled item, so a stale label silently hides it; it warns only for an unlabelled item with an open blocker) · `status/needs-spec` (the bridge into the SDD lifecycle; on a `type/proposal` item it is also the proposal's *ready* stage) · `status/bot-managed` (another automation owns it) |
+| proposal stage | `status/proposal-draft` · `status/spec-in-progress` · `status/ready-to-plan` · `status/in-engineering` · `status/merged` — exactly one on a proposal, with `status/needs-spec` (see [Proposals](#proposals)) |
+
+The six proposal labels (`type/proposal` and the five stages) are BELAY's master contract, copied unchanged with
+their colours and descriptions (`scripts/__tests__/fixtures/pdlc-contract/`, which says how to keep in step). The one
+exception is deliberate: `status/bot-managed` keeps MCM's own colour `#bfd4f2` and description "Another automation
+owns this — never edit"; BELAY's server compares label names only.
 
 **Milestones** map to feature directories (`NNN-slug`). No milestone is normal — that is the free
 backlog. A milestone must exist before it can be used: an unknown name is refused locally, because the
@@ -87,17 +95,76 @@ API would silently ignore it.
 
 **The item form** at `.forgejo/issue_template/backlog-item.yaml` fixes four sections — context,
 acceptance criteria, affected components, discovered-during — so an operator-filed item and an
-assistant-filed item are structurally identical. It only takes effect from the **default branch**;
-`validate-form` says so explicitly rather than reporting the form as broken.
+assistant-filed item are structurally identical. **The proposal form** beside it,
+`.forgejo/issue_template/proposal.yaml`, is byte-identical to BELAY's master (a guard test holds it) and files a
+`type/proposal` + `status/proposal-draft` issue. Forms only take effect from the **default branch**; `validate-form`
+lists every form in effect and names a local form that is not yet merged, rather than reporting it as broken.
 
 **Item #29 is Renovate's Dependency Dashboard** and carries `status/bot-managed`. Nothing here ever
 edits, closes or sweeps it — Renovate rewrites its body on its own schedule.
+
+## Proposals
+
+A **proposal** is a feature idea before it has a spec: an issue labelled `type/proposal`, filed through the proposal
+form on the web, or by BELAY's `pdlc` tool from Claude Desktop. Everything below works the same **without** that tool:
+nothing in MCM calls, requires or checks for it.
+
+**Stages** (exactly one stage label on an open proposal; [contract](../../specs/108-proposal-intake/contracts/stages.md)):
+
+| Stage | Label | Moved there by |
+| --- | --- | --- |
+| draft | `status/proposal-draft` | the form (a person swaps it for `status/needs-spec` on the web when it is ready) |
+| ready | `status/needs-spec` | the person, or the tool |
+| spec in progress | `status/spec-in-progress` | `/speckit-specify`'s `after_specify` hook, or Claude Desktop |
+| ready to plan | `status/ready-to-plan` | Claude Desktop, when the spec is approved and published on its branch |
+| in engineering | `status/in-engineering` | `/speckit-plan`'s `after_plan` hook |
+| merged (closed) | `status/merged` | CI, when a `[Full Feature]` pull request merges |
+
+Every move after *ready* posts one comment ending in a machine-readable stage trailer
+(`<!-- pdlc-stage: stage=… branch=… spec=… -->`). `stage` posts the comment **first**, then swaps only the stage label,
+and is idempotent: a re-run says `already <stage>`, and after a failure between the two it completes the label without
+a second comment. A move outside the table is refused, writing nothing.
+
+**What `ready` shows.** A draft proposal, a spec in progress and an item in engineering are hidden, with one count
+line per reason. A *ready* proposal is listed with its pick-up line,
+`/speckit-specify Proposal #<n>: <title>  (and the proposal's body)`. A *ready-to-plan* proposal shows `branch:` and
+`spec:` from its latest stage trailer. For a backlog with no proposals the rows are exactly what they were before.
+
+**Two pick-ups.**
+
+1. **From the ready line**: run the printed `/speckit-specify Proposal #<n>: <title>` with the proposal's body. The
+   spec's **Input** line then names the proposal, and the stage hook moves it to spec in progress.
+2. **From a checked-out branch** (a spec approved and published in Claude Desktop): fetch the branch `ready` names,
+   make a worktree of it, and run `/speckit-plan`. The `before_plan` hook (`scripts/feature-dir.mjs`) finds the spec
+   from the branch's feature number, since `.specify/feature.json` is untracked and may be absent or name another
+   feature; the `after_plan` hook moves the proposal to in engineering.
+
+The stage hooks never stop a Spec Kit command, except when the Input line names two different proposals (they ask
+which). Any other failure prints `⚠ stage not recorded: … Re-run: node scripts/backlog.mjs stage …` and lets the
+command finish.
+
+**Close on merge.** A proposal closes only when a pull request whose title ends **`[Full Feature]`** merges into `main`:
+`.forgejo/workflows/feature-merged.yml` comments with the tests the feature created (by kind, counted from git
+objects), swaps the label to `status/merged` and closes the issue. A merged PR titled `… [Partial Feature]`, or with
+no suffix, gets one "partly merged" comment and the proposal stays at its stage. The spec is found by the branch's
+leading feature number, so a feature's several PR branches (`108-x`, `108-x-outcomes`) all map to it.
+`scripts/forge-pr.mjs open` refuses a `[Full Feature]` title while the spec's `tasks.md` has an unchecked task (the
+**Open the PR** task and `(after merge)` tasks are exempt). Each in-scope CI job also posts its own suite outcomes for
+that merge, from its own run; no test is re-run for it.
+
+**Counts on the proposal.** For a spec from a proposal, `tasks.md` carries two count tasks (`record-tests --point
+baseline` and `--point close-out`), which print the test declarations by kind before any forge call and comment them
+on the proposal. Not from a proposal, two proposals, or not an open proposal: nothing is posted, exit 0. A forge
+failure keeps exit 3, 4 or 5, and the task records it.
 
 ## Operating notes
 
 - **Closure is an explicit, verified act.** Merge-time auto-closing (`closes #N`) is deliberately not
   used: it would bypass the verify-then-close discipline, and issue and pull-request numbers share one
   sequence here, so a mistyped `#N` in a commit message could close an unrelated item.
+  **Proposals are the one case CI closes**, and still not by `closes #N`: `feature-merged.yml` closes a
+  `type/proposal` issue only when a `[Full Feature]` PR merges and that PR's spec names the proposal on its
+  **Input** line (see [Proposals](#proposals)). Ordinary items keep the verify-then-close rule.
 - **No bulk operations without an explicit instruction.** Item history lives in the forge's database, not
   in git — there is no `git revert` for a mass close. Forgejo keeps per-issue edit history and the restic
   snapshot bounds worst-case loss at one backup interval, but undoing a mass mistake is tedious.
