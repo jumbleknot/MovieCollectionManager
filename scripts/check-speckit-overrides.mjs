@@ -162,6 +162,25 @@ export const EXTENSION_HOOKS = [
   { event: 'before_plan', extension: 'mcm', command: 'speckit.mcm.feature-dir', optional: false, local: true },
 ];
 
+/**
+ * Deliberate edits to an installed EXTENSION's files (feature 108, research R5). No integration manifest lists
+ * extension files, so LOCAL_EDITS cannot see them, and `specify extension add <id> --force` overwrites them silently.
+ * Each edit carries `marker`; a file that lost it (or is missing) fails extension-edit-lost. Add an entry, and a row
+ * in docs/runbooks/spec-kit.md, in the same PR as the edit.
+ */
+export const EXTENSION_EDITS = [
+  {
+    file: '.specify/extensions/git/scripts/bash/create-new-feature-branch.sh',
+    marker: 'MCM local edit (feature 108)',
+    why: 'feature numbering skips <type>/<item>-<slug> item branches when no scope prefix is configured (chore/1129-x proposed 1130); contracts/feature-numbering.md',
+  },
+  {
+    file: '.specify/extensions/git/scripts/powershell/create-new-feature-branch.ps1',
+    marker: 'MCM local edit (feature 108)',
+    why: 'the same numbering fix in the PowerShell form of the branch script',
+  },
+];
+
 /** `speckit.git.feature` → `.claude/skills/speckit-git-feature/SKILL.md`. */
 export const skillFileFor = (command) => `.claude/skills/${command.replace(/\./g, '-')}/SKILL.md`;
 
@@ -413,8 +432,24 @@ function extensionFailures(root, extensions, hooks) {
   return failures;
 }
 
+/** Registered extension-file edits: present and still carrying their marker. */
+function extensionEditFailures(root, extensionEdits) {
+  const failures = [];
+  for (const { file, marker, why } of extensionEdits) {
+    const path = join(root, file);
+    const text = existsSync(path) ? readFileSync(path, 'utf8') : null;
+    if (text === null || !text.includes(marker)) {
+      failures.push({
+        code: 'extension-edit-lost',
+        message: `${file} (${why}) ${text === null ? 'is missing' : `no longer contains "${marker}"`} — an extension reinstall overwrites its files; re-apply the edit from git history (${INVENTORY})`,
+      });
+    }
+  }
+  return failures;
+}
+
 /** The inventory runbook must name every customisation this gate guards. */
-function inventoryFailure(root, localEdits, projectOwned, extensionHooks = []) {
+function inventoryFailure(root, localEdits, projectOwned, extensionHooks = [], extensionEdits = []) {
   const path = join(root, INVENTORY);
   const required = [
     OVERRIDE_TEMPLATE,
@@ -423,6 +458,7 @@ function inventoryFailure(root, localEdits, projectOwned, extensionHooks = []) {
     ...projectOwned.map((e) => e.file),
     ...(extensionHooks.length ? [EXTENSIONS_YML] : []),
     ...new Set(extensionHooks.filter((h) => h.local).map((h) => h.command)),
+    ...extensionEdits.map((e) => e.file),
   ];
   const text = existsSync(path) ? readFileSync(path, 'utf8') : null;
   const missing = text === null ? required : required.filter((f) => !text.includes(f));
@@ -505,6 +541,7 @@ export function checkSpeckitOverrides({
   projectOwned = PROJECT_OWNED,
   extensions = EXTENSIONS,
   extensionHooks = EXTENSION_HOOKS,
+  extensionEdits = EXTENSION_EDITS,
 } = {}) {
   const read = (rel, enc = 'utf8') => (existsSync(join(root, rel)) ? readFileSync(join(root, rel), enc) : null);
   const failures = [];
@@ -543,7 +580,8 @@ export function checkSpeckitOverrides({
   failures.push(...localEditFailures(root, localEdits));
   failures.push(...projectOwnedFailures(root, projectOwned));
   failures.push(...extensionFailures(root, extensions, extensionHooks));
-  const inventory = inventoryFailure(root, localEdits, projectOwned, extensionHooks);
+  failures.push(...extensionEditFailures(root, extensionEdits));
+  const inventory = inventoryFailure(root, localEdits, projectOwned, extensionHooks, extensionEdits);
   if (inventory) failures.push(inventory);
   return { ok: failures.length === 0, failures };
 }
@@ -581,7 +619,7 @@ function scan(root) {
   const r = checkSpeckitOverrides({ root });
   if (r.ok) {
     const fork = parseForkPoint(readFileSync(join(root, OVERRIDE_TEMPLATE), 'utf8').split('\n')[0]);
-    console.log(`✓ speckit-overrides gate passed (override present with sweep task and TDD checkpoint sample, core template matches fork point ${fork.sha256.slice(0, 12)}, override-first resolution intact, ${LOCAL_EDITS.length} registered local edit(s) in place and no unregistered ones, ${PROJECT_OWNED.length} project-owned file(s) present and unmanaged, ${EXTENSIONS.length} extension(s) and ${EXTENSION_HOOKS.length} hook(s) registered and intact, inventory ${INVENTORY} complete)`);
+    console.log(`✓ speckit-overrides gate passed (override present with sweep task and TDD checkpoint sample, core template matches fork point ${fork.sha256.slice(0, 12)}, override-first resolution intact, ${LOCAL_EDITS.length} registered local edit(s) in place and no unregistered ones, ${PROJECT_OWNED.length} project-owned file(s) present and unmanaged, ${EXTENSIONS.length} extension(s) and ${EXTENSION_HOOKS.length} hook(s) registered and intact, ${EXTENSION_EDITS.length} extension edit(s) in place, inventory ${INVENTORY} complete)`);
     return 0;
   }
   for (const f of r.failures) console.error(`[speckit-overrides] ✗ ${f.code}: ${f.message}`);
@@ -611,8 +649,10 @@ function selftest() {
     [INVENTORY]: [
       OVERRIDE_TEMPLATE, TDD_TEMPLATE, ...LOCAL_EDITS.map((e) => e.file), ...PROJECT_OWNED.map((e) => e.file),
       EXTENSIONS_YML, ...new Set(EXTENSION_HOOKS.filter((h) => h.local).map((h) => h.command)),
+      ...EXTENSION_EDITS.map((e) => e.file),
     ].join('\n'),
     ...extensionFixtureFiles(),
+    ...Object.fromEntries(EXTENSION_EDITS.map((e) => [e.file, `# extension script\n${e.marker}\n`])),
     [`${INTEGRATIONS_DIR}/claude.manifest.json`]: managed(registered),
     ...Object.fromEntries(LOCAL_EDITS.map((e) => [e.file, `# local skill\n${e.marker}\n`])),
     ...Object.fromEntries(PROJECT_OWNED.map((e) => [e.file, `# project skill\n${e.marker}\n`])),
@@ -647,6 +687,7 @@ function selftest() {
     ['extension-lost', { [EXTENSIONS_YML]: null }, ['extension-lost']],
     ['extension-unregistered', { [EXTENSIONS_REGISTRY]: registryWith((e) => { e['selftest-extra'] = { ...e[ext.id] }; }) }, ['extension-unregistered']],
     ['extension-changed', { [EXTENSIONS_REGISTRY]: registryWith((e) => { e[ext.id].version = '0.0.0-selftest'; }) }, ['extension-changed']],
+    ['extension-edit-lost', { [EXTENSION_EDITS[0].file]: '# upstream script\n' }, ['extension-edit-lost']],
   ];
   let broken = 0;
   for (const [name, patch, want] of scenarios) {
@@ -667,7 +708,7 @@ function selftest() {
     }
   }
   if (broken) return 1;
-  console.log('✓ speckit-overrides gate --selftest passed (clean tree passes; override-missing, header-invalid, sweep-missing, tdd-format-missing, core-changed, every resolution-broken shape, local-edit-reverted, unregistered-edit, registry-stale, project-file-lost, project-file-managed, hook-lost (missing, disabled, optional flipped), hook-unregistered, extension-lost, extension-unregistered, extension-changed and inventory-stale are each detected)');
+  console.log('✓ speckit-overrides gate --selftest passed (clean tree passes; override-missing, header-invalid, sweep-missing, tdd-format-missing, core-changed, every resolution-broken shape, local-edit-reverted, unregistered-edit, registry-stale, project-file-lost, project-file-managed, hook-lost (missing, disabled, optional flipped), hook-unregistered, extension-lost, extension-unregistered, extension-changed, extension-edit-lost and inventory-stale are each detected)');
   return 0;
 }
 

@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import {
   EXTENSIONS,
   EXTENSIONS_YML,
+  EXTENSION_EDITS,
   EXTENSION_HOOKS,
   LOCAL_EDITS,
   PROJECT_OWNED,
@@ -54,6 +55,7 @@ const INVENTORY_OK = inventoryFor([
   ...new Set([SKILL, ...LOCAL_EDITS.map((e) => e.file), ...PROJECT_OWNED.map((e) => e.file)]),
   '.specify/extensions.yml',
   ...new Set(EXTENSION_HOOKS.filter((h) => h.local).map((h) => h.command)),
+  ...EXTENSION_EDITS.map((e) => e.file),
 ]);
 // The shape Spec Kit 0.16.x ships: an input-validation `return $null` BEFORE the override check
 // (harmless — it resolves nothing), and a second resolver, Resolve-TemplateContent, whose output is
@@ -109,6 +111,8 @@ function fixture({
   put(INVENTORY, inventory);
   // Feature 108: the installed extensions and their hooks, as the real tree has them (a test patches one via `files`).
   for (const [rel, body] of Object.entries(extensionFixtureFiles({ extensions: EXTENSIONS, hooks: EXTENSION_HOOKS }))) put(rel, body);
+  // Feature 108: the registered edits to extension files, in place (a test removes the marker via `files`).
+  for (const { file, marker } of EXTENSION_EDITS) put(file, `# extension script\n${marker}\n`);
   // Project-owned files are present by default, as in the real tree; a test removes one via `files`.
   for (const { file, marker } of PROJECT_OWNED) put(file, `# project skill
 ${marker}
@@ -594,4 +598,42 @@ test('count tasks: the Open the PR sample names [Partial Feature] / [Full Featur
   assert.match(polish, /^- \[ \] TXXX \*\*Open the PR\*\*/m);
   assert.ok(polish.includes('[Partial Feature]') && polish.includes('[Full Feature]'));
   assert.match(polish, /^- \[ \] TXXX \(after merge\)/m);
+});
+
+// ── Feature 108 (FR-040; contracts/feature-numbering.md; research R5): edits to Spec Kit EXTENSION files ─────────────
+//
+// No .specify/integrations/*.manifest.json lists an extension's files, so LOCAL_EDITS cannot see an edit to one, or
+// its loss: `specify extension add git --force` would silently restore the 1130 numbering bug. EXTENSION_EDITS
+// registers each such edit by a marker string the local version carries.
+
+test('extension edit: EXTENSION_EDITS registers the numbering fix in both branch scripts, by the feature 108 marker', () => {
+  assert.deepEqual(EXTENSION_EDITS.map((e) => e.file).sort(), [
+    '.specify/extensions/git/scripts/bash/create-new-feature-branch.sh',
+    '.specify/extensions/git/scripts/powershell/create-new-feature-branch.ps1',
+  ]);
+  for (const e of EXTENSION_EDITS) assert.equal(e.marker, 'MCM local edit (feature 108)');
+});
+
+test('extension edit: a registered file that lost its marker fails extension-edit-lost', () => {
+  const [edit] = EXTENSION_EDITS;
+  const r = checkSpeckitOverrides({ root: fixture({ files: { [edit.file]: '# upstream script, reinstalled\n' } }) });
+  assert.deepEqual(codes(r), ['extension-edit-lost']);
+  assert.match(r.failures[0].message, /create-new-feature-branch/);
+});
+
+test('extension edit: a registered file that is missing fails extension-edit-lost too', () => {
+  const [, edit] = EXTENSION_EDITS;
+  assert.deepEqual(codes(checkSpeckitOverrides({ root: fixture({ files: { [edit.file]: null } }) })), ['extension-edit-lost']);
+});
+
+test('extension edit: the inventory must name each registered extension edit', () => {
+  const [edit] = EXTENSION_EDITS;
+  const r = checkSpeckitOverrides({ root: fixture({ inventory: INVENTORY_OK.replace(`- \`${edit.file}\`\n`, '') }) });
+  assert.deepEqual(codes(r), ['inventory-stale']);
+});
+
+test('extension edit: --selftest detects extension-edit-lost', () => {
+  const { rc, out } = quiet(() => main(['--selftest']));
+  assert.equal(rc, 0, out);
+  assert.match(out, /extension-edit-lost/);
 });

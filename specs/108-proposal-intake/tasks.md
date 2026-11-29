@@ -397,19 +397,21 @@ here who approved and when:
 
 **Independent Test**: quickstart.md §2.
 
-- [ ] T051 [P] [US6] Test in `scripts/__tests__/feature-numbering.test.mjs` (scratch repo with `specs/107-a/`, branches
+- [x] T051 [P] [US6] Test in `scripts/__tests__/feature-numbering.test.mjs` (scratch repo with `specs/107-a/`, branches
   `107-a`, `chore/1129-x`, `feat/042-y`): bash and pwsh dry runs propose `108`; with `branch_prefix: team` a
   `team/1129-x` branch still counts; a missing `pwsh` fails the test, never skips.
   - **Scenarios covered**: US6-AC1, FR-040
   - **Verify RED**: `node --test scripts/__tests__/feature-numbering.test.mjs` → expected: 2 failing — proposed `1130`
-- [ ] T052 [P] [US6] Gate test in `scripts/__tests__/check-speckit-overrides.test.mjs`: an `EXTENSION_EDITS` entry
+  - **RED observed** 2026-11-29: 2 failing (bash and pwsh), both `actual: '1130'`; the two `branch_prefix: team` cases pass (upstream behaviour, kept).
+- [x] T052 [P] [US6] Gate test in `scripts/__tests__/check-speckit-overrides.test.mjs`: an `EXTENSION_EDITS` entry
   whose file lacks the marker `MCM local edit (feature 108)` fails `extension-edit-lost`.
   - **Scenarios covered**: FR-040 (survives an upgrade)
   - **Verify RED**: `node --test --test-name-pattern="extension edit" scripts/__tests__/check-speckit-overrides.test.mjs` → expected: failing — not exported
-- [ ] T053 [US6] Apply the one-line edit to both branch scripts
+- [x] T053 [US6] Apply the one-line edit to both branch scripts
   (`.specify/extensions/git/scripts/bash/create-new-feature-branch.sh`, `…/powershell/create-new-feature-branch.ps1`)
   and register both in `EXTENSION_EDITS` in `scripts/check-speckit-overrides.mjs`.
   - **Verify GREEN**: `node --test scripts/__tests__/feature-numbering.test.mjs scripts/__tests__/check-speckit-overrides.test.mjs` → 0 failures; `node scripts/check-speckit-overrides.mjs` → pass
+  - **GREEN observed**: 70/70; gate passes (selftest and scan). Quickstart §2 on this repository: bash and pwsh both propose `109-probe`.
 
 ---
 
@@ -445,10 +447,11 @@ here who approved and when:
   form beside the item form, stages and the stage verb, both pick-ups (the ready line, a checked-out branch), close
   on merge with `[Partial Feature]`/`[Full Feature]`, `record-tests`, and that all of it works without the tool.
   - **Done when**: every sweep hit for this file in T005 is addressed.
-- [ ] T061 [P] Update `docs/runbooks/spec-kit.md` inventory: the two `mcm` skills, the three hooks, the
+- [x] T061 [P] Update `docs/runbooks/spec-kit.md` inventory: the two `mcm` skills, the three hooks, the
   `EXTENSION_HOOKS`/`EXTENSION_EDITS` registries, the numbering fix in both scripts, the untracked `feature.json` and
   the feature-dir resolver, the conditional count tasks.
   - **Done when**: `node scripts/check-speckit-overrides.mjs` passes (it checks the inventory names each item).
+  - **Done** 2026-11-29: rows 5, 7, 7a (with T028), row 1's conditional count tasks and row 8 (numbering, `EXTENSION_EDITS`), and the six new failure codes; the gate passes and checks each name.
 - [ ] T062 [P] Update `docs/runbooks/ci-diagnostics.md`: the `feature-merged` workflow (not required, dispatch
   re-run), the posting steps, and `forge-pr.mjs open`'s `[Full Feature]` refusal beside line 1107.
   - **Done when**: the new workflow and refusal are described where the other forge tools are.

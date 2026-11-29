@@ -94,6 +94,7 @@ function Get-HighestNumberFromNames {
         if ($ScopePrefix) {
             $name = $name.Substring($ScopePrefix.Length)
         }
+        if (-not $ScopePrefix -and $name.Contains('/')) { continue }  # MCM local edit (feature 108): with no scope prefix, a <type>/<item>-<slug> item branch is not a feature number (chore/1129-x proposed 1130); registered in scripts/check-speckit-overrides.mjs EXTENSION_EDITS
         $name = ($name -split '/')[-1]
         $hasTimestampPrefix = $name -match '^\d{8}-\d{6}-'
         $hasMalformedTimestamp = ($name -match '^\d{7}-\d{6}-') -or ($name -match '^(?:\d{7}|\d{8})-\d{6}$')
