@@ -234,12 +234,12 @@ here who approved and when:
 
 ### Tests for User Story 3 ⚠️
 
-- [ ] T031 [P] [US3] Test `countTestDeclarations({ root, rev })` in `scripts/__tests__/count-repo-metrics.test.mjs`
+- [x] T031 [P] [US3] Test `countTestDeclarations({ root, rev })` in `scripts/__tests__/count-repo-metrics.test.mjs`
   (`describe('countTestDeclarations')`): returns `{ total, byKind }` for a scratch repo at two revisions, equal to
   `countMetrics(...).code.testCases.total`.
   - **Scenarios covered**: FR-039, US3-AC1
   - **Verify RED**: `node --test --test-name-pattern="countTestDeclarations" scripts/__tests__/count-repo-metrics.test.mjs` → expected: failing — not exported
-- [ ] T032 [P] [US3] Test `scripts/feature-merged.mjs` in `scripts/__tests__/feature-merged.test.mjs` (injected
+- [x] T032 [P] [US3] Test `scripts/feature-merged.mjs` in `scripts/__tests__/feature-merged.test.mjs` (injected
   request/git/measure): `[Full Feature]` → closing comment with by-kind created count and trailer, label → merged,
   closed; `[Partial Feature]` → partly merged comment, nothing else; no suffix → partial with the missing-suffix
   sentence; not from a proposal / no spec / two proposals / closed / bot-managed → one log line, exit 0; re-run posts
@@ -247,20 +247,20 @@ here who approved and when:
   (contracts/feature-merged.md; data-model.md `Partly merged comment.marker`).
   - **Scenarios covered**: US3-AC1 to US3-AC4, EC "two [Full Feature] PRs", EC "run token cannot comment", EC "merge commit cannot be counted", FR-016 to FR-019
   - **Verify RED**: `node --test scripts/__tests__/feature-merged.test.mjs` → expected: fails — `Cannot find module`
-- [ ] T033 [P] [US3] Workflow guard in `scripts/__tests__/feature-merged-workflow.guard.test.mjs`: push to main +
+- [x] T033 [P] [US3] Workflow guard in `scripts/__tests__/feature-merged-workflow.guard.test.mjs`: push to main +
   dispatch with `sha`; per-sha concurrency with `cancel-in-progress: false`; `fetch-depth: 2`; both tokens in env;
   digest step last with `always()` and `continue-on-error: true`; the job name appears in no required-context list;
   no pnpm install step, and `feature-merged.mjs` with every module it imports, followed transitively, imports only
   `node:` built-ins and relative paths (contracts/feature-merged.md "Workflow").
   - **Scenarios covered**: FR-017, FR-018, SC-008
   - **Verify RED**: `node --test scripts/__tests__/feature-merged-workflow.guard.test.mjs` → expected: fails — ENOENT `.forgejo/workflows/feature-merged.yml`
-- [ ] T034 [P] [US3] Test the `[Full Feature]` refusal in `scripts/__tests__/forge-pr.test.mjs`: refused with the first
+- [x] T034 [P] [US3] Test the `[Full Feature]` refusal in `scripts/__tests__/forge-pr.test.mjs`: refused with the first
   unchecked task named and nothing POSTed; allowed when every task is `[x]`; allowed when the only unchecked tasks are
   the `**Open the PR**` task and `(after merge)` tasks; `[Partial Feature]`, no suffix, and a branch with no spec are
   not checked (contracts/feature-merged.md "[Full Feature] is only opened…").
   - **Scenarios covered**: FR-016b
   - **Verify RED**: `node --test --test-name-pattern="Full Feature" scripts/__tests__/forge-pr.test.mjs` → expected: failing — PR was created
-- [ ] T035 [P] [US3] Converter tests in `scripts/__tests__/test-results.test.mjs` with one fixture each under
+- [x] T035 [P] [US3] Converter tests in `scripts/__tests__/test-results.test.mjs` with one fixture each under
   `scripts/__tests__/fixtures/test-results/`: node:test collector + `summarise` (BELAY's); pytest JUnit (pass, fail,
   error, skip); Jest `--json`; Playwright `json` (retries → final attempt, `flaky`, tier from the invocation); libtest
   `test result:` lines (unit and several integration binaries); node `ℹ` summary of the **last** attempt; shell
@@ -268,7 +268,8 @@ here who approved and when:
   (data-model.md `Outcomes report`; contracts/outcomes.md "Normalised rows").
   - **Scenarios covered**: US3-AC4, US3-AC5, FR-020, FR-023
   - **Verify RED**: `node --test scripts/__tests__/test-results.test.mjs` → expected: fails — `Cannot find module`
-- [ ] T036 [P] [US3] Test `scripts/feature-outcomes.mjs` in `scripts/__tests__/feature-outcomes.test.mjs`: one comment
+
+- [x] T036 [P] [US3] Test `scripts/feature-outcomes.mjs` in `scripts/__tests__/feature-outcomes.test.mjs`: one comment
   per job per sha with the table and marker; gate and model-decision rows separate, model labelled non-blocking;
   missing report → `not run (…)`; a target with `onMain: "not-run"` (data-model.md `Outcomes config.onMain`) →
   `not run on main: tested in PR #<n>'s checks` even when a report exists;
@@ -276,7 +277,7 @@ here who approved and when:
   when the forge throws (contracts/outcomes.md; data-model.md `Outcomes comment.marker`).
   - **Scenarios covered**: US3-AC4, US3-AC5, EC "cancelled", EC "not a proposal merge", EC "model-decision row", FR-021, FR-023, FR-024
   - **Verify RED**: `node --test scripts/__tests__/feature-outcomes.test.mjs` → expected: fails — `Cannot find module`
-- [ ] T037 [P] [US3] Config guard in `scripts/__tests__/feature-outcomes-config.guard.test.mjs`: every config `step`
+- [x] T037 [P] [US3] Config guard in `scripts/__tests__/feature-outcomes-config.guard.test.mjs`: every config `step`
   exists in its `workflow/job`; every test step of an in-scope job is in the config; each in-scope job has the posting
   step last but one; the posting step is `always()` + `continue-on-error: true` and wrapped in `ci-log-step.sh`
   (data-model.md `Outcomes config`; contracts/outcomes.md "The config and its guard"). Scope for PR A: the two
@@ -286,30 +287,40 @@ here who approved and when:
 
 ### Implementation for User Story 3
 
-- [ ] T038 [US3] Export `countTestDeclarations` from `scripts/count-repo-metrics.mjs` (today's kinds; Phase 7 extends
+- [x] T038 [US3] Export `countTestDeclarations` from `scripts/count-repo-metrics.mjs` (today's kinds; Phase 7 extends
   them).
   - **Verify GREEN**: `node --test --test-name-pattern="countTestDeclarations" scripts/__tests__/count-repo-metrics.test.mjs` → expected: 0 failures; then the whole file passes
-- [ ] T039 [US3] Implement `scripts/feature-merged.mjs` with `createFeatureMerged` (BELAY's shape; locator from T011;
+- [x] T039 [US3] Implement `scripts/feature-merged.mjs` with `createFeatureMerged` (BELAY's shape; locator from T011;
   counter from T038).
   - **Verify GREEN**: `node --test scripts/__tests__/feature-merged.test.mjs` → expected: 0 failures
-- [ ] T040 [US3] Write `.forgejo/workflows/feature-merged.yml` (contracts/feature-merged.md "Workflow": checkout and
+- [x] T040 [US3] Write `.forgejo/workflows/feature-merged.yml` (contracts/feature-merged.md "Workflow": checkout and
   setup-node only, no pnpm install; every `run:` wrapped in `scripts/ci-log-step.sh`).
   - **Verify GREEN**: `node --test scripts/__tests__/feature-merged-workflow.guard.test.mjs` → 0 failures; `node scripts/check-ci-digest-coverage.mjs --selftest && node scripts/check-ci-digest-coverage.mjs` → pass
-- [ ] T041 [US3] Add the `[Full Feature]` refusal to `cmdOpen` in `scripts/forge-pr.mjs` (spec by feature number from
+- [x] T041 [US3] Add the `[Full Feature]` refusal to `cmdOpen` in `scripts/forge-pr.mjs` (spec by feature number from
   the working tree).
   - **Verify GREEN**: `node --test scripts/__tests__/forge-pr.test.mjs` → expected: 0 failures
-- [ ] T042 [US3] Copy `scripts/lib/collect-test-results.mjs` from BELAY and write the converters in
+- [x] T042 [US3] Copy `scripts/lib/collect-test-results.mjs` from BELAY and write the converters in
   `scripts/lib/test-results/` (`junit.mjs`, `jest-json.mjs`, `playwright-json.mjs`, `libtest-log.mjs`,
   `node-summary-log.mjs`, `shell-summary-log.mjs`, `maestro-tsv.mjs`); no new dependency.
   - **Verify GREEN**: `node --test scripts/__tests__/test-results.test.mjs` → expected: 0 failures
-- [ ] T043 [US3] Implement `scripts/feature-outcomes.mjs` (locator from T011; converters from T042; tokens as T039).
+- [x] T043 [US3] Implement `scripts/feature-outcomes.mjs` (locator from T011; converters from T042; tokens as T039).
   - **Verify GREEN**: `node --test scripts/__tests__/feature-outcomes.test.mjs` → expected: 0 failures
-- [ ] T044 [US3] Write `scripts/feature-outcomes.config.json` with the guardrails entries (`naming`: `scripts`,
+- [x] T044 [US3] Write `scripts/feature-outcomes.config.json` with the guardrails entries (`naming`: `scripts`,
   `dast-leak-scan`; `agent-gates`: `movie-assistant-unit`, `movie-assistant-golden`), and change
   `.forgejo/workflows/guardrails.yml`: the collector reporter flags on the `naming-script-tests` command (before the
   glob), `--junitxml` on the two `agent-gates` nx commands, and the posting step last but one in both jobs, writing
   reports under `${{ runner.temp }}/mcm-test-reports`. No test added, re-run or re-selected (FR-024a).
   - **Verify GREEN**: `node --test scripts/__tests__/feature-outcomes-config.guard.test.mjs scripts/__tests__/allowlist-expiry-wiring.guard.test.mjs scripts/__tests__/cd-dispatch-gate.test.mjs` → 0 failures; `node scripts/check-ci-digest-coverage.mjs` → pass; and the naming step's output still ends with the `ℹ tests/pass/fail` summary (spec reporter kept)
+  - **GREEN observed** 2026-11-29: 39/39; digest gate passes. The exact new naming command run locally: the `spec` reporter's
+    `ℹ tests 2698 / pass 2696 / fail 2 / skipped 0` block is printed as before (with failures the spec reporter prints its
+    "failing tests" detail after it, as it always has), and the collector wrote 2698 rows that `summarise` counts 2696/2/0/0,
+    the same totals. The 2 failures: `check-pnpm-version` (known local) and the okf real-bundle test, red only because
+    `openwiki/runbooks/spec-kit.md` is V17-stale until T066.
+  - **Deviation from contracts/outcomes.md** (report folder): reports are written directly in `${{ runner.temp }}` with an
+    `mcm-outcomes-` prefix, not in `${{ runner.temp }}/mcm-test-reports/`. Measured: `node --test` does not create a missing
+    destination folder (exit 7), and creating it would need a new step, which is more than a report argument (FR-024a).
+    The pytest steps pass `-- --junitxml=…` through nx, the form docs/runbooks/agent-layer.md already uses. guardrails has
+    no nx remote cache, so the pytest targets run (and write their reports) on main; app-ci's remote cache is a PR B concern.
 
 **Checkpoint**: close on merge and guardrails outcomes are in place.
 
