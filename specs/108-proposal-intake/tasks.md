@@ -359,7 +359,7 @@ here who approved and when:
 
 **Independent Test**: quickstart.md §1 (the `c514f05b` total) and the tests below.
 
-- [ ] T049 [P] [US5] Rule tests in `scripts/__tests__/count-repo-metrics.test.mjs` (`describe('counting rule by kind')`),
+- [x] T049 [P] [US5] Rule tests in `scripts/__tests__/count-repo-metrics.test.mjs` (`describe('counting rule by kind')`),
   one in-memory snapshot per kind: node:test (incl. `await t.test`, `.todo`); Jest (`it.each([` spanning lines counts
   1; `describe.each` 0); Playwright (`test.skip(!x, 'r')` 0, `test.skip('title', …)` 1, multi-line conditional skip 0,
   `test.describe`/`test.step` 0); pytest (method in `class Test*`, parametrize 1); Rust (`#[tokio::test(flavor…)]`,
@@ -372,6 +372,17 @@ here who approved and when:
   - **Verify GREEN**: `node --test scripts/__tests__/count-repo-metrics.test.mjs` → 0 failures; quickstart §1's
     `--rev c514f05b` command prints `6231` with maestro/rego/shell 47/9/2. A different total is a finding: record it
     and the per-kind split here, and stop to explain before continuing.
+  - **FINDING** 2026-11-29 (stopped here to ask the user; T050 not checked). Measured at `c514f05b`:
+    - Before (the unchanged script, here and on `main`): **6184**, JS/TS 4685, not 6165/4666. The research's "before" matches a
+      line-by-line grep, not the script: the old regex `(it|test)(\.each\([^)]*\))?…\(` lets `[^)]*` span lines, so the
+      script already counted 19 of the 28 multi-line `it.each([` tables (those with no `)` inside) — 4685 − 4666 = 19.
+    - After, rule as written in contracts/counting-rule.md: **6233**: nodeTest 2331, jest 2134, playwright 211, pytest 1151,
+      rust 348, maestro 47, rego 9, shell 2 (JS/TS 4676). From 6184: +9 multi-line `it.each` (not +28: 19 were already
+      counted), −18 conditional `test.skip` in `.spec.ts` files (not −20), +58 Maestro/Rego/shell.
+    - The other 2 of the 20 conditional `test.skip(` lines are in Playwright helper files under `frontend/mcm-app/tests/e2e/`
+      that are not `.spec.ts` (`web/fixtures/security-policy-watch.ts:121`, `web/setup/agent-stack-gate.ts:69`); the
+      contract's "every other JS/TS test file" rule makes them Jest, which still counts them. Treating every JS/TS test
+      file under `frontend/mcm-app/tests/e2e/` with the Playwright rule gives **6231** (jest 2132) — the spec's number.
 
 ---
 

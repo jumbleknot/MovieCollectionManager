@@ -145,7 +145,9 @@ export const lineCountOf = (text) =>
 export const isTest = (path) =>
   /(^|\/)(__tests__|tests|e2e)\//.test(path) ||
   /\.(test|spec)\./.test(path) ||
-  /^test_.*\.py$/.test(basename(path));
+  /^test_.*\.py$/.test(basename(path)) ||
+  // Feature 108: OPA's test files are named <policy>_test.rego, next to the policy, in no test folder.
+  /_test\.rego$/.test(path);
 
 const LANGUAGE = {
   '.ts': 'TypeScript',
@@ -218,23 +220,50 @@ export function countMetrics(snapshot) {
       .filter(([language]) => keep(language))
       .reduce((total, [, entry]) => total + entry.lines, 0);
 
+  // Test declarations, by kind (feature 108; contracts/counting-rule.md). Every pattern is anchored at a line start
+  // (after indentation), so a declaration quoted in a comment or mid-line string is not a test.
   const testFiles = files.filter(isTest);
-  const testCases = {
-    jsTs: sum(
-      testFiles.filter((path) => /\.(m?[jt]sx?|cjs)$/.test(path)),
-      (path) => matches(path, /^\s*(it|test)(\.each\([^)]*\))?(\.only|\.skip)?\(/gm),
-    ),
+  const JS = /\.(m?[jt]sx?|cjs)$/;
+  const isPlaywright = (path) => path.startsWith('frontend/mcm-app/tests/e2e/') && path.endsWith('.spec.ts');
+  const isNodeTest = (path) => /^(scripts|infrastructure-as-code)\//.test(path) && /\.(mjs|cjs|js)$/.test(path);
+  const jsFiles = testFiles.filter((path) => JS.test(path));
+  // Playwright: test( / test.only( always; test.skip( / test.fixme( / test.fail( only when the first argument is a
+  // string literal (a declaration), looking past whitespace and line breaks. `test.skip(!x, 'why')` inside a test
+  // body is a runtime condition, not a test. describe, step, hooks and use never count.
+  const PLAYWRIGHT = /^\s*test(?:\.only)?\(|^\s*test\.(?:skip|fixme|fail)\(\s*['"`]/gm;
+  // node:test: test( / it( / t.test( / await t.test(, each optionally .skip / .todo / .only.
+  const NODE_TEST = /^\s*(?:await\s+)?(?:test|it|t\.test)(?:\.(?:skip|todo|only))?\(/gm;
+  // Jest: it( / test( (optionally .skip / .only / .todo), or it.each / test.each ONCE, however many lines its table
+  // spans. describe and describe.each never count.
+  const JEST = /^\s*(?:it|test)(?:\.(?:skip|only|todo))?\(|^\s*(?:it|test)\.each\b/gm;
+  const yamlFlow = (path) => /\.ya?ml$/.test(path) && /^appId:/m.test(read(path));
+  const byKind = {
+    nodeTest: sum(jsFiles.filter((path) => !isPlaywright(path) && isNodeTest(path)), (path) => matches(path, NODE_TEST)),
+    jest: sum(jsFiles.filter((path) => !isPlaywright(path) && !isNodeTest(path)), (path) => matches(path, JEST)),
+    playwright: sum(jsFiles.filter(isPlaywright), (path) => matches(path, PLAYWRIGHT)),
     pytest: sum(
       testFiles.filter((path) => path.endsWith('.py')),
       (path) => matches(path, /^\s*(async\s+)?def test_/gm),
     ),
-    // Anchored at the start of a line, so a `#[test]` quoted in a comment or string is not a test.
+    // Every .rs file: inline #[cfg(test)] modules hold most of them. #[test], and any #[<path>::test …] attribute
+    // (#[tokio::test], #[tokio::test(flavor = …)], #[sqlx::test]).
     rust: sum(
       files.filter((path) => path.endsWith('.rs')),
-      (path) => matches(path, /^\s*#\[(tokio::)?test\b/gm),
+      (path) => matches(path, /^\s*#\[(?:test\b|(?:[a-z_][a-z0-9_]*::)+test\b)/gm),
     ),
+    // A Maestro flow is one test: its file. A sub-flow (basename starting `_`) is called by flows, not run alone.
+    maestro: testFiles.filter((path) => yamlFlow(path) && !basename(path).startsWith('_')).length,
+    rego: sum(files.filter((path) => path.endsWith('_test.rego')), (path) => matches(path, /^\s*test_/gm)),
+    shell: testFiles.filter((path) => path.endsWith('.test.sh')).length,
   };
-  testCases.total = testCases.jsTs + testCases.pytest + testCases.rust;
+  const testCases = {
+    // The pre-108 keys keep their meaning; jsTs is the three JS/TS runners together.
+    jsTs: byKind.nodeTest + byKind.jest + byKind.playwright,
+    pytest: byKind.pytest,
+    rust: byKind.rust,
+    byKind,
+  };
+  testCases.total = Object.values(byKind).reduce((a, b) => a + b, 0);
 
   // ── Documentation ─────────────────────────────────────────────────────────────────────────────
   const AGENT_GUIDANCE = ['.claude/', '.github/', '.codex/', '.opencode/', '.agents/', '.specify/'];
