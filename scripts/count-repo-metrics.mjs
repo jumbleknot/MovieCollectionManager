@@ -416,6 +416,18 @@ export function countMetrics(snapshot) {
   };
 }
 
+/**
+ * The test declarations committed at one revision: `{ total, byKind }` (feature 108, A12), the count
+ * `backlog.mjs record-tests` posts and `feature-merged.mjs` subtracts (merge minus first parent) for
+ * the tests a feature created. The same rule as the column's "Test cases (static)" row, read from git
+ * objects; throws for a revision it cannot read, so a caller never mistakes a failure for 0.
+ */
+export function countTestDeclarations({ root = process.cwd(), rev = 'HEAD' } = {}) {
+  const { testCases } = countMetrics(readRevision(root, rev)).code;
+  const byKind = testCases.byKind ?? { jsTs: testCases.jsTs, pytest: testCases.pytest, rust: testCases.rust };
+  return { total: testCases.total, byKind: { ...byKind } };
+}
+
 // ── Rendering ───────────────────────────────────────────────────────────────────────────────────
 
 const ABSENT = 'absent';

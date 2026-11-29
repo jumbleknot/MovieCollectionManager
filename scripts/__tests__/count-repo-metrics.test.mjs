@@ -17,6 +17,7 @@ import { usageNamesEveryFlag } from '../lib/argv-contract.mjs';
 import {
   USAGE,
   countMetrics,
+  countTestDeclarations,
   isTest,
   lineCountOf,
   logColumn,
@@ -505,4 +506,36 @@ test('logColumn stamps the script version as a blob, keeping +dirty outside the 
   assert.equal(stampOf('untracked'), 'untracked');
   const rows = logColumn(metrics, { today: '2026-01-01', version: 'untracked' }).rows;
   assert.deepEqual(rows.slice(0, 3).map(([label]) => label), ['Method', 'Script version', 'Commit']);
+});
+
+// ── Feature 108 (FR-039, A12): the created-test count for record-tests and the close on merge ─────────────────────
+
+import { describe } from 'node:test';
+
+describe('countTestDeclarations', () => {
+  test('returns { total, byKind } at a revision, equal to countMetrics\'s test-case total, with byKind summing to it', () => {
+    for (const rev of ['HEAD', 'HEAD~1']) {
+      const got = countTestDeclarations({ root: repo, rev });
+      const want = countMetrics(readRevision(repo, rev)).code.testCases.total;
+      assert.equal(got.total, want, rev);
+      assert.equal(Object.values(got.byKind).reduce((a, b) => a + b, 0), got.total, rev);
+    }
+  });
+
+  test('counts the committed revision, so two revisions differ by the declarations added between them', () => {
+    write('scripts/__tests__/y.test.mjs', "test('c', () => {});\n");
+    git('add', '-A');
+    git('commit', '-q', '-m', 'third: one more test');
+    try {
+      const before = countTestDeclarations({ root: repo, rev: 'HEAD~1' });
+      const after = countTestDeclarations({ root: repo, rev: 'HEAD' });
+      assert.equal(after.total - before.total, 1);
+    } finally {
+      git('reset', '-q', '--hard', 'HEAD~1');
+    }
+  });
+
+  test('an unknown revision throws, never returns 0', () => {
+    assert.throws(() => countTestDeclarations({ root: repo, rev: 'no-such-rev' }), /not a commit/);
+  });
 });

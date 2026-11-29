@@ -6,6 +6,7 @@
 //
 // No I/O of its own: `git(args) → stdout` and `call(path) → parsed JSON` are injected, so feature-merged.mjs,
 // feature-outcomes.mjs and their tests share one implementation.
+import { findProposalNumbers } from './proposal-marker.mjs';
 
 /**
  * The branch's leading three-digit feature number, after any `<type>/` prefix: `108-x` and `chore/108-x` → '108'.
@@ -56,4 +57,57 @@ export function titleSuffix(title) {
   if (t.endsWith('[Full Feature]')) return 'full';
   if (t.endsWith('[Partial Feature]')) return 'partial';
   return 'none';
+}
+
+/**
+ * The run token first; the next token only when a call is refused with 401 or 403 (feature 108, A4). Feature 051
+ * measured the run token unable to write issues, and BELAY 016 later measured it able, on the same forge; this order
+ * works either way, and `used()` says which token each kind of call ended up using, so the first real close settles it
+ * in its log. Any other failure is thrown at once: retrying a transport error with another token proves nothing.
+ *
+ * @param {(path: string, opts: object) => Promise<any>} request  `request(path, { method, body, token })`
+ * @param {Array<[name: string, value: string|undefined]>} tokens  in order of preference
+ */
+export function tokenFallback(request, tokens) {
+  const order = tokens.filter(([, v]) => typeof v === 'string' && v.trim() !== '');
+  const used = { read: null, write: null, refused: [] };
+  const call = async (path, opts = {}) => {
+    if (!order.length) throw new Error(`no token: none of ${tokens.map(([n]) => n).join(', ')} is set`);
+    const kind = !opts.method || opts.method === 'GET' ? 'read' : 'write';
+    let last;
+    for (const [name, token] of order) {
+      try {
+        const out = await request(path, { ...opts, token });
+        used[kind] ??= name;
+        return out;
+      } catch (e) {
+        last = e;
+        if (e?.status !== 401 && e?.status !== 403) throw e;
+        if (!used.refused.some((r) => r.name === name && r.kind === kind)) used.refused.push({ name, kind, status: e.status });
+      }
+    }
+    throw last;
+  };
+  return { call, used: () => used };
+}
+
+/**
+ * From a merge commit to the open proposal it is a merge of (contracts/feature-merged.md "Locating the proposal").
+ * Returns `{ pr, number, folder, suffix }`, or `{ skip: <one log line> }` for every case where there is nothing to do.
+ * The issue itself is checked by the caller (it decides what an open, closed or bot-managed issue means).
+ */
+export async function locateProposal({ call, git, repoPath, sha, who }) {
+  const short = String(sha).slice(0, 7);
+  const pr = await mergedPull({ call, git, repoPath, sha });
+  if (!pr) return { skip: `${who}: ${short} is not a pull request merge; nothing to do` };
+  const number = featureNumberOf(pr.branch);
+  if (!number) return { skip: `${who}: pull request #${pr.number} (${pr.branch}) has no feature number in its branch, so it is not from a proposal; nothing to do` };
+  const { folder, reason } = specFolderAt({ git, sha, number });
+  if (!folder) return { skip: `${who}: pull request #${pr.number} (${pr.branch}) is not from a proposal: ${reason}; nothing to do` };
+  let text = null;
+  try { text = String(git(['show', `${sha}:${folder}spec.md`])); } catch { /* listed a moment ago; treated as absent */ }
+  const nums = text === null ? [] : findProposalNumbers(text);
+  if (nums.length === 0) return { skip: `${who}: pull request #${pr.number} (${pr.branch}) is not from a proposal (no Proposal #<n> on the Input line of ${folder}spec.md); nothing to do` };
+  if (nums.length > 1) return { skip: `${who}: warning: ${folder}spec.md names more than one proposal (${nums.map((n) => `#${n}`).join(', ')}) on its Input line; nothing written` };
+  return { pr, number: nums[0], folder, suffix: titleSuffix(pr.title) };
 }

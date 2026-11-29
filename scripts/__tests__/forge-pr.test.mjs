@@ -248,3 +248,85 @@ test('(#1072) open: the CONTROL — an existing branch gets a PR, and its number
   assert.match(out.join('\n'), /1099/);
   assert.match(out.join('\n'), /pulls\/1099/);
 });
+
+// ── Feature 108 (FR-016b; contracts/feature-merged.md "[Full Feature] is only opened when every task is done") ──────
+//
+// A merged `[Full Feature]` PR closes the proposal, so open refuses that title while the branch's spec still has an
+// unchecked task. Two kinds of unchecked task are allowed, because they cannot be done before the PR exists: the task
+// that opens the PR (`**Open the PR**`) and any `(after merge)` task. Read from the local working tree, before any call.
+
+import { mkdtempSync as mkdtemp108, mkdirSync as mkdir108, writeFileSync as write108, rmSync as rm108 } from 'node:fs';
+import { tmpdir as tmpdir108 } from 'node:os';
+import { join as join108 } from 'node:path';
+
+function specTree(tasks, { folder = '108-proposal-intake' } = {}) {
+  const root = mkdtemp108(join108(tmpdir108(), 'forge-pr-full-'));
+  mkdir108(join108(root, 'specs', folder), { recursive: true });
+  write108(join108(root, 'specs', folder, 'spec.md'), '# spec\n');
+  if (tasks !== null) write108(join108(root, 'specs', folder, 'tasks.md'), tasks);
+  return { root, cleanup: () => rm108(root, { recursive: true, force: true }) };
+}
+const openForge = () => ({
+  calls: [],
+  async request(method, path, body) {
+    this.calls.push({ method, path, body });
+    if (method === 'GET') return { status: 200, data: { name: 'x' } };
+    return { status: 201, data: { number: 1200, html_url: 'http://forge/o/r/pulls/1200' } };
+  },
+});
+const TASKS = (lines) => `# Tasks\n\n## Phase 1\n\n${lines.join('\n')}\n`;
+const fullOpen = (root, forge, title = 'feat(ci): suite outcomes [Full Feature]', head = '108-proposal-intake-outcomes') =>
+  cmdOpen({ head, base: 'main', title, body: 'B' }, { forge, log: () => {}, root });
+
+test('Full Feature: refused with the first unchecked task named, and nothing POSTed', async () => {
+  const t = specTree(TASKS(['- [x] T001 Done', '- [ ] T002 [P] [US1] Not done yet', '- [ ] T003 Also not done']));
+  try {
+    const forge = openForge();
+    await assert.rejects(fullOpen(t.root, forge), (e) => e instanceof ForgePrError && /T002 \[P\] \[US1\] Not done yet/.test(e.message) && /\[Full Feature\]/.test(e.message));
+    assert.equal(forge.calls.length, 0, 'refused before any forge call');
+  } finally { t.cleanup(); }
+});
+
+test('Full Feature: allowed when every task is [x] (either case)', async () => {
+  const t = specTree(TASKS(['- [x] T001 Done', '- [X] T002 Done too']));
+  try {
+    const forge = openForge();
+    assert.equal((await fullOpen(t.root, forge)).number, 1200);
+  } finally { t.cleanup(); }
+});
+
+test('Full Feature: allowed when the only unchecked tasks are the **Open the PR** task and (after merge) tasks', async () => {
+  const t = specTree(TASKS([
+    '- [x] T001 Done',
+    '- [ ] T080 **Open the PR** (PR B): commit, push, open it',
+    '- [ ] T081 (after merge) After PR B merges, hand over',
+    '- [ ] T082 [P] Clean up worktrees (after merge)',
+  ]));
+  try {
+    assert.equal((await fullOpen(t.root, openForge())).number, 1200);
+  } finally { t.cleanup(); }
+});
+
+test('Full Feature: an "Open the PR" task WITHOUT the bold marker is not exempt', async () => {
+  const t = specTree(TASKS(['- [ ] T080 Open the PR (PR B)']));
+  try {
+    await assert.rejects(fullOpen(t.root, openForge()), /T080 Open the PR/);
+  } finally { t.cleanup(); }
+});
+
+test('[Partial Feature], no suffix, and a branch with no spec are not checked', async () => {
+  const t = specTree(TASKS(['- [ ] T002 Not done']));
+  try {
+    assert.equal((await fullOpen(t.root, openForge(), 'feat: x [Partial Feature]')).number, 1200);
+    assert.equal((await fullOpen(t.root, openForge(), 'feat: x')).number, 1200);
+    assert.equal((await fullOpen(t.root, openForge(), 'feat: x [Full Feature]', 'chore/1129-security-cadence')).number, 1200);
+    assert.equal((await fullOpen(t.root, openForge(), 'feat: x [Full Feature]', '109-no-such-spec')).number, 1200);
+  } finally { t.cleanup(); }
+});
+
+test('Full Feature: a spec folder with no tasks.md is refused (there is nothing to prove the feature complete)', async () => {
+  const t = specTree(null);
+  try {
+    await assert.rejects(fullOpen(t.root, openForge()), /no tasks\.md/);
+  } finally { t.cleanup(); }
+});
