@@ -268,7 +268,6 @@ here who approved and when:
   (data-model.md `Outcomes report`; contracts/outcomes.md "Normalised rows").
   - **Scenarios covered**: US3-AC4, US3-AC5, FR-020, FR-023
   - **Verify RED**: `node --test scripts/__tests__/test-results.test.mjs` → expected: fails — `Cannot find module`
-
 - [x] T036 [P] [US3] Test `scripts/feature-outcomes.mjs` in `scripts/__tests__/feature-outcomes.test.mjs`: one comment
   per job per sha with the table and marker; gate and model-decision rows separate, model labelled non-blocking;
   missing report → `not run (…)`; a target with `onMain: "not-run"` (data-model.md `Outcomes config.onMain`) →
