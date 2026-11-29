@@ -417,11 +417,12 @@ here who approved and when:
 
 ## Phase 9: No dependency on the server (FR-029, cross-cutting)
 
-- [ ] T054 Copy BELAY's `pdlc-independence.guard.test.mjs` to `scripts/__tests__/`, scanning `scripts/*.mjs`,
+- [x] T054 Copy BELAY's `pdlc-independence.guard.test.mjs` to `scripts/__tests__/`, scanning `scripts/*.mjs`,
   `scripts/lib/`, `.specify/`, `.claude/skills/`, `.forgejo/issue_template/` and `.forgejo/workflows/` (research R13).
   - **Scenarios covered**: FR-029, SC-002
   - **Verify RED**: mutation RED — add a line `mcp__pdlc__check_setup` to `.claude/skills/speckit-mcm-spec-stage/SKILL.md`, run `node --test scripts/__tests__/pdlc-independence.guard.test.mjs` → expected: 1 failing naming that file; revert
   - **Verify GREEN**: same command on the clean tree → 0 failures
+  - **Observed** 2026-11-29: RED 1 failing, `.claude/skills/speckit-mcm-spec-stage/SKILL.md:69 calls one of the server's tools`; reverted; GREEN 3/3.
 
 ---
 
