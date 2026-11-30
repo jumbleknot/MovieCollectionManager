@@ -1,7 +1,3 @@
-// Copied from BELAY (jumbleknot/belay) at cdaf325 by MCM feature 108 (research R1). In MCM, guardrails attaches it to the
-// naming job's `node --test` run on a push to main, beside the spec reporter (contracts/outcomes.md). Feature and decision
-// numbers in the comments below are BELAY's.
-//
 // collect-test-results.mjs: a node:test reporter that writes one JSON line per test case (feature 016; research R12,
 // decision M10). guardrails attaches it to its own test run on a push to main, through each target's opt-in results
 // argument (never NODE_OPTIONS: measured, T007, that leaks into the child node processes tests start). The merged

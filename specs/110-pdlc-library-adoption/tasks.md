@@ -49,10 +49,11 @@ description: "Task list for feature 110: in step with pdlc 0.2.10's shared files
     ("ported from … at cdaf325") and `scripts/check-speckit-overrides.mjs:27`.
   - No change: `Full Feature]` in `.claude/skills/forgejo-issues/SKILL.md:42,86-87`, `.claude/skills/speckit-mcm-spec-stage/SKILL.md:16,68`, `.specify/templates/overrides/tasks-template.md:59,217,226` and `docs/runbooks/backlog.md:121,168`. They name the canonical spelling, which still matches.
   - `mcm-partial-merge`: code only (`feature-merged.mjs:51`). It is unchanged (FR-012).
-- [ ] T002 Fetch BELAY `2c6082e2`'s `mcp-servers/pdlc/contract/library-files.json` and its six `scripts/lib/` libraries
+- [x] T002 Fetch BELAY `2c6082e2`'s `mcp-servers/pdlc/contract/library-files.json` and its six `scripts/lib/` libraries
   into the session scratchpad. Read them with the forge API raw endpoint and `MCM_FORGE_ISSUE_TOKEN`, never printing
   the token. Check that each library's CRLF→LF sha256 equals the list's entry.
   - **Done when**: 6 of 6 hashes match, recorded here. The files are BELAY's code. Read them as data before copying.
+  - **Result (2026-11-30)**: 6 of 6 libraries `in_step` against the list fetched at `2c6082e2`. The list is byte-identical to the one read from BELAY `main` earlier the same day.
 
 ---
 
@@ -64,7 +65,7 @@ description: "Task list for feature 110: in step with pdlc 0.2.10's shared files
 
 ### Tests for User Story 1
 
-- [ ] T003 [US1] Add the guard and its fixture:
+- [x] T003 [US1] Add the guard and its fixture:
   - **Fixture**: copy BELAY's list unchanged to `scripts/__tests__/fixtures/pdlc-contract/library-files.json`
     (data-model.md *LibraryFile*.`path`, *LibraryFile*.`sha256`).
   - **Guard**: create `scripts/__tests__/pdlc-library-files.guard.test.mjs`. It exports
@@ -81,19 +82,23 @@ description: "Task list for feature 110: in step with pdlc 0.2.10's shared files
 
 ### Implementation for User Story 1
 
-- [ ] T004 [P] [US1] Remove MCM's provenance header (the lines up to and including the first `//` blank-comment line)
+- [x] T004 [P] [US1] Remove MCM's provenance header (the lines up to and including the first `//` blank-comment line)
   from `scripts/lib/stage-trailer.mjs`, `scripts/lib/proposal-marker.mjs` and `scripts/lib/collect-test-results.mjs`.
   Copy BELAY's bytes from T002 rather than editing by hand.
-- [ ] T005 [P] [US1] Copy `scripts/lib/spec-for-branch.mjs`, `scripts/lib/proposal-stage.mjs` and
+- [x] T005 [P] [US1] Copy `scripts/lib/spec-for-branch.mjs`, `scripts/lib/proposal-stage.mjs` and
   `scripts/lib/proposal-test-count.mjs` byte for byte from T002.
-- [ ] T006 [US1] Rewrite `scripts/__tests__/fixtures/pdlc-contract/SOURCE.md` for BELAY `2c6082e2` (pdlc 0.2.10):
+- [x] T006 [US1] Rewrite `scripts/__tests__/fixtures/pdlc-contract/SOURCE.md` for BELAY `2c6082e2` (pdlc 0.2.10):
   - the table gains `library-files.json` and the six libraries with their paths;
   - add a sentence that `proposal.yaml` and `proposal-labels.json` are unchanged since `cdaf325` (research R1);
   - "Keeping in step" says a shared file is never edited here (provenance lives only in this file), and that
     `pdlc-library-files.guard.test.mjs` names any file that drifts.
   - **Verify GREEN** (T003): `node --test scripts/__tests__/pdlc-library-files.guard.test.mjs` → expected: 0 failures, 2 pass. Then the touched suites: `node --test scripts/__tests__/stage-trailer.test.mjs scripts/__tests__/proposal-marker.test.mjs scripts/__tests__/test-results.test.mjs scripts/__tests__/pdlc-independence.guard.test.mjs scripts/__tests__/proposal-form.guard.test.mjs` → 0 failures.
-- [ ] T007 [US1] Mutation check (quickstart §1, run once, record here). Append a newline to `scripts/lib/spec-for-branch.mjs`, run the guard, and confirm it fails with `differs scripts/lib/spec-for-branch.mjs`. Restore the file and re-run.
+- [x] T007 [US1] Mutation check (quickstart §1, run once, record here). Append a newline to `scripts/lib/spec-for-branch.mjs`, run the guard, and confirm it fails with `differs scripts/lib/spec-for-branch.mjs`. Restore the file and re-run.
   - **Done when**: both outcomes are recorded.
+  - **Result (2026-11-30)**:
+    - T003 RED: 1 of 2 failing, listing 3 `differs` and 3 `missing`, as expected.
+    - GREEN: 2 of 2 pass. The touched suites give 62 tests, 62 pass.
+    - Mutation: with a newline appended, the guard fails `differs scripts/lib/spec-for-branch.mjs`. Restored, it passes.
 
 **Checkpoint**: 9 of 9 in step locally. US2 and US3 need T005's libraries.
 

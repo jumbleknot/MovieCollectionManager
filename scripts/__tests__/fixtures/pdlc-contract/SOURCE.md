@@ -1,24 +1,42 @@
-# Source of these fixtures
+# Source of the shared pdlc files
 
-Copied unchanged from the BELAY repository (`jumbleknot/belay` on this forge) at commit `cdaf325`:
+MCM shares these files with BELAY (`jumbleknot/belay` on this forge). They are copied unchanged from BELAY at commit
+`2c6082e2` (pdlc 0.2.10, BELAY features 020–022; MCM feature 110).
+
+**In this folder:**
 
 | File here | BELAY path |
 | --- | --- |
 | `proposal.yaml` | `mcp-servers/pdlc/contract/proposal.yaml` |
 | `proposal-labels.json` | `mcp-servers/pdlc/contract/proposal-labels.json` |
+| `library-files.json` | `mcp-servers/pdlc/contract/library-files.json` |
 
-The sibling folder `../stage-trailer/` (`transitions.json`, `render.json`, `read.json`) is copied unchanged from
-BELAY `scripts/__tests__/fixtures/stage-trailer/` at the same commit.
+`proposal.yaml` and `proposal-labels.json` were first copied at `cdaf325` (MCM feature 108). They are unchanged at
+`2c6082e2`.
+
+**The nine files on `library-files.json`.** They are at the same paths in both repositories:
+
+- `scripts/lib/stage-trailer.mjs`, `scripts/lib/proposal-marker.mjs`, `scripts/lib/collect-test-results.mjs`;
+- `scripts/lib/spec-for-branch.mjs`, `scripts/lib/proposal-stage.mjs`, `scripts/lib/proposal-test-count.mjs`;
+- the three stage-trailer fixtures, `scripts/__tests__/fixtures/stage-trailer/{transitions,render,read}.json`.
 
 These are the master contract that BELAY's `pdlc` server enforces: the proposal form, the labels, the stage trailer
-grammar and the transition table. MCM's `.forgejo/issue_template/proposal.yaml` must stay byte-identical to
-`proposal.yaml` here (`proposal-form.guard.test.mjs`), and `scripts/backlog.mjs`'s `TAXONOMY` must match
-`proposal-labels.json` except for `status/bot-managed`, which keeps MCM's own values (feature 108, spec A3).
+grammar, the transition table, and the shared libraries. What depends on them in MCM:
+- **The form:** `.forgejo/issue_template/proposal.yaml` must stay byte-identical to `proposal.yaml` here
+  (`proposal-form.guard.test.mjs`).
+- **The labels:** `scripts/backlog.mjs`'s `TAXONOMY` must match `proposal-labels.json`, except for
+  `status/bot-managed`, which keeps MCM's own values (feature 108, spec A3).
+- **The nine files:** they must match `library-files.json`'s hashes, compared after CRLF→LF as pdlc's `check_setup`
+  does (`pdlc-library-files.guard.test.mjs`).
 
 ## Keeping in step
 
-From BELAY's runbook (`docs/runbooks/pdlc.md`, "Keeping in step"): when BELAY's master form or labels change, the
-server's `check_setup` reports this repository's copy as `out_of_step`. Refresh it by hand in a pull request here:
-copy the changed files into this folder unchanged, then copy the form to `.forgejo/issue_template/proposal.yaml` and
-update `TAXONOMY`. A change to the trailer or the transition table changes BELAY's fixtures first; copy them across in
-the same way. Never edit these files here first.
+**Never edit a shared file here, not even to add a comment.** One changed byte puts it out of step with BELAY. Its
+provenance lives only in this file. MCM's own behaviour lives in MCM's files, for example
+`scripts/lib/stage-completion.mjs` around `proposal-stage.mjs`.
+
+When BELAY changes any of these files, `check_setup` reports this repository's copy as `out_of_step`, and
+`pdlc-library-files.guard.test.mjs` names the file. To update, in one pull request here:
+1. Copy BELAY's changed files and its `library-files.json` across unchanged.
+2. Update the commit above.
+3. For the form, also copy it to `.forgejo/issue_template/proposal.yaml`. For the labels, update `TAXONOMY`.
