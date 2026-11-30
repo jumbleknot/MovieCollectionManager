@@ -173,7 +173,7 @@ description: "Task list for feature 110: in step with pdlc 0.2.10's shared files
 
 ### Tests for User Story 3
 
-- [ ] T012 [P] [US3] `scripts/__tests__/feature-locator.test.mjs`:
+- [x] T012 [P] [US3] `scripts/__tests__/feature-locator.test.mjs`:
   - **Named FR-013 changes**:
     - the `titleSuffix` case `'feat: x [full feature]'` now expects `'full'`. Add `'x [partial feature]'` →
       `'partial'` and `'x [FULL FEATURE]  '` → `'full'`;
@@ -191,25 +191,26 @@ description: "Task list for feature 110: in step with pdlc 0.2.10's shared files
     - `ls-tree` failure → reason.
   - **Scenarios covered**: US3-AC1, US3-AC2, US3-AC3
   - **Verify RED**: `node --test scripts/__tests__/feature-locator.test.mjs` → expected: the lower-case and upper-case `titleSuffix` cases fail (got `none`), and the `specFolderAt` cases fail (the `branch` argument is ignored, so there is no folder).
-- [ ] T013 [P] [US3] `scripts/__tests__/feature-merged.test.mjs`:
+- [x] T013 [P] [US3] `scripts/__tests__/feature-merged.test.mjs`:
   - **Named FR-013 change**: the case `a branch with no feature number` (`chore/1129-security-cadence`) is renamed
     `an item branch whose number has no spec folder`, and now expects `/no specs\/1129-\*\/spec\.md/`. It is still
     one line, exit 0, nothing written.
   - **Add** `a title ending [full feature] in lower case with trailing spaces closes the proposal`. It is the
     existing close test with title `'feat(ci): suite outcomes [full feature]  '`.
   - The unmarked-title test (line ~183) stays unchanged (FR-011).
+  - **Named FR-013 change, found at GREEN**: the case `two spec folders with the number` used branch `108-proposal-intake`, which now matches its folder exactly. It now merges from `108-proposal-intake-outcomes`, which has no exact-name folder, and still expects `more than one spec folder`.
   - **Scenarios covered**: US3-AC3, US3-AC4
   - **Verify RED**: `node --test --test-name-pattern "no spec folder|lower case" scripts/__tests__/feature-merged.test.mjs` → expected: 2 failing: the skip line says `no feature number`, and the lower-case title posts "partly merged".
-- [ ] T014 [P] [US3] `scripts/__tests__/feature-dir.test.mjs`: add `a folder named exactly like the branch wins over another folder with its number`. The branch is `108-a` and the folders are `108-a` and `108-b`. It resolves `specs/108-a`, exits 0, and writes `feature.json`. The existing two-folder refusal uses branch `108-x`, with no exact match, so it stays.
+- [x] T014 [P] [US3] `scripts/__tests__/feature-dir.test.mjs`: add `a folder named exactly like the branch wins over another folder with its number`. The branch is `108-a` and the folders are `108-a` and `108-b`. It resolves `specs/108-a`, exits 0, and writes `feature.json`. The existing two-folder refusal uses branch `108-x`, with no exact match, so it stays.
   - **Scenarios covered**: US3-AC1, US3-AC2
   - **Verify RED**: `node --test --test-name-pattern "named exactly like the branch" scripts/__tests__/feature-dir.test.mjs` → expected: 1 failing — exit 2 `more than one folder has that number`.
-- [ ] T015 [P] [US3] `scripts/__tests__/forge-pr.test.mjs`: add `Full Feature: a lower-case [full feature] title is refused while a task is open, as [Full Feature] is`.
+- [x] T015 [P] [US3] `scripts/__tests__/forge-pr.test.mjs`: add `Full Feature: a lower-case [full feature] title is refused while a task is open, as [Full Feature] is`.
   - **Scenarios covered**: US3-AC5
   - **Verify RED**: `node --test --test-name-pattern "lower-case" scripts/__tests__/forge-pr.test.mjs` → expected: 1 failing — the PR is created (POST made).
 
 ### Implementation for User Story 3
 
-- [ ] T016 [US3] `scripts/lib/feature-locator.mjs`:
+- [x] T016 [US3] `scripts/lib/feature-locator.mjs`:
   - **`specFolderAt({ git, sha, branch })`**: list `specs/*/spec.md` at `sha`, pass the folder names to
     `specForBranch`, and map `none` / `ambiguous` to the reasons in research R5. `featureKey` decides "no feature
     number".
@@ -218,16 +219,24 @@ description: "Task list for feature 110: in step with pdlc 0.2.10's shared files
   - **Clean-up**: remove `featureNumberOf`, and update the header comment ("MCM differs from BELAY here…") to say
     that the lookup is BELAY's `spec-for-branch.mjs`, and that only the no-marker rule differs.
   - **Verify GREEN** (T012): `node --test scripts/__tests__/feature-locator.test.mjs` → 0 failures.
-- [ ] T017 [US3] `scripts/feature-merged.mjs`: update header comment line 8 ("→ its head branch's leading feature number →") to name `specForBranch`. No logic change: it reads `locateProposal`.
+- [x] T017 [US3] `scripts/feature-merged.mjs`: update header comment line 8 ("→ its head branch's leading feature number →") to name `specForBranch`. No logic change: it reads `locateProposal`.
   - **Verify GREEN** (T013): `node --test scripts/__tests__/feature-merged.test.mjs scripts/__tests__/feature-outcomes.test.mjs scripts/__tests__/feature-merged-workflow.guard.test.mjs` → 0 failures.
-- [ ] T018 [P] [US3] `scripts/feature-dir.mjs`:
+- [x] T018 [P] [US3] `scripts/feature-dir.mjs`:
   - **Branch step**: pass the names under `specs/` that hold a `spec.md` to `specForBranch(branch, names)`. A folder
     resolves as today. `ambiguous` refuses with the same message shape. `none` falls through to `feature.json`. The
     "no leading feature number" reason uses `featureKey`.
   - **Comments**: update the ORDER comment (lines 11–17).
   - **Verify GREEN** (T014): `node --test scripts/__tests__/feature-dir.test.mjs` → 0 failures. Then run `node scripts/feature-dir.mjs` and check it prints `feature directory: specs/110-pdlc-library-adoption (from branch 110-pdlc-library-adoption)`.
-- [ ] T019 [P] [US3] `scripts/forge-pr.mjs` `fullFeatureRefusal`: find the folder with `specForBranch`. An ambiguous result keeps today's refusal text, naming the key. Update the doc comment at line 182. The suffix test already goes through `titleSuffix`.
+- [x] T019 [P] [US3] `scripts/forge-pr.mjs` `fullFeatureRefusal`: find the folder with `specForBranch`. An ambiguous result keeps today's refusal text, naming the key. Update the doc comment at line 182. The suffix test already goes through `titleSuffix`.
   - **Verify GREEN** (T015): `node --test scripts/__tests__/forge-pr.test.mjs` → 0 failures.
+
+- **Result (2026-11-30)**:
+  - RED: `feature-locator` 16 failing; `feature-merged` 2; `feature-dir` 1; `forge-pr` 1. Each failed for the reason stated.
+  - GREEN:
+    - `feature-locator` + `feature-merged` + `feature-outcomes` + `feature-merged-workflow.guard`: 87 of 87;
+    - `feature-dir`: 11 of 11;
+    - `forge-pr`: 28 of 28.
+  - The hook prints `feature directory: specs/110-pdlc-library-adoption (from branch 110-pdlc-library-adoption)`.
 
 **Checkpoint**: one lookup rule, markers in any case, and the unmarked rule kept.
 

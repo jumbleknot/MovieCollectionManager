@@ -1,34 +1,32 @@
 // The feature locator (feature 108; contracts/feature-merged.md "Locating the proposal" and "Full or partial").
 //
-// MCM differs from BELAY here: a feature's several pull requests (`108-x`, `108-x-outcomes`, `chore/108-y`) all map to
-// ONE spec folder, found by the branch's LEADING FEATURE NUMBER, not by the branch's last segment. And the PR title's
-// suffix decides whether a merge closes the proposal (`[Full Feature]`) or only reports a partial merge.
+// Which spec folder a branch belongs to is BELAY pdlc 0.2.10's shared rule, `spec-for-branch.mjs` (feature 110): a
+// folder named exactly like the branch's last segment, else the one folder with its feature number, so a feature's
+// several pull requests (`108-x`, `108-x-outcomes`, `chore/108-y`) all map to ONE spec folder. The PR title's suffix
+// decides whether a merge closes the proposal (`[Full Feature]`) or only reports a partial merge, matched in any case.
+// MCM differs from BELAY in one rule, on purpose: a title with NO marker is partial, never a close (feature-merged.mjs).
 //
 // No I/O of its own: `git(args) → stdout` and `call(path) → parsed JSON` are injected, so feature-merged.mjs,
 // feature-outcomes.mjs and their tests share one implementation.
 import { findProposalNumbers } from './proposal-marker.mjs';
+import { featureKey, specForBranch } from './spec-for-branch.mjs';
 
 /**
- * The branch's leading three-digit feature number, after any `<type>/` prefix: `108-x` and `chore/108-x` → '108'.
- * `chore/1129-x` → null: an item number is four digits, and `^\d{3}-` needs the dash right after three.
+ * The one `specs/<folder>/` with a spec.md at `sha` that belongs to `branch` (spec-for-branch.mjs):
+ * `{ folder }`, or `{ reason }` (no feature number, no folder, two folders, unlistable).
  */
-export function featureNumberOf(branch) {
-  const last = String(branch ?? '').split('/').pop();
-  const m = /^(\d{3})-/.exec(last);
-  return m ? m[1] : null;
-}
-
-/** The one `specs/<number>-*\/` folder with a spec.md at `sha`: `{ folder }`, or `{ reason }` (none, two, unlistable). */
-export function specFolderAt({ git, sha, number }) {
+export function specFolderAt({ git, sha, branch }) {
+  const key = featureKey(String(branch ?? '').split('/').pop());
   let listing;
   try { listing = git(['ls-tree', '-r', '--name-only', sha, '--', 'specs/']); } catch (e) {
     return { reason: `specs/ at ${String(sha).slice(0, 7)} could not be listed (${String(e?.message ?? e).split('\n')[0].slice(0, 160)})` };
   }
-  const want = new RegExp(`^specs/(${number}-[^/]+)/spec\\.md$`);
-  const folders = String(listing).split('\n').map((p) => want.exec(p.trim())).filter(Boolean).map((m) => `specs/${m[1]}/`);
-  if (folders.length === 1) return { folder: folders[0] };
-  if (folders.length === 0) return { reason: `no specs/${number}-*/spec.md at ${String(sha).slice(0, 7)}` };
-  return { reason: `more than one spec folder for feature ${number}: ${folders.join(', ')}` };
+  const names = String(listing).split('\n').map((p) => /^specs\/([^/]+)\/spec\.md$/.exec(p.trim())).filter(Boolean).map((m) => m[1]);
+  const found = specForBranch(branch, names);
+  if (found.folder) return { folder: `specs/${found.folder}/` };
+  if (found.ambiguous) return { reason: `more than one spec folder for feature ${key}: ${found.ambiguous.map((f) => `specs/${f}/`).join(', ')}` };
+  if (!key) return { reason: 'the branch has no feature number' };
+  return { reason: `no specs/${key}-*/spec.md at ${String(sha).slice(0, 7)}` };
 }
 
 /**
@@ -51,11 +49,14 @@ export async function mergedPull({ call, git, repoPath, sha }) {
   return m ? { number: Number(m[2]), title: m[1], branch: m[3] } : null;
 }
 
-/** The PR title's trailing suffix: 'full' (`[Full Feature]`), 'partial' (`[Partial Feature]`) or 'none'. */
+/**
+ * The PR title's trailing suffix: 'full' (`[Full Feature]`), 'partial' (`[Partial Feature]`) or 'none'. Any letter
+ * case, trailing whitespace ignored, only at the end (as BELAY's, feature 110).
+ */
 export function titleSuffix(title) {
-  const t = String(title ?? '').trimEnd();
-  if (t.endsWith('[Full Feature]')) return 'full';
-  if (t.endsWith('[Partial Feature]')) return 'partial';
+  const t = String(title ?? '').trimEnd().toLowerCase();
+  if (t.endsWith('[full feature]')) return 'full';
+  if (t.endsWith('[partial feature]')) return 'partial';
   return 'none';
 }
 
@@ -100,9 +101,8 @@ export async function locateProposal({ call, git, repoPath, sha, who }) {
   const short = String(sha).slice(0, 7);
   const pr = await mergedPull({ call, git, repoPath, sha });
   if (!pr) return { skip: `${who}: ${short} is not a pull request merge; nothing to do` };
-  const number = featureNumberOf(pr.branch);
-  if (!number) return { skip: `${who}: pull request #${pr.number} (${pr.branch}) has no feature number in its branch, so it is not from a proposal; nothing to do` };
-  const { folder, reason } = specFolderAt({ git, sha, number });
+  const { folder, reason } = specFolderAt({ git, sha, branch: pr.branch });
+  if (!folder && reason === 'the branch has no feature number') return { skip: `${who}: pull request #${pr.number} (${pr.branch}) has no feature number in its branch, so it is not from a proposal; nothing to do` };
   if (!folder) return { skip: `${who}: pull request #${pr.number} (${pr.branch}) is not from a proposal: ${reason}; nothing to do` };
   let text = null;
   try { text = String(git(['show', `${sha}:${folder}spec.md`])); } catch { /* listed a moment ago; treated as absent */ }

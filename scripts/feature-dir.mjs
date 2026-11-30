@@ -10,9 +10,10 @@
 //
 // ORDER (MCM differs from BELAY's feature-dir.mjs, which trusts feature.json first):
 //   1. SPECIFY_FEATURE_DIRECTORY set: use it.
-//   2. The branch's leading feature number (`108-x`, `chore/108-x`) names exactly one specs/NNN-*/ with a spec.md: that
-//      folder; .specify/feature.json is (re)written in Spec Kit's compact format when missing or different.
-//      Two folders with that number: refused, since neither can be assumed.
+//   2. The branch names its folder by BELAY's shared rule (scripts/lib/spec-for-branch.mjs; feature 110): a specs/
+//      folder with a spec.md named exactly like the branch's last segment, else the one with its feature number
+//      (`108-x`, `chore/108-x`); .specify/feature.json is (re)written in Spec Kit's compact format when missing or
+//      different. Two folders with that number and no exact name: refused, since neither can be assumed.
 //   3. .specify/feature.json naming a folder whose spec.md exists: use it.
 //   4. Otherwise refused, writing nothing.
 // It never edits a tracked file and never runs Spec Kit's scripts.
@@ -23,8 +24,8 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { featureNumberOf } from './lib/feature-locator.mjs';
 import { isMain } from './lib/is-main.mjs';
+import { featureKey, specForBranch } from './lib/spec-for-branch.mjs';
 
 const SPEC_DIR = /^specs\/[A-Za-z0-9._-]+$/;
 const USAGE = 'Usage: node scripts/feature-dir.mjs [--print]';
@@ -33,11 +34,11 @@ export class FeatureDirError extends Error {}
 
 const git = (cwd, args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
 
-/** The folders `specs/<number>-*` under root that hold a spec.md. */
-function foldersFor(root, number) {
+/** The folder names under root's specs/ that hold a spec.md. */
+function specFolders(root) {
   let names = [];
   try { names = readdirSync(join(root, 'specs')); } catch { return []; }
-  return names.filter((n) => n.startsWith(`${number}-`) && existsSync(join(root, 'specs', n, 'spec.md'))).sort().map((n) => `specs/${n}`);
+  return names.filter((n) => existsSync(join(root, 'specs', n, 'spec.md')));
 }
 
 function readFeatureJson(path) {
@@ -54,19 +55,18 @@ export function resolveFeatureDir({ cwd = process.cwd(), env = process.env, writ
 
   let branch = '';
   try { branch = git(cwd, ['rev-parse', '--abbrev-ref', 'HEAD']); } catch { /* no branch */ }
-  const number = branch && branch !== 'HEAD' ? featureNumberOf(branch) : null;
-  if (number) {
-    const folders = foldersFor(root, number);
-    if (folders.length > 1) {
-      throw new FeatureDirError(`cannot tell which spec to plan: branch ${branch} is feature ${number}, and more than one folder has that number (${folders.join(', ')}). Set SPECIFY_FEATURE_DIRECTORY=<one of them>`);
-    }
-    if (folders.length === 1) {
-      const dir = folders[0];
-      if (current === dir || !write) return { featureDir: dir, source: 'branch', wrote: false };
-      if (!existsSync(join(root, '.specify'))) throw new FeatureDirError('this repository has no .specify folder');
-      writeFileSync(fj, JSON.stringify({ feature_directory: dir }));
-      return { featureDir: dir, source: 'branch', wrote: true };
-    }
+  const onBranch = branch && branch !== 'HEAD';
+  const number = onBranch ? featureKey(branch.split('/').pop()) : null;
+  const found = onBranch ? specForBranch(branch, specFolders(root)) : { none: true };
+  if (found.ambiguous) {
+    throw new FeatureDirError(`cannot tell which spec to plan: branch ${branch} is feature ${number}, and more than one folder has that number (${found.ambiguous.map((f) => `specs/${f}`).join(', ')}). Set SPECIFY_FEATURE_DIRECTORY=<one of them>`);
+  }
+  if (found.folder) {
+    const dir = `specs/${found.folder}`;
+    if (current === dir || !write) return { featureDir: dir, source: 'branch', wrote: false };
+    if (!existsSync(join(root, '.specify'))) throw new FeatureDirError('this repository has no .specify folder');
+    writeFileSync(fj, JSON.stringify({ feature_directory: dir }));
+    return { featureDir: dir, source: 'branch', wrote: true };
   }
   if (current && SPEC_DIR.test(current) && existsSync(join(root, current, 'spec.md'))) {
     return { featureDir: current, source: 'feature.json', wrote: false };

@@ -28,7 +28,8 @@ import { fileURLToPath } from 'node:url';
 
 import { ArgvError, partitionArgsWithValues, wantsHelp } from './lib/argv-contract.mjs';
 import { ForgeCredentialError, forgeWriteToken, parseOrigin, readOrigin } from './lib/forge-credential.mjs';
-import { featureNumberOf, titleSuffix } from './lib/feature-locator.mjs';
+import { titleSuffix } from './lib/feature-locator.mjs';
+import { featureKey, specForBranch } from './lib/spec-for-branch.mjs';
 import { isMain } from './lib/is-main.mjs';
 
 export class ForgePrError extends Error {
@@ -179,30 +180,31 @@ const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 /**
  * Feature 108 (FR-016b): a merged `[Full Feature]` PR closes the proposal its spec came from, so that title is refused
- * while the head branch's spec (found by its leading feature number, in this working tree) has an unchecked task. The
+ * while the head branch's spec (found in this working tree by BELAY's shared rule, scripts/lib/spec-for-branch.mjs: the
+ * exact folder name, else the one folder with its feature number; feature 110) has an unchecked task. The title's
+ * suffix matches in any letter case. The
  * task that opens the PR (`**Open the PR**`) and `(after merge)` tasks are exempt: they cannot be done before the PR
  * exists. Any other title, or a branch with no spec, is not checked. Returns the refusal message, or null.
  */
 export function fullFeatureRefusal({ head, title, root = REPO_ROOT }) {
   if (titleSuffix(title) !== 'full') return null;
-  const number = featureNumberOf(head);
-  if (!number) return null;
   let names = [];
   try { names = readdirSync(join(root, 'specs')); } catch { return null; }
-  const folders = names.filter((n) => n.startsWith(`${number}-`) && existsSync(join(root, 'specs', n, 'spec.md'))).sort();
-  if (folders.length === 0) return null;
-  if (folders.length > 1) {
-    return `--title ends [Full Feature], but feature ${number} has more than one spec folder (${folders.map((f) => `specs/${f}/`).join(', ')}), so which tasks must be done cannot be told. Nothing was created.`;
+  const found = specForBranch(head, names.filter((n) => existsSync(join(root, 'specs', n, 'spec.md'))));
+  if (found.ambiguous) {
+    return `--title ends [Full Feature], but feature ${featureKey(String(head).split('/').pop())} has more than one spec folder (${found.ambiguous.map((f) => `specs/${f}/`).join(', ')}), so which tasks must be done cannot be told. Nothing was created.`;
   }
-  const tasks = join(root, 'specs', folders[0], 'tasks.md');
+  if (!found.folder) return null;
+  const { folder } = found;
+  const tasks = join(root, 'specs', folder, 'tasks.md');
   if (!existsSync(tasks)) {
-    return `--title ends [Full Feature], but specs/${folders[0]}/ has no tasks.md, so nothing shows the feature is complete. Nothing was created.`;
+    return `--title ends [Full Feature], but specs/${folder}/ has no tasks.md, so nothing shows the feature is complete. Nothing was created.`;
   }
   const open = readFileSync(tasks, 'utf8').split(/\r?\n/)
     .filter((l) => /^\s*- \[ \] T\d+/.test(l))
     .filter((l) => !/^\s*- \[ \] T\d+(?:\s+\[[^\]]+\])*\s+\*\*Open the PR\*\*/.test(l) && !l.includes('(after merge)'));
   if (!open.length) return null;
-  return `--title ends [Full Feature], which closes the proposal on merge, but specs/${folders[0]}/tasks.md still has ` +
+  return `--title ends [Full Feature], which closes the proposal on merge, but specs/${folder}/tasks.md still has ` +
     `${open.length} unchecked task(s), the first: "${open[0].trim().replace(/^- \[ \] /, '')}". Finish and check them, or ` +
     'title the PR [Partial Feature]. (The **Open the PR** task and (after merge) tasks are exempt.) Nothing was created.';
 }

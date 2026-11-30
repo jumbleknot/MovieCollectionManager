@@ -84,6 +84,16 @@ test('two folders with the branch\'s number: exit 2, naming both, writing nothin
   } finally { r.cleanup(); }
 });
 
+// FR-009 (feature 110): BELAY's spec-for-branch.mjs puts a folder named exactly like the branch ahead of the number.
+test('a folder named exactly like the branch wins over another folder with its number', async () => {
+  const r = repo({ branch: '108-a', specs: ['108-a', '108-b'] });
+  try {
+    const c = capture();
+    assert.equal(await main([], { cwd: r.root, env: {}, ...c }), 0, c.err.join('\n'));
+    assert.equal(JSON.parse(readFileSync(fj(r.root), 'utf8')).feature_directory, 'specs/108-a');
+  } finally { r.cleanup(); }
+});
+
 test('no folder from any source: exit 2 with the reason and what to do, writing nothing', async () => {
   for (const branch of ['main', '109-nothing-here']) {
     const r = repo({ branch });

@@ -92,6 +92,14 @@ describe('close on a [Full Feature] merge', () => {
     assert.deepEqual(w.state.issue.labels.map((l) => l.name).sort(), ['priority/p2', 'status/merged', 'type/proposal']);
   });
 
+  // FR-010 (feature 110): markers match in any letter case and ignore trailing spaces, as BELAY's do.
+  test('a title ending [full feature] in lower case with trailing spaces closes the proposal', async () => {
+    const w = world({ title: 'feat(ci): suite outcomes [full feature]  ' });
+    assert.equal(await w.fm.close({ sha: MERGE }), 0, w.log.join('\n'));
+    assert.deepEqual(paths(w), ['POST /issues/42/comments', 'DELETE /issues/42/labels/4', 'POST /issues/42/labels', 'PATCH /issues/42']);
+    assert.equal(w.state.issue.state, 'closed');
+  });
+
   test('the PR title and branch from the merge subject when the API 404s', async () => {
     const w = world({ pullApi: false });
     assert.equal(await w.fm.close({ sha: MERGE }), 0);
@@ -197,8 +205,12 @@ describe('nothing to do: one log line, exit 0, nothing written', () => {
   const cases = [
     ['not from a proposal (no Proposal # on the Input line)', { specText: spec('User description: "plain"') }, /not from a proposal/],
     ['no spec folder for the branch\'s number', { specs: ['specs/107-a/spec.md'] }, /no specs\/108-\*\/spec\.md/],
-    ['two spec folders with the number', { specs: [`${SPEC_FOLDER}spec.md`, 'specs/108-other/spec.md'] }, /more than one spec folder/],
-    ['a branch with no feature number', { pullHead: { ref: 'chore/1129-security-cadence' } }, /no feature number/],
+    // FR-013 named change (feature 110): a branch named exactly like a folder now picks it, so the ambiguous case needs a
+    // branch with no exact-name folder.
+    ['two spec folders with the number', { specs: [`${SPEC_FOLDER}spec.md`, 'specs/108-other/spec.md'], pullHead: { ref: '108-proposal-intake-outcomes' } }, /more than one spec folder/],
+    // FR-013 named change (feature 110): BELAY's spec-for-branch reads 1129 as a feature number, with no folder.
+    ['an item branch whose number has no spec folder', { pullHead: { ref: 'chore/1129-security-cadence' } }, /no specs\/1129-\*\/spec\.md/],
+    ['a branch with no feature number', { pullHead: { ref: 'renovate/node-24' } }, /no feature number/],
     ['two proposals on the Input line', { specText: spec('Proposal #42: a, and Proposal #43: b') }, /more than one proposal/],
     ['not a proposal', { issue: { number: 42, state: 'open', labels: [{ name: 'type/feature' }] } }, /not a proposal/],
     ['closed', { issue: proposalIssue('status/in-engineering', { state: 'closed' }) }, /already closed/],

@@ -287,6 +287,16 @@ test('Full Feature: refused with the first unchecked task named, and nothing POS
   } finally { t.cleanup(); }
 });
 
+// FR-010 (feature 110): the marker matches in any letter case, so a lower-case title is held to the same rule.
+test('Full Feature: a lower-case [full feature] title is refused while a task is open, as [Full Feature] is', async () => {
+  const t = specTree(TASKS(['- [x] T001 Done', '- [ ] T002 Not done yet']));
+  try {
+    const forge = openForge();
+    await assert.rejects(fullOpen(t.root, forge, 'feat(ci): suite outcomes [full feature]  '), (e) => e instanceof ForgePrError && /T002 Not done yet/.test(e.message));
+    assert.equal(forge.calls.length, 0, 'refused before any forge call');
+  } finally { t.cleanup(); }
+});
+
 test('Full Feature: allowed when every task is [x] (either case)', async () => {
   const t = specTree(TASKS(['- [x] T001 Done', '- [X] T002 Done too']));
   try {
