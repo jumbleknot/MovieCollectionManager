@@ -105,4 +105,6 @@ An operator or assistant reading MCM's pick-up instructions (the backlog runbook
 - Copilot's specify prompt file only points to the specify agent, so only the agent needs the rule.
 - Rewriting the Input line of existing specs is out of scope.
 - Whether the assistant follows the rule is model behaviour. One manual pick-up verifies it, and that check does not gate merges (testing-tiers invariant).
+- Copilot cannot be driven from the dev container. For Copilot's specify agent, SC-002 is verified by the rule's presence, guarded by the gate, not by an observed run. This gap is stated in the PR.
+- SC-004 is verified at the reader level: the Input-line reader returns the one proposal number for a one-line Input line, and the hook that moves the stage is unchanged. No stage move is made on a real proposal.
 - This feature is not from a backlog proposal, so the spec-stage hook records nothing for it.

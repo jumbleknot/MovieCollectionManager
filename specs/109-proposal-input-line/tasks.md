@@ -57,7 +57,9 @@ No Phase 2: nothing blocks the stories beyond Phase 1.
   `.github/agents/speckit.specify.agent.md`, and asserts that each contains
   `**Proposal pick-up: the Input line names the proposal only`. The heading must sit inside `## Outline`, before
   `Given that feature description, do this:`. The paragraph text must say `first line alone`, `never goes into the spec
-  file`, and `Any other description fills the Input line as written`. Put a `// FR-001–FR-004` comment on the test.
+  file`, and `Any other description fills the Input line as written`. These three phrases are copied from
+  [contracts/input-line.md](contracts/input-line.md): a wording change updates the contract, both files and this test
+  together. Put a `// FR-001–FR-004` comment on the test.
   - **Scenarios covered**: US1-AC1, US1-AC2, US1-AC3 (the rule's presence and wording; the behaviour is T005)
   - **Verify RED**: `node --test --test-name-pattern "proposal pick-up" scripts/__tests__/check-speckit-overrides.test.mjs` → expected: 1 failing — heading not found in `.claude/skills/speckit-specify/SKILL.md`
 
@@ -142,15 +144,15 @@ No Phase 2: nothing blocks the stories beyond Phase 1.
 - [ ] T014 **Close-out re-search**: re-run T001's five searches and confirm that every hit routed to T010–T013 now
   reads correctly, and every "no change" hit is still true. Record the result here.
 - [ ] T015 Regression and touched tiers (record the counts here):
-  - `node --test scripts/__tests__/proposal-marker.test.mjs scripts/__tests__/backlog.test.mjs scripts/__tests__/feature-merged.test.mjs` (no test edited, 0 failures; SC-005)
+  - `node --test scripts/__tests__/proposal-marker.test.mjs scripts/__tests__/backlog.test.mjs scripts/__tests__/feature-merged.test.mjs` (no test edited, 0 failures; SC-005; SC-004 at reader level, via `proposal-marker.test.mjs` "one Proposal # on the Input line")
   - `node --test scripts/__tests__/*.test.mjs` (note the known local `check-pnpm-version` failure, as on `main`)
   - the naming-job and okf-job gates: `node scripts/check-speckit-overrides.mjs --selftest`, `node scripts/check-openwiki-okf.mjs`, `node scripts/check-openwiki-governance.mjs`
 - [ ] T016 **Open the PR** from a real branch: run `git push origin HEAD:109-proposal-input-line`, then
   `node scripts/forge-pr.mjs open`. This spec is not from a proposal, so the title takes no `[Partial Feature]` /
   `[Full Feature]` suffix. Tick this task in the branch's LAST commit, and quote the branch, the PR number and that
   commit's sha. CI evidence goes in the PR's closing comment, never here.
-- [ ] T017 (after merge) Comment on BELAY item #116 (or the thread BELAY opened) that MCM now matches pdlc 0.2.8 on the
-  VS Code route, naming the merge sha.
+- [ ] T017 (after merge) Tell BELAY that MCM now matches pdlc 0.2.8 on the VS Code route, naming the merge sha, in the
+  place the user chooses. Posting outside this repository needs the user's go-ahead.
 
 ---
 

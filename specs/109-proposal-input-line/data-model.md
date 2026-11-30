@@ -24,7 +24,7 @@ The readers (`proposal-marker.mjs`) take every distinct `Proposal #(\d+)` on thi
 | Field | Value for this feature |
 | --- | --- |
 | `file` | `.claude/skills/speckit-specify/SKILL.md`; `.github/agents/speckit.specify.agent.md` |
-| `marker` | `**Proposal pick-up: the Input line names the proposal only**` |
+| `marker` | `**Proposal pick-up: the Input line names the proposal only` (the heading without its closing `.**`, as in [contracts/input-line.md](contracts/input-line.md)) |
 | `why` | one sentence: the Input line keeps only `Proposal #<n>: <title>`, so the body is not copied into the spec (as Claude Desktop pdlc 0.2.8 does) |
 
 The gate checks each entry against the manifests. The failures are `local-edit-reverted`, `unregistered-edit`, `registry-stale` and `inventory-stale`.
