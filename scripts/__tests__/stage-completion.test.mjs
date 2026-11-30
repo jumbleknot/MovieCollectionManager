@@ -35,7 +35,7 @@ describe('moveProposalStageResumable', () => {
     const f = fakePort({ labels: ['type/proposal', 'status/needs-spec'] });
     assert.deepEqual(await moveProposalStageResumable(f.port, REQUEST), { status: 'moved', from: 'ready' });
     assert.deepEqual(f.writes, ['comment', 'remove status/needs-spec', 'add status/spec-in-progress']);
-    assert.match(f.comments.at(-1), /<!-- pdlc-stage: stage=spec-in-progress branch=110-x spec=specs\/110-x\/ -->$/);
+    assert.ok(f.comments.at(-1).endsWith('\n\n<!-- pdlc-stage: stage=spec-in-progress branch=110-x spec=specs/110-x/ -->'), f.comments.at(-1));
   });
 
   test('already at the stage on this branch: status already, nothing written', async () => {

@@ -250,7 +250,7 @@ description: "Task list for feature 110: in step with pdlc 0.2.10's shared files
 
 ### Tests for User Story 4
 
-- [ ] T020 [US4] Add test `proposal pick-up: the paragraph names no template placeholder` to
+- [x] T020 [US4] Add test `proposal pick-up: the paragraph names no template placeholder` to
   `scripts/__tests__/check-speckit-overrides.test.mjs`. For each file in `SPECIFY_ENTRY_POINTS`, it takes the paragraph
   that starts at `PICKUP_MARKER` and runs to the next blank line, and asserts it does not include `'$ARGUMENTS'`. Put a
   `// FR-015, SC-006` comment on the test.
@@ -259,11 +259,15 @@ description: "Task list for feature 110: in step with pdlc 0.2.10's shared files
 
 ### Implementation for User Story 4
 
-- [ ] T021 [P] [US4] `.claude/skills/speckit-specify/SKILL.md`: in the pick-up paragraph, change "fill the spec template's `$ARGUMENTS` on the **Input** line with that first line alone" to "fill the spec template's **Input** line (the quoted text after `User description:`) with that first line alone". Nothing else in the file changes.
-- [ ] T022 [P] [US4] `.github/agents/speckit.specify.agent.md`: the same change.
+- [x] T021 [P] [US4] `.claude/skills/speckit-specify/SKILL.md`: in the pick-up paragraph, change "fill the spec template's `$ARGUMENTS` on the **Input** line with that first line alone" to "fill the spec template's **Input** line (the quoted text after `User description:`) with that first line alone". Nothing else in the file changes.
+- [x] T022 [P] [US4] `.github/agents/speckit.specify.agent.md`: the same change.
   - **Verify GREEN** (T020, after T021 and T022): `node --test scripts/__tests__/check-speckit-overrides.test.mjs` → 0 failures. `node scripts/check-speckit-overrides.mjs` reports `5 registered local edit(s)`, and `--selftest` exits 0.
-- [ ] T023 [US4] `docs/runbooks/spec-kit.md` row 2d: add one clause saying that the paragraph names the Input line without the template placeholder, because Claude Code substitutes the placeholder when a skill loads (feature 110).
+- [x] T023 [US4] `docs/runbooks/spec-kit.md` row 2d: add one clause saying that the paragraph names the Input line without the template placeholder, because Claude Code substitutes the placeholder when a skill loads (feature 110).
   - **Done when**: the row says so, and the gate is still green (no `inventory-stale`).
+
+- **Result (2026-11-30)**:
+  - T020 RED: 1 failing — `$ARGUMENTS` found in `.claude/skills/speckit-specify/SKILL.md`.
+  - GREEN: `check-speckit-overrides.test.mjs` 69 of 69. The gate passes with `5 registered local edit(s)`, and `--selftest` exits 0.
 
 **Checkpoint**: the rule reads the same in the loaded skill as in the file.
 
@@ -271,31 +275,46 @@ description: "Task list for feature 110: in step with pdlc 0.2.10's shared files
 
 ## Phase 7: Polish & Cross-Cutting Concerns
 
-- [ ] T024 [P] `docs/runbooks/backlog.md` lines 148–160:
+- [x] T024 [P] `docs/runbooks/backlog.md` lines 148–160:
   - **Close on merge**: the spec is found by BELAY's `spec-for-branch` rule (a folder with the branch's exact name,
     else the one with its feature number), and markers match in any letter case. "With no suffix" stays partial,
     MCM's rule, which differs from BELAY.
   - **Counts on the proposal**: the posted comment gives the total, and at close-out the change since the merge
     base; the counts by kind are printed locally and appear in the closing comment.
   - **Done when**: both paragraphs say so, and line 141 is unchanged.
-- [ ] T025 [P] `docs/runbooks/ci-diagnostics.md` lines 1141–1146 and 1153: `open` finds the spec with the shared rule, and matches `[Full Feature]` in any case. Close-on-merge reads markers in any case; no marker is partial.
+- [x] T025 [P] `docs/runbooks/ci-diagnostics.md` lines 1141–1146 and 1153: `open` finds the spec with the shared rule, and matches `[Full Feature]` in any case. Close-on-merge reads markers in any case; no marker is partial.
   - **Done when**: both passages say so.
-- [ ] T026 [P] `docs/runbooks/spec-kit.md` row 7a: `feature-dir.mjs` finds the folder with `specForBranch` (exact name, then number) before `.specify/feature.json`.
+- [x] T026 [P] `docs/runbooks/spec-kit.md` row 7a: `feature-dir.mjs` finds the folder with `specForBranch` (exact name, then number) before `.specify/feature.json`.
   - **Done when**: the row says so, and `node scripts/check-speckit-overrides.mjs` is green.
-- [ ] T027 Run `node scripts/wiki-refresh.mjs --stale`. For each page listed (expected: `openwiki/runbooks/backlog.md`, `ci-diagnostics.md`, `spec-kit.md`), run `--diff`, edit only what the diff invalidates, then `--record`.
+- [x] T027 Run `node scripts/wiki-refresh.mjs --stale`. For each page listed (expected: `openwiki/runbooks/backlog.md`, `ci-diagnostics.md`, `spec-kit.md`), run `--diff`, edit only what the diff invalidates, then `--record`.
   - **Done when**: `--stale` prints nothing, and `node scripts/check-openwiki-okf.mjs` and `node scripts/check-openwiki-governance.mjs` pass.
-- [ ] T028 **Close-out re-search**: re-run T001's searches. Confirm:
+- [x] T028 **Close-out re-search**: re-run T001's searches. Confirm:
   - `featureNumberOf` has 0 hits;
   - `scripts/backlog.mjs` no longer calls `checkTransition`, `stageFromLabels`, `renderTrailer` or `findProposalNumbers` itself (SC-005);
   - every hit routed to T004, T011, T016–T019 and T023–T026 now reads correctly;
   - every "no change" hit is still true.
   - Record the result here.
-- [ ] T029 Regression and touched tiers (quickstart §5). Record the counts here:
+  - **Result (2026-11-30)**:
+    - `featureNumberOf`: 0 hits. `scripts/backlog.mjs` calls none of `checkTransition`, `stageFromLabels`, `renderTrailer` or `findProposalNumbers` (SC-005).
+    - Remaining hits are expected:
+      - `cdaf325` appears only as historical "ported from" provenance (two skills' `source:`, `check-speckit-overrides.mjs:27`);
+      - `leading feature number` appears only in `feature-dir.mjs:75`'s message for a branch with no number, which is still accurate;
+      - `counted by` appears only in the closing comment (`feature-merged.mjs:75`), which keeps the counts by kind.
+    - The routed hits read correctly. The "no change" hits are still true.
+- [x] T029 Regression and touched tiers (quickstart §5). Record the counts here:
   - `node --test scripts/__tests__/*.test.mjs`: note the known `check-pnpm-version` failure and the
     `cc-usage-findings` failure under load, as on `main`;
   - every `node scripts/check-*.mjs` command guardrails runs, with their `--selftest`s;
   - `pdlc-library-files.guard.test.mjs` 2 of 2;
   - web E2E regression (final validation checklist): record it as not applicable. No app, BFF or service code changes, which is how 109 was handled.
+  - **Result (2026-11-30)**:
+    - Full suite: **2764 tests, 2762 pass, 2 fail, 0 skipped** on the first run.
+      - `check-pnpm-version` "GREEN on the real tree": container pnpm vs the pin, the same on `main`.
+      - `semgrep-html-comment-regex.guard` (#1107): this feature's own `stage-completion.test.mjs:38` used a regex literal opening `<!--`. It now uses `endsWith`, and both files pass (11 of 11).
+    - Gates: 33 guardrails `check-*` commands (with `--selftest`s; `check-dependency-downgrade` needs a CI base ref and was not run). 32 pass. `check-sast-findings` exits 2 for want of `security/sast/reports/findings.json`, which only CI's scan writes. It fails the same way on `main`.
+    - `pdlc-library-files.guard.test.mjs`: 2 of 2.
+    - `wiki-refresh.mjs --stale`: nothing. `okf` and `governance` pass.
+    - Web E2E: not applicable (no app, BFF or service code), as for 109.
 - [ ] T030 **Open the PR** from a real branch: run `git push origin HEAD:110-pdlc-library-adoption`, then `node scripts/forge-pr.mjs open`. This spec is not from a proposal, so the title takes no suffix. Tick this task in the branch's LAST commit. The PR description and closing comment carry the sha and the CI evidence.
 - [ ] T031 (after merge) The operator runs pdlc `check_setup` against MCM from Claude Desktop (pdlc 0.2.10), and checks that `contract_files` lists all nine `in_step` (SC-001; MCM's T081). Then report the result, the warnings, and whether #116 items 1 and 2 show up end to end, on BELAY #124. Posting outside this repository needs the user's go-ahead.
 
