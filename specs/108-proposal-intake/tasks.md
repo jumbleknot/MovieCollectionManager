@@ -514,13 +514,15 @@ here who approved and when:
     every `.specify/feature.json` hit states the new untracked behaviour or is the T005-noted history.
 - [x] T068 Commit, then `git push origin HEAD:108-proposal-intake`.
   - **Done when**: the push succeeds and `git status` is clean.
-- [ ] T069 **Open the PR** (PR A): `node scripts/forge-pr.mjs open --head 108-proposal-intake --title "feat(backlog): proposal intake — form, labels, stages, close on merge [Partial Feature]" --body-file <file>`.
+- [x] T069 **Open the PR** (PR A): `node scripts/forge-pr.mjs open --head 108-proposal-intake --title "feat(backlog): proposal intake — form, labels, stages, close on merge [Partial Feature]" --body-file <file>`.
   The body lists what is in PR A and what PR B will add, and the local checks with their counts. **Ask the user
   before merging.**
   - **Done when**: PR A is open and its CI is green, or each red check is diagnosed and reported to the user.
-- [ ] T070 (after merge) After the user approves and PR A merges: `node scripts/backlog.mjs setup-labels --dry-run`, then
+  - **Done** 2026-11-29: PR #1167 from `108-proposal-intake`; CI green on head `50e83ba7` after T058a's two fixes; merged with the user's yes as `45500115`. On `main` the merge's `feature-merged`, `naming` and `agent-gates` passed.
+- [x] T070 (after merge) After the user approves and PR A merges: `node scripts/backlog.mjs setup-labels --dry-run`, then
   `setup-labels` once; then `validate-form`.
   - **Done when**: the six labels exist on the forge, no other label changed, and both forms are in effect.
+  - **Done** 2026-11-29 (from the merged script): `--dry-run` listed exactly the six; `setup-labels` created them, "existing labels were left untouched"; a second dry run creates nothing; `validate-form` lists Backlog item and Proposal in effect.
 
 ---
 
@@ -529,43 +531,70 @@ here who approved and when:
 **Goal**: contracts/outcomes.md for `affected`, `mc-service-checks`, `mc-service-checks-integration`,
 `dev-usage-integration` and `app-e2e`. Start from a branch off the updated `main` (`108-proposal-intake-outcomes`).
 
-- [ ] T071 [US3] Extend the config guard's scope (T037) to the five app-ci jobs, and add a Playwright-config test in
+- [x] T071 [US3] Extend the config guard's scope (T037) to the five app-ci jobs, and add a Playwright-config test in
   `scripts/__tests__/feature-outcomes-config.guard.test.mjs`: with `E2E_JSON_REPORT` set the reporter list is
   `dot` plus `json` to that file; unset, it is `dot` only.
   - **Scenarios covered**: FR-021, FR-022, FR-023, FR-024a
   - **Verify RED**: `node --test scripts/__tests__/feature-outcomes-config.guard.test.mjs` → expected: failing — app-ci jobs have no posting step
-- [ ] T072 [US3] Add the app-ci entries to `scripts/feature-outcomes.config.json` (the `nx-affected` target with
+  - **RED observed**: 4 failing — the config lacks the app-ci jobs, `app-ci/affected`'s step before the digest is
+    `expo-doctor`, not the outcomes step, and the Playwright reporter is `'dot'`. The guard now places the posting step
+    **immediately before the digest** (the kvm jobs keep cleanup steps after it; contracts/outcomes.md "before the
+    failure digest"), reads an action's `with.script` as its commands, and names the opt-in full mobile suite (and its
+    results step) as out of scope.
+- [x] T072 [US3] Add the app-ci entries to `scripts/feature-outcomes.config.json` (the `nx-affected` target with
   `"onMain": "not-run"`, data-model.md `Outcomes config.onMain`) and change
   `.forgejo/workflows/app-ci.yml`: posting step last but one in all five jobs; `--junitxml` on the four app-e2e pytest
   commands; `--json --outputFile` on the BFF integration jest command; `-e E2E_JSON_REPORT` on both Playwright
   `docker run`s; report dir under `${{ runner.temp }}` (kvm) or the workspace for the Playwright container.
   - **Verify GREEN**: `node --test scripts/__tests__/feature-outcomes-config.guard.test.mjs` → 0 failures
-- [ ] T073 [US3] `frontend/mcm-app/playwright.config.ts`: add `['json', { outputFile }]` beside `dot` when
+- [x] T073 [US3] `frontend/mcm-app/playwright.config.ts`: add `['json', { outputFile }]` beside `dot` when
   `E2E_JSON_REPORT` is set.
   - **Verify GREEN**: the T071 Playwright-config test passes; `node --test scripts/__tests__/agent-test-classification.test.mjs` → 0 failures
-- [ ] T074 [US3] `scripts/ci-mobile-agent-flows.sh`: after the existing retry loop, append `flow, result, attempts` to
+  - **GREEN observed**: 26/26 (config guard 7/7 + classification); `tsc` reports nothing for the config. The two
+    Playwright `docker run`s mount `${{ runner.temp }}` at `/mcm-reports` (the container sees only the workspace
+    otherwise); the ci host's runner and its rootless daemon are both the `ci` user, as for the existing workspace mount.
+- [x] T074 [US3] `scripts/ci-mobile-agent-flows.sh`: after the existing retry loop, append `flow, result, attempts` to
   a TSV under the report dir. The loop, retries and exit code are unchanged.
   - **Verify GREEN**: `node --test scripts/__tests__/app-ci-mobile-full.guard.test.mjs scripts/__tests__/test-results.test.mjs` → 0 failures
-- [ ] T075 [US3] Update the guards pinned to app-e2e's layout at their premise (contracts/outcomes.md "Guards this
+  - **GREEN observed**: 35/35. `record_outcome` writes after a flow's loop decides (PASS) or just before the existing
+    `exit 1` (FAIL), is a no-op without `MCM_OUTCOMES_TSV`, and its rows convert to 1 passed / 1 failed / 1 flaky.
+- [x] T075 [US3] Update the guards pinned to app-e2e's layout at their premise (contracts/outcomes.md "Guards this
   touches"): `scripts/ci-step-ceilings.tsv` rows for the new step names; `app-e2e-env.guard`'s forwarded env;
   `host-runner-shared-state.guard` (reports under `runner.temp`). Never delete an assertion.
   - **Verify GREEN**: `node --test scripts/__tests__/ci-log-step.test.mjs scripts/__tests__/app-e2e-env.guard.test.mjs scripts/__tests__/host-runner-shared-state.guard.test.mjs scripts/__tests__/mc-service-lint-all-targets.guard.test.mjs scripts/__tests__/check-toolchain-consistency.test.mjs scripts/__tests__/allowlist-expiry-wiring.guard.test.mjs` → 0 failures
-- [ ] T076 [US3] Confirm FR-024a for app-ci: `git diff origin/main -- .forgejo/workflows/app-ci.yml frontend/mcm-app/playwright.config.ts scripts/ci-mobile-agent-flows.sh`
+  - **GREEN observed**: 154/154. Only #338n needed its premise updated: a backstop record for the new
+    `app-e2e-feature-outcomes` step in `scripts/ci-step-ceilings.tsv` (the form earlier items used). The env and
+    shared-state guards accept the new `-e E2E_JSON_REPORT` and the `runner.temp` paths unchanged.
+- [x] T076 [US3] Confirm FR-024a for app-ci: `git diff origin/main -- .forgejo/workflows/app-ci.yml frontend/mcm-app/playwright.config.ts scripts/ci-mobile-agent-flows.sh`
   adds only report arguments, the reporter, the TSV rows and posting steps.
   - **Done when**: read line by line and recorded here.
+  - **Result**: read line by line: five posting steps (each right before its job's digest); report arguments on the
+    agent, three MCP and BFF commands; a `runner.temp` mount + `E2E_JSON_REPORT` on both Playwright `docker run`s; the
+    json reporter only when that variable is set; `MCM_OUTCOMES_TSV` on the emulator step and the TSV rows. No test
+    command, selector, retry, timeout or exit code changes.
 
 ---
 
 ## Phase 12: Polish for PR B, and open PR B `[Full Feature]`
 
-- [ ] T077 Run the full script suite and the gates (as T055–T056).
+- [x] T077 Run the full script suite and the gates (as T055–T056).
   - **Done when**: as T055–T056.
-- [ ] T078 [P] Update `docs/runbooks/ci-diagnostics.md` and `docs/runbooks/e2e-testing.md` for the app-ci posting
+  - **Result** 2026-11-29: 2744 tests, 2743 pass, 1 fail (the known local `check-pnpm-version`), 0 skipped, 0 todo.
+    Every naming-job and okf-job gate passes selftest + scan; `check-resource-naming` passes; `check-version-pins` 47
+    pins, 0 unmanaged.
+- [x] T078 [P] Update `docs/runbooks/ci-diagnostics.md` and `docs/runbooks/e2e-testing.md` for the app-ci posting
   steps and the Playwright JSON report; refresh their wiki pages (`wiki-refresh.mjs --stale`, `--diff`, `--record`).
   - **Done when**: `--stale` prints nothing; okf and governance gates pass.
-- [ ] T079 **Close-out re-search** (REQUIRED; constitution "Documentation"): re-run every T005 search for the old
+  - **Done**: `ci-diagnostics.md` (the seven in-scope jobs, a source-by-target table, `not run` / `unknown`),
+    `e2e-testing.md` (`E2E_JSON_REPORT`); wiki pages `runbooks/ci-diagnostics`, `runbooks/e2e-testing` edited and
+    `gotchas/playwright-testid-mapping` fingerprint-only (the reporter change does not touch testID); `--stale` prints
+    nothing; okf and governance pass.
+- [x] T079 **Close-out re-search** (REQUIRED; constitution "Documentation"): re-run every T005 search for the old
   identifiers on the combined diff of both PRs, and record the result here.
   - **Done when**: no stale hit remains outside history.
+  - **Result**: the T005 terms plus "ten of them", "Ten labels", "last-but-one step", "today guardrails", "6165",
+    "reporter: 'dot'" and "mcm-test-reports" over `*.md` outside specs/proposals/decisions: no stale hit ("6165" only
+    inside an unrelated hash).
 - [ ] T080 **Open the PR** (PR B): commit, push `HEAD:108-proposal-intake-outcomes`, then open it titled
   `feat(ci): suite outcomes from app-ci's own runs [Full Feature]`. `forge-pr.mjs` refuses it while any earlier task is
   unchecked (this task and the `(after merge)` ones are exempt, FR-016b), so every other task must be `[x]` first.

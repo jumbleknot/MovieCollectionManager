@@ -111,6 +111,14 @@ run_flow() {
 source "$(dirname "${BASH_SOURCE[0]}")/ci-mobile-lib.sh"
 prepare_device_log
 
+# Feature 108: one `flow<TAB>result<TAB>attempts` row per flow for app-e2e's outcomes step, in the file the workflow
+# names (MCM_OUTCOMES_TSV); unset (every local run), nothing is written. Recorded AFTER a flow's retry loop decides,
+# so the flows, the retries and the exit code are exactly as before; a failed write never fails the run.
+record_outcome() {
+  [ -n "${MCM_OUTCOMES_TSV:-}" ] || return 0
+  printf '%s\t%s\t%s\n' "$1" "$2" "$3" >> "$MCM_OUTCOMES_TSV" 2>/dev/null || true
+}
+
 for flow in "${flows[@]}"; do
   echo "=== flow: $flow ==="
   attempt=1; max=3
@@ -118,11 +126,13 @@ for flow in "${flows[@]}"; do
     capture_mobile_diagnostics "$flow" "$attempt"
     if [ "$attempt" -ge "$max" ]; then
       echo "::error::flow $flow failed after $max attempts"
+      record_outcome "$flow" FAIL "$attempt"
       exit 1
     fi
     echo "flow $flow failed (attempt $attempt/$max) — retrying"
     attempt=$((attempt + 1))
   done
+  record_outcome "$flow" PASS "$attempt"
 done
 
 # ── admin-settings-access (040 follow-on, 062 rename) — NON-agent nav flow, run LAST and specially ───
@@ -144,9 +154,11 @@ until run_flow admin-settings-access; do
   capture_mobile_diagnostics admin-settings-access "$attempt"
   if [ "$attempt" -ge "$max" ]; then
     echo "::error::flow admin-settings-access failed after $max attempts"
+    record_outcome admin-settings-access FAIL "$attempt"
     exit 1
   fi
   echo "flow admin-settings-access failed (attempt $attempt/$max) — retrying"
   attempt=$((attempt + 1))
   reset_chrome_sso
 done
+record_outcome admin-settings-access PASS "$attempt"

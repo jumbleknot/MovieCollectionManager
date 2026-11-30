@@ -83,8 +83,12 @@ export default defineConfig({
   // Bounded by the machine and the login rate limit — see MAX_E2E_WORKERS above.
   workers: E2E_WORKERS,
   retries: 1, // SSO timing races between parallel workers cause intermittent login timeouts
-  // 'dot' = one char per test; combined with RTK keeps a passing run to a compact summary (T005, FR-002)
-  reporter: 'dot',
+  // 'dot' = one char per test; combined with RTK keeps a passing run to a compact summary (T005, FR-002).
+  // Feature 108: when CI names a file in E2E_JSON_REPORT, the built-in json reporter ALSO writes the run's results
+  // there, for app-e2e's outcomes step; the console output is unchanged. Unset (every local run): 'dot' alone.
+  reporter: process.env['E2E_JSON_REPORT']
+    ? [['dot'], ['json', { outputFile: process.env['E2E_JSON_REPORT'] }]]
+    : 'dot',
   use: {
     baseURL,
     // React Native Web renders testID as data-testid

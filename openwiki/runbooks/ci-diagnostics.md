@@ -3,10 +3,10 @@ type: Runbook
 title: CI self-serve diagnostics
 description: How scripts/ci-status.mjs answers "is this commit mergeable" and "why did it fail" from a curated in-repo digest because the forge exposes no log, artifact or per-run-jobs endpoint and refuses actions/upload-artifact v4 or later — the four entry points and exit codes 0-4 including the item 823 exit 4 for a mergeable commit whose dispatched deploy failed, the derived check states and the skip-cause annotation model, exit 3 as runner starvation rather than failure, the advisory-versus-required divergence and the pipe-throws-the-exit-code trap, the dispatched-deploy resolver that reads runs because the deploy posts no commit status, the required app-ci / app-image-scan job that scans the six app images on the PR through the deploy gate's own scanner (spec 084 US3) with its exit 10 scanner-error versus exit 11 blocking-finding split, the one pinned Trivy installer all three scanning workflows share, and the labelled container holds that stop another run's prune deleting the scan tags, the event-versus-trigger_event split (including which run posted a check) and the measured quirks of GET /actions/runs including a queued run's epoch started, the bundle-named-after-the-job rule, the live-fetched required-check set, the read/write token split and the degraded fallback when the write token is empty, the container-registry credential trap where docker manifest inspect answers no such manifest when the CLI is unauthenticated, the AGit detached-head rule, the merge-verification traps, the item 879 branch reaper that deletes a merged branch heading no open PR on every push to main, on a daily 02:30 UTC cron and on dispatch, and the spec 084 US5 registry-retention posture — what the registry keeps, why children are kept by reference rather than by age, the two keys that gate a delete, and the generic packages that prune themselves at publish time.
 resource: docs/runbooks/ci-diagnostics.md
-resource-sha256: 5c71da53553f635d647c5a111cb804489c9251c42ef27f94944ad928906439f2
+resource-sha256: 5250b6811f46424f6f06daef0f3f077fc14236482f11df821ca4f85c2a8fb4b3
 tags: [ci, forgejo, diagnostics, deploy, tooling, runbook]
 generated: { by: "openwiki/0.7.1", at: "2026-11-07T19:55:04.696Z" }
-timestamp: 2026-11-29T22:29:14.956Z
+timestamp: 2026-11-29T23:42:53.880Z
 ---
 
 # CI self-serve diagnostics
@@ -805,9 +805,14 @@ covers is the other end of `app-image-scan`: what the registry is allowed to **f
   the `feature-merged-close` step log says which token wrote, and the runbook records that result. The close runs in
   its own workflow, `feature-merged.yml`, on every push to `main` — its own per-sha concurrency group (never
   cancelled), no pnpm install, no test run, **not a required check** — and can be re-run for one merge by dispatch
-  with `--input sha=<merge sha>`. Each in-scope job's last-but-one step posts that job's own suite outcomes for a
-  proposal's merge, from reports its test steps already write (`always()`, `continue-on-error`, always exit 0); no
-  test is added or re-run for it.
+  with `--input sha=<merge sha>`. Each in-scope job — guardrails' `naming` and `agent-gates`, and app-ci's
+  `affected`, `mc-service-checks`, `mc-service-checks-integration`, `dev-usage-integration` and `app-e2e` — posts its
+  own suite outcomes for a proposal's merge in the step right before its failure digest (`always()`,
+  `continue-on-error`, always exit 0), from reports its test steps already write: report flags into `runner.temp`
+  (pytest JUnit, Jest JSON, Playwright's json reporter beside `dot`), the step's own `ci-log-step.sh` log (libtest,
+  node and harness summaries) or the mobile flows' TSV. `affected` runs nothing on `main` by design, so its row says
+  `not run on main: tested in PR #<n>'s checks`; a missing report is `not run`, an unreadable one `unknown`, never 0.
+  No test is added or re-run for any of it.
 - **The same credential split hits the CONTAINER REGISTRY, and there it lies in the other direction —
   `docker manifest inspect` is not a publish check.** The identical command
   `docker manifest inspect <forge registry>/<owner>/<image>:<sha>` answers **`no such manifest`** — not

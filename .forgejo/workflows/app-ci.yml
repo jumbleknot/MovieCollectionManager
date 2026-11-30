@@ -365,6 +365,17 @@ jobs:
       # must NEVER mask, replace or delay the real job result (FR-009). `job.status` carries
       # `cancelled` for a superseded run, which the script suppresses rather than publishing as a
       # failure for a commit that was never broken (FR-001a).
+      # Feature 108 (contracts/outcomes.md): on a push to main, post this job's test outcomes on the proposal the merge
+      # belongs to, from the reports its own test steps wrote. No test is added, re-run or re-selected. Reporting only:
+      # always exit 0, and continue-on-error besides. Not a proposal's merge: one log line.
+      - name: Post the suite outcomes for a proposal's merge (push to main only)
+        if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          CI_DIGEST_TOKEN: ${{ secrets.CI_DIGEST_TOKEN }}
+          OUTCOMES_JOB_STATUS: ${{ job.status }}
+        run: bash scripts/ci-log-step.sh affected-feature-outcomes node scripts/feature-outcomes.mjs --job app-ci/affected --reports "${{ runner.temp }}" --sha "$GITHUB_SHA"
       - name: Publish failure digest
         if: always()
         continue-on-error: true
@@ -424,6 +435,17 @@ jobs:
       # must NEVER mask, replace or delay the real job result (FR-009). `job.status` carries
       # `cancelled` for a superseded run, which the script suppresses rather than publishing as a
       # failure for a commit that was never broken (FR-001a).
+      # Feature 108 (contracts/outcomes.md): on a push to main, post this job's test outcomes on the proposal the merge
+      # belongs to, from the reports its own test steps wrote. No test is added, re-run or re-selected. Reporting only:
+      # always exit 0, and continue-on-error besides. Not a proposal's merge: one log line.
+      - name: Post the suite outcomes for a proposal's merge (push to main only)
+        if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          CI_DIGEST_TOKEN: ${{ secrets.CI_DIGEST_TOKEN }}
+          OUTCOMES_JOB_STATUS: ${{ job.status }}
+        run: bash scripts/ci-log-step.sh mc-service-checks-feature-outcomes node scripts/feature-outcomes.mjs --job app-ci/mc-service-checks --reports "${{ runner.temp }}" --sha "$GITHUB_SHA"
       - name: Publish failure digest
         if: always()
         continue-on-error: true
@@ -590,6 +612,17 @@ jobs:
             down -v --remove-orphans || true
           CI_LOG_STEP
       # Feature 042 — see `mc-service-checks`' identical step.
+      # Feature 108 (contracts/outcomes.md): on a push to main, post this job's test outcomes on the proposal the merge
+      # belongs to, from the reports its own test steps wrote. No test is added, re-run or re-selected. Reporting only:
+      # always exit 0, and continue-on-error besides. Not a proposal's merge: one log line.
+      - name: Post the suite outcomes for a proposal's merge (push to main only)
+        if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          CI_DIGEST_TOKEN: ${{ secrets.CI_DIGEST_TOKEN }}
+          OUTCOMES_JOB_STATUS: ${{ job.status }}
+        run: bash scripts/ci-log-step.sh mc-service-checks-integration-feature-outcomes node scripts/feature-outcomes.mjs --job app-ci/mc-service-checks-integration --reports "${{ runner.temp }}" --sha "$GITHUB_SHA"
       - name: Publish failure digest
         if: always()
         continue-on-error: true
@@ -672,6 +705,17 @@ jobs:
       - name: Usage store integration tests (Postgres + PostgREST + Keycloak, torn down by the target)
         run: bash scripts/ci-log-step.sh dev-usage-integration pnpm nx dev-usage-integration infrastructure-as-code
       # Feature 042 — see `mc-service-checks`' identical step.
+      # Feature 108 (contracts/outcomes.md): on a push to main, post this job's test outcomes on the proposal the merge
+      # belongs to, from the reports its own test steps wrote. No test is added, re-run or re-selected. Reporting only:
+      # always exit 0, and continue-on-error besides. Not a proposal's merge: one log line.
+      - name: Post the suite outcomes for a proposal's merge (push to main only)
+        if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          CI_DIGEST_TOKEN: ${{ secrets.CI_DIGEST_TOKEN }}
+          OUTCOMES_JOB_STATUS: ${{ job.status }}
+        run: bash scripts/ci-log-step.sh dev-usage-integration-feature-outcomes node scripts/feature-outcomes.mjs --job app-ci/dev-usage-integration --reports "${{ runner.temp }}" --sha "$GITHUB_SHA"
       - name: Publish failure digest
         if: always()
         continue-on-error: true
@@ -1209,7 +1253,8 @@ jobs:
         # fixed or retired and the marker itself was deleted from pyproject.toml, so this step now gates
         # on the WHOLE live-integration suite. Do not reintroduce a deselect to get past a red test —
         # every one of those 9 turned out to be a real defect or a stale contract, not a flake.
-        run: bash scripts/ci-log-step.sh agent-integration pnpm nx test:integration movie-assistant -- -m "not golden"
+        # Feature 108: only ADDS a report for the outcomes step before the digest; the tests run are unchanged.
+        run: bash scripts/ci-log-step.sh agent-integration pnpm nx test:integration movie-assistant -- -m "not golden" --junitxml=${{ runner.temp }}/mcm-outcomes-agent-integration.xml
 
       # ── MCP server integration suites (048 US3) ─────────────────────────────────────────────────
       # NO MCP server's test:integration ran anywhere in CI before this: app-ci covered
@@ -1273,9 +1318,9 @@ jobs:
           E2E_ROPC_CLIENT_ID: mcm-bff-test
           REDIS_URL: redis://localhost:6379/9
         run: |
-          bash scripts/ci-log-step.sh mcp-integration-movie pnpm nx test:integration movie-mcp
-          bash scripts/ci-log-step.sh mcp-integration-spreadsheet pnpm nx test:integration spreadsheet-mcp
-          bash scripts/ci-log-step.sh mcp-integration-web-api pnpm nx test:integration web-api-mcp
+          bash scripts/ci-log-step.sh mcp-integration-movie pnpm nx test:integration movie-mcp -- --junitxml=${{ runner.temp }}/mcm-outcomes-mcp-movie.xml
+          bash scripts/ci-log-step.sh mcp-integration-spreadsheet pnpm nx test:integration spreadsheet-mcp -- --junitxml=${{ runner.temp }}/mcm-outcomes-mcp-spreadsheet.xml
+          bash scripts/ci-log-step.sh mcp-integration-web-api pnpm nx test:integration web-api-mcp -- --junitxml=${{ runner.temp }}/mcm-outcomes-mcp-web-api.xml
 
       # ── mc-service integration suite (feature 041 US2) ───────────────────────────────────────────
       # Until this feature NO project's test:integration except the agent suite ran anywhere in CI.
@@ -1361,7 +1406,7 @@ jobs:
           KEYCLOAK_SERVICE_CLIENT_SECRET: ${{ secrets.KEYCLOAK_SERVICE_CLIENT_SECRET }}
           REDIS_TEST_URL: redis://localhost:6379/1
           MONGO_URL: mongodb://localhost:27018
-        run: bash scripts/ci-log-step.sh app-e2e-bff-integration-tests pnpm nx test:integration mcm-app
+        run: bash scripts/ci-log-step.sh app-e2e-bff-integration-tests pnpm nx test:integration mcm-app -- --json --outputFile=${{ runner.temp }}/mcm-outcomes-bff-integration.json
 
       # ── TWO TIERS (feature 056, item #170) ──────────────────────────────────────────────────────
       # 41 of these tests assert on a live LLM and live TMDB. MEASURED on two runs of IDENTICAL code
@@ -1416,6 +1461,8 @@ jobs:
           bash scripts/ci-log-step.sh web-e2e \
             docker run --rm --network host \
             -v "$PWD":/work -w /work/frontend/mcm-app \
+            -v "${{ runner.temp }}":/mcm-reports \
+            -e E2E_JSON_REPORT=/mcm-reports/mcm-outcomes-web-e2e-gate.json \
             -e E2E_TIER=gate \
             -e E2E_BFF_TARGET=dev-container \
             -e E2E_TEST_USER -e E2E_TEST_PASSWORD -e CI=1 \
@@ -1465,6 +1512,8 @@ jobs:
           bash scripts/ci-log-step.sh web-e2e-model \
             docker run --rm --network host \
             -v "$PWD":/work -w /work/frontend/mcm-app \
+            -v "${{ runner.temp }}":/mcm-reports \
+            -e E2E_JSON_REPORT=/mcm-reports/mcm-outcomes-web-e2e-model.json \
             -e E2E_TIER=model \
             -e E2E_BFF_TARGET=dev-container \
             -e E2E_TEST_USER -e E2E_TEST_PASSWORD -e CI=1 \
@@ -1662,6 +1711,10 @@ jobs:
       - name: Run agent E2E flows on emulator
         # MOBILE GATE — see the note on the APK build step above.
         if: ${{ github.event_name != 'pull_request' || needs.changes.outputs.mobile == 'true' || contains(github.event.pull_request.labels.*.name, 'mobile-e2e') || contains(github.event.pull_request.labels.*.name, 'mobile-e2e-full') }}
+        # Feature 108: ci-mobile-agent-flows.sh appends one `flow<TAB>result<TAB>attempts` row per flow here, after
+        # its existing retry loop, for the outcomes step; the flows, retries and exit code are unchanged.
+        env:
+          MCM_OUTCOMES_TSV: ${{ runner.temp }}/mcm-outcomes-maestro-agent-flows.tsv
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         with:
           api-level: 34
@@ -1890,6 +1943,17 @@ jobs:
       # must NEVER mask, replace or delay the real job result (FR-009). `job.status` carries
       # `cancelled` for a superseded run, which the script suppresses rather than publishing as a
       # failure for a commit that was never broken (FR-001a).
+      # Feature 108 (contracts/outcomes.md): on a push to main, post this job's test outcomes on the proposal the merge
+      # belongs to, from the reports its own test steps wrote. No test is added, re-run or re-selected. Reporting only:
+      # always exit 0, and continue-on-error besides. Not a proposal's merge: one log line.
+      - name: Post the suite outcomes for a proposal's merge (push to main only)
+        if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          CI_DIGEST_TOKEN: ${{ secrets.CI_DIGEST_TOKEN }}
+          OUTCOMES_JOB_STATUS: ${{ job.status }}
+        run: bash scripts/ci-log-step.sh app-e2e-feature-outcomes node scripts/feature-outcomes.mjs --job app-ci/app-e2e --reports "${{ runner.temp }}" --sha "$GITHUB_SHA"
       - name: Publish failure digest
         if: always()
         continue-on-error: true
