@@ -116,7 +116,7 @@ Feature 109 added a paragraph to both specify entry points that names the spec t
 - **FR-010**: Title markers MUST be matched ignoring letter case and trailing whitespace, only at the end of the title, in both close-on-merge and the PR-opening refusal.
 - **FR-011**: A merged title with no marker MUST still produce one "partly merged" comment and leave the proposal open at its stage (MCM's rule, kept on purpose).
 - **FR-012**: The partly merged comment's own marker MUST stay as it is, unless BELAY confirms that its tooling reads BELAY's marker name.
-- **FR-013**: Existing tests for stage, record-tests, close-on-merge and the before-plan hook MUST pass. A test may change only where this spec changes the behaviour it asserts: the posted count wording, marker case, and the missing-label refusal. Each such change MUST be named in the tasks.
+- **FR-013**: Existing tests for stage, record-tests, close-on-merge and the before-plan hook MUST pass. A test may change only where this spec changes the behaviour it asserts: the posted count wording, marker case, the missing-label refusal, and the spec lookup (its function signature, and the skip line for a four-digit branch number with no folder). Each such change MUST be named in the tasks.
 - **FR-014**: The documents that describe these behaviours, and the wiki pages derived from them, MUST be updated in the same change.
 - **FR-015**: The proposal pick-up paragraph in both specify entry points MUST NOT contain the literal template placeholder. It keeps its heading, its meaning, and its registration as a local edit. Spec Kit's own sentences that mention the placeholder are not changed.
 
