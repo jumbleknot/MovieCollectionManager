@@ -176,10 +176,13 @@ No Phase 2: nothing blocks the stories beyond Phase 1.
       - `cc-usage-findings.test.mjs:30`: "store unreachable" under full-suite load. It passes 6/6 run alone.
     - Every `node scripts/check-*.mjs` command guardrails runs (22, with their `--selftest`s): 0 failures.
     - `wiki-refresh.mjs --stale` prints nothing.
-- [ ] T016 **Open the PR** from a real branch: run `git push origin HEAD:109-proposal-input-line`, then
+- [x] T016 **Open the PR** from a real branch: run `git push origin HEAD:109-proposal-input-line`, then
   `node scripts/forge-pr.mjs open`. This spec is not from a proposal, so the title takes no `[Partial Feature]` /
   `[Full Feature]` suffix. Tick this task in the branch's LAST commit, and quote the branch, the PR number and that
   commit's sha. CI evidence goes in the PR's closing comment, never here.
+  - **Done** 2026-11-30: ticked in the branch's last commit on `109-proposal-input-line`. That commit's sha, and the PR
+    number `forge-pr.mjs open` prints, are quoted in the PR description and its closing comment: a file cannot hold
+    the sha of the commit that contains it.
 - [ ] T017 (after merge) Tell BELAY that MCM now matches pdlc 0.2.8 on the VS Code route, naming the merge sha, in the
   place the user chooses. Posting outside this repository needs the user's go-ahead.
 
