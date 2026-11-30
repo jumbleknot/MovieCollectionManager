@@ -315,7 +315,8 @@ description: "Task list for feature 110: in step with pdlc 0.2.10's shared files
     - `pdlc-library-files.guard.test.mjs`: 2 of 2.
     - `wiki-refresh.mjs --stale`: nothing. `okf` and `governance` pass.
     - Web E2E: not applicable (no app, BFF or service code), as for 109.
-- [ ] T030 **Open the PR** from a real branch: run `git push origin HEAD:110-pdlc-library-adoption`, then `node scripts/forge-pr.mjs open`. This spec is not from a proposal, so the title takes no suffix. Tick this task in the branch's LAST commit. The PR description and closing comment carry the sha and the CI evidence.
+- [x] T030 **Open the PR** from a real branch: run `git push origin HEAD:110-pdlc-library-adoption`, then `node scripts/forge-pr.mjs open`. This spec is not from a proposal, so the title takes no suffix. Tick this task in the branch's LAST commit. The PR description and closing comment carry the sha and the CI evidence.
+  - **Done** 2026-11-30: ticked in the branch's last commit on `110-pdlc-library-adoption`. The PR number and that commit's sha are in the PR description and its closing comment, because a file cannot hold the sha of the commit that contains it.
 - [ ] T031 (after merge) The operator runs pdlc `check_setup` against MCM from Claude Desktop (pdlc 0.2.10), and checks that `contract_files` lists all nine `in_step` (SC-001; MCM's T081). Then report the result, the warnings, and whether #116 items 1 and 2 show up end to end, on BELAY #124. Posting outside this repository needs the user's go-ahead.
 
 ---
