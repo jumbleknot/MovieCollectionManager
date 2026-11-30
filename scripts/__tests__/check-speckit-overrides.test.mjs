@@ -675,3 +675,17 @@ test('proposal pick-up: LOCAL_EDITS registers both specify entry points by the h
   assert.deepEqual(codes(r), ['local-edit-reverted']);
   assert.match(r.failures[0].message, /speckit-specify/);
 });
+
+// FR-015, SC-006 (feature 110): Claude Code replaces every literal placeholder in a skill with the whole description
+// when it loads the skill, so a rule that names the placeholder reads as nonsense once loaded. The pick-up paragraph
+// names the template's Input line instead. Spec Kit's own sentences mentioning the placeholder are upstream text.
+test('proposal pick-up: the paragraph names no template placeholder', () => {
+  for (const file of SPECIFY_ENTRY_POINTS) {
+    const text = readFileSync(join(REPO_ROOT, file), 'utf8').replace(/\r\n/g, '\n');
+    const at = text.indexOf(PICKUP_MARKER);
+    assert.ok(at >= 0, `${file}: pick-up paragraph not found`);
+    const end = text.indexOf('\n\n', at);
+    const paragraph = text.slice(at, end === -1 ? undefined : end);
+    assert.ok(!paragraph.includes('$ARGUMENTS'), `${file}: the pick-up paragraph contains $ARGUMENTS`);
+  }
+});

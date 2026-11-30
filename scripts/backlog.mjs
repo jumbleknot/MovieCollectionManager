@@ -25,11 +25,11 @@ import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { redactForPublication } from './ci-digest-redact.mjs';
 import { forgeEndpoint, stripControlChars } from './ci-status.mjs';
 import { countTestDeclarations } from './count-repo-metrics.mjs';
-import { findProposalNumbers } from './lib/proposal-marker.mjs';
 import { join } from 'node:path';
-import {
-  STAGE_LABELS, StageError, TrailerError, checkTransition, readTrailers, renderTrailer, stageFromLabels,
-} from './lib/stage-trailer.mjs';
+import { checkStageRequest } from './lib/proposal-stage.mjs';
+import { postTestCount } from './lib/proposal-test-count.mjs';
+import { moveProposalStageResumable, ProposalStageRefusal } from './lib/stage-completion.mjs';
+import { STAGE_LABELS, readTrailers } from './lib/stage-trailer.mjs';
 
 /** Exit codes, so a caller (or CI) can branch without parsing prose. */
 export const EXIT = { ok: 0, unexpected: 1, usage: 2, credential: 3, authorization: 4, transport: 5 };
@@ -66,7 +66,7 @@ export const TAXONOMY = [
   { name: 'status/needs-spec', color: '#1d76db', description: 'Too large to implement without spec→plan→tasks' },
   { name: 'status/bot-managed', color: '#bfd4f2', description: 'Another automation owns this — never edit' },
   // Feature 108: proposals, and the stages a proposal moves through. Names, colours and descriptions are BELAY's
-  // master contract (scripts/__tests__/fixtures/pdlc-contract/proposal-labels.json, copied unchanged at cdaf325);
+  // master contract (scripts/__tests__/fixtures/pdlc-contract/proposal-labels.json, copied unchanged from BELAY; SOURCE.md there);
   // a test holds them equal. The master's status/needs-spec and priority/* already match the entries above. Its
   // status/bot-managed differs on purpose: MCM keeps its own colour and description (the server compares names only,
   // spec A3), and a test pins that too. A proposal at stage `ready` is type/proposal + status/needs-spec.
@@ -670,6 +670,24 @@ async function resolveMilestoneId(c, name) {
   return resolveNames([name], await fetchMilestones(c), 'milestone')[0].id;
 }
 
+/**
+ * The six-function port BELAY's shared libraries take (proposal-stage.mjs, proposal-test-count.mjs; feature 110,
+ * contracts/adapters.md §1), over MCM's forge client. `connectFn` runs on the first call only, so a library that
+ * decides to write nothing needs no token. Errors are BacklogErrors with their exit codes, unchanged.
+ */
+export function forgePort(connectFn) {
+  let c = null;
+  const conn = () => (c ??= connectFn());
+  return {
+    getIssue: async (n) => (await conn().call(`${conn().R}/issues/${n}`)).data,
+    listComments: async (n) => allComments(conn(), n),
+    listLabels: async () => fetchLabels(conn()),
+    comment: async (n, body) => { await conn().call(`${conn().R}/issues/${n}/comments`, { method: 'POST', body: { body } }); },
+    removeLabel: async (n, id) => { await conn().call(`${conn().R}/issues/${n}/labels/${id}`, { method: 'DELETE' }); },
+    addLabel: async (n, id) => { await conn().call(`${conn().R}/issues/${n}/labels`, { method: 'POST', body: { labels: [id] } }); },
+  };
+}
+
 const priorityOf = (item) => labelNames(item).find((n) => PRIORITY_ORDER.includes(n)) ?? '—';
 const typeOf = (item) => labelNames(item).find((n) => n.startsWith('type/')) ?? '—';
 
@@ -954,77 +972,43 @@ const COMMANDS = {
   },
 
   /**
-   * Move a proposal to `spec-in-progress` (after /speckit-specify) or `in-engineering` (after /speckit-plan)
-   * (feature 108; contracts/backlog-cli.md "stage"; BELAY cdaf325's verb, on MCM's connect/renderLine). The comment,
-   * with its stage trailer, is posted BEFORE the label swap, and only the stage label changes; the issue is never
-   * closed or edited here. A re-run that finds its own trailer as the latest record only completes the label swap:
-   * a failure between the two writes is finished by running the same command again, never doubled.
+   * Move a proposal to `spec-in-progress` (after /speckit-specify) or `in-engineering` (after /speckit-plan). Every
+   * decision is BELAY pdlc 0.2.10's shared library (`scripts/lib/proposal-stage.mjs`, through stage-completion.mjs,
+   * which adds MCM's completion of a move interrupted after its comment; feature 110, contracts/adapters.md). This verb
+   * keeps access (connect: the token and the origin-repository guard), the working-tree check, output and exit codes:
+   * a refusal is exit 2 with "nothing was written", a forge failure keeps 3, 4 or 5.
    */
   async stage(opts) {
     const n = itemNumber(opts._[0]);
     const target = opts._[1];
-    if (!['spec-in-progress', 'in-engineering'].includes(target)) {
-      throw new BacklogError(`stage moves a proposal to spec-in-progress or in-engineering only (got ${JSON.stringify(target ?? '')}); nothing was written`, EXIT.usage);
-    }
     const spec = normalizeSpecDir(opts.spec);
-    if (!opts.branch) throw new BacklogError('stage needs --branch <feature branch>; nothing was written', EXIT.usage);
-    let trailer;
-    try {
-      trailer = renderTrailer({ stage: target, branch: opts.branch, spec: `${spec}/` });
-    } catch (e) {
-      if (e instanceof TrailerError) throw new BacklogError(`${e.message}; nothing was written`, EXIT.usage);
-      throw e;
-    }
+    const refused = (e) => (e instanceof ProposalStageRefusal ? new BacklogError(e.message, EXIT.usage) : e);
+    try { checkStageRequest({ target, branch: opts.branch, spec }); } catch (e) { throw refused(e); }
     if (!existsSync(join(spec, 'spec.md'))) {
       throw new BacklogError(`${spec}/spec.md does not exist in this working tree; run stage from the feature branch; nothing was written`, EXIT.usage);
     }
-    const c = connect({ write: true, intendedRepo: opts.repo });
-    const item = (await c.call(`${c.R}/issues/${n}`)).data;
-    const names = labelNames(item);
-    if (item.pull_request) throw new BacklogError(`#${n} is a pull request, not a proposal; nothing was written`, EXIT.usage);
-    if (!names.includes(PROPOSAL_LABEL)) throw new BacklogError(`item #${n} is not labelled ${PROPOSAL_LABEL}; stage moves proposals only; nothing was written`, EXIT.usage);
-    if (names.includes(BOT_MANAGED_LABEL)) throw new BacklogError(`item #${n} carries ${BOT_MANAGED_LABEL}; another automation owns it; nothing was written`, EXIT.usage);
-    if (item.state !== 'open') throw new BacklogError(`proposal #${n} is closed; stage moves open proposals only; nothing was written`, EXIT.usage);
-
-    const done = (status) => (opts.json
-      ? emit(JSON.stringify({ number: n, stage: target, branch: opts.branch, spec: `${spec}/`, status }))
-      : emit(`proposal #${n} ${status} (branch ${opts.branch}, ${spec}/)`));
-    const { latest } = readTrailers(await allComments(c, n));
-    const ours = latest?.stage === target && latest.branch === opts.branch;
-    const stageLabels = Object.values(STAGE_LABELS).filter((l) => names.includes(l));
-    let from = null;
+    let result;
     try {
-      // Completing an interrupted move: our trailer is the latest record and the removal already happened, so the
-      // issue has no stage label; only the add is left. Every other case needs exactly one stage label.
-      if (!(ours && stageLabels.length === 0)) {
-        from = stageFromLabels(names);
-        if (from === target && ours) return void done(`already ${target}`);
-        checkTransition(from, target, 'backlog.mjs');
-      }
-    } catch (e) {
-      if (e instanceof StageError) throw new BacklogError(`${e.message}; nothing was written`, EXIT.usage);
-      throw e;
-    }
-    if (!ours) {
-      const text = target === 'spec-in-progress'
-        ? `Spec started on branch \`${opts.branch}\` in \`${spec}/\` (Claude Code).`
-        : `Planning started on branch \`${opts.branch}\`. The spec is locked from Claude Desktop.`;
-      await c.call(`${c.R}/issues/${n}/comments`, { method: 'POST', body: { body: `${text}\n\n${trailer}` } });
-    }
-    const labels = await fetchLabels(c);
-    const idOf = (name) => resolveNames([name], labels, 'label')[0].id;
-    if (from !== null) await c.call(`${c.R}/issues/${n}/labels/${idOf(STAGE_LABELS[from])}`, { method: 'DELETE' });
-    await c.call(`${c.R}/issues/${n}/labels`, { method: 'POST', body: { labels: [idOf(STAGE_LABELS[target])] } });
-    done(ours ? `move to ${target} completed (the stage comment was already posted)` : `moved to ${target}`);
+      result = await moveProposalStageResumable(forgePort(() => connect({ write: true, intendedRepo: opts.repo })), { number: n, target, branch: opts.branch, spec });
+    } catch (e) { throw refused(e); }
+    const status = {
+      moved: `moved to ${target}`,
+      already: `already ${target}`,
+      completed: `move to ${target} completed (the stage comment was already posted)`,
+    }[result.status];
+    emit(opts.json
+      ? JSON.stringify({ number: n, stage: target, branch: opts.branch, spec: `${spec}/`, status })
+      : `proposal #${n} ${status} (branch ${opts.branch}, ${spec}/)`);
   },
 
   /**
-   * The tasks template's two count tasks (feature 108; contracts/backlog-cli.md "record-tests"; BELAY cdaf325's verb,
-   * counting with count-repo-metrics.mjs's countTestDeclarations): count the test declarations at the committed HEAD
-   * (and, at close-out, at the merge base with origin/main, so tests other merges added are not counted), print them,
-   * and comment them on the proposal the spec came from. The counts are printed in EVERY case, before any forge call.
-   * No marker, two, or an issue that is not an open proposal: it says why, posts nothing, and exits 0. A forge failure
-   * keeps its exit code (3, 4, 5): the template task records it and implementation continues. Never touches a label.
+   * The tasks template's two count tasks (feature 108): count the test declarations at the committed HEAD (and, at
+   * close-out, at the merge base with origin/main, so tests other merges added are not counted) with
+   * count-repo-metrics.mjs, and print them, by kind, in EVERY case before any forge call. Whether and where to comment,
+   * and the comment's wording, are BELAY pdlc 0.2.10's shared library (`scripts/lib/proposal-test-count.mjs`; feature
+   * 110). No marker, two, or an issue that is not an open proposal: it says why, posts nothing, exits 0, and needs no
+   * token (the port connects lazily). A forge failure keeps its exit code (3, 4, 5): the template task records it and
+   * implementation continues. Never touches a label.
    */
   async 'record-tests'(opts) {
     if (!['baseline', 'close-out'].includes(opts.point)) {
@@ -1048,23 +1032,12 @@ const COMMANDS = {
       delta = at.total - then.total;
       emit(`test declarations at the merge base ${base.slice(0, 7)} with ${upstream}: ${then.total} (${delta >= 0 ? '+' : ''}${delta})`);
     }
-    const nothing = (why) => emit(`${why}; nothing posted`);
     const specFile = join(spec, 'spec.md');
-    if (!existsSync(specFile)) return void nothing(`${specFile} does not exist in this working tree`);
-    const numbers = findProposalNumbers(readFileSync(specFile, 'utf8'));
-    if (numbers.length === 0) return void nothing('not from a proposal (no Proposal #<n> on the spec\'s Input line)');
-    if (numbers.length > 1) return void nothing(`the spec's Input line names more than one proposal (${numbers.map((x) => `#${x}`).join(', ')})`);
-    const c = connect({ write: true, intendedRepo: opts.repo });
-    const item = (await c.call(`${c.R}/issues/${numbers[0]}`)).data;
-    const names = labelNames(item);
-    if (item.pull_request || !names.includes(PROPOSAL_LABEL)) return void nothing(`item #${numbers[0]} is not a proposal`);
-    if (names.includes(BOT_MANAGED_LABEL)) return void nothing(`item #${numbers[0]} is bot-managed`);
-    if (item.state !== 'open') return void nothing(`proposal #${numbers[0]} is not open`);
-    const body = opts.point === 'baseline'
-      ? `Test baseline at ${head.slice(0, 7)} on branch \`${branch}\`: ${at.total} test declarations (${byKind(at)}; counted by \`scripts/count-repo-metrics.mjs\`).`
-      : `Test count at ${head.slice(0, 7)} on branch \`${branch}\`: ${at.total} test declarations (${delta >= 0 ? '+' : ''}${delta} since the merge base ${base.slice(0, 7)}; ${byKind(at)}; counted by \`scripts/count-repo-metrics.mjs\`).`;
-    await c.call(`${c.R}/issues/${numbers[0]}/comments`, { method: 'POST', body: { body } });
-    emit(`posted on proposal #${numbers[0]}`);
+    if (!existsSync(specFile)) return void emit(`${specFile} does not exist in this working tree; nothing posted`);
+    const result = await postTestCount(forgePort(() => connect({ write: true, intendedRepo: opts.repo })), {
+      specText: readFileSync(specFile, 'utf8'), point: opts.point, head, branch, count: at.total, base, delta,
+    });
+    emit(result.skipped ? `${result.skipped}; nothing posted` : `posted on proposal #${result.posted}`);
   },
 
   async 'validate-form'() {

@@ -1,6 +1,3 @@
-// Copied from BELAY (jumbleknot/belay) at cdaf325 by MCM feature 108; keep in step with it (scripts/__tests__/fixtures/
-// pdlc-contract/SOURCE.md). Feature numbers and contract paths in the comments below are BELAY's.
-//
 // The stage trailer (feature 016, contracts/stages.md "The stage trailer"; research R7).
 //
 // Every stage change on a proposal issue posts one comment whose LAST line is a machine-readable record:

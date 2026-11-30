@@ -1,0 +1,40 @@
+{
+  "files": [
+    {
+      "path": "scripts/__tests__/fixtures/stage-trailer/read.json",
+      "sha256": "030c7e26ba3ab017d2e914f49715f0931625dca8e6c92d87b5d0a45747e18a09"
+    },
+    {
+      "path": "scripts/__tests__/fixtures/stage-trailer/render.json",
+      "sha256": "d7f9e905b731f5369497322e5c30fc35c6d0a94c42ff32bfd9a9a43817ac715e"
+    },
+    {
+      "path": "scripts/__tests__/fixtures/stage-trailer/transitions.json",
+      "sha256": "e7f6ebabedcaebca015acb8d2c23ad5c25bc519cd66560ce62dd204c2cca4d28"
+    },
+    {
+      "path": "scripts/lib/collect-test-results.mjs",
+      "sha256": "2c72e1b26182eb477616423253d1acb1ddb60d098c5b3a01389c82d076b33015"
+    },
+    {
+      "path": "scripts/lib/proposal-marker.mjs",
+      "sha256": "7abb04521f947b5a2fd6236b3a6ae2bf6ab73e890fab1a674fa07294191222ef"
+    },
+    {
+      "path": "scripts/lib/proposal-stage.mjs",
+      "sha256": "2951bfd97f8767bb81cfcd6380d9001a13533843a4c0a3f63637dd9cc1ed690b"
+    },
+    {
+      "path": "scripts/lib/proposal-test-count.mjs",
+      "sha256": "7f0174758114213aabbc5f4fefaf659a3fb983da5f474df8729753f77357899e"
+    },
+    {
+      "path": "scripts/lib/spec-for-branch.mjs",
+      "sha256": "3d9acec76e9c8b4339a84f701737f56d84951e7e28c4219df98d858e85b1f610"
+    },
+    {
+      "path": "scripts/lib/stage-trailer.mjs",
+      "sha256": "45885c69a8c82f6e3f6a29c2090623b9e2aeb08529e79a47bed35c4548a1a1c1"
+    }
+  ]
+}

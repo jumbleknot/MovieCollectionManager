@@ -5,9 +5,10 @@
 //
 //   node scripts/feature-merged.mjs [--sha <merge commit>] [--dry-run]
 //
-// WHAT. The merged pull request (from the forge, else the merge subject) → its head branch's leading feature number →
-// the one specs/NNN-*/spec.md at the merge commit → the one `Proposal #<n>` on that spec's Input line → the open
-// proposal issue. Then the PR title's suffix decides:
+// WHAT. The merged pull request (from the forge, else the merge subject) → its head branch's spec folder at the merge
+// commit (BELAY's spec-for-branch.mjs: the exact name, else the one folder with its feature number) → the one
+// `Proposal #<n>` on that spec's Input line → the open proposal issue. Then the PR title's suffix, in any letter case,
+// decides:
 //   `[Full Feature]`     the closing comment (tests created, by kind, and the stage trailer) → status/merged → closed
 //   `[Partial Feature]`  one "partly merged" comment; the stage and the state are unchanged
 //   neither              the partly merged comment, saying the suffix was missing; treated as partial

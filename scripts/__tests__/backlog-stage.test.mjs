@@ -17,11 +17,14 @@ const trailer = (stage, branch = BRANCH, spec = `${SPEC}/`) => `Text.\n\n<!-- pd
 const proposal = (stageLabel, extra = {}) => issue(42, ['type/proposal', stageLabel, 'priority/p2'], { title: 'Proposal: Import', ...extra });
 const labelsOf = (f) => f.state.issue.labels.map((l) => l.name).sort();
 
-/** A forge holding one issue. `fail: 'remove'|'add'` makes that label write answer 500 once. */
-function stageForge(start, { comments = [], fail = null } = {}) {
+/**
+ * A forge holding one issue. `fail: 'remove'|'add'` makes that label write answer 500 once. `labelIds` replaces the
+ * repository's label set (feature 110: a repository missing a stage label).
+ */
+function stageForge(start, { comments = [], fail = null, labelIds = LABEL_IDS } = {}) {
   const state = { issue: structuredClone(start), comments: comments.map((body) => ({ body })), order: [], fail };
   const route = (method, path, _u, body) => {
-    if (method === 'GET' && /\/labels$/.test(path)) return { data: Object.entries(LABEL_IDS).map(([name, id]) => ({ id, name })) };
+    if (method === 'GET' && /\/labels$/.test(path)) return { data: Object.entries(labelIds).map(([name, id]) => ({ id, name })) };
     if (method === 'GET' && /\/issues\/\d+$/.test(path)) return { data: state.issue };
     if (method === 'GET' && /\/issues\/\d+\/comments$/.test(path)) return { data: state.comments };
     if (method === 'POST' && /\/issues\/\d+\/comments$/.test(path)) {
@@ -125,6 +128,16 @@ describe('stage: refusals exit 2 and write nothing', () => {
     });
   }
 
+  // FR-006 (feature 110): the label ids are resolved BEFORE the first write (BELAY 021's fix, via proposal-stage.mjs).
+  test('a repository missing the target stage label is refused before the comment', async () => {
+    const { 'status/spec-in-progress': _gone, ...rest } = LABEL_IDS;
+    const f = stageForge(proposal('status/needs-spec'), { labelIds: rest });
+    const r = await runBacklog(stageArgs('spec-in-progress'), f.route);
+    assert.equal(r.code, 2, r.out);
+    assert.deepEqual(r.writes, []);
+    assert.match(r.out, /the repository has no status\/spec-in-progress label; nothing was written/);
+  });
+
   test('two stage labels names stage_ambiguous; a refused move names stage_transition_refused and both stages', async () => {
     const two = await runBacklog(stageArgs('spec-in-progress'), stageForge(issue(42, ['type/proposal', 'status/needs-spec', 'status/ready-to-plan'])).route);
     assert.match(two.out, /stage_ambiguous/);
@@ -219,7 +232,9 @@ describe('record-tests', () => {
       assert.equal(r.code, 0, r.out);
       assert.match(r.out.split('\n')[0], new RegExp(`^test declarations at ${repo.head.slice(0, 7)}: 3 \\(`));
       assert.deepEqual(r.writes.map((w) => `${w.method} ${w.path.replace(/^\/repos\/[^/]+\/[^/]+/, '')}`), ['POST /issues/42/comments']);
-      assert.match(f.state.comments.at(-1).body, new RegExp(`^Test baseline at ${repo.head.slice(0, 7)} on branch \`108-x\`: 3 test declarations \\(`));
+      // FR-013 named change (feature 110): BELAY's wording (proposal-test-count.mjs); the counts by kind stay in the
+      // printed line above and in the closing comment.
+      assert.match(f.state.comments.at(-1).body, new RegExp(`^Test baseline at ${repo.head.slice(0, 7)} on branch \`108-x\`: 3 test declarations\\.$`));
     } finally { repo.cleanup(); }
   });
 
@@ -252,6 +267,18 @@ describe('record-tests', () => {
       } finally { repo.cleanup(); }
     });
   }
+
+  // Research R3 (feature 110): the port connects lazily, so a spec not from a proposal still needs no write token.
+  test('not from a proposal needs no write token', async () => {
+    const repo = countRepo('User description: "plain"');
+    try {
+      const r = await inRepo(repo, ['record-tests', '--spec', 'specs/108-x', '--point', 'baseline'], recordForge(), { env: { MCM_FORGE_ISSUE_TOKEN: undefined } });
+      assert.equal(r.code, 0, r.out);
+      assert.match(r.out, /test declarations at [0-9a-f]{7}: 3/);
+      assert.match(r.out, /not from a proposal.*nothing posted/);
+      assert.deepEqual(r.calls, []);
+    } finally { repo.cleanup(); }
+  });
 
   test('a forge failure keeps its exit code (5 transport, 4 authorisation), after the counts were printed', async () => {
     const repo = countRepo('Proposal #42: a');

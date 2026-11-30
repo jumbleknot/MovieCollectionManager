@@ -56,7 +56,7 @@ You **MUST** consider the user input before proceeding (if not empty).
 
 The text the user typed after `/speckit.specify` in the triggering message **is** the feature description. Assume you always have it available in this conversation even if `$ARGUMENTS` appears literally below. Do not ask the user to repeat it unless they provided an empty command.
 
-**Proposal pick-up: the Input line names the proposal only.** When the description's first line is `Proposal #<n>: <title>` (a backlog proposal picked up with its body after it), fill the spec template's `$ARGUMENTS` on the **Input** line with that first line alone, and use the rest of the description as the feature description everywhere else. The proposal's body stays on the proposal and never goes into the spec file. Any other description fills the Input line as written. (MCM local edit, feature 109; matches Claude Desktop's pdlc 0.2.8.)
+**Proposal pick-up: the Input line names the proposal only.** When the description's first line is `Proposal #<n>: <title>` (a backlog proposal picked up with its body after it), fill the spec template's **Input** line (the quoted text after `User description:`) with that first line alone, and use the rest of the description as the feature description everywhere else. The proposal's body stays on the proposal and never goes into the spec file. Any other description fills the Input line as written. (MCM local edit, feature 109; matches Claude Desktop's pdlc 0.2.8.)
 
 Given that feature description, do this:
 

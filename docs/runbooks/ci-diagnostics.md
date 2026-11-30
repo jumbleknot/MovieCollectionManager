@@ -1139,18 +1139,21 @@ It then sends `head_commit_id`, so the forge enforces the same pin again, and de
 Whether to merge is still the operator's call; the script only does the mechanics.
 
 **`open` refuses a `[Full Feature]` title while the feature has an unchecked task** (feature 108, FR-016b). A merged
-`[Full Feature]` PR closes the backlog proposal its spec came from, so `open` reads the head branch's spec by its
-leading feature number (`108-x`, `chore/108-x` → the one `specs/108-*/` in the working tree) and exits 1, creating
+`[Full Feature]` PR closes the backlog proposal its spec came from, so `open` finds the head branch's spec in the
+working tree by BELAY's shared rule (`scripts/lib/spec-for-branch.mjs`: a folder named exactly like the branch, else
+the one with its feature number, `108-x`, `chore/108-x` → the one `specs/108-*/`) and exits 1, creating
 nothing, while its `tasks.md` has a `- [ ] T…` line, naming the first. Exempt: the task that opens the PR (its
 description starts `**Open the PR**`) and any task marked `(after merge)`. A title ending `[Partial Feature]`, no
-suffix, or a branch with no spec is not checked. Title a PR that does not complete its feature `[Partial Feature]`.
+suffix, or a branch with no spec is not checked. The suffix matches in any letter case. Title a PR that does not
+complete its feature `[Partial Feature]`.
 
 ### The close on merge: `feature-merged` (not a required check)
 
 `.forgejo/workflows/feature-merged.yml` runs on every push to `main` (its own concurrency group per sha, never
 cancelled by a later push) and runs `node scripts/feature-merged.mjs`: for a merge whose branch's spec names
 `Proposal #<n>`, a `[Full Feature]` title closes the proposal with the tests the feature created (counted from git
-objects; no test runs), and `[Partial Feature]` or no suffix posts one "partly merged" comment. Every other merge is
+objects; no test runs), and `[Partial Feature]` or no suffix posts one "partly merged" comment (suffixes in any letter
+case; the spec is found by `scripts/lib/spec-for-branch.mjs`, as for `open`). Every other merge is
 one log line and exit 0. It is **not** a required context and runs after the merge, so it can never block one; it runs
 no pnpm install. **Re-run** one merge commit by dispatch (idempotent: nothing is posted twice):
 
