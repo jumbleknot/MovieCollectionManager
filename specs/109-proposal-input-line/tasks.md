@@ -138,17 +138,17 @@ No Phase 2: nothing blocks the stories beyond Phase 1.
 
 **Independent Test**: T001's hits are resolved, and `wiki-refresh.mjs --stale` prints nothing.
 
-- [ ] T010 [P] [US3] `docs/runbooks/backlog.md` lines 135-136 ("From the ready line"): say that the body is passed to
+- [x] T010 [P] [US3] `docs/runbooks/backlog.md` lines 135-136 ("From the ready line"): say that the body is passed to
   `/speckit-specify` and used to write the spec, but the spec's **Input** line keeps only `Proposal #<n>: <title>`, and the body
   stays on the proposal.
   - **Done when**: the paragraph states both halves, and line 130's ready-line text is unchanged.
-- [ ] T011 [P] [US3] `.claude/skills/forgejo-issues/SKILL.md` line 80 ("Pick-up 1"): the same statement, in one sentence.
+- [x] T011 [P] [US3] `.claude/skills/forgejo-issues/SKILL.md` line 80 ("Pick-up 1"): the same statement, in one sentence.
   - **Done when**: line 78 is unchanged, and line 80 says the Input line keeps only the first line.
-- [ ] T012 [P] [US3] `openwiki/process/spec-driven-development.md` line 33 (canonical, outside the fingerprinted
+- [x] T012 [P] [US3] `openwiki/process/spec-driven-development.md` line 33 (canonical, outside the fingerprinted
   "Gotchas" passage): "…so the spec's **Input** line names it" → "…and only that first line becomes the spec's
   **Input** line; the body stays on the proposal".
   - **Done when**: `node scripts/check-openwiki-governance.mjs` passes (no fingerprint change).
-- [ ] T013 [US3] Refresh the derived pages (after T008 and T010). Run `node scripts/wiki-refresh.mjs --stale`. Then, per
+- [x] T013 [US3] Refresh the derived pages (after T008 and T010). Run `node scripts/wiki-refresh.mjs --stale`. Then, per
   listed page (`openwiki/runbooks/spec-kit.md`, `openwiki/runbooks/backlog.md`): run `--diff`, edit only what the diff
   invalidates (row 2d; the pick-up sentence), and run `--record`.
   - **Done when**: `--stale` prints nothing, and `node scripts/check-openwiki-okf.mjs` passes.
@@ -157,12 +157,25 @@ No Phase 2: nothing blocks the stories beyond Phase 1.
 
 ## Phase 6: Polish & Cross-Cutting Concerns
 
-- [ ] T014 **Close-out re-search**: re-run T001's five searches and confirm that every hit routed to T010–T013 now
+- [x] T014 **Close-out re-search**: re-run T001's five searches and confirm that every hit routed to T010–T013 now
   reads correctly, and every "no change" hit is still true. Record the result here.
-- [ ] T015 Regression and touched tiers (record the counts here):
+  - **Result (2026-11-30)**: re-ran the searches. The remaining hits are of three kinds:
+    - the new rule itself (the specify skill:63, the Copilot agent:59, spec-kit.md row 2d);
+    - the corrected pick-up text (backlog.md:135, forgejo-issues:80, the wiki backlog page:66, the SDD page:33);
+    - unchanged statements that are still true (the ready line at backlog.md:130 and forgejo-issues:78, the
+      readers' "two proposals" and "Input line only" rules, the tasks-template `proposal-only` comments).
+    There is nothing left to fix.
+- [x] T015 Regression and touched tiers (record the counts here):
   - `node --test scripts/__tests__/proposal-marker.test.mjs scripts/__tests__/backlog.test.mjs scripts/__tests__/feature-merged.test.mjs` (no test edited, 0 failures; SC-005; SC-004 at reader level, via `proposal-marker.test.mjs` "one Proposal # on the Input line")
   - `node --test scripts/__tests__/*.test.mjs` (note the known local `check-pnpm-version` failure, as on `main`)
   - the naming-job and okf-job gates: `node scripts/check-speckit-overrides.mjs --selftest`, `node scripts/check-openwiki-okf.mjs`, `node scripts/check-openwiki-governance.mjs`
+  - **Result (2026-11-30)**:
+    - Readers: **128 tests, 128 pass, 0 skipped**, and none of the three files is changed against `main`.
+    - Full suite: **2746 tests, 2744 pass, 2 fail, 0 skipped**. Both failures are known and outside this diff:
+      - `check-pnpm-version` "GREEN on the real tree": container pnpm 12.21.0 vs the 12.22.0 pin, as on `main`;
+      - `cc-usage-findings.test.mjs:30`: "store unreachable" under full-suite load. It passes 6/6 run alone.
+    - Every `node scripts/check-*.mjs` command guardrails runs (22, with their `--selftest`s): 0 failures.
+    - `wiki-refresh.mjs --stale` prints nothing.
 - [ ] T016 **Open the PR** from a real branch: run `git push origin HEAD:109-proposal-input-line`, then
   `node scripts/forge-pr.mjs open`. This spec is not from a proposal, so the title takes no `[Partial Feature]` /
   `[Full Feature]` suffix. Tick this task in the branch's LAST commit, and quote the branch, the PR number and that

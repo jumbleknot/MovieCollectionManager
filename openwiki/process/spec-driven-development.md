@@ -30,7 +30,8 @@ flowchart LR
    the moment a numbered `specs/NNN-feature-name/` folder exists, the proposal is superseded.
    Since feature 108 Stage 1 can instead live **in the backlog**, as a `type/proposal` issue filed through the
    proposal form or from Claude Desktop (BELAY's `pdlc` tool, which nothing here requires). It is picked up by
-   starting `/speckit-specify` with `Proposal #<n>: <title>` and its body, so the spec's **Input** line names it.
+   starting `/speckit-specify` with `Proposal #<n>: <title>` and its body; only that first line becomes the spec's
+   **Input** line, and the body stays on the proposal.
 2. **`spec.md`** — WHAT and WHY only: user stories, functional requirements, domain terms. Must stay
    technology-agnostic; this is a hard separation of concerns from `plan.md`, not a style preference.
 3. **`plan.md`** — HOW: the concrete tech stack, libraries, and implementation approach for that

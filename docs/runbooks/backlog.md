@@ -132,8 +132,10 @@ line per reason. A *ready* proposal is listed with its pick-up line,
 
 **Two pick-ups.**
 
-1. **From the ready line**: run the printed `/speckit-specify Proposal #<n>: <title>` with the proposal's body. The
-   spec's **Input** line then names the proposal, and the stage hook moves it to spec in progress.
+1. **From the ready line**: run the printed `/speckit-specify Proposal #<n>: <title>` with the proposal's body after a
+   blank line. The body is used to write the spec, but the spec's **Input** line keeps only `Proposal #<n>: <title>`.
+   The body stays on the proposal, as in a spec started from Claude Desktop (feature 109). The stage hook then moves
+   the proposal to spec in progress.
 2. **From a checked-out branch** (a spec approved and published in Claude Desktop): fetch the branch `ready` names,
    make a worktree of it, and run `/speckit-plan`. The `before_plan` hook (`scripts/feature-dir.mjs`) finds the spec
    from the branch's feature number, since `.specify/feature.json` is untracked and may be absent or name another

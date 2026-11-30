@@ -3,9 +3,9 @@ type: Runbook
 title: "Spec Kit: this repository's customisations, and upgrading it"
 description: The one inventory of every way the repository changes or adds to GitHub Spec Kit — the tasks-template override carrying the doc-impact sweep, the required tests and the Verify RED / Verify GREEN checkpoint format it shows, the three registered local edits (the /speckit-tasks skill's and the Copilot tasks agent's "tests are required" rule, and /speckit-converge appending its tasks in that format), the project-owned /speckit-taskstoissues skill that sends tasks to the Forgejo backlog, the constitution, the git and agent-context extension hooks and MCM's three mcm hooks with their two project-owned skills (feature 108), the feature-numbering fix in the git extension's branch scripts, and the three CLI version pins — plus who owns which file, the order of preference for a new customisation, the guard that fails when any of them is lost or a Spec Kit-owned file is edited without being registered, its eighteen failure codes, the upgrade procedure, and the known gaps (/speckit-constitution, the frozen Copilot files).
 resource: docs/runbooks/spec-kit.md
-resource-sha256: 3c250f607f3ccd58cc81d8c6504f8ad82326539101d2aaee3a980eecf88feb4e
+resource-sha256: 469ff0ca7d897935609b85151479bab4a9ef6ebc6cb2016729ed633c40683ab3
 tags: [spec-kit, sdd, templates, guardrails, upgrade, runbook]
-timestamp: 2026-11-29T23:13:27.567Z
+timestamp: 2026-11-30T11:54:43.188Z
 ---
 
 # Spec Kit: this repository's customisations, and upgrading it
@@ -72,6 +72,10 @@ a core template.
    so the edit is registered in the gate's separate `EXTENSION_EDITS` list. Its behaviour test runs both script forms and fails, never skips,
    without pwsh, so guardrails' `naming` job installs a version- and sha256-pinned PowerShell
    (`scripts/ci-install-pwsh.sh`, the dev container's version, moved by Renovate with it).
+7. **A proposal pick-up names the proposal only** (feature 109): a paragraph in the `/speckit-specify` skill and the
+   Copilot specify agent, both registered local edits, says that when the description starts `Proposal #<n>: <title>`
+   the spec's **Input** line gets that line alone. The body is used to write the spec but stays on the proposal,
+   matching Claude Desktop's pdlc 0.2.8.
 
 ## The guard
 
