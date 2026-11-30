@@ -52,7 +52,7 @@ No Phase 2: nothing blocks the stories beyond Phase 1.
 
 ### Tests for User Story 1
 
-- [ ] T002 [US1] Add test `proposal pick-up: both specify entry points carry the rule under its heading` to
+- [x] T002 [US1] Add test `proposal pick-up: both specify entry points carry the rule under its heading` to
   `scripts/__tests__/check-speckit-overrides.test.mjs`. It reads the real `.claude/skills/speckit-specify/SKILL.md` and
   `.github/agents/speckit.specify.agent.md`, and asserts that each contains
   `**Proposal pick-up: the Input line names the proposal only`. The heading must sit inside `## Outline`, before
@@ -65,12 +65,12 @@ No Phase 2: nothing blocks the stories beyond Phase 1.
 
 ### Implementation for User Story 1
 
-- [ ] T003 [P] [US1] Insert the paragraph from [contracts/input-line.md](contracts/input-line.md) into
+- [x] T003 [P] [US1] Insert the paragraph from [contracts/input-line.md](contracts/input-line.md) into
   `.claude/skills/speckit-specify/SKILL.md`. It goes after the Outline's first paragraph and before "Given that feature
   description, do this:".
-- [ ] T004 [P] [US1] Insert the same paragraph at the same place in `.github/agents/speckit.specify.agent.md`.
+- [x] T004 [P] [US1] Insert the same paragraph at the same place in `.github/agents/speckit.specify.agent.md`.
   - **Verify GREEN** (T002, after T003 and T004): `node --test --test-name-pattern "proposal pick-up" scripts/__tests__/check-speckit-overrides.test.mjs` → expected: 0 failures. Expected and correct at this point: `node scripts/check-speckit-overrides.mjs` fails `unregistered-edit` for both files. That failure is US2's RED (T006).
-- [ ] T005 [US1] **Manual model-decision check** ([quickstart.md](quickstart.md) §3). In a scratch branch, run
+- [x] T005 [US1] **Manual model-decision check** ([quickstart.md](quickstart.md) §3). In a scratch branch, run
   `/speckit-specify` in Claude Code with `Proposal #<closed or unused n>: Quickstart probe title`, a blank line, and a
   body containing `zebra-lantern`.
   - Record here: the exact Input line, `grep -c zebra-lantern` = 0, and the stage hook's line (no forge write).
@@ -78,6 +78,17 @@ No Phase 2: nothing blocks the stories beyond Phase 1.
   - Delete the scratch branch and folder.
   - **Done when**: the Input line equals the contract's, character for character, and the body sentence is absent. If
     either fails, record it and stop: it is a wording problem, not a test to loosen.
+  - **Result (2026-11-30, at `73443ef2`)**: PASS. **Deviation, method**: a `/speckit-specify` invoked from this session
+    loads the skill from `/workspaces/mcm`, which does not yet have the paragraph. So a fresh agent with no context was
+    told to read the worktree's `.claude/skills/speckit-specify/SKILL.md` and follow its Outline. It skipped hooks and
+    branches, wrote only to the session scratchpad, and was given `Proposal #99999: Quickstart probe title`, a blank
+    line, and a body containing `zebra-lantern`. Results:
+    - Input line: `**Input**: User description: "Proposal #99999: Quickstart probe title"` (exact).
+    - `grep -c zebra-lantern` = 0, and a second body sentence ("comfortable at night") = 0.
+    - Stage hook, at the reader level (no forge call): `findProposalNumbers` → `[99999]`.
+    - Nothing was written in the worktree. The scratch folder is deleted at close-out.
+    - Copilot: not run here, because Copilot can't be driven from the dev container. Its paragraph is guarded by the
+      gate (spec Assumptions).
 
 **Checkpoint**: the rule is in place and observed once.
 
@@ -91,7 +102,7 @@ No Phase 2: nothing blocks the stories beyond Phase 1.
 
 ### Tests for User Story 2
 
-- [ ] T006 [US2] Add test `proposal pick-up: LOCAL_EDITS registers both specify entry points by the heading` to
+- [x] T006 [US2] Add test `proposal pick-up: LOCAL_EDITS registers both specify entry points by the heading` to
   `scripts/__tests__/check-speckit-overrides.test.mjs`. It asserts that `LOCAL_EDITS` maps both files (data-model.md
   *Registered local edit*.`file`) to the marker `**Proposal pick-up: the Input line names the proposal only` (data-model.md
   *Registered local edit*.`marker`). It also asserts that a fixture with the Claude skill's marker removed fails
@@ -101,16 +112,21 @@ No Phase 2: nothing blocks the stories beyond Phase 1.
 
 ### Implementation for User Story 2
 
-- [ ] T007 [US2] Add two entries to `LOCAL_EDITS` in `scripts/check-speckit-overrides.mjs`, with `file` and `marker` as
+- [x] T007 [US2] Add two entries to `LOCAL_EDITS` in `scripts/check-speckit-overrides.mjs`, with `file` and `marker` as
   data-model.md *Registered local edit* and a one-sentence `why`.
-- [ ] T008 [US2] Add inventory row **2d** to `docs/runbooks/spec-kit.md`, after row 2c. Use the row 2a/2b form: what it
+- [x] T008 [US2] Add inventory row **2d** to `docs/runbooks/spec-kit.md`, after row 2c. Use the row 2a/2b form: what it
   does, both files (Outline), "Registered local edit to a Spec Kit-owned file", the Copilot-not-installed note as in 2b,
   and the codes `local-edit-reverted`, `unregistered-edit` and `registry-stale`.
   - **Verify GREEN** (T006, after T007 and T008): `node --test --test-name-pattern "proposal pick-up|real tree: every managed-file edit" scripts/__tests__/check-speckit-overrides.test.mjs` → expected: 0 failures. Then `node scripts/check-speckit-overrides.mjs` prints `✓ speckit-overrides gate passed` with `5 registered local edit(s)`, and `--selftest` exits 0.
-- [ ] T009 [US2] Mutation check (SC-003, run once, record here). Delete the paragraph from
+- [x] T009 [US2] Mutation check (SC-003, run once, record here). Delete the paragraph from
   `.github/agents/speckit.specify.agent.md`, run `node scripts/check-speckit-overrides.mjs`, and confirm it fails
   `local-edit-reverted` naming that file. Restore it with `git checkout -- <file>`, re-run, and confirm it passes.
   - **Done when**: both outcomes are recorded.
+  - **Result (2026-11-30)**:
+    - Paragraph removed: `✗ local-edit-reverted: .github/agents/speckit.specify.agent.md`, exit 1.
+    - Restored from a copy taken before the edit (byte-identical, `git diff` empty): exit 0.
+    - T006 RED was 3 tests, 1 pass, 2 fail, as expected. GREEN was 3 of 3 pass, the gate reported
+      `5 registered local edit(s) in place`, and `--selftest` exited 0.
 
 **Checkpoint**: an upgrade that drops either paragraph is a red check.
 

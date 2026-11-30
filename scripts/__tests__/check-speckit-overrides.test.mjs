@@ -663,3 +663,15 @@ test('proposal pick-up: both specify entry points carry the rule under its headi
     }
   }
 });
+
+// FR-005, FR-006, SC-003
+test('proposal pick-up: LOCAL_EDITS registers both specify entry points by the heading', () => {
+  const byFile = Object.fromEntries(LOCAL_EDITS.map((e) => [e.file, e.marker]));
+  for (const file of SPECIFY_ENTRY_POINTS) assert.equal(byFile[file], PICKUP_MARKER, `${file} is not registered by the heading`);
+  const [skill] = SPECIFY_ENTRY_POINTS;
+  const upstream = '## Outline\n\nGiven that feature description, do this:\n';
+  const root = fixture({ manifest: { [skill]: sha(upstream) }, files: { [skill]: '## Outline\n\nrewritten without the rule\n' } });
+  const r = checkSpeckitOverrides({ root, localEdits: LOCAL_EDITS.filter((e) => e.file === skill), projectOwned: [] });
+  assert.deepEqual(codes(r), ['local-edit-reverted']);
+  assert.match(r.failures[0].message, /speckit-specify/);
+});
