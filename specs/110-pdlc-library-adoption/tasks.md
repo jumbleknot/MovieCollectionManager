@@ -112,7 +112,7 @@ description: "Task list for feature 110: in step with pdlc 0.2.10's shared files
 
 ### Tests for User Story 2
 
-- [ ] T008 [US2] Create `scripts/__tests__/stage-completion.test.mjs`, which drives `moveProposalStageResumable` over an
+- [x] T008 [US2] Create `scripts/__tests__/stage-completion.test.mjs`, which drives `moveProposalStageResumable` over an
   in-memory fake port. The port records its writes and can fail a named write once. Cases, as rows of data-model.md
   *StageMove*:
   - `moved`: writes comment, remove, add;
@@ -126,7 +126,7 @@ description: "Task list for feature 110: in step with pdlc 0.2.10's shared files
   - Put a `// FR-004–FR-007, SC-004` comment on the tests.
   - **Scenarios covered**: US2-AC1 to US2-AC6
   - **Verify RED**: `node --test scripts/__tests__/stage-completion.test.mjs` → expected: fails to load — `Cannot find module '…/scripts/lib/stage-completion.mjs'`.
-- [ ] T009 [US2] Add to `scripts/__tests__/backlog-stage.test.mjs`:
+- [x] T009 [US2] Add to `scripts/__tests__/backlog-stage.test.mjs`:
   1. **A refusal row**, `a repository missing the target stage label`. `stageForge` gains an optional `labelIds`
      override, and the row's forge omits `status/spec-in-progress`. Expect exit 2, `writes` `[]`, and
      `nothing was written` (FR-006).
@@ -140,12 +140,12 @@ description: "Task list for feature 110: in step with pdlc 0.2.10's shared files
 
 ### Implementation for User Story 2
 
-- [ ] T010 [US2] Create `scripts/lib/stage-completion.mjs` per [contracts/adapters.md §2](contracts/adapters.md) and
+- [x] T010 [US2] Create `scripts/lib/stage-completion.mjs` per [contracts/adapters.md §2](contracts/adapters.md) and
   research R2. It imports only `./proposal-stage.mjs` and `./stage-trailer.mjs`, memoises `getIssue`/`listComments`,
   and re-exports `ProposalStageRefusal`. Its header comment says why it exists (BELAY #124 item 4) and when to delete
   it.
   - **Verify GREEN** (T008): `node --test scripts/__tests__/stage-completion.test.mjs` → expected: 0 failures.
-- [ ] T011 [US2] In `scripts/backlog.mjs`:
+- [x] T011 [US2] In `scripts/backlog.mjs`:
   - **The port**: add `forgePort(connectFn)` with a lazy connection (contracts §1).
   - **`stage`**: `normalizeSpecDir` → `checkStageRequest` → the `spec.md` check → `moveProposalStageResumable`.
     Map `ProposalStageRefusal` to `BacklogError(message, EXIT.usage)`, and keep the three output lines and `--json`.
@@ -154,6 +154,12 @@ description: "Task list for feature 110: in step with pdlc 0.2.10's shared files
   - **Clean-up**: drop the imports that become unused. Re-point the comments at lines 69, 958 and 1022 to "BELAY
     pdlc 0.2.10 libraries (`scripts/lib/proposal-stage.mjs`, …)".
   - **Verify GREEN** (T009, and T008 still green): `node --test scripts/__tests__/backlog-stage.test.mjs scripts/__tests__/stage-completion.test.mjs scripts/__tests__/backlog.test.mjs` → expected: 0 failures. Both existing interrupted-move tests pass unchanged.
+
+- **Result (2026-11-30)**:
+  - T008 RED: `ERR_MODULE_NOT_FOUND` for `stage-completion.mjs`.
+  - T009 RED: 2 failing (the missing-label row wrote a comment; the baseline body had `(`), and the no-token test passed.
+  - GREEN: `stage-completion` 9 of 9. `backlog-stage` + `stage-completion` + `backlog` give 137 tests, 137 pass, 0 skipped. Both existing interrupted-move tests are unchanged.
+  - `scripts/backlog.mjs` no longer imports `checkTransition`, `stageFromLabels`, `renderTrailer` or `findProposalNumbers`.
 
 **Checkpoint**: proposal moves and counts run on the shared code. MCM's extra behaviour is in one small file.
 
