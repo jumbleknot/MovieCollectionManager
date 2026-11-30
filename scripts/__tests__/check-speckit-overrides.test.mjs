@@ -637,3 +637,29 @@ test('extension edit: --selftest detects extension-edit-lost', () => {
   assert.equal(rc, 0, out);
   assert.match(out, /extension-edit-lost/);
 });
+
+// ── Feature 109: a proposal pick-up puts only `Proposal #<n>: <title>` on the spec's Input line ───────────────────────
+//
+// Both specify entry points carry one paragraph saying so (specs/109-proposal-input-line/contracts/input-line.md), as
+// Claude Desktop's pdlc 0.2.8 already does. The three phrases below are copied from that contract: a wording change
+// updates the contract, both files and this test together.
+
+const PICKUP_MARKER = '**Proposal pick-up: the Input line names the proposal only';
+const SPECIFY_ENTRY_POINTS = ['.claude/skills/speckit-specify/SKILL.md', '.github/agents/speckit.specify.agent.md'];
+const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+
+// FR-001–FR-004
+test('proposal pick-up: both specify entry points carry the rule under its heading', () => {
+  for (const file of SPECIFY_ENTRY_POINTS) {
+    const text = readFileSync(join(REPO_ROOT, file), 'utf8');
+    const outline = text.indexOf('## Outline');
+    const at = text.indexOf(PICKUP_MARKER);
+    const steps = text.indexOf('Given that feature description, do this:');
+    assert.ok(at !== -1, `heading not found in ${file}`);
+    assert.ok(outline !== -1 && outline < at && at < steps, `${file}: the rule must sit in ## Outline, before the steps`);
+    const paragraph = text.slice(at, text.indexOf('\n\n', at));
+    for (const phrase of ['first line alone', 'never goes into the spec file', 'Any other description fills the Input line as written']) {
+      assert.ok(paragraph.includes(phrase), `${file}: the rule does not say "${phrase}"`);
+    }
+  }
+});
