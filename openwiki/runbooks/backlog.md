@@ -3,10 +3,10 @@ type: Runbook
 title: The agent-driven backlog (Forgejo Issues)
 description: How the MCM backlog lives in the repository's own Forgejo tracker and is worked by the coding assistant through scripts/backlog.mjs — the credential bounded server-side by its scope (issues only) and, for this tool, by a client-side guard on which repository it writes, the measured API traps that make a filter fail open, and why a present status/blocked label wins over the dependency graph.
 resource: docs/runbooks/backlog.md
-resource-sha256: e19545490e8d39ff9a01239030a7ff9709d07b5e861ab05d342f2174f1700216
+resource-sha256: 53aed3517c46b707e8e15ad56af30e1ac3539065f9b6fbcf6408839dc26f864a
 tags: [backlog, forgejo, issues, tooling, runbook]
 generated: { by: "openwiki/0.9.0", at: "2026-11-14T15:19:42.527Z" }
-timestamp: 2026-11-29T22:28:44.743Z
+timestamp: 2026-11-30T11:54:43.102Z
 ---
 
 # The agent-driven backlog (Forgejo Issues)
@@ -62,8 +62,9 @@ flowchart TD
 ```
 
 Ready-work selection: the label is a pre-filter that wins when it is present, and the dependency graph is
-consulted only for the items that survive it. A ready proposal is listed with its `/speckit-specify` pick-up line,
-and a ready-to-plan one with the branch and spec from its latest stage trailer; for a backlog with no proposals the
+consulted only for the items that survive it. A ready proposal is listed with its `/speckit-specify` pick-up line
+(run with the proposal's body; only `Proposal #<n>: <title>` becomes the spec's Input line, and the body stays on the
+proposal), and a ready-to-plan one with the branch and spec from its latest stage trailer; for a backlog with no proposals the
 rows are exactly what they were before feature 108.
 
 ## Gotchas

@@ -82,6 +82,16 @@ export const LOCAL_EDITS = [
     marker: '.specify/templates/overrides/tasks-template.md',
     why: 'points the Copilot tasks agent at the tasks-template override and makes tests required; upstream reads the core template and says tests are optional (item #1031)',
   },
+  {
+    file: '.claude/skills/speckit-specify/SKILL.md',
+    marker: '**Proposal pick-up: the Input line names the proposal only',
+    why: 'a proposal pick-up puts only `Proposal #<n>: <title>` on the spec\'s Input line, so the body is not copied into the spec, as Claude Desktop\'s pdlc 0.2.8 does (feature 109)',
+  },
+  {
+    file: '.github/agents/speckit.specify.agent.md',
+    marker: '**Proposal pick-up: the Input line names the proposal only',
+    why: 'the same Input-line rule for Copilot\'s specify agent (feature 109)',
+  },
 ];
 
 /**
