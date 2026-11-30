@@ -266,6 +266,7 @@ description: "Task list for feature 110: in step with pdlc 0.2.10's shared files
   - **Done when**: `--stale` prints nothing, and `node scripts/check-openwiki-okf.mjs` and `node scripts/check-openwiki-governance.mjs` pass.
 - [ ] T028 **Close-out re-search**: re-run T001's searches. Confirm:
   - `featureNumberOf` has 0 hits;
+  - `scripts/backlog.mjs` no longer calls `checkTransition`, `stageFromLabels`, `renderTrailer` or `findProposalNumbers` itself (SC-005);
   - every hit routed to T004, T011, T016–T019 and T023–T026 now reads correctly;
   - every "no change" hit is still true.
   - Record the result here.
@@ -273,7 +274,8 @@ description: "Task list for feature 110: in step with pdlc 0.2.10's shared files
   - `node --test scripts/__tests__/*.test.mjs`: note the known `check-pnpm-version` failure and the
     `cc-usage-findings` failure under load, as on `main`;
   - every `node scripts/check-*.mjs` command guardrails runs, with their `--selftest`s;
-  - `pdlc-library-files.guard.test.mjs` 2 of 2.
+  - `pdlc-library-files.guard.test.mjs` 2 of 2;
+  - web E2E regression (final validation checklist): record it as not applicable. No app, BFF or service code changes, which is how 109 was handled.
 - [ ] T030 **Open the PR** from a real branch: run `git push origin HEAD:110-pdlc-library-adoption`, then `node scripts/forge-pr.mjs open`. This spec is not from a proposal, so the title takes no suffix. Tick this task in the branch's LAST commit. The PR description and closing comment carry the sha and the CI evidence.
 - [ ] T031 (after merge) The operator runs pdlc `check_setup` against MCM from Claude Desktop (pdlc 0.2.10), and checks that `contract_files` lists all nine `in_step` (SC-001; MCM's T081). Then report the result, the warnings, and whether #116 items 1 and 2 show up end to end, on BELAY #124. Posting outside this repository needs the user's go-ahead.
 

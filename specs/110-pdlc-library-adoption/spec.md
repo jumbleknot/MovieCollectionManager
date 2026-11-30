@@ -40,7 +40,7 @@ It also gains BELAY's fix: a repository missing a stage label is refused before 
 
 **Why this priority**: The shared code is the point of BELAY 021. It means MCM stops carrying its own copy of the same logic. Without it, MCM's copy drifts from BELAY's.
 
-**Independent Test**: Run the existing stage and record-tests tests unchanged: all pass. Run new tests for the missing-label refusal and for both interrupted-move cases.
+**Independent Test**: Run the existing stage and record-tests tests, unchanged apart from the changes named in FR-013: all pass. Run new tests for the missing-label refusal and for both interrupted-move cases.
 
 **Acceptance Scenarios**:
 
@@ -65,7 +65,7 @@ For MCM's branches the answer is the same as today. Title markers are matched ig
 
 **Why this priority**: The behaviour barely changes for MCM. The value is one shared rule, and case-insensitive markers that agree with BELAY's tooling.
 
-**Independent Test**: Run the existing close-on-merge and feature-dir tests unchanged: all pass. Run new tests for exact-name precedence, the ambiguous case, `[full feature]` in lower case with trailing spaces, and the unmarked title.
+**Independent Test**: Run the existing close-on-merge and feature-dir tests, unchanged apart from the changes named in FR-013: all pass. Run new tests for exact-name precedence, the ambiguous case, `[full feature]` in lower case with trailing spaces, and the unmarked title.
 
 **Acceptance Scenarios**:
 
@@ -97,7 +97,7 @@ Feature 109 added a paragraph to both specify entry points that names the spec t
 - **BELAY changes a shared file after this feature.** The local check and the setup check both report it out of step. The fix is a byte-for-byte copy in an MCM change, never an edit of MCM's copy.
 - **A shared file saved with Windows line endings.** It still counts as in step, because line endings are normalised before comparison, as BELAY's check does.
 - **An interrupted move where someone has since changed the stage by hand.** The latest trailer no longer matches the labels in a way MCM can finish. The move follows the normal path and is refused or allowed as today. It is never "completed" into a state the trailer doesn't name.
-- **Branch `chore/1129-x`** (an item branch, four digits). No spec folder matches, so close-on-merge does nothing and the hook refuses, as today.
+- **Branch `chore/1129-x`** (an item branch, four digits). No spec folder matches, so close-on-merge does nothing, and the hook falls back to `.specify/feature.json`, refusing if that names no existing spec, as today.
 - **A title ending `[Partial Feature]` in any case.** Partly merged, as today.
 
 ## Requirements *(mandatory)*
@@ -112,7 +112,7 @@ Feature 109 added a paragraph to both specify entry points that names the spec t
 - **FR-006**: A repository missing a stage label MUST be refused before any write.
 - **FR-007**: Refusals MUST exit with MCM's usage code, and forge failures MUST keep their existing exit codes.
 - **FR-008**: Recording test counts MUST go through BELAY's shared count code to decide whether and where to post. The total and the counts by kind MUST still be printed before any forge call. The posted comment uses BELAY's wording.
-- **FR-009**: Close-on-merge and the before-plan hook MUST find a branch's spec with BELAY's shared rule. An ambiguous match writes nothing on merge, and refuses before planning.
+- **FR-009**: Close-on-merge, the before-plan hook and the PR-opening refusal MUST find a branch's spec with BELAY's shared rule. An ambiguous match writes nothing on merge, and refuses before planning.
 - **FR-010**: Title markers MUST be matched ignoring letter case and trailing whitespace, only at the end of the title, in both close-on-merge and the PR-opening refusal.
 - **FR-011**: A merged title with no marker MUST still produce one "partly merged" comment and leave the proposal open at its stage (MCM's rule, kept on purpose).
 - **FR-012**: The partly merged comment's own marker MUST stay as it is, unless BELAY confirms that its tooling reads BELAY's marker name.
