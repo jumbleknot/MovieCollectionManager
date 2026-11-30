@@ -77,6 +77,21 @@ For MCM's branches the answer is the same as today. Title markers are matched ig
 
 ---
 
+### User Story 4 - The proposal pick-up rule reads correctly when the skill loads (Priority: P4)
+
+Feature 109 added a paragraph to both specify entry points that names the spec template's placeholder literally. Claude Code replaces every literal placeholder in a skill with the whole description when the skill loads. So in the loaded skill, the rule's key sentence contains the full description where the placeholder's name should be, and reads as nonsense. The rule is reworded to name the template's **Input** line without writing the placeholder, so it reads the same whether or not the loader substitutes.
+
+**Why this priority**: The probe in feature 109 still produced the right Input line, so nothing is broken today. But a garbled rule is one a model may not follow next time.
+
+**Independent Test**: Search both entry points' pick-up paragraphs for the literal placeholder: none is found. The Spec Kit gate still finds both paragraphs by their heading.
+
+**Acceptance Scenarios**:
+
+1. **Given** the specify skill as Claude Code loads it with a long description, **When** the pick-up paragraph is read, **Then** it names the Input line and does not contain the description.
+2. **Given** either entry point, **When** the Spec Kit gate runs, **Then** both pick-up paragraphs are still found by their heading and the gate passes.
+
+---
+
 ### Edge Cases
 
 - **BELAY changes a shared file after this feature.** The local check and the setup check both report it out of step. The fix is a byte-for-byte copy in an MCM change, never an edit of MCM's copy.
@@ -103,6 +118,7 @@ For MCM's branches the answer is the same as today. Title markers are matched ig
 - **FR-012**: The partly merged comment's own marker MUST stay as it is, unless BELAY confirms that its tooling reads BELAY's marker name.
 - **FR-013**: Existing tests for stage, record-tests, close-on-merge and the before-plan hook MUST pass. A test may change only where this spec changes the behaviour it asserts: the posted count wording, marker case, and the missing-label refusal. Each such change MUST be named in the tasks.
 - **FR-014**: The documents that describe these behaviours, and the wiki pages derived from them, MUST be updated in the same change.
+- **FR-015**: The proposal pick-up paragraph in both specify entry points MUST NOT contain the literal template placeholder. It keeps its heading, its meaning, and its registration as a local edit. Spec Kit's own sentences that mention the placeholder are not changed.
 
 ### Key Entities
 
@@ -120,6 +136,7 @@ For MCM's branches the answer is the same as today. Title markers are matched ig
 - **SC-003**: Every existing stage, record-tests, close-on-merge and before-plan test passes, apart from the named changes in FR-013.
 - **SC-004**: Both interrupted-move cases finish with exactly one stage comment on the proposal.
 - **SC-005**: Lines of MCM-maintained logic that duplicate BELAY's stage, count and spec-lookup decisions go to zero. MCM keeps only the wrappers: access, the interrupted-move completion, output and exit codes.
+- **SC-006**: 0 literal placeholders in either pick-up paragraph, and the Spec Kit gate still reports 5 registered local edits.
 
 ## Assumptions
 
@@ -130,4 +147,5 @@ For MCM's branches the answer is the same as today. Title markers are matched ig
 - **Spec lookup.** MCM's feature folders use three-digit numbers. BELAY's rule accepts three or more digits, or a timestamp. No current MCM folder or branch gives a different answer under it.
 - **Unmarked titles.** The user decided on 2026-11-30 that an unmarked title stays partial. BELAY has been told that MCM differs.
 - **After merge.** The operator runs the setup check with pdlc 0.2.10 installed.
+- **Pick-up wording.** The user added the feature 109 wording fix to this feature on 2026-11-30. Feature 109's own spec set stays as merged; this feature records the change.
 - **No new tooling.** No new dependency, secret, workflow trigger or CI test run is added.

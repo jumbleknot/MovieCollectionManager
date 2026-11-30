@@ -33,3 +33,4 @@
 
 - The subject is the project's own tooling, so the spec names its parts: the setup check, the stage hook, record-tests, close-on-merge, the before-plan hook and the PR-opening refusal. Paths, functions and test code are left to the plan.
 - Both decisions came from the user (2026-11-30): keep MCM's unmarked-title rule, and adopt BELAY's count-comment wording.
+- User Story 4 (the 109 pick-up wording fix) was added at the user's request on 2026-11-30, after the first checklist pass. The checklist was re-run, and 16 of 16 items still pass.
