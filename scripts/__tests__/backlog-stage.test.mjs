@@ -232,9 +232,11 @@ describe('record-tests', () => {
       assert.equal(r.code, 0, r.out);
       assert.match(r.out.split('\n')[0], new RegExp(`^test declarations at ${repo.head.slice(0, 7)}: 3 \\(`));
       assert.deepEqual(r.writes.map((w) => `${w.method} ${w.path.replace(/^\/repos\/[^/]+\/[^/]+/, '')}`), ['POST /issues/42/comments']);
-      // FR-013 named change (feature 110): BELAY's wording (proposal-test-count.mjs); the counts by kind stay in the
-      // printed line above and in the closing comment.
-      assert.match(f.state.comments.at(-1).body, new RegExp(`^Test baseline at ${repo.head.slice(0, 7)} on branch \`108-x\`: 3 test declarations\\.$`));
+      // FR-008 named change (feature 111): BELAY's sentence, then the counts by kind as the library's `detail` paragraph,
+      // the same breakdown as the printed first line.
+      const kinds = /\(([^)]*)\)$/.exec(r.out.split('\n')[0])[1];
+      assert.equal(f.state.comments.at(-1).body,
+        `Test baseline at ${repo.head.slice(0, 7)} on branch \`108-x\`: 3 test declarations.\n\nTests by kind: ${kinds}; counted by \`scripts/count-repo-metrics.mjs\`.`);
     } finally { repo.cleanup(); }
   });
 
@@ -246,6 +248,8 @@ describe('record-tests', () => {
       assert.equal(r.code, 0, r.out);
       assert.match(r.out, /test declarations at the merge base [0-9a-f]{7} with origin\/main: 2 \(\+1\)/);
       assert.match(f.state.comments.at(-1).body, /: 3 test declarations \(\+1 since the merge base [0-9a-f]{7}/);
+      // FR-008 (feature 111): the counts by kind end the close-out comment too.
+      assert.match(f.state.comments.at(-1).body, /\.\n\nTests by kind: [^\n]+; counted by `scripts\/count-repo-metrics\.mjs`\.$/);
     } finally { repo.cleanup(); }
   });
 

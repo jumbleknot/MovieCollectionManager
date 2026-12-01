@@ -158,15 +158,16 @@ that merge, from its own run; no test is re-run for it.
 
 **Counts on the proposal.** For a spec from a proposal, `tasks.md` carries two count tasks (`record-tests --point
 baseline` and `--point close-out`), which print the test declarations by kind before any forge call and comment the
-total (at close-out, with the change since the merge base) on the proposal, in BELAY's wording. The counts by kind
-appear in the printed line and in the closing comment. Not from a proposal, two proposals, or not an open proposal:
+total (at close-out, with the change since the merge base) on the proposal, in BELAY's wording, ending with a
+paragraph of the counts by kind (the same breakdown as the printed line). Not from a proposal, two proposals, or not an open proposal:
 nothing is posted, exit 0, and no token is needed. A forge failure keeps exit 3, 4 or 5, and the task records it.
 
 **Shared code.** `stage` and `record-tests` make their decisions with BELAY pdlc's shared libraries
 (`scripts/lib/proposal-stage.mjs`, `scripts/lib/proposal-test-count.mjs`, copied unchanged; see
-`scripts/__tests__/fixtures/pdlc-contract/SOURCE.md`). MCM adds one thing, in `scripts/lib/stage-completion.mjs`: a
-re-run after a move stopped between its comment and its label swap finishes the swap without a second comment. A
-repository missing a stage label is refused before anything is written.
+`scripts/__tests__/fixtures/pdlc-contract/SOURCE.md`; pdlc 0.2.11). A re-run after a move stopped between its comment
+and its label swap finishes the swap without a second comment, when the latest stage trailer names the same stage,
+branch and spec folder. A repository missing a stage label is refused before anything is written. MCM adds only the
+forge port, the output and the counting.
 
 ## Operating notes
 

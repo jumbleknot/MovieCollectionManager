@@ -1,7 +1,8 @@
 # Source of the shared pdlc files
 
 MCM shares these files with BELAY (`jumbleknot/belay` on this forge). They are copied unchanged from BELAY at commit
-`2c6082e2` (pdlc 0.2.10, BELAY features 020–022; MCM feature 110).
+`c39bcba` (pdlc 0.2.11, BELAY feature 023; MCM feature 111). Of the nine shared files, only `proposal-stage.mjs` and
+`proposal-test-count.mjs` changed since `2c6082e2` (pdlc 0.2.10, MCM feature 110).
 
 **In this folder:**
 
@@ -12,7 +13,7 @@ MCM shares these files with BELAY (`jumbleknot/belay` on this forge). They are c
 | `library-files.json` | `mcp-servers/pdlc/contract/library-files.json` |
 
 `proposal.yaml` and `proposal-labels.json` were first copied at `cdaf325` (MCM feature 108). They are unchanged at
-`2c6082e2`.
+`c39bcba`.
 
 **The nine files on `library-files.json`.** They are at the same paths in both repositories:
 
@@ -32,8 +33,8 @@ grammar, the transition table, and the shared libraries. What depends on them in
 ## Keeping in step
 
 **Never edit a shared file here, not even to add a comment.** One changed byte puts it out of step with BELAY. Its
-provenance lives only in this file. MCM's own behaviour lives in MCM's files, for example
-`scripts/lib/stage-completion.mjs` around `proposal-stage.mjs`.
+provenance lives only in this file. MCM's own behaviour lives in MCM's files, for example the forge port, the output
+and the counting in `scripts/backlog.mjs` around `proposal-stage.mjs` and `proposal-test-count.mjs`.
 
 When BELAY changes any of these files, `check_setup` reports this repository's copy as `out_of_step`, and
 `pdlc-library-files.guard.test.mjs` names the file. To update, in one pull request here:

@@ -22,11 +22,11 @@
     },
     {
       "path": "scripts/lib/proposal-stage.mjs",
-      "sha256": "2951bfd97f8767bb81cfcd6380d9001a13533843a4c0a3f63637dd9cc1ed690b"
+      "sha256": "0ae8f3b001708841bc5377c368513a9d352591483cc77a2a84c5e3a98d803f1b"
     },
     {
       "path": "scripts/lib/proposal-test-count.mjs",
-      "sha256": "7f0174758114213aabbc5f4fefaf659a3fb983da5f474df8729753f77357899e"
+      "sha256": "f1603c7ac4d3d231056c68485feaf5c262a82206035164637b01a8f18fdd1d3e"
     },
     {
       "path": "scripts/lib/spec-for-branch.mjs",
