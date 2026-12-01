@@ -37,9 +37,9 @@ description: "Task list for feature 111: in step with pdlc 0.2.11, with MCM's st
 
 **Independent Test**: the list guard passes against the list at `c39bcba`.
 
-- [ ] T003 [US1] Replace `scripts/__tests__/fixtures/pdlc-contract/library-files.json` with BELAY's list at `c39bcba` (test data first).
+- [ ] T003 [US1] (FR-001, FR-002) Replace `scripts/__tests__/fixtures/pdlc-contract/library-files.json` with BELAY's list at `c39bcba` (test data first).
   - **Verify RED**: `node --test scripts/__tests__/pdlc-library-files.guard.test.mjs` → expected: 1 failing, listing `differs scripts/lib/proposal-stage.mjs` and `differs scripts/lib/proposal-test-count.mjs`.
-- [ ] T004 [US1] Make the files and notes match `c39bcba`:
+- [ ] T004 [US1] (FR-001) Make the files and notes match `c39bcba`:
   - copy the two libraries from T002 byte for byte;
   - `SOURCE.md`: move the commit to `c39bcba` (pdlc 0.2.11, BELAY feature 023; only these two changed). The example of MCM's own file becomes the port in `scripts/backlog.mjs`;
   - `pdlc-library-files.guard.test.mjs`: header and the count message say 0.2.11, with no wrapper named.
@@ -54,7 +54,7 @@ description: "Task list for feature 111: in step with pdlc 0.2.11, with MCM's st
 
 **Independent Test**: `backlog-stage.test.mjs` passes unchanged, and `scripts/lib/stage-completion.mjs` is gone.
 
-- [ ] T005 [US2] Create `scripts/__tests__/proposal-stage.test.mjs` from `stage-completion.test.mjs`. It uses the same in-memory port and the same nine cases, now calling `moveProposalStage` from `../lib/proposal-stage.mjs`.
+- [ ] T005 [US2] Run its RED before T004 copies the new library. Create `scripts/__tests__/proposal-stage.test.mjs` from `stage-completion.test.mjs`. It uses the same in-memory port and the same nine cases, now calling `moveProposalStage` from `../lib/proposal-stage.mjs`.
   - **Named FR-008 change**: case A and case B expect `{ status: 'resumed', from: 'ready' | null }` instead of `completed`.
   - **Add** the spec-folder case (US2-AC4): our stage and branch but another spec folder in the trailer. With the old label still present, a comment is posted (a fresh move). With no stage label, the move is refused with `stage_ambiguous`.
   - **Delete** `scripts/__tests__/stage-completion.test.mjs`. Put a `// FR-003, FR-005` comment on the file.
@@ -63,7 +63,7 @@ description: "Task list for feature 111: in step with pdlc 0.2.11, with MCM's st
   - **Verify GREEN** (with T004's library): `node --test scripts/__tests__/proposal-stage.test.mjs` → 0 failures.
 - [ ] T006 [US2] Delete `scripts/lib/stage-completion.mjs`.
   - **Verify RED**: `node --test scripts/__tests__/backlog-stage.test.mjs` → expected: fails to load, because `backlog.mjs` still imports the deleted file.
-- [ ] T007 [US2] `scripts/backlog.mjs` `stage`:
+- [ ] T007 [US2] (FR-003, FR-004) `scripts/backlog.mjs` `stage`:
   - import `moveProposalStage` and `ProposalStageRefusal` from `./lib/proposal-stage.mjs`;
   - call it with `forgePort(...)`;
   - map `resumed` to the existing `move to <stage> completed (the stage comment was already posted)` text and `--json` status;
@@ -79,7 +79,7 @@ description: "Task list for feature 111: in step with pdlc 0.2.11, with MCM's st
   - In the close-out test, assert that the body ends with the same kind of paragraph.
   - **Scenarios covered**: US3-AC1, US3-AC2 (AC3 is the existing no-token test)
   - **Verify RED**: `node --test --test-name-pattern "baseline: prints|close-out: also" scripts/__tests__/backlog-stage.test.mjs` → expected: 2 failing — no detail paragraph.
-- [ ] T009 [US3] `scripts/backlog.mjs` `record-tests`: pass ``detail: `Tests by kind: ${byKind(at)}; counted by \`scripts/count-repo-metrics.mjs\`.` `` to `postTestCount`, and update the doc comment.
+- [ ] T009 [US3] (FR-006) `scripts/backlog.mjs` `record-tests`: pass ``detail: `Tests by kind: ${byKind(at)}; counted by \`scripts/count-repo-metrics.mjs\`.` `` to `postTestCount`, and update the doc comment.
   - **Verify GREEN**: `node --test scripts/__tests__/backlog-stage.test.mjs` → 0 failures.
 
 ---
@@ -95,13 +95,13 @@ description: "Task list for feature 111: in step with pdlc 0.2.11, with MCM's st
 
 ## Phase 7: Polish & Cross-Cutting Concerns
 
-- [ ] T012 [P] `docs/runbooks/backlog.md`:
+- [ ] T012 [P] (FR-009) `docs/runbooks/backlog.md`:
   - **"Counts on the proposal"**: the posted comment ends with the counts by kind.
   - **"Shared code"**: the library itself finishes an interrupted move, and MCM adds nothing to it.
   - **Done when**: `stage-completion` has no hit in `docs/`.
-- [ ] T013 [P] `docs/runbooks/spec-kit.md` row 8: add one sentence. `pdlc_numbering_patched: true` in `.specify/extensions/git/git-config.yml` declares the patch to pdlc 0.2.11's `check_setup`. A reinstall re-copies that file, and `pdlc-library-files.guard.test.mjs` fails if the key is lost.
+- [ ] T013 [P] (FR-009) `docs/runbooks/spec-kit.md` row 8: add one sentence. `pdlc_numbering_patched: true` in `.specify/extensions/git/git-config.yml` declares the patch to pdlc 0.2.11's `check_setup`. A reinstall re-copies that file, and `pdlc-library-files.guard.test.mjs` fails if the key is lost.
   - **Done when**: the gate is still green.
-- [ ] T014 `node scripts/wiki-refresh.mjs --stale`, then `--diff`, edit and `--record` each listed page (expected: `openwiki/runbooks/backlog.md`, `openwiki/runbooks/spec-kit.md`).
+- [ ] T014 (FR-009) `node scripts/wiki-refresh.mjs --stale`, then `--diff`, edit and `--record` each listed page (expected: `openwiki/runbooks/backlog.md`, `openwiki/runbooks/spec-kit.md`).
   - **Done when**: `--stale` prints nothing, and `okf` and `governance` pass.
 - [ ] T015 **Close-out re-search**: re-run T001's searches, and record the result here.
   - **Done when**: `stage-completion` and `moveProposalStageResumable` have 0 hits outside `specs/`, and `2c6082e2` appears only in `SOURCE.md`'s history line, if at all.
