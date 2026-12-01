@@ -3,10 +3,10 @@ type: Runbook
 title: The agent-driven backlog (Forgejo Issues)
 description: How the MCM backlog lives in the repository's own Forgejo tracker and is worked by the coding assistant through scripts/backlog.mjs — the credential bounded server-side by its scope (issues only) and, for this tool, by a client-side guard on which repository it writes, the measured API traps that make a filter fail open, and why a present status/blocked label wins over the dependency graph.
 resource: docs/runbooks/backlog.md
-resource-sha256: 3c6a91c74310e8ebf047f54b0db502a323fc1e20aa39afa3145467e8da602cf2
+resource-sha256: 4d9ec8d10c2416d1ce0307a698fdff4baf962f1411988518f9dcc5b3921953e5
 tags: [backlog, forgejo, issues, tooling, runbook]
 generated: { by: "openwiki/0.9.0", at: "2026-11-14T15:19:42.527Z" }
-timestamp: 2026-11-30T22:47:41.611Z
+timestamp: 2026-12-01T00:04:40.950Z
 ---
 
 # The agent-driven backlog (Forgejo Issues)
@@ -123,9 +123,9 @@ rows are exactly what they were before feature 108.
   BELAY's `pdlc` tool, and the six proposal labels and the proposal form are its master contract copied unchanged —
   except `status/bot-managed`, which keeps MCM's own colour and description.
 - **`stage` and `record-tests` decide with BELAY's shared libraries, copied unchanged** (`proposal-stage.mjs`,
-  `proposal-test-count.mjs`); MCM's only addition, finishing an interrupted move without a second comment, lives in
-  `scripts/lib/stage-completion.mjs`. The posted count comment carries the total only; the counts by kind are printed
-  and appear in the closing comment.
+  `proposal-test-count.mjs`; pdlc 0.2.11), which also finish a move interrupted between its comment and its label swap
+  without a second comment; MCM adds only the forge port, the output and the counting. The posted count comment ends
+  with the counts by kind, the same breakdown as the printed line.
 - **A page caps at 50 rows** (default 30), and totals come from `x-total-count`, never from the row count.
 - **`ready` answers from at most one page of open items, and says so when it did.** Without that notice the
   genuinely highest-priority item could lie outside the window — and "what should I work on next" is

@@ -26,9 +26,8 @@ import { redactForPublication } from './ci-digest-redact.mjs';
 import { forgeEndpoint, stripControlChars } from './ci-status.mjs';
 import { countTestDeclarations } from './count-repo-metrics.mjs';
 import { join } from 'node:path';
-import { checkStageRequest } from './lib/proposal-stage.mjs';
+import { checkStageRequest, moveProposalStage, ProposalStageRefusal } from './lib/proposal-stage.mjs';
 import { postTestCount } from './lib/proposal-test-count.mjs';
-import { moveProposalStageResumable, ProposalStageRefusal } from './lib/stage-completion.mjs';
 import { STAGE_LABELS, readTrailers } from './lib/stage-trailer.mjs';
 
 /** Exit codes, so a caller (or CI) can branch without parsing prose. */
@@ -973,8 +972,8 @@ const COMMANDS = {
 
   /**
    * Move a proposal to `spec-in-progress` (after /speckit-specify) or `in-engineering` (after /speckit-plan). Every
-   * decision is BELAY pdlc 0.2.10's shared library (`scripts/lib/proposal-stage.mjs`, through stage-completion.mjs,
-   * which adds MCM's completion of a move interrupted after its comment; feature 110, contracts/adapters.md). This verb
+   * decision is BELAY pdlc 0.2.11's shared library (`scripts/lib/proposal-stage.mjs`), which also finishes a move
+   * interrupted after its comment without a second comment (`resumed`; BELAY feature 023, MCM features 110, 111). This verb
    * keeps access (connect: the token and the origin-repository guard), the working-tree check, output and exit codes:
    * a refusal is exit 2 with "nothing was written", a forge failure keeps 3, 4 or 5.
    */
@@ -989,12 +988,12 @@ const COMMANDS = {
     }
     let result;
     try {
-      result = await moveProposalStageResumable(forgePort(() => connect({ write: true, intendedRepo: opts.repo })), { number: n, target, branch: opts.branch, spec });
+      result = await moveProposalStage(forgePort(() => connect({ write: true, intendedRepo: opts.repo })), { number: n, target, branch: opts.branch, spec });
     } catch (e) { throw refused(e); }
     const status = {
       moved: `moved to ${target}`,
       already: `already ${target}`,
-      completed: `move to ${target} completed (the stage comment was already posted)`,
+      resumed: `move to ${target} completed (the stage comment was already posted)`,
     }[result.status];
     emit(opts.json
       ? JSON.stringify({ number: n, stage: target, branch: opts.branch, spec: `${spec}/`, status })
@@ -1005,8 +1004,9 @@ const COMMANDS = {
    * The tasks template's two count tasks (feature 108): count the test declarations at the committed HEAD (and, at
    * close-out, at the merge base with origin/main, so tests other merges added are not counted) with
    * count-repo-metrics.mjs, and print them, by kind, in EVERY case before any forge call. Whether and where to comment,
-   * and the comment's wording, are BELAY pdlc 0.2.10's shared library (`scripts/lib/proposal-test-count.mjs`; feature
-   * 110). No marker, two, or an issue that is not an open proposal: it says why, posts nothing, exits 0, and needs no
+   * and the comment's wording, are BELAY pdlc 0.2.11's shared library (`scripts/lib/proposal-test-count.mjs`; feature
+   * 110); the counts by kind end the comment as the library's `detail` paragraph (feature 111). No marker, two, or an
+   * issue that is not an open proposal: it says why, posts nothing, exits 0, and needs no
    * token (the port connects lazily). A forge failure keeps its exit code (3, 4, 5): the template task records it and
    * implementation continues. Never touches a label.
    */
@@ -1036,6 +1036,7 @@ const COMMANDS = {
     if (!existsSync(specFile)) return void emit(`${specFile} does not exist in this working tree; nothing posted`);
     const result = await postTestCount(forgePort(() => connect({ write: true, intendedRepo: opts.repo })), {
       specText: readFileSync(specFile, 'utf8'), point: opts.point, head, branch, count: at.total, base, delta,
+      detail: `Tests by kind: ${byKind(at)}; counted by \`scripts/count-repo-metrics.mjs\`.`,
     });
     emit(result.skipped ? `${result.skipped}; nothing posted` : `posted on proposal #${result.posted}`);
   },

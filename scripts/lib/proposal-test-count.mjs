@@ -12,15 +12,20 @@ import { BOT_MANAGED_LABEL, PROPOSAL_LABEL } from './proposal-stage.mjs';
 const short = (sha) => String(sha).slice(0, 7);
 const signed = (d) => `${d >= 0 ? '+' : ''}${d}`;
 
-/** The comment text for `baseline` or `close-out`. */
-export function testCountBody({ point, head, branch, count, base, delta }) {
-  return point === 'baseline'
+/**
+ * The comment text for `baseline` or `close-out`. An optional `detail` (feature 023), for example an adopter's count
+ * per test kind, ends the comment as its own paragraph; blank or absent leaves the text unchanged.
+ */
+export function testCountBody({ point, head, branch, count, base, delta, detail }) {
+  const text = point === 'baseline'
     ? `Test baseline at ${short(head)} on branch \`${branch}\`: ${count} test declarations.`
     : `Test count at ${short(head)} on branch \`${branch}\`: ${count} test declarations (${signed(delta)} since the merge base ${short(base)}).`;
+  const extra = String(detail ?? '').trim();
+  return extra ? `${text}\n\n${extra}` : text;
 }
 
 /** @returns {Promise<{posted: number} | {skipped: string}>} */
-export async function postTestCount(port, { specText, point, head, branch, count, base, delta }) {
+export async function postTestCount(port, { specText, point, head, branch, count, base, delta, detail }) {
   const numbers = findProposalNumbers(String(specText ?? ''));
   if (numbers.length === 0) return { skipped: 'not from a proposal (no Proposal #<n> on the spec\'s Input line)' };
   if (numbers.length > 1) return { skipped: `the spec's Input line names more than one proposal (${numbers.map((x) => `#${x}`).join(', ')})` };
@@ -30,6 +35,6 @@ export async function postTestCount(port, { specText, point, head, branch, count
   if (item?.pull_request || !names.includes(PROPOSAL_LABEL)) return { skipped: `item #${n} is not a proposal` };
   if (names.includes(BOT_MANAGED_LABEL)) return { skipped: `item #${n} is bot-managed` };
   if (item.state !== 'open') return { skipped: `proposal #${n} is not open` };
-  await port.comment(n, testCountBody({ point, head, branch, count, base, delta }));
+  await port.comment(n, testCountBody({ point, head, branch, count, base, delta, detail }));
   return { posted: n };
 }

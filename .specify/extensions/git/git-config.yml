@@ -4,6 +4,12 @@
 # Branch numbering strategy: "sequential" (001, 002, ...) or "timestamp" (YYYYMMDD-HHMMSS)
 branch_numbering: sequential
 
+# MCM (feature 111): declares to BELAY's pdlc (0.2.11+) setup check that this repository's create-new-feature-branch
+# scripts carry MCM's feature 108 edit, so item branches such as chore/1129-x never take a feature number
+# (docs/runbooks/spec-kit.md row 8). check_setup then stops warning numbered_branches_unscoped. A reinstall of the git
+# extension re-copies this file; scripts/__tests__/pdlc-library-files.guard.test.mjs fails if the key is lost.
+pdlc_numbering_patched: true
+
 # Commit message used by `git commit` during repository initialization
 init_commit_message: "[Spec Kit] Initial commit"
 
