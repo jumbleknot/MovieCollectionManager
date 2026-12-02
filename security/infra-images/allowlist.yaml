@@ -420,3 +420,31 @@
 #   now ships brotli-libs 1.2.1-r0 (the fix), and 18-alpine moved to sha256:0115267ab5a5 (Alpine 3.24.4,
 #   PostgreSQL 18.7). That PR's infra-image-scan scans the new digest unsuppressed. CVE-2026-111497 has
 #   no live entry left.
+
+# ── cross-spawn CVE-2026-137199 (GHSA-ghv9-86vm-4v8m) on two unchanged pinned images — TIME-BOXED ──────
+# Command injection when cross-spawn spawns a batch file ON WINDOWS (cross-spawn >=7.0.0 <7.1.0; fix 7.1.0,
+# 6.0.7). Published 2026-11-29, after main's last infra sweep, so every push went red on two images it did
+# not touch (first seen on PR #1176's push run 8898, 2026-12-02). The first-party lockfiles were already
+# floored at 7.1.0 by 2158be7b; these are copies vendored inside third-party images. Operator-approved
+# 2026-12-02 (steve): allowlist in a separate PR rather than hand-bump.
+# MEASURED 2026-12-02, Trivy 0.76.2 (aquasec/trivy image, ghcr trivy-db + java-db), gate criterion
+# `--severity CRITICAL --ignore-unfixed`: each pinned digest has exactly ONE blocking finding, this one.
+# NOT REACHABLE: the vulnerable path is cross-spawn's Windows batch-file escaping; both images are Linux
+# containers, where cross-spawn delegates to child_process.spawn without that code path.
+# KEYED TO THE CURRENT DIGEST, on purpose (same shape as the brotli cohort above): Renovate's bump changes
+# the digest, the new digest is scanned UNSUPPRESSED, and the old entry then matches nothing — the cue to
+# delete it.
+#   langfuse-worker: 4.89.0+ exist (pushed 2026-11-30 → 12-01) but are inside renovate.json's 3-day
+#     minimumReleaseAge, so not hand-bumped here; 4.91.0 measured CLEAN (zero blocking findings) the same
+#     day, so the langfuse group's next window discharges this entry (langfuse + worker move together).
+#   unleash-server: no release newer than 8.3.1 (2026-10-29) exists yet; the entry waits on upstream.
+- image: '^langfuse/langfuse-worker:4\.82\.0@sha256:f06ca02f2dd6'
+  id: 'CVE-2026-137199'
+  justification: 'cross-spawn 7.0.6 (fix 7.1.0) vendored in the Langfuse worker. Windows-only batch-file command injection; the image is a Linux container, so the vulnerable escaping path is not reachable. Measured 2026-12-02 (Trivy 0.76.2, gate criterion): the only blocking finding on this digest. langfuse-worker 4.91.0 measured clean the same day; awaiting the Renovate langfuse-group bump once 4.89+ clears the 3-day minimumReleaseAge. Keyed to the digest, so the bump is scanned unsuppressed.'
+  addedBy: 'claude (operator-approved, steve, 2026-12-02)'
+  expiry: '2027-01-01'
+- image: '^unleashorg/unleash-server:8\.3\.1@sha256:025cd8b003a7'
+  id: 'CVE-2026-137199'
+  justification: 'cross-spawn 7.0.6 (fix 7.1.0) vendored in Unleash server. Windows-only batch-file command injection; the image is a Linux container, so the vulnerable escaping path is not reachable. Measured 2026-12-02 (Trivy 0.76.2, gate criterion): the only blocking finding on this digest. No Unleash release newer than 8.3.1 exists yet; re-check upstream by the expiry. Keyed to the digest, so a rebuild is scanned unsuppressed.'
+  addedBy: 'claude (operator-approved, steve, 2026-12-02)'
+  expiry: '2027-01-01'
