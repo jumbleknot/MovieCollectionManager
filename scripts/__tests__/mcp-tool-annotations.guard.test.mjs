@@ -74,7 +74,8 @@ test('feature 068: every @mcp.tool() declares a precise return annotation (contr
     );
   }
   // Guards the guard: if a refactor moves tools out of server.py, the loop above would pass vacuously.
-  assert.equal(total, 15, `expected 15 MCP tools across the three servers, parsed ${total}`);
+  // 16 since feature 112 added movie-mcp's `search_collections` (movie-mcp now registers ten).
+  assert.equal(total, 16, `expected 16 MCP tools across the three servers, parsed ${total}`);
 });
 
 test('feature 068: the annotation parser handles a MULTI-LINE signature (regex did not)', () => {
