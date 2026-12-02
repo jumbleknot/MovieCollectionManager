@@ -11,9 +11,10 @@ code, so the only golden surface is the supervisor intent label, not this node).
 canonical tokens that re-enter the node and advance `search_stage`:
 
     ""                     fresh search — extract title, search EVERY collection (112)
-    "awaiting_scope"       legacy (pre-112): >1 collection, none resolvable — "a collection"/web
-    "awaiting_collection"  legacy (pre-112): pick which collection to search
     "awaiting_pick"        results shown — pick a result, or a control button
+
+The pre-112 "awaiting_scope" / "awaiting_collection" stages (a scope question, a collection
+picker) are retired: a checkpoint still holding one is treated as a fresh search.
 
 Cross-collection search (112): ONE movie-mcp `search_collections` call searches every collection
 the member owns. The PREFERRED collection is still resolved exactly as before (pure code, Bug 1:
@@ -66,11 +67,27 @@ SearchCollectionsFn = Callable[[str], Awaitable[list[dict[str, Any]]]]
 # Web search: (query, year) → { results: [{title, year, sourceId, posterUrl, overview}], ... }.
 WebSearchFn = Callable[[str, int | None], Awaitable[dict[str, Any]]]
 
-# ── canonical control/scope tokens (button `value`s; also accepted typed) ──────────────────
-SCOPE_A_COLLECTION = "search a collection"
+# ── canonical control tokens (button `value`s; also accepted typed) ────────────────────────
 SCOPE_THE_WEB = "search the web"
-CTRL_ANOTHER = "search another collection"
+# 112 (research R8): offered on web-result screens; re-runs the search across every collection.
+SEARCH_MY_COLLECTIONS = "search my collections"
 CTRL_EXIT = "exit search"
+
+# Typed in `awaiting_pick`, these re-run the all-collection search (112 R8): every search already
+# covers every collection, so the retired single-collection phrasings ("search another collection",
+# the old "search a collection" control) land somewhere sensible instead of on a picker (FR-013).
+_ALL_COLLECTIONS_REPLIES = frozenset(
+    {
+        SEARCH_MY_COLLECTIONS,
+        "my collections",
+        "search another collection",
+        "another collection",
+        "search a collection",
+        "a collection",
+    }
+)
+# Stages retired by 112 (data-model.md). A checkpoint still holding one is a fresh search.
+_RETIRED_STAGES = frozenset({"awaiting_scope", "awaiting_collection"})
 
 
 def is_search_cancel(text: str) -> bool:
@@ -373,14 +390,17 @@ def _quoted_names(names: Sequence[str]) -> str:
 
 
 def _control_options(*, on_web: bool) -> list[dict[str, Any]]:
-    """The workflow control buttons offered alongside results / on no results (AC6/AC9/AC11)."""
+    """The workflow control buttons offered alongside results / on no results (AC6/AC9/AC11).
+
+    112 (research R8, FR-009/FR-010): owned-search turns offer the web and exit only — every search
+    already covers every collection; web-result screens offer "Search my collections" and exit.
+    """
     if on_web:
         return [
-            {"label": "Search a collection", "value": SCOPE_A_COLLECTION, "kind": "control"},
+            {"label": "Search my collections", "value": SEARCH_MY_COLLECTIONS, "kind": "control"},
             {"label": "Exit search", "value": CTRL_EXIT, "kind": "control"},
         ]
     return [
-        {"label": "Search another collection", "value": CTRL_ANOTHER, "kind": "control"},
         {"label": "Search the web", "value": SCOPE_THE_WEB, "kind": "control"},
         {"label": "Exit search", "value": CTRL_EXIT, "kind": "control"},
     ]
@@ -506,38 +526,6 @@ def _exit() -> dict[str, Any]:
         **_SEARCH_RESET,
         "messages": [AIMessage(content="Okay — exited search.")],
     }
-
-
-def _scope_buttons(query: str) -> dict[str, Any]:
-    """>1 collection, none resolvable → ask where to search (AC4)."""
-    return _selection(
-        f'Where should I look for "{query}"?',
-        [
-            {"label": "Search a collection", "value": SCOPE_A_COLLECTION, "kind": "scope"},
-            {"label": "Search the web", "value": SCOPE_THE_WEB, "kind": "scope"},
-        ],
-        call_id="search-scope",
-        search_stage="awaiting_scope",
-        search_query=query,
-        search_results=[],
-    )
-
-
-def _collection_buttons(query: str, collections: list[dict[str, Any]]) -> dict[str, Any]:
-    """Offer the user's collections as buttons (AC5); the client caps at 5 + view more."""
-    options = [
-        {"label": str(c.get("name") or ""), "value": str(c.get("name") or ""), "kind": "collection"}
-        for c in collections
-        if c.get("name")
-    ]
-    return _selection(
-        "Which collection should I search?",
-        options,
-        call_id="search-collections",
-        search_stage="awaiting_collection",
-        search_query=query,
-        search_results=[],
-    )
 
 
 def build_search_node(
@@ -717,6 +705,19 @@ def build_search_node(
             search_results=stored,
         )
 
+    async def _search_all(query: str, ui_snapshot: Any) -> dict[str, Any]:
+        """Re-run the search for `query` across every collection (112 R8: "Search my collections").
+
+        The preferred collection is resolved exactly as on a fresh search with nothing named
+        (current screen → default → only); with no collections at all, the web, as AC5.
+        """
+        collections = await list_collections()
+        if not collections:
+            return await _run_web(query)
+        extraction = {"title": query, "collection_ref": "", "current": False, "year": None}
+        preferred = _resolve_scope_collection(extraction, ui_snapshot, collections)
+        return await _run_owned(query, collections, preferred)
+
     async def search(state: dict[str, Any]) -> dict[str, Any]:
         text = _last_user_text(state.get("messages", []))
         stage = str(state.get("search_stage") or "")
@@ -737,29 +738,10 @@ def build_search_node(
         if stage and (CTRL_EXIT in low or low in _STAGE_CANCEL_REPLIES):
             return _exit()
 
-        if stage == "awaiting_scope":
-            if "web" in low:
-                return await _run_web(query)
-            if "collection" in low or low == "a collection":
-                collections = await list_collections()
-                return _collection_buttons(query, collections)
-            return _scope_buttons(query)
-
-        if stage == "awaiting_collection":
-            collections = await list_collections()
-            chosen = next(
-                (c for c in collections if str(c.get("name", "")).casefold() == low), None
-            ) or next(
-                (
-                    c
-                    for c in collections
-                    if (n := str(c.get("name", "")).casefold()) and len(n) >= 2 and n in low
-                ),
-                None,
-            )
-            if chosen is not None:
-                return await _run_owned(query, collections, chosen)
-            return _collection_buttons(query, collections)
+        # 112: the scope question and the collection picker are retired; a checkpoint still in
+        # one of their stages treats this message as a fresh search (data-model.md Transitions).
+        if stage in _RETIRED_STAGES:
+            stage = ""
 
         if stage == "awaiting_pick":
             if low in {SCOPE_THE_WEB, "the web", "web"}:
@@ -777,9 +759,8 @@ def build_search_node(
                         None,
                     )
                 return await _run_web(query, add_target=add_target)
-            if low in {CTRL_ANOTHER, SCOPE_A_COLLECTION, "another collection", "a collection"}:
-                collections = await list_collections()
-                return _collection_buttons(query, collections)
+            if low in _ALL_COLLECTIONS_REPLIES:
+                return await _search_all(query, state.get("ui_snapshot"))
             results = list(state.get("search_results") or [])
             # 112 US2: an exact posted value first (a tap names one copy), then the shared
             # resolver — never guessing between two copies of the same film.

@@ -306,7 +306,7 @@ description: "Task list for Cross-Collection Assistant Search"
 
 ### Implementation for User Story 3
 
-- [ ] T026 [US3] In `agents/movie-assistant/src/nodes/search.py` (research R8), implementing the `data-model.md` search_stage values and Transitions:
+- [X] T026 [US3] In `agents/movie-assistant/src/nodes/search.py` (research R8), implementing the `data-model.md` search_stage values and Transitions:
   - delete `CTRL_ANOTHER`, `SCOPE_A_COLLECTION`, `_scope_buttons`, `_collection_buttons` and the `awaiting_scope`/`awaiting_collection` branches;
   - add `SEARCH_MY_COLLECTIONS = "search my collections"`;
   - make `_control_options` return the R8 sets;
@@ -317,6 +317,8 @@ description: "Task list for Cross-Collection Assistant Search"
 
   Prerequisites: T024 and T025 verified RED.
   - **Verify GREEN**: the T024 and T025 commands → 0 failures. Then `pnpm nx run movie-assistant:test --output-style=static` → the whole unit suite passes, including the T017 note's tests.
+  - **Observed GREEN**: `-k "state_machine or follow_up_controls"` → `69 passed`; full `movie-assistant:test` → `1335 passed, 1 skipped` (the pre-existing Hypothesis "Identical years" skip), 0 failed — including the T017 note's transition row, now rewritten by T024; `movie-assistant:lint` clean.
+  - **`graph.py`**: no stage-continuation guard named the retired SEARCH stages (`stage == "awaiting_collection"` at the add-continuation is the curator's own `add_stage`, unchanged); its `search_stage` comment was updated. The search-continuation guard now also treats an exact posted value (`resolve_exact_value`) as a pick, so a tap on `"… in <Collection>"` that classifies as `add` stays in search (R6).
 - [ ] T027 [US3] Update the web E2E in `frontend/mcm-app/tests/e2e/web/agent-search.spec.ts`:
   - the existing no-match test also asserts that the controls contain "Search the web" and do not contain "Search another collection";
   - the matching test from T018 asserts the same.
