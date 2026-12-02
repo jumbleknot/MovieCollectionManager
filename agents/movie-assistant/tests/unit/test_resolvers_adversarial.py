@@ -865,3 +865,101 @@ def test_collection_group_order_omits_empty_groups_including_an_empty_preferred(
 def test_collection_group_order_unknown_preferred_or_default_ids_are_ignored() -> None:
     groups = [_grp("c-b", "Beta"), _grp("c-a", "Alpha")]
     assert _order(groups, "nope", "gone") == ["c-a", "c-b"]
+
+
+# ============================================================================
+# resolve_exact_value / resolve_search_pick — 112 US2 duplicate copies (FR-007, research R6)
+# ============================================================================
+#
+# An owned result posts "<Title> (<Year>) in <Collection>", unique within one turn. The exact
+# value picks THAT copy; a reply that is not an exact value falls back to `resolve_option`, and
+# when that names a film held in more than one collection the fallback returns None (re-ask,
+# never guess — 013 FR-014). Imported inside each test: a missing function fails these only.
+
+
+def _owned(title: str, year: int, cid: str, cname: str, mid: str) -> dict[str, Any]:
+    return {
+        "kind": "owned",
+        "title": title,
+        "year": year,
+        "collectionId": cid,
+        "collectionName": cname,
+        "movieId": mid,
+        "value": f"{title} ({year}) in {cname}",
+    }
+
+
+SAME_FILM_TWO_COLLECTIONS = [
+    _owned("Dune", 2021, "c-fav", "Favorites", "m1"),
+    _owned("Dune", 2021, "c-sci", "Sci-Fi", "m2"),
+]
+PREFIX_COLLECTION_NAMES = [
+    _owned("Coherence", 2013, "c-sci", "Sci-Fi", "m1"),
+    _owned("Coherence", 2013, "c-scc", "Sci-Fi Classics", "m2"),
+]
+NAME_CONTAINS_IN = [
+    _owned("Up", 2009, "c-a", "Movies in Storage", "m1"),
+    _owned("Up", 2009, "c-b", "Storage", "m2"),
+]
+
+
+@pytest.mark.parametrize(
+    ("results", "text", "movie_id"),
+    [
+        (SAME_FILM_TWO_COLLECTIONS, "Dune (2021) in Favorites", "m1"),
+        (SAME_FILM_TWO_COLLECTIONS, "Dune (2021) in Sci-Fi", "m2"),
+        (PREFIX_COLLECTION_NAMES, "Coherence (2013) in Sci-Fi", "m1"),
+        (PREFIX_COLLECTION_NAMES, "Coherence (2013) in Sci-Fi Classics", "m2"),
+        (NAME_CONTAINS_IN, "Up (2009) in Movies in Storage", "m1"),
+        (NAME_CONTAINS_IN, "Up (2009) in Storage", "m2"),
+        (SAME_FILM_TWO_COLLECTIONS, "  dune (2021) IN SCI-FI ", "m2"),
+    ],
+)
+def test_exact_value_pick_resolves_the_right_copy(
+    results: list[dict[str, Any]], text: str, movie_id: str
+) -> None:
+    from src.nodes.search import resolve_exact_value
+
+    pick = resolve_exact_value(text, results)
+    assert pick is not None and pick["movieId"] == movie_id
+
+
+@pytest.mark.parametrize(
+    "text", ["Dune", "Dune (2021)", "dune 2021", "in Sci-Fi", "Dune (2021) in", ""]
+)
+def test_exact_value_pick_requires_the_whole_value(text: str) -> None:
+    from src.nodes.search import resolve_exact_value
+
+    assert resolve_exact_value(text, SAME_FILM_TWO_COLLECTIONS) is None
+
+
+@pytest.mark.parametrize(
+    ("results", "text"),
+    [
+        (SAME_FILM_TWO_COLLECTIONS, "Dune"),
+        (SAME_FILM_TWO_COLLECTIONS, "Dune (2021)"),
+        (SAME_FILM_TWO_COLLECTIONS, "the 2021 one"),
+        (PREFIX_COLLECTION_NAMES, "Coherence"),
+        (NAME_CONTAINS_IN, "Up"),
+    ],
+)
+def test_exact_value_pick_bare_title_fallback_never_guesses_between_copies(
+    results: list[dict[str, Any]], text: str
+) -> None:
+    from src.nodes.search import resolve_search_pick
+
+    assert resolve_search_pick(text, results) is None
+
+
+def test_exact_value_pick_fallback_still_resolves_a_unique_title() -> None:
+    """The duplicate guard must not swallow an unambiguous bare-title or year pick."""
+    from src.nodes.search import resolve_search_pick
+
+    results = [
+        _owned("Avatar", 2009, "c-a", "A", "m1"),
+        _owned("Avatar: The Way of Water", 2022, "c-a", "A", "m2"),
+        _owned("Avatar", 2009, "c-b", "B", "m3"),
+    ]
+    pick = resolve_search_pick("the 2022 one", results)
+    assert pick is not None and pick["movieId"] == "m2"
+    assert resolve_search_pick("Avatar (2009)", results) is None  # two copies of 2009 Avatar

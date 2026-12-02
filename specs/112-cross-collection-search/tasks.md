@@ -239,9 +239,12 @@ description: "Task list for Cross-Collection Assistant Search"
   - a typed "Dune" with two same-year copies asks again (never guesses).
   - **Scenarios covered**: US2-AC1, US2-AC2; FR-007; SC-005.
   - **Verify RED**: `pnpm nx run movie-assistant:test --output-style=static -- -k "duplicate_copies"` → expected: failing. The tapped value navigates to the first copy's collection for both taps: `assert 'col-scifi' == 'col-favorites'`.
+  - **Observed RED**: `4 failed, 2 passed` — values `assert ['Dune (2021)', 'Dune (2021)'] == ['Dune (2021) in Favorites', 'Dune (2021) in Sci-Fi']`; tapping the Sci-Fi copy navigated to `{collectionId: 'col-favorites', movieId: 'm-fav'}` (the first copy, for both taps); a typed bare "Dune" NAVIGATED (`'navigate_to_movie' == 'render_selection'`) — a guess. The 2 passes are the one-result-per-group shape that US1 already delivers.
 - [ ] T021 [P] [US2] Add the duplicate shapes to the adversarial catalogue in `agents/movie-assistant/tests/unit/test_resolvers_adversarial.py`: the same title and year in two collections; collection names that are prefixes of each other ("Sci-Fi" / "Sci-Fi Classics"); a collection name containing " in ". The exact-value pick must resolve to the right copy, and the bare-title fallback must return None.
   - **Scenarios covered**: US2-AC1; the template's code-orchestration resolution coverage.
   - **Verify RED**: `pnpm nx run movie-assistant:test --output-style=static -- -k "exact_value_pick"` → expected: failing — `ImportError: cannot import name 'resolve_exact_value'`
+  - **Observed RED**: `19 failed` — 13 × `ImportError: cannot import name 'resolve_exact_value'`, 6 × `… 'resolve_search_pick'`.
+  - **Why `resolve_search_pick`**: research R6 assumes `resolve_option` re-asks when it cannot decide, but for two same-title, same-year copies its exact-title step returns the FIRST copy (a guess — T020's RED shows it). The "bare-title fallback must return None" is therefore a pure search-node function (exact value → `resolve_option` → None when the pick has a same-title, same-year twin in another collection); the shared supervisor `resolve_option` is unchanged.
 
 ### Implementation for User Story 2
 

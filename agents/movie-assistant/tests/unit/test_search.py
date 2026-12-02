@@ -1141,3 +1141,96 @@ async def test_cross_collection_no_match_anywhere_says_no_collection_holds_it():
     assert "groups" not in _tool_call(out)["args"]
     assert _movie_options(out) == []
     assert SCOPE_THE_WEB in _selection_values(out)
+
+
+# ── 112 US2 (T020): every copy of a movie, and a tap opens THAT copy ─────────────────────────
+#
+# data-model.md SearchResult.value: an owned result posts "<Title> (<Year>) in <Collection>", unique
+# within one turn's results (research R6), so the same film in two collections can be told apart
+# by a tap. A typed bare title that names two same-year copies is asked again — never guessed.
+
+_DUP_COLLS = [
+    {"collectionId": "col-favorites", "name": "Favorites", "isDefault": True},
+    {"collectionId": "col-scifi", "name": "Sci-Fi"},
+]
+_DUP_MOVIES = {
+    "col-favorites": [{"movieId": "m-fav", "title": "Dune", "year": 2021}],
+    "col-scifi": [{"movieId": "m-sci", "title": "Dune", "year": 2021}],
+}
+
+
+async def _dup_results() -> tuple[Any, dict[str, Any]]:
+    node = _xc_node(_DUP_COLLS, _DUP_MOVIES)
+    out = await node(_state("find Dune"))
+    return node, out
+
+
+def _pick_state(text: str, out: dict[str, Any]) -> dict[str, Any]:
+    return _state(
+        text,
+        search_stage="awaiting_pick",
+        search_scope=out["search_scope"],
+        search_query=out["search_query"],
+        search_results=out["search_results"],
+    )
+
+
+@pytest.mark.asyncio
+async def test_duplicate_copies_yield_one_result_per_collection_each_in_its_group():
+    _node_, out = await _dup_results()
+    results = out["search_results"]
+    assert [(r["collectionId"], r["movieId"]) for r in results] == [
+        ("col-favorites", "m-fav"),
+        ("col-scifi", "m-sci"),
+    ]
+    assert [o["group"] for o in _movie_options(out)] == ["col-favorites", "col-scifi"]
+
+
+@pytest.mark.asyncio
+async def test_duplicate_copies_post_distinct_values_naming_their_collection():
+    _node_, out = await _dup_results()
+    values = [o["value"] for o in _movie_options(out)]
+    assert values == ["Dune (2021) in Favorites", "Dune (2021) in Sci-Fi"]
+    assert len(set(values)) == len(values)
+    # labels stay "<Title> (<Year>)" — the collection is shown by the group header
+    assert [o["label"] for o in _movie_options(out)] == ["Dune (2021)", "Dune (2021)"]
+    assert [r["value"] for r in out["search_results"]] == values
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("posted", "collection_id", "movie_id"),
+    [
+        ("Dune (2021) in Favorites", "col-favorites", "m-fav"),
+        ("Dune (2021) in Sci-Fi", "col-scifi", "m-sci"),
+    ],
+)
+async def test_duplicate_copies_tapping_either_value_opens_that_copy(
+    posted: str, collection_id: str, movie_id: str
+):
+    node, out = await _dup_results()
+    picked = await node(_pick_state(posted, out))
+    call = _tool_call(picked)
+    assert call["name"] == NAVIGATE_TO_MOVIE
+    assert call["args"] == {"collectionId": collection_id, "movieId": movie_id}
+
+
+@pytest.mark.asyncio
+async def test_duplicate_copies_value_match_ignores_case_and_padding():
+    node, out = await _dup_results()
+    picked = await node(_pick_state("   dune (2021) IN sci-fi  ", out))
+    assert _tool_call(picked)["args"] == {"collectionId": "col-scifi", "movieId": "m-sci"}
+
+
+@pytest.mark.asyncio
+async def test_duplicate_copies_bare_title_asks_again_never_guesses():
+    node, out = await _dup_results()
+    again = await node(_pick_state("Dune", out))
+    call = _tool_call(again)
+    assert call["name"] == RENDER_SELECTION
+    assert again["search_stage"] == "awaiting_pick"
+    # still grouped on the re-ask, with the same distinct values
+    assert [o["value"] for o in _movie_options(again)] == [
+        "Dune (2021) in Favorites",
+        "Dune (2021) in Sci-Fi",
+    ]
