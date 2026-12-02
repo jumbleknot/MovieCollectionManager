@@ -167,13 +167,14 @@ description: "Task list for Cross-Collection Assistant Search"
 - [X] T014 [US1] Extend `render_selection` in `agents/movie-assistant/src/tools/generative_ui_tools.py` with `groups: list[dict[str, Any]] | None = None`, following the emitter rules in [the contract](contracts/render-selection-groups.md) (`data-model.md` CollectionGroup.key, CollectionGroup.title, CollectionGroup.hasMore). Prerequisite: T011 verified RED.
   - **Verify GREEN**: the T011 command → `N passed`. Then `pnpm nx run movie-assistant:test --output-style=static -- -k generative_ui` → still passes.
   - **Observed GREEN**: T011 command → `6 passed` for the T011 tests (the 7th selected, T009's `…render_selection_carries_groups…`, went green with T017); `-k generative_ui` → `15 passed`.
-- [ ] T015 [US1] Implement grouped rendering in `frontend/mcm-app/src/components/agent/selection-options.tsx`, following [contracts/render-selection-groups.md](contracts/render-selection-groups.md) "Rendering rules":
+- [X] T015 [US1] Implement grouped rendering in `frontend/mcm-app/src/components/agent/selection-options.tsx`, following [contracts/render-selection-groups.md](contracts/render-selection-groups.md) "Rendering rules":
   - add optional `group` and `groups` to `SelectionOption`, `SelectionOptionsProps` and `renderSelectionParameters`;
   - render a design-system `Text` header per group, a per-group `showAll` state, then the ungrouped picks, then the controls;
   - update the file's header comment so it no longer names "Search another collection".
 
   Prerequisite: T012 verified RED.
   - **Verify GREEN**: the T012 command → 0 failures. Then `pnpm nx run mcm-app:typecheck --output-style=static` and `pnpm nx run mcm-app:lint --output-style=static` → clean.
+  - **Observed GREEN**: T012 command → `Tests: 11 passed, 11 total`; `mcm-app:typecheck` → clean; `mcm-app:lint` → `Successfully ran target lint` (0 errors; the 169 warnings are all in other files — `eslint` on both changed files reports none). Prettier formatted the new test block.
 - [X] T016 [US1] Add the pure `order_collection_groups(results, preferred_id, default_id)` to `agents/movie-assistant/src/nodes/search.py`, implementing `data-model.md` CollectionGroup ordering. Prerequisite: T010 verified RED.
   - **Verify GREEN**: the T010 command → `N passed`, including the Hypothesis property.
   - **Observed GREEN**: `9 passed` (8 adversarial + the Hypothesis property, 300 examples).

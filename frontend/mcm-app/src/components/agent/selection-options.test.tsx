@@ -10,10 +10,7 @@ import React from 'react';
 import { fireEvent, render } from '@/test-support/render';
 import * as copilot from '@copilotkit/react-native';
 
-import {
-  SelectionOptions,
-  renderSelectionParameters,
-} from '@/components/agent/selection-options';
+import { SelectionOptions, renderSelectionParameters } from '@/components/agent/selection-options';
 
 jest.mock('@copilotkit/react-native', () => ({
   useAgent: jest.fn(),
@@ -224,4 +221,3 @@ describe('SelectionOptions — collection groups (112)', () => {
     ).toBe(true);
   });
 });
-
