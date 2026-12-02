@@ -30,6 +30,7 @@ from src.nodes.search import (
 )
 from src.tools.generative_ui_tools import RENDER_COLLECTION_SUMMARY, RENDER_SELECTION
 from src.tools.ui_action_tools import NAVIGATE_TO_MOVIE
+from tests.fixtures.search_stubs import search_collections_over
 
 
 # ── outcome classifier (the observable result of a transition) ──────────────────────────────
@@ -100,8 +101,11 @@ def _search_node(colls, by_cid=None, web=None):
     async def web_search(_q, _y):
         return {"results": web or []}
 
+    # 112: per-collection fixtures reach the node through the `search_collections` adapter.
     return build_search_node(
-        list_collections=list_collections, list_movies=list_movies, web_search=web_search
+        list_collections=list_collections,
+        search_collections=search_collections_over(list_collections, list_movies),
+        web_search=web_search,
     )
 
 

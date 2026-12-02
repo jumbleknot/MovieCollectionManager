@@ -18,6 +18,7 @@ from src.nodes.search import (
 )
 from src.tools.generative_ui_tools import RENDER_MOVIE_CARD, RENDER_SELECTION
 from src.tools.ui_action_tools import NAVIGATE_TO_MOVIE
+from tests.fixtures.search_stubs import search_collections_over
 
 
 def _collections(colls: list[dict[str, Any]]):
@@ -46,9 +47,11 @@ def _web(results: list[dict[str, Any]]):
 
 
 def _node(colls, by_cid=None, web=None):
+    # 112: the node's owned read is `search_collections`; these pre-112 tests keep their
+    # per-collection fixtures through the adapter (tests/fixtures/search_stubs.py).
     return build_search_node(
         list_collections=_collections(colls),
-        list_movies=_movies(by_cid or {}),
+        search_collections=search_collections_over(_collections(colls), _movies(by_cid or {})),
         web_search=_web(web or []),
     )
 
@@ -198,7 +201,10 @@ async def test_named_collection_is_searched():
 
 
 @pytest.mark.asyncio
-async def test_more_than_one_collection_none_resolvable_shows_scope_buttons():
+async def test_more_than_one_collection_none_resolvable_searches_all_without_scope_question():
+    # 112 (research R4) supersedes the pre-112 scope question this test used to pin: with >1
+    # collection and none resolvable, every collection is searched in the same turn — there is no
+    # "search a collection" step left to ask about. Still a guard: it fails if the question returns.
     colls = [
         {"collectionId": "c1", "name": "Sci-Fi"},  # no default, >1 → can't resolve generic
         {"collectionId": "c2", "name": "Horror"},
@@ -206,8 +212,8 @@ async def test_more_than_one_collection_none_resolvable_shows_scope_buttons():
     node = _node(colls, {"c1": [], "c2": []})
     result = await node(_state("search for Dune"))
     values = _selection_values(result)
-    assert "search a collection" in values and SCOPE_THE_WEB in values
-    assert result["search_stage"] == "awaiting_scope"
+    assert "search a collection" not in values and SCOPE_THE_WEB in values
+    assert result["search_stage"] == "awaiting_pick"
     assert result["search_query"] == "Dune"
 
 
@@ -651,7 +657,9 @@ async def test_cancel_no_writes_produces_an_acknowledgement_and_zero_write_calls
         return {"results": []}
 
     node = build_search_node(
-        list_collections=list_collections, list_movies=list_movies, web_search=web_search
+        list_collections=list_collections,
+        search_collections=search_collections_over(list_collections, list_movies),
+        web_search=web_search,
     )
     out = await node(_state(CTRL_EXIT))  # no search_stage — the terminal-card condition
 
@@ -854,9 +862,11 @@ def _xc_searcher(
         for c in colls:
             cid = str(c["collectionId"])
             down = cid in unavailable
-            items = [] if down else [
-                m for m in by_cid.get(cid, []) if low in str(m.get("title", "")).casefold()
-            ]
+            items = (
+                []
+                if down
+                else [m for m in by_cid.get(cid, []) if low in str(m.get("title", "")).casefold()]
+            )
             out.append(
                 {
                     "collectionId": cid,
@@ -1010,10 +1020,22 @@ async def test_cross_collection_post_filter_drops_a_group_whose_items_do_not_tit
 
     async def searcher(term: str) -> list[dict[str, Any]]:
         return [
-            {"collectionId": "c1", "name": "Home", "isDefault": True, "status": "ok",
-             "items": [{"movieId": "m1", "title": "Dune", "year": 2021}], "hasMore": False},
-            {"collectionId": "c2", "name": "War", "isDefault": False, "status": "ok",
-             "items": [{"movieId": "m2", "title": "Dunkirk", "year": 2017}], "hasMore": False},
+            {
+                "collectionId": "c1",
+                "name": "Home",
+                "isDefault": True,
+                "status": "ok",
+                "items": [{"movieId": "m1", "title": "Dune", "year": 2021}],
+                "hasMore": False,
+            },
+            {
+                "collectionId": "c2",
+                "name": "War",
+                "isDefault": False,
+                "status": "ok",
+                "items": [{"movieId": "m2", "title": "Dunkirk", "year": 2017}],
+                "hasMore": False,
+            },
         ]
 
     node = build_search_node(
@@ -1078,7 +1100,7 @@ async def test_cross_collection_single_collection_member_still_gets_a_labelled_g
 
 
 @pytest.mark.asyncio
-async def test_cross_collection_none_resolvable_lists_groups_alphabetically_without_scope_question():
+async def test_cross_collection_none_resolvable_lists_groups_a_to_z_without_scope_question():
     # (12) edge "no preferred collection can be chosen": no scope question, A–Z groups.
     colls = [
         {"collectionId": "c1", "name": "Sci-Fi"},

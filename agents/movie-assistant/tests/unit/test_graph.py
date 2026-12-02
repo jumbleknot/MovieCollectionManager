@@ -404,8 +404,12 @@ def _graph_with_real_search(classifier):
         reads.append(("web", query))
         return {"results": []}
 
+    from tests.fixtures.search_stubs import search_collections_over
+
     node = build_search_node(
-        list_collections=list_collections, list_movies=list_movies, web_search=web_search
+        list_collections=list_collections,
+        search_collections=search_collections_over(list_collections, list_movies),
+        web_search=web_search,
     )
     return build_graph(classifier=classifier, search=node), reads
 

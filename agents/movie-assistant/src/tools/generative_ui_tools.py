@@ -101,7 +101,9 @@ def render_movie_card(
     }
 
 
-def render_selection(options: list[dict[str, Any]]) -> dict[str, Any]:
+def render_selection(
+    options: list[dict[str, Any]], groups: list[dict[str, Any]] | None = None
+) -> dict[str, Any]:
     """Build `render_selection` props — a generalized selectable-button list (013 US7, FR-024/026).
 
     Each option is `{ label, value, kind }`: `label` is the button text, `value` is the canonical
@@ -109,18 +111,38 @@ def render_selection(options: list[dict[str, Any]]) -> dict[str, Any]:
     state mutation from the client), and `kind` ∈ SELECTION_KINDS keys the client styling. Pure;
     the client renders ≤5 buttons + a "view more" overflow (reuses the US4 disambiguation cap).
     Generalizes `render_disambiguation` (movie-only) to scope/collection/control buttons too.
+
+    112 (contracts/render-selection-groups.md): `groups` — `[{ key, title, hasMore }]` in display
+    order, one per collection — labels search results by collection. A `movie` option keeps its
+    `group` only when that key is in `groups`; any other `group` is dropped, like an unknown kind.
+    `groups` is omitted (never emitted empty) when there are none, so a call without it is
+    byte-identical to the feature-013 output.
     """
+    out_groups = [
+        {
+            "key": str(g.get("key") or ""),
+            "title": str(g.get("title") or ""),
+            "hasMore": bool(g.get("hasMore", False)),
+        }
+        for g in (groups or [])
+    ]
+    keys = {g["key"] for g in out_groups}
     out: list[dict[str, Any]] = []
     for opt in options:
         kind = str(opt.get("kind") or "control")
-        out.append(
-            {
-                "label": str(opt.get("label") or ""),
-                "value": str(opt.get("value") or ""),
-                "kind": kind if kind in SELECTION_KINDS else "control",
-            }
-        )
-    return {"options": out}
+        item: dict[str, Any] = {
+            "label": str(opt.get("label") or ""),
+            "value": str(opt.get("value") or ""),
+            "kind": kind if kind in SELECTION_KINDS else "control",
+        }
+        group = opt.get("group")
+        if item["kind"] == "movie" and group is not None and str(group) in keys:
+            item["group"] = str(group)
+        out.append(item)
+    props: dict[str, Any] = {"options": out}
+    if out_groups:
+        props["groups"] = out_groups
+    return props
 
 
 def render_multi_select(

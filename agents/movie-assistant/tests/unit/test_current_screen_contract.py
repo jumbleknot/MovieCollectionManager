@@ -28,6 +28,7 @@ from src.nodes.navigator import build_navigator
 from src.nodes.organizer import build_organizer
 from src.nodes.query import build_query_node
 from src.nodes.search import build_search_node
+from tests.fixtures.search_stubs import search_collections_over
 
 _AGENT_ROOT = Path(__file__).resolve().parents[2]  # agents/movie-assistant
 _SRC = _AGENT_ROOT / "src"
@@ -142,7 +143,9 @@ async def test_search_resolves_current_screen_not_default() -> None:
         return {"results": []}
 
     node = build_search_node(
-        list_collections=_collections, list_movies=list_movies, web_search=web_search
+        list_collections=_collections,
+        search_collections=search_collections_over(_collections, list_movies),
+        web_search=web_search,
     )
     out = await node(
         {

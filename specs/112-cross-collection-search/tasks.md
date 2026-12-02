@@ -164,8 +164,9 @@ description: "Task list for Cross-Collection Assistant Search"
 
 ### Implementation for User Story 1
 
-- [ ] T014 [US1] Extend `render_selection` in `agents/movie-assistant/src/tools/generative_ui_tools.py` with `groups: list[dict[str, Any]] | None = None`, following the emitter rules in [the contract](contracts/render-selection-groups.md) (`data-model.md` CollectionGroup.key, CollectionGroup.title, CollectionGroup.hasMore). Prerequisite: T011 verified RED.
+- [X] T014 [US1] Extend `render_selection` in `agents/movie-assistant/src/tools/generative_ui_tools.py` with `groups: list[dict[str, Any]] | None = None`, following the emitter rules in [the contract](contracts/render-selection-groups.md) (`data-model.md` CollectionGroup.key, CollectionGroup.title, CollectionGroup.hasMore). Prerequisite: T011 verified RED.
   - **Verify GREEN**: the T011 command → `N passed`. Then `pnpm nx run movie-assistant:test --output-style=static -- -k generative_ui` → still passes.
+  - **Observed GREEN**: T011 command → `6 passed` for the T011 tests (the 7th selected, T009's `…render_selection_carries_groups…`, went green with T017); `-k generative_ui` → `15 passed`.
 - [ ] T015 [US1] Implement grouped rendering in `frontend/mcm-app/src/components/agent/selection-options.tsx`, following [contracts/render-selection-groups.md](contracts/render-selection-groups.md) "Rendering rules":
   - add optional `group` and `groups` to `SelectionOption`, `SelectionOptionsProps` and `renderSelectionParameters`;
   - render a design-system `Text` header per group, a per-group `showAll` state, then the ungrouped picks, then the controls;
@@ -173,9 +174,10 @@ description: "Task list for Cross-Collection Assistant Search"
 
   Prerequisite: T012 verified RED.
   - **Verify GREEN**: the T012 command → 0 failures. Then `pnpm nx run mcm-app:typecheck --output-style=static` and `pnpm nx run mcm-app:lint --output-style=static` → clean.
-- [ ] T016 [US1] Add the pure `order_collection_groups(results, preferred_id, default_id)` to `agents/movie-assistant/src/nodes/search.py`, implementing `data-model.md` CollectionGroup ordering. Prerequisite: T010 verified RED.
+- [X] T016 [US1] Add the pure `order_collection_groups(results, preferred_id, default_id)` to `agents/movie-assistant/src/nodes/search.py`, implementing `data-model.md` CollectionGroup ordering. Prerequisite: T010 verified RED.
   - **Verify GREEN**: the T010 command → `N passed`, including the Hypothesis property.
-- [ ] T017 [US1] Rework the search seam and the fresh-search path (research R4, R5, R9). Prerequisites: T009 and T013 verified RED.
+  - **Observed GREEN**: `9 passed` (8 adversarial + the Hypothesis property, 300 examples).
+- [X] T017 [US1] Rework the search seam and the fresh-search path (research R4, R5, R9). Prerequisites: T009 and T013 verified RED.
 
   In `agents/movie-assistant/src/runtime_nodes.py` `_build_search_node`:
   - add an async `search_collections(term)` closure that calls `invoke_tool(agent="search", tool_name="search_collections", arguments={"search": term}, server=movie, …)`, with the same token and limiter arguments as `list_movies`, and returns `read_or_raise(out, dict)["collections"]`;
@@ -197,6 +199,10 @@ description: "Task list for Cross-Collection Assistant Search"
     - the T013 command → `1 passed`, 0 skipped, then `-k search_flow` → the existing search-flow tests still pass;
     - `pnpm nx run movie-assistant:lint --output-style=static` → clean;
     - `pnpm nx run movie-assistant:test --output-style=static -- -k "search or state_machine or resolvers"` → still passes, apart from the tests T024/T025 replace in US3. List any failing test from a retired stage here, and confirm it is one that US3 rewrites.
+  - **Observed GREEN**: T009 → `17 passed` (15 new + 2 navigator); T013 → `1 passed, 127 deselected`, 0 skipped, then `-k search_flow` → `6 passed`, 0 skipped — both against this checkout's movie-mcp run locally on `127.0.0.1:8776` (`MOVIE_MCP_URL`), so the deployed movie-mcp container stays stale for the E2E REDs; `movie-assistant:lint` → ruff + mypy clean; `-k "search or state_machine or resolvers"` → `1 failed, 337 passed, 1 skipped` (the skip is the pre-existing `test_resolvers_properties.py:428` "Identical years" property skip).
+  - **The one failing test**: `test_state_machine_transitions.py::test_search_transition[fresh->1-coll-none-resolvable→scope]` — a retired-stage row (the scope question), rewritten by **T024**.
+  - **Seam change in old tests**: replacing `list_movies` with `search_collections` broke every test that builds the node with `list_movies=`. They now go through `tests/fixtures/search_stubs.py::search_collections_over`, which wraps each test's per-collection stub, so its fixtures and read recording still mean the same (`test_search.py`, `test_graph.py`, `test_state_machine_transitions.py`, `test_current_screen_contract.py`). One guard pinned exactly the premise T017 changes (T009 item 12): `test_more_than_one_collection_none_resolvable_shows_scope_buttons` was updated at the cause to `…searches_all_without_scope_question`, so it still fails if the scope question returns.
+  - **Open item**: a re-pick turn rebuilds the groups from the stored results; `hasMore` is not stored on a SearchResult (data-model.md), so a re-offered group does not repeat the "more than shown" note. The note is still shown on the original results turn.
 - [ ] T018 [US1] Extend the web E2E in `frontend/mcm-app/tests/e2e/web/agent-search.spec.ts` with `test('one search finds a movie in a non-preferred collection, grouped preferred → default → alphabetical (112 US1)', { tag: '@model-decision' }, …)`:
   - create three collections and their movies through the BFF in the test (the quickstart seed, with unique suffixes);
   - from one collection's screen, search for a title held in two others;

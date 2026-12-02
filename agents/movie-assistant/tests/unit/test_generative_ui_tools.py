@@ -146,7 +146,9 @@ def test_render_selection_group_is_kept_only_on_movie_options_with_a_known_key()
         {"label": "Horror", "value": "Horror", "kind": "collection", "group": "c-sci"},
         {"label": "Exit search", "value": "exit search", "kind": "control", "group": "c-sci"},
     ]
-    props = render_selection(options, groups=[{"key": "c-sci", "title": "Sci-Fi", "hasMore": False}])
+    props = render_selection(
+        options, groups=[{"key": "c-sci", "title": "Sci-Fi", "hasMore": False}]
+    )
     assert "group" in props["options"][0] and props["options"][0]["group"] == "c-sci"
     assert all("group" not in o for o in props["options"][1:])
 
