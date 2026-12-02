@@ -44,3 +44,7 @@ overrides:
   # @azure/identity ^4.13.3, and 4.14.1 is the first release that requires msal-node ^7.1.0. Floored
   # within the major.
   '@azure/identity@<4.14.1': '>=4.14.1 <5'
+  # ADDED 2026-12-02: GHSA-ghv9-86vm-4v8m in cross-spawn 7.0.0-7.0.6, fixed in 7.1.0 (via
+  # @modelcontextprotocol/sdk, which declares ^7.0.5). The same entry as the root pnpm-workspace.yaml.
+  # 7.1.0 (published 2026-11-28 18:48 UTC) is outside the minimumReleaseAge window, so no exclusion.
+  cross-spawn@>=7.0.0 <7.1.0: '>=7.1.0 <8'
