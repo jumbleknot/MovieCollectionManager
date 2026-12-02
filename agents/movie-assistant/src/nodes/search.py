@@ -277,17 +277,68 @@ def _result_label(item: dict[str, Any]) -> str:
     return f"{title} ({year})" if year else title
 
 
-def _result_options(results: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """One selectable `movie` button per result; the tap posts the canonical "Title (Year)".
+def _owned_value(item: dict[str, Any], collection_name: str) -> str:
+    """The text an owned result's button posts: "<Title> (<Year>) in <Collection>" (112, R6).
 
-    An owned result also carries its collection as `group` (112), so the client shows it under
-    that collection's header.
+    Unique within one turn's results — a movie held in two collections posts two different
+    values, so a tap names exactly one copy (FR-007).
+    """
+    return f"{_result_label(item)} in {collection_name}"
+
+
+def _normalized(text: str) -> str:
+    return " ".join((text or "").split()).casefold()
+
+
+def resolve_exact_value(text: str, results: Sequence[dict[str, Any]]) -> dict[str, Any] | None:
+    """The result whose posted `value` IS `text` (trimmed, whitespace-collapsed, casefolded). PURE.
+
+    A tapped button posts its value verbatim, so this is how a tap on one of two copies of a film
+    reaches THAT copy (112 US2, research R6). Anything that is not a whole value → None.
+    """
+    wanted = _normalized(text)
+    if not wanted:
+        return None
+    return next((r for r in results if r.get("value") and _normalized(r["value"]) == wanted), None)
+
+
+def resolve_search_pick(text: str, results: Sequence[dict[str, Any]]) -> dict[str, Any] | None:
+    """Resolve a reply in `awaiting_pick` to one result, or None to ask again. PURE.
+
+    1. an exact posted value (a tap) — `resolve_exact_value`;
+    2. otherwise the shared `resolve_option` (typed year / title / ordinal / index);
+    3. but when that names an owned film held in MORE than one collection (same title, same year),
+       return None: a typed "Dune" cannot say which copy, and guessing would open the wrong one
+       (013 FR-014: re-ask, never guess).
+    """
+    exact = resolve_exact_value(text, results)
+    if exact is not None:
+        return exact
+    pick = resolve_option(text, list(results))
+    if pick is None or pick.get("kind") != "owned":
+        return pick
+    key = (_normalized(str(pick.get("title") or "")), str(pick.get("year")))
+    twins = [
+        r
+        for r in results
+        if r.get("kind") == "owned"
+        and (_normalized(str(r.get("title") or "")), str(r.get("year"))) == key
+    ]
+    return pick if len(twins) <= 1 else None
+
+
+def _result_options(results: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """One selectable `movie` button per result; the tap posts the result's canonical value.
+
+    An owned result posts "<Title> (<Year>) in <Collection>" and carries its collection as `group`
+    (112), so the client shows it under that collection's header; a web result posts
+    "<Title> (<Year>)". Labels are always "<Title> (<Year>)".
     """
     options: list[dict[str, Any]] = []
     for r in results:
         option: dict[str, Any] = {
             "label": _result_label(r),
-            "value": _result_label(r),
+            "value": str(r.get("value") or _result_label(r)),
             "kind": "movie",
         }
         if r.get("kind") == "owned" and r.get("collectionId"):
@@ -535,6 +586,7 @@ def build_search_node(
                 "collectionName": str(e.get("name") or ""),
                 "movieId": str(m.get("movieId") or ""),
                 "kind": "owned",
+                "value": _owned_value(m, str(e.get("name") or "")),
             }
             for e in ordered
             for m in e["items"]
@@ -729,7 +781,9 @@ def build_search_node(
                 collections = await list_collections()
                 return _collection_buttons(query, collections)
             results = list(state.get("search_results") or [])
-            pick = resolve_option(text, results)
+            # 112 US2: an exact posted value first (a tap names one copy), then the shared
+            # resolver — never guessing between two copies of the same film.
+            pick = resolve_search_pick(text, results)
             if pick is not None:
                 if pick.get("kind") == "web":
                     return _web_card(pick)

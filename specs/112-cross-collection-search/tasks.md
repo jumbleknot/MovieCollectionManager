@@ -250,13 +250,16 @@ description: "Task list for Cross-Collection Assistant Search"
 
 ### Implementation for User Story 2
 
-- [ ] T022 [US2] In `agents/movie-assistant/src/nodes/search.py`, implementing `data-model.md` SearchResult.value (unique within one turn's results):
+- [X] T022 [US2] In `agents/movie-assistant/src/nodes/search.py`, implementing `data-model.md` SearchResult.value (unique within one turn's results):
   - set each owned result's and option's `value` to `"<Title> (<Year>) in <Collection>"` (labels unchanged);
   - add the pure `resolve_exact_value(text, results)`, an exact match on the trimmed, casefolded `value`;
   - make the `awaiting_pick` handler try it before `resolve_option` (research R6).
 
   Prerequisites: T020 and T021 verified RED.
   - **Verify GREEN**: the T020 and T021 commands → 0 failures. Then `pnpm nx run movie-assistant:test --output-style=static -- -k "search or resolvers"` → still passes.
+  - **Observed GREEN**: T020 + T021 commands → `25 passed`; `-k "search or resolvers"` → all pass except the T024 transition row; full `movie-assistant:test` → `1 failed, 1327 passed, 1 skipped` (that same T024 row); `movie-assistant:lint` clean; `test:integration -k search_flow` (deployed R1 movie-mcp) → `6 passed`, 0 skipped.
+  - **Assertions updated at the cause**: three assertions read the owned button `value` as `"<Title> (<Year>)"` — `test_search.py::test_multiple_matches_show_result_buttons_no_autopick`, and `test_search_flow.py::test_search_single_match_…` / `test_search_multiple_matches_disambiguate`. Each now checks the LABEL for that text and the VALUE for the new `"… in <Collection>"` form, so both still fail if either regresses.
+  - **Added**: `resolve_search_pick` (exact value → `resolve_option` → None when the pick has a same-title, same-year twin), used by the `awaiting_pick` handler — see the T021 note.
 - [ ] T023 [US2] Add a duplicate-copy case to the web E2E in `frontend/mcm-app/tests/e2e/web/agent-search.spec.ts`, as `@model-decision`, reusing T018's seed. Assert that the shared title has one pick under each of two group headers, and that tapping the copy under the second group lands on a URL containing that collection's id. Mirror it in the Android flow from T019.
   - **Scenarios covered**: US2-AC1, US2-AC2; SC-005, SC-008.
   - **Verify RED** (**before rebuilding any image**: E2E runs against the deployed containers, so the stale deployment is what makes RED observable): the T018 and T019 commands → expected: failing — the URL holds the first collection's id, not the second's.

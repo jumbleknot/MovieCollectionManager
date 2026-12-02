@@ -199,7 +199,9 @@ async def test_search_single_match_offers_button_and_never_auto_navigates(
         sel = _tool_call(_last(final), "render_selection")
         options = sel["args"]["options"]
         movies = [o for o in options if o["kind"] == "movie"]
-        assert [o["value"] for o in movies] == ["Coherence (2013)"]  # the one match, as a button
+        assert [o["label"] for o in movies] == ["Coherence (2013)"]  # the one match, as a button
+        # 112 US2 (research R6): the button posts the copy's collection-qualified value
+        assert [o["value"] for o in movies] == [f"Coherence (2013) in {name}"]
         assert any(o["kind"] == "control" for o in options)  # + "search elsewhere" controls
     finally:
         await _delete_collection(token, collection_id)
@@ -224,8 +226,10 @@ async def test_search_multiple_matches_disambiguate(
         assert "render_selection" in _tool_names(_last(final))
         assert "navigate_to_movie" not in _tool_names(_last(final))
         sel = _tool_call(_last(final), "render_selection")
-        labels = [o["value"] for o in sel["args"]["options"]]
+        labels = [o["label"] for o in sel["args"]["options"]]
         assert "Avatar (2009)" in labels
+        # 112 US2 (research R6): owned buttons post "<Title> (<Year>) in <Collection>"
+        assert f"Avatar (2009) in {name}" in [o["value"] for o in sel["args"]["options"]]
     finally:
         await _delete_collection(token, collection_id)
 

@@ -245,8 +245,11 @@ async def test_multiple_matches_show_result_buttons_no_autopick():
     call = _tool_call(result)
     assert call["name"] == RENDER_SELECTION  # buttons, NOT navigate_to_movie
     values = call["args"]["options"]
-    labels = [o["value"] for o in values if o["kind"] == "movie"]
+    labels = [o["label"] for o in values if o["kind"] == "movie"]
     assert "Avatar (2009)" in labels and "Avatar: The Way of Water (2022)" in labels
+    # 112 US2 (research R6): an owned button POSTS "<Title> (<Year>) in <Collection>"
+    posted = [o["value"] for o in values if o["kind"] == "movie"]
+    assert posted == ["Avatar (2009) in Sci-Fi", "Avatar: The Way of Water (2022) in Sci-Fi"]
     assert result["search_stage"] == "awaiting_pick"
 
 
