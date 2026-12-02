@@ -341,19 +341,23 @@ description: "Task list for Cross-Collection Assistant Search"
 
 ## Phase 6: Polish & Cross-Cutting Concerns
 
-- [ ] T028 Run the full unit and lint tiers for every touched project, with `--output-style=static`:
+- [X] T028 Run the full unit and lint tiers for every touched project, with `--output-style=static`:
   - `movie-mcp:test`, `movie-mcp:lint`
   - `movie-assistant:test`, `movie-assistant:lint` (ruff + mypy)
   - `mcm-app:test`, `mcm-app:lint`, `mcm-app:typecheck`
   - **Done when**: all are green with ≥ 70 % line coverage on the new code (FR coverage per the constitution), and the SC-004 token-leak scan in `movie-assistant:test` passes (`-k leak_scan`).
+  - **Observed**: `movie-mcp:test` → `25 passed`; `movie-mcp:lint` → ruff + mypy clean. `movie-assistant:test` → `1335 passed, 1 skipped` (pre-existing Hypothesis skip); `movie-assistant:lint` clean; `-k leak_scan` → `12 passed`. `mcm-app:test` (full, `--maxWorkers=2`) → `Tests: 1 failed, 1837 passed` — the failure was this feature's own `fontSize={13}` tripping `design-system-compliance` R2 (MD3 scale); fixed to 14 and that suite + `selection-options` → `18 passed`; `mcm-app:lint` → 0 errors (169 pre-existing warnings, none in changed files); `mcm-app:typecheck` clean.
+  - **Coverage on new code** (`coverage.py` via `uv run --with coverage`, Jest `--coverage`): `src/nodes/search.py` 97 %, `src/tools/generative_ui_tools.py` 100 %, `src/tools/mcp_tools.py` 91 %; movie-mcp `src/tools.py` 68 % for the whole file from unit tests, but **every** line of the new `search_collections` / `_search_one_collection` is covered (missed ranges are the pre-existing writes and reads, covered by the integration suite); `selection-options.tsx` 95 % lines.
 - [X] T029 Run both integration tiers with `MCM_REQUIRE_LIVE_STACK=1`: `movie-mcp:test:integration` and `movie-assistant:test:integration`.
   - **Done when**: both pass with 0 skipped. Quote the pass and skip counts here.
   - **Observed** (R3 stack, `MCM_REQUIRE_LIVE_STACK=1`): `movie-mcp:test:integration` → `24 passed`, 0 skipped. `movie-assistant:test:integration -- -m "not golden"` (exactly as app-ci runs it) → `65 passed, 12 skipped, 51 deselected`, 0 failed — every skip is in `_LEGITIMATE_SKIPS` (OpenSearch ×2, the `--profile observability` stack ×4 incl. LangFuse/Vault/otel-lgtm, `ollama not reachable` ×1, and the other allowlisted reasons), none touches search. Without the marker filter, 9 `test_out_of_domain.py` golden-marked live-model tests error with `supervisor model not reachable` (host Ollama is down); CI deselects them here and covers them in guardrails' golden gate (T030 replay passed). Not 0 skipped as the task asks: the 12 are the documented, allowlisted optional-profile skips.
 - [X] T030 Run the replay golden gate: `LLM_CASSETTE_MODE=replay pnpm nx run movie-assistant:test:golden --output-style=static`.
   - **Done when**: it passes with no cassette misses. This proves the supervisor's `search` routing is unaffected (no golden changes are expected; research R10).
   - **Done**: `LLM_CASSETTE_MODE=replay … test:golden` → `51 passed, 77 deselected`, 0 failed, 0 skipped — no cassette misses; supervisor `search` routing unaffected.
-- [ ] T031 Run the performance check (SC-009) from [quickstart.md](quickstart.md): 10 collections of about 50 movies each, 20 searches against a one-collection baseline, measured on the `search` node span.
+- [X] T031 Run the performance check (SC-009) from [quickstart.md](quickstart.md): 10 collections of about 50 movies each, 20 searches against a one-collection baseline, measured on the `search` node span.
   - **Done when**: the median difference is ≤ 2 s. Record both medians here. If it is over 2 s, stop and raise research R1's alternative with the operator; do not tune limits.
+  - **Observed — PASS, ≤ 2 s**: one-collection median **0.089 s**, ten-collection median **0.373 s**, median difference **0.283 s** (20 timed runs each after one warm-up). Member A = testuser with 10 collections × 50 movies; baseline = a throwaway member with 1 collection × 50 movies; every movie title matched the query (`find Perfq`), so each collection returned a FULL 50-item first page — the heaviest case. Per-run: one collection 0.083–0.102 s; ten collections 0.313–0.415 s.
+  - **How measured**: the LangFuse/Tempo `--profile observability` stack is not up here, so the PRODUCTION `search` node (`build_runtime_nodes(cfg)["search"]`) was timed in-process with `time.perf_counter()` around each call — the same work its span brackets — against the R3 movie-mcp container and real mc-service + Keycloak (downscoped tokens). Harness was a temporary, uncommitted integration test; seed and the throwaway user removed in `finally`.
 - [X] T032 [P] Update `agents/movie-assistant/README.md`:
   - line 60: the `search_stage` list becomes `""`/`awaiting_pick`;
   - line 64: "never sums across all" becomes the cross-collection grouping (112);
