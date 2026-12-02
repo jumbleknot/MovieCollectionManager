@@ -291,6 +291,7 @@ description: "Task list for Cross-Collection Assistant Search"
   Remove the rows for the retired stages.
   - **Scenarios covered**: US3-AC1, AC2, AC3; FR-009, FR-010, FR-013, FR-014.
   - **Verify RED**: `pnpm nx run movie-assistant:test --output-style=static -- -k state_machine` → expected: the new rows failing. For example, the legacy `awaiting_collection` row gets `search_stage == 'awaiting_collection'` where `''` → fresh was expected.
+  - **Observed RED**: `6 failed, 53 passed` — the new rows `legacy-awaiting_scope→fresh-search`, `legacy-awaiting_collection→fresh-search`, `pick(web)-search-my-collections→all-collection-search` and the three `pick-typed-…→all-collection-search` rows (`search another collection`, `another collection`, `a collection`, which got `collection_buttons`). Rows now pin the next `search_stage` where that is the point (`expect_stage`). Removed: the five retired-stage rows (scope-web, scope-collection, collection-pick, collection-no-match, pick-another-collection→collection-buttons); the pre-existing `fresh->1-coll-none-resolvable→scope` row (failing since T017) became `…→all-collection-search`.
 - [ ] T025 [P] [US3] Write node unit tests in `agents/movie-assistant/tests/unit/test_search.py`:
   - the control options on both the match and no-match branches are exactly `["search the web", "exit search"]`;
   - the web-results controls are `["search my collections", "exit search"]`;
@@ -300,6 +301,8 @@ description: "Task list for Cross-Collection Assistant Search"
   Update `tests/unit/test_resolvers_adversarial.py` wherever it drives the retired stages.
   - **Scenarios covered**: US3-AC1, AC2, AC3; FR-009, FR-010, FR-014; SC-006, SC-007.
   - **Verify RED**: `pnpm nx run movie-assistant:test --output-style=static -- -k "follow_up_controls"` → expected: failing — `AssertionError: ['search another collection', 'search the web', 'exit search'] != ['search the web', 'exit search']`
+  - **Observed RED**: `8 failed, 2 passed` — `AssertionError: assert ['search another collection', 'search the web', 'exit search'] == ['search the web', 'exit search']` (match and no-match), `['search a collection', 'exit search'] == ['search my collections', 'exit search']` (both web screens), and `CTRL_ANOTHER` / `SCOPE_A_COLLECTION` / `_scope_buttons` / `_collection_buttons should be retired`. The 2 passes are the web add-target tests: US1 already stamps the preferred collection, which these now pin.
+  - **Retired-stage tests in `test_search.py`**: `test_single_owned_result_…` now asserts "Search another collection" is ABSENT; `test_web_no_results_…` expects `search my collections`; `test_awaiting_collection_pick_runs_owned_search` became `test_legacy_awaiting_collection_stage_is_a_fresh_search`; removed `test_awaiting_scope_web_branch_…`, `test_awaiting_scope_collection_branch_…`, `test_awaiting_collection_no_match_reprompts` and `test_awaiting_pick_search_another_collection_shows_buttons` (their behaviour is retired; the T024 rows pin the replacement). `test_resolvers_adversarial.py` never drove the retired stages (`grep` for the stage names and constants → no hits), so it needed no change.
 
 ### Implementation for User Story 3
 

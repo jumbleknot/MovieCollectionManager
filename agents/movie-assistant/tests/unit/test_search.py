@@ -10,9 +10,7 @@ import pytest
 from langchain_core.messages import AIMessage, HumanMessage
 
 from src.nodes.search import (
-    CTRL_ANOTHER,
     CTRL_EXIT,
-    SCOPE_A_COLLECTION,
     SCOPE_THE_WEB,
     build_search_node,
 )
@@ -135,8 +133,8 @@ async def test_bare_search_on_home_screen_falls_to_default():
 @pytest.mark.asyncio
 async def test_single_owned_result_offers_buttons_not_auto_navigate():
     # 013 Inc5 New Scope 1: exactly ONE owned match is offered as a button + the control buttons
-    # ("Search another collection", "Search the web", "Exit search"), NOT auto-opened. The user
-    # navigates only by tapping the result (the awaiting_pick path is unchanged).
+    # ("Search the web", "Exit search" — 112 retired "Search another collection"), NOT
+    # auto-opened. The user navigates only by tapping the result (awaiting_pick is unchanged).
     colls = [{"collectionId": "c1", "name": "Sci-Fi", "isDefault": True}]
     by_cid = {"c1": [{"movieId": "m1", "title": "Avatar", "year": 2009}]}
     out = await _node(colls, by_cid)(_state("find Avatar"))
@@ -144,7 +142,8 @@ async def test_single_owned_result_offers_buttons_not_auto_navigate():
     assert call["name"] == RENDER_SELECTION
     labels = [o["label"] for o in call["args"]["options"]]
     assert "Avatar (2009)" in labels
-    assert "Search another collection" in labels
+    # 112 US3 (FR-009): the retired single-collection control is never offered
+    assert "Search another collection" not in labels
     assert "Search the web" in labels
     assert "Exit search" in labels
     # Tapping the single result navigates (the pick path still opens the movie).
@@ -414,7 +413,9 @@ async def test_exit_search_clears_workflow():
 
 
 @pytest.mark.asyncio
-async def test_awaiting_collection_pick_runs_owned_search():
+async def test_legacy_awaiting_collection_stage_is_a_fresh_search():
+    # 112 (data-model.md): `awaiting_collection` is retired. A checkpoint still holding it treats
+    # the next message as a fresh search across every collection — never a collection picker.
     colls = [
         {"collectionId": "c1", "name": "Sci-Fi"},
         {"collectionId": "c2", "name": "Horror"},
@@ -422,9 +423,12 @@ async def test_awaiting_collection_pick_runs_owned_search():
     by_cid = {"c2": [{"movieId": "m9", "title": "Hereditary", "year": 2018}]}
     node = _node(colls, by_cid)
     out = await node(
-        _state("Horror", search_stage="awaiting_collection", search_query="Hereditary")
+        _state("find Hereditary", search_stage="awaiting_collection", search_query="Dune")
     )
-    _assert_owned_result(out, cid="c2", title="Hereditary")
+    assert out["search_stage"] == "awaiting_pick"
+    assert out["search_query"] == "Hereditary"
+    call = _tool_call(out)
+    assert [o["group"] for o in call["args"]["options"] if o["kind"] == "movie"] == ["c2"]
 
 
 # ── gap coverage: secondary transitions of the state machine ────────────────────────────────
@@ -464,7 +468,7 @@ async def test_web_no_results_offers_on_web_controls():
         )
     )
     values = _selection_values(out)
-    assert SCOPE_A_COLLECTION in values and CTRL_EXIT in values  # on-web control set
+    assert "search my collections" in values and CTRL_EXIT in values  # on-web set (112 R8)
     assert out["search_scope"] == "web"
 
 
@@ -504,58 +508,6 @@ async def test_web_multiple_results_then_pick_renders_card():
     assert card["name"] == RENDER_MOVIE_CARD
     assert card["args"]["source"] == "tmdb"
     assert card["args"]["url"] == "https://www.themoviedb.org/movie/603"
-
-
-@pytest.mark.asyncio
-async def test_awaiting_scope_web_branch_runs_web_search():
-    colls = [{"collectionId": "c1", "name": "A"}, {"collectionId": "c2", "name": "B"}]
-    web = [{"title": "Dune", "year": 2021, "sourceId": "tmdb:438631"}]
-    out = await _node(colls, {}, web)(
-        _state(SCOPE_THE_WEB, search_stage="awaiting_scope", search_query="Dune")
-    )
-    assert _tool_call(out)["name"] == RENDER_MOVIE_CARD  # single web result → card
-
-
-@pytest.mark.asyncio
-async def test_awaiting_scope_collection_branch_shows_collection_buttons():
-    colls = [{"collectionId": "c1", "name": "Sci-Fi"}, {"collectionId": "c2", "name": "Horror"}]
-    out = await _node(colls, {})(
-        _state(SCOPE_A_COLLECTION, search_stage="awaiting_scope", search_query="Dune")
-    )
-    call = _tool_call(out)
-    assert call["name"] == RENDER_SELECTION and out["search_stage"] == "awaiting_collection"
-    values = [o["value"] for o in call["args"]["options"]]
-    assert "Sci-Fi" in values and "Horror" in values
-    assert all(o["kind"] == "collection" for o in call["args"]["options"])
-
-
-@pytest.mark.asyncio
-async def test_awaiting_collection_no_match_reprompts():
-    colls = [{"collectionId": "c1", "name": "Sci-Fi"}, {"collectionId": "c2", "name": "Horror"}]
-    out = await _node(colls, {})(
-        _state("Nonexistent", search_stage="awaiting_collection", search_query="Dune")
-    )
-    assert _tool_call(out)["name"] == RENDER_SELECTION
-    assert out["search_stage"] == "awaiting_collection"  # re-offered, never guessed
-
-
-@pytest.mark.asyncio
-async def test_awaiting_pick_search_another_collection_shows_buttons():
-    colls = [
-        {"collectionId": "c1", "name": "Sci-Fi", "isDefault": True},
-        {"collectionId": "c2", "name": "Horror"},
-    ]
-    out = await _node(colls, {})(
-        _state(
-            CTRL_ANOTHER,
-            search_stage="awaiting_pick",
-            search_scope="c1",
-            search_query="Dune",
-            search_results=[],
-        )
-    )
-    assert _tool_call(out)["name"] == RENDER_SELECTION
-    assert out["search_stage"] == "awaiting_collection"
 
 
 @pytest.mark.asyncio
@@ -1237,3 +1189,84 @@ async def test_duplicate_copies_bare_title_asks_again_never_guesses():
         "Dune (2021) in Favorites",
         "Dune (2021) in Sci-Fi",
     ]
+
+
+# ── 112 US3 (T025): simpler follow-up options ────────────────────────────────────────────────
+#
+# FR-009/FR-010 (research R8): owned-search turns — matches or none — offer exactly "Search the
+# web" and "Exit search"; web-result screens offer "Search my collections" and "Exit search". The
+# web search itself is unchanged, and its add target is the PREFERRED collection.
+
+
+def _controls(out: dict[str, Any]) -> list[str]:
+    return [o["value"] for o in _tool_call(out)["args"]["options"] if o["kind"] == "control"]
+
+
+@pytest.mark.asyncio
+async def test_follow_up_controls_on_owned_matches_are_web_and_exit_only():
+    out = await _xc_node(_XC_COLLS, _XC_MOVIES)(_state("find Dune"))
+    assert _controls(out) == ["search the web", "exit search"]
+
+
+@pytest.mark.asyncio
+async def test_follow_up_controls_on_no_match_are_web_and_exit_only():
+    out = await _xc_node(_XC_COLLS, _XC_MOVIES)(_state("find Nosuchfilm"))
+    assert _controls(out) == ["search the web", "exit search"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "web",
+    [
+        [],
+        [
+            {"title": "The Matrix", "year": 1999, "sourceId": "tmdb:603"},
+            {"title": "The Matrix Reloaded", "year": 2003, "sourceId": "tmdb:604"},
+        ],
+    ],
+    ids=["no-web-results", "several-web-results"],
+)
+async def test_follow_up_controls_on_web_results_are_my_collections_and_exit(web):
+    node = _xc_node(_XC_COLLS, _XC_MOVIES, web=web)
+    out = await node(
+        _state(
+            SCOPE_THE_WEB,
+            search_stage="awaiting_pick",
+            search_scope="c-sci",
+            search_query="The Matrix",
+            search_results=[],
+        )
+    )
+    assert _controls(out) == ["search my collections", "exit search"]
+
+
+@pytest.mark.asyncio
+async def test_follow_up_controls_web_add_target_is_the_preferred_collection():
+    single = [{"title": "Arrival", "year": 2016, "sourceId": "tmdb:329865"}]
+    node = _xc_node(_XC_COLLS, _XC_MOVIES, web=single)
+    owned = await node(_state("find Nosuchfilm", ui_snapshot=_ON_ANIMATION))
+    assert owned["search_scope"] == "c-ani"  # preferred = on-screen Animation
+    card = await node(_pick_state(SCOPE_THE_WEB, owned))
+    args = _tool_call(card)["args"]
+    assert args["addCollectionId"] == "c-ani"
+    assert args["addCollectionName"] == "Animation"
+
+
+@pytest.mark.asyncio
+async def test_follow_up_controls_web_add_target_is_none_without_a_preferred_collection():
+    colls = [{"collectionId": "c1", "name": "Sci-Fi"}, {"collectionId": "c2", "name": "Horror"}]
+    single = [{"title": "Arrival", "year": 2016, "sourceId": "tmdb:329865"}]
+    node = _xc_node(colls, {}, web=single)
+    owned = await node(_state("find Nosuchfilm"))
+    assert owned["search_scope"] == ""
+    card = await node(_pick_state(SCOPE_THE_WEB, owned))
+    assert _tool_call(card)["args"]["addCollectionId"] is None
+
+
+@pytest.mark.parametrize(
+    "name", ["CTRL_ANOTHER", "SCOPE_A_COLLECTION", "_scope_buttons", "_collection_buttons"]
+)
+def test_follow_up_controls_retired_single_collection_names_are_gone(name):
+    import src.nodes.search as search_module
+
+    assert not hasattr(search_module, name), f"{name} should be retired (112 R8)"
