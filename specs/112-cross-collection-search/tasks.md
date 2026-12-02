@@ -266,6 +266,7 @@ description: "Task list for Cross-Collection Assistant Search"
   - **Verify RED** (**before rebuilding any image**: E2E runs against the deployed containers, so the stale deployment is what makes RED observable): the T018 and T019 commands → expected: failing — the URL holds the first collection's id, not the second's.
   - **Observed RED (web)** (R1 stack — US1 deployed, US2 not): `1 failed` — `page.waitForURL: Timeout 180000ms exceeded`; the tap on the pick under the SECOND header (`112 Copy B …`) navigated to `/collections/6b0f97bf04db3a4c76342824/movies/…2825`, the FIRST collection's copy (`112 Copy A`, created first). Both group headers and both picks rendered (US1). Android: see T019.
   - **Verify GREEN** (after redeploying): the same commands → pass.
+  - **Observed GREEN (web)** (R2: US1 + US2 rebuilt and redeployed; gateway `grep -c resolve_search_pick` → 2): the US2 test → passed — the tap under the second header opened `/collections/<second id>/movies/…`. Same run: the other `agent-search` tests 2 passed (cancel; US2) + 1 flaky (the pre-existing "Alpha" test, empty dock on attempt 1 — the send never registered, before any search — passed on retry; the same first-test-of-the-run flake as on R1), and the two tests carrying T027's new assertions failed as T027's RED. Android: see T019.
 
 **Checkpoint**: US1 and US2 both work independently.
 
@@ -326,6 +327,7 @@ description: "Task list for Cross-Collection Assistant Search"
   Mirror these assertions in `frontend/mcm-app/tests/e2e/mobile/agent-search.yaml` with `assertNotVisible: "Search another collection"`.
   - **Scenarios covered**: US3-AC1, US3-AC2, US3-AC3 (the existing web-card tests stay green); SC-006, SC-007.
   - **Verify RED** (**before rebuilding any image**: E2E runs against the deployed containers, so the stale deployment is what makes RED observable): the T018 and T019 commands → expected: failing — `expect(locator).toHaveCount(0)` received 1 for "Search another collection".
+  - **Observed RED (web)** (R2 stack — US1 + US2, not US3): both the no-match test and the T018 matching test → `expect(locator).toHaveCount(expected) failed … getByText('Search another collection', { exact: true }) Expected: 0 Received: 1`, on both attempts; their `Search the web` count-1 assertions passed. Android: see T019.
   - **Verify GREEN** (after redeploying): the same commands → pass.
 
 **Checkpoint**: all three stories work independently.

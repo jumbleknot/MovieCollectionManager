@@ -160,6 +160,9 @@ test.describe('Assistant unified search workflow (013 US7 + US10)', () => {
       await expect(options).toBeVisible({ timeout: ACTION_TIMEOUT });
       // No write proposed (read-only search).
       await expect(page.locator('[data-testid="approval-request"]')).toHaveCount(0);
+      // 112 US3 (SC-006/SC-007): a no-match search offers the web, never another collection.
+      await expect(options.getByText('Search the web', { exact: true })).toHaveCount(1);
+      await expect(options.getByText('Search another collection', { exact: true })).toHaveCount(0);
 
       // Tap "Search the web" control → TMDB results. A common title returns several results
       // (render_selection web buttons) — pick the first; a single result renders the card directly.
@@ -334,6 +337,11 @@ test.describe('Assistant unified search workflow (013 US7 + US10)', () => {
           .innerText();
         expect(reply).toContain(names.pref);
         expect(reply.indexOf(names.pref)).toBeLessThan(reply.indexOf(names.zulu));
+        // 112 US3 (SC-006/SC-007): matches offer the web, never another collection.
+        await expect(options.getByText('Search the web', { exact: true })).toHaveCount(1);
+        await expect(options.getByText('Search another collection', { exact: true })).toHaveCount(
+          0,
+        );
         // SC-001: found in ONE search — nothing was auto-opened, no second search was needed.
         await expect(page).not.toHaveURL(/\/movies\//);
       } finally {
