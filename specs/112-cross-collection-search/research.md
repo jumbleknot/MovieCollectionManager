@@ -135,7 +135,7 @@ Options without `group` render exactly as today. That covers the web-results lis
 | Integration (movie-mcp) | the tool against real mc-service: two users, three collections, one movie in two collections; the other user's movies are never returned | `mcp-servers/movie-mcp/tests/integration/test_read_tools.py` |
 | Integration (agent) | the search flow through the real graph, real movie-mcp and mc-service | `agents/movie-assistant/tests/integration/test_search_flow.py` |
 | Unit (client) | grouped rendering, per-group cap, header note, accessibility label, ungrouped payloads unchanged | `frontend/mcm-app/src/components/agent/selection-options.test.tsx` |
-| E2E web (`@gate`) | SC-008 data set: found in a non-preferred collection, grouped and ordered, duplicate shown twice, no "another collection" | `frontend/mcm-app/tests/e2e/web/agent-search.spec.ts` |
+| E2E web (`@model-decision`) | SC-008 data set: found in a non-preferred collection, grouped and ordered, duplicate shown twice, no "another collection" | `frontend/mcm-app/tests/e2e/web/agent-search.spec.ts` |
 | E2E Android (Maestro) | same as web (FR-017 parity) | `frontend/mcm-app/tests/e2e/mobile/agent-search.yaml` |
 
-The search node is pure code, and the supervisor's `search` intent label does not change, so there are **no new golden pairs** and no cassettes to re-record. The E2E assertions are deterministic code paths and are tagged `@gate`.
+The search node is pure code, and the supervisor's `search` intent label does not change, so there are **no new golden pairs** and no cassettes to re-record. The E2E specs are tagged `@model-decision`, like the existing `agent-search.spec.ts` tests, because reaching the search node depends on the supervisor's intent classification. The grouping, ordering and controls they check are pinned deterministically by the unit tiers, which do gate.

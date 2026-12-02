@@ -40,7 +40,7 @@ mc-service does not change.
 **Testing**:
 - pytest through `movie-assistant:test`, `movie-assistant:test:integration`, `movie-mcp:test` and `movie-mcp:test:integration`;
 - Jest through `mcm-app:test`;
-- Playwright through `mcm-app:e2e:agents` (`@gate`);
+- Playwright through `mcm-app:e2e:agents` (`@model-decision`, like the existing search specs);
 - Maestro through `mcm-app:e2e:mobile`.
 
 There are no golden-pair changes: the search node is pure code, and the supervisor's `search` label is unchanged.
@@ -85,7 +85,7 @@ There are no golden-pair changes: the search node is pure code, and the supervis
 | Additive and non-breaking | ✅ | No mc-service, BFF or route changes. The `render_selection` fields are optional, so older payloads render unchanged. |
 | TDD / RED-GREEN checkpoints | ✅ planned | Test tiers in research R10. Each test task gets its own Verify RED/GREEN in tasks.md. |
 | Test type integrity | ✅ | movie-mcp unit tests may stub the httpx transport. Integration tests hit real mc-service, movie-mcp and Keycloak. E2E mocks nothing. |
-| Agent E2E split (`@gate` / `@model-decision`) | ✅ | Search assertions are deterministic code paths and are tagged `@gate`. |
+| Agent E2E split (`@gate` / `@model-decision`) | ✅ | Everything after routing is pure code, but reaching the search node depends on the supervisor classifying "find X" as `search`. The new search specs are therefore tagged `@model-decision`, like their siblings in `agent-search.spec.ts`. The grouping and ordering they assert is pinned deterministically by the unit tests. |
 | Nx as task runner | ✅ | Every product test, lint and typecheck runs through its Nx target ([quickstart.md](quickstart.md)). |
 | Same-PR openwiki refresh | ⏳ at implementation | None of the planned source files is a page's `resource`. `openwiki/projects/mcp-servers.md` and `openwiki/architecture/agent-layer.md` cite `docs/MCM-Architecture.md`, so if the doc-impact sweep edits that document (to list the new tool), refresh both with `wiki-refresh` in the same PR. |
 
@@ -135,7 +135,7 @@ frontend/mcm-app/
 ├── src/components/agent/selection-options.tsx       # group headers, per-group cap, a11y label
 ├── src/components/agent/selection-options.test.tsx
 └── tests/e2e/
-    ├── web/agent-search.spec.ts     # SC-008 scenarios (@gate)
+    ├── web/agent-search.spec.ts     # SC-008 scenarios (@model-decision)
     └── mobile/agent-search.yaml     # Android parity (FR-017)
 ```
 
