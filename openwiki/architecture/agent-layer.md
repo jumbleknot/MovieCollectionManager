@@ -3,9 +3,9 @@ type: Architecture
 title: AI Agents layer architecture (features 012/014/018/040/047/059/085)
 description: The end-to-end call chain, token-custody model, and per-user config design for MCM's additive conversational assistant — how identity flows from mcm-app through the BFF and Agent Gateway to mc-service without the agent ever holding the member's session token, plus the flow-continuation and generative-UI gotchas that have cost real sessions.
 resource: docs/runbooks/agent-layer.md
-resource-sha256: 034706cf1936545485da70f84afbf94ad6a373da7ca211fdaece4303e5fd0560
+resource-sha256: be4ff56d03ac1bebd2b2e7e27f215f0187303681630058c41d0d2d0548749136
 tags: [architecture, agents, langgraph, ag-ui, token-exchange]
-timestamp: 2026-11-18T03:33:18.036Z
+timestamp: 2026-12-02T04:19:12.178Z
 ---
 
 # AI Agents layer architecture (features 012/014/018/040/047/059/085)
@@ -221,7 +221,7 @@ node/tool/testID mapping before touching any of them:
 
 | Tool | Component / testID | Used by |
 |---|---|---|
-| `render_selection` | `selection-options` | navigator `_clarify`, import picks, search scope, US4 ownership Yes/No, 059 children's Yes/No |
+| `render_selection` | `selection-options` (collection headers `selection-group-{i}`) | navigator `_clarify`, import picks, search results grouped by collection (112), US4 ownership Yes/No, 059 children's Yes/No |
 | `render_disambiguation` | `disambiguation-options` | curator's ambiguous movie-candidate list only |
 | `render_multi_select` (047) | `multi-select-options` | US4 media-format / rip-quality toggle lists |
 

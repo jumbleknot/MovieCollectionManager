@@ -3,10 +3,10 @@ type: Service
 title: Agent Gateway (LangGraph)
 description: The Python LangGraph supervisor graph that powers the MCM conversational assistant, served over AG-UI by a FastAPI app, reachable only from the BFF, orchestrating tool calls to three scoped MCP servers through one code-driven chokepoint, owning no domain data, authenticating no end user, and turning any escaping exception into a sanitised terminal RUN_ERROR event rather than an aborted stream.
 resource: docs/runbooks/agent-layer.md
-resource-sha256: 034706cf1936545485da70f84afbf94ad6a373da7ca211fdaece4303e5fd0560
+resource-sha256: be4ff56d03ac1bebd2b2e7e27f215f0187303681630058c41d0d2d0548749136
 tags: [langgraph, python, mcp, agent, ai, ag-ui]
 generated: { by: "openwiki/0.7.1", at: "2026-10-10T02:25:55.688Z" }
-timestamp: 2026-11-18T03:33:18.118Z
+timestamp: 2026-12-02T04:19:12.357Z
 ---
 
 # Agent Gateway (LangGraph)
@@ -180,8 +180,8 @@ for every not-owned add. The member approves one complete change, not a series o
 and rip-quality options are driven by a `get_movie_metadata` read from movie-mcp (which publishes
 mc-service's `GET /api/v1/movie-metadata`), never hardcoded in the agent.
 
-The generative-UI surface has three components: `render_selection` (collection/scope/ownership
-Yes-No, search scope/cancel, and children's Yes/No), `render_disambiguation` (curator's movie
+The generative-UI surface has three components: `render_selection` (collection/ownership Yes-No,
+search results grouped by collection and the search controls, and children's Yes/No), `render_disambiguation` (curator's movie
 candidates), and `render_multi_select` (media-format and rip-quality toggle lists in the ownership
 chain). The exact tool/testID mapping is in the runbook, not repeated here.
 

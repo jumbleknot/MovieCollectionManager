@@ -3,10 +3,10 @@ type: Service
 title: The three scoped MCP servers
 description: The three purpose-scoped MCP (Model Context Protocol) servers the Agent Gateway calls as tools — movie-mcp (mc-service proxy carrying the caller's downscoped token), web-api-mcp (outbound TMDB enrichment under the requesting user's own key), and spreadsheet-mcp (token-free file processing over a transient handle) — each with a deliberately narrow identity and network footprint.
 resource: docs/MCM-Architecture.md
-resource-sha256: 99bd8a94e6ed680cdcbb2fb816b9a092136024a529aeea807695dfefe1e34144
+resource-sha256: 1ac936f82bb535cb18dd81b8bd86d317dbfacf4a02911aa1b30c44d3c657655a
 tags: [mcp, agents, python, scoped-capability, security]
 generated: { by: "openwiki/0.7.1", at: "2026-11-03T01:23:06.490Z" }
-timestamp: 2026-11-27T15:03:55.987Z
+timestamp: 2026-12-02T04:19:12.539Z
 ---
 
 # The three scoped MCP servers
@@ -175,8 +175,11 @@ All three are built the same way in `src/server.py`:
 
 ## movie-mcp — the identity-carrying proxy
 
-movie-mcp registers nine tools. Reads are `list_collections`, `get_collection`, `list_movies` (keyset
-pagination), `count_movies` (server-side count), and `get_movie_metadata` (the option values
+movie-mcp registers ten tools. Reads are `list_collections`, `get_collection`, `list_movies` (keyset
+pagination), `count_movies` (server-side count), `search_collections` (feature 112: the caller's
+collections, then each one's first `search` page — at most 10 concurrent reads, a collection that
+fails reported `unavailable` rather than failing the call — granted to the search agent only, so
+one search costs one rate-limiter slot instead of one per collection), and `get_movie_metadata` (the option values
 mc-service accepts for a movie — the organizer derives its media-format and rip-quality toggles from
 this rather than holding a copy of domain data; that response is not collection-scoped and carries no
 user data, so it is safe for the gateway to cache process-wide, and the organizer is its **only**
