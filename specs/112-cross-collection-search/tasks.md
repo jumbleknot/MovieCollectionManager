@@ -90,14 +90,16 @@ description: "Task list for Cross-Collection Assistant Search"
   Register it in `mcp-servers/movie-mcp/src/server.py` as `@mcp.tool() async def search_collections(search: str)` with `tool_span("search_collections")`, the same way as `list_movies`. Requirement-ID provenance goes in comments only (FR-001, FR-012, FR-016); identifiers stay behavioural.
   - **Verify GREEN**: the T004 command → expected: 0 failures — `N passed`. Then the T005 command → `1 passed`, 0 skipped. Then `pnpm nx run movie-mcp:test --output-style=static` → the whole unit suite still passes.
   - **Observed GREEN**: T004 → `14 passed, 11 deselected`; T005 → `1 passed, 23 deselected`, 0 skipped; `movie-mcp:test` → `25 passed`; `movie-mcp:test:integration` (full, `MCM_REQUIRE_LIVE_STACK=1`) → `24 passed`, 0 skipped; `movie-mcp:lint` → ruff + mypy clean.
-- [ ] T007 [P] Write the allowlist test in `agents/movie-assistant/tests/unit/test_allowlist.py`:
+- [X] T007 [P] Write the allowlist test in `agents/movie-assistant/tests/unit/test_allowlist.py`:
   - `is_tool_allowed("search", "search_collections")` is True;
   - it is False for `curator`, `navigator`, `query`, `organizer`, `import_collection`, `export_collection` and `supervisor`;
   - `search_collections` is not in `_READ_TOOLS`.
   - **Scenarios covered**: least privilege for the new read (constitution §Agent Security, Per-Agent Tool Allowlists); FR-015.
   - **Verify RED**: `pnpm nx run movie-assistant:test --output-style=static -- -k search_collections` → expected: 1 failing — `assert False is True` for the `search` grant.
-- [ ] T008 Grant the tool in `agents/movie-assistant/src/tools/mcp_tools.py`. Add `_CROSS_COLLECTION_SEARCH_TOOLS = frozenset({"search_collections"})`, with a comment giving the least-privilege reason in the style of `_METADATA_TOOLS`, and set `"search": _READ_TOOLS | _CROSS_COLLECTION_SEARCH_TOOLS`.
+  - **Observed RED**: `1 failed, 8 passed, 1265 deselected` — `test_search_agent_may_call_search_collections`: `AssertionError: assert False is True`.
+- [X] T008 Grant the tool in `agents/movie-assistant/src/tools/mcp_tools.py`. Add `_CROSS_COLLECTION_SEARCH_TOOLS = frozenset({"search_collections"})`, with a comment giving the least-privilege reason in the style of `_METADATA_TOOLS`, and set `"search": _READ_TOOLS | _CROSS_COLLECTION_SEARCH_TOOLS`.
   - **Verify GREEN**: the T007 command → `N passed`. Then `pnpm nx run movie-assistant:test --output-style=static -- -k allowlist` → still passes.
+  - **Observed GREEN**: T007 command → `9 passed, 1265 deselected`; `-k allowlist` → `43 passed`.
 
 **Checkpoint**: movie-mcp searches every collection in one call, and only the search agent may call it.
 
