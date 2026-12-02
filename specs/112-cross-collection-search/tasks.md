@@ -62,7 +62,7 @@ description: "Task list for Cross-Collection Assistant Search"
 
 **⚠️ CRITICAL**: no user-story work starts until T008 is GREEN.
 
-- [ ] T004 [P] Write unit tests for `search_collections` in `mcp-servers/movie-mcp/tests/unit/test_search_collections.py`, using an `httpx.MockTransport` stub of mc-service (unit tier; Test Type Integrity allows it). They should cover:
+- [X] T004 [P] Write unit tests for `search_collections` in `mcp-servers/movie-mcp/tests/unit/test_search_collections.py`, using an `httpx.MockTransport` stub of mc-service (unit tier; Test Type Integrity allows it). They should cover:
   1. one entry per collection, with `collectionId`, `name`, `isDefault`, `status`, `items`, `hasMore` (`data-model.md` CollectionSearchResult.*);
   2. `hasMore` true exactly when the page carried a `nextCursor` (CollectionSearchResult.hasMore);
   3. one collection's 500, transport error and timeout each give that entry `status: "unavailable"`, `items: []`, while the others stay `ok` (CollectionSearchResult.status);
@@ -70,7 +70,8 @@ description: "Task list for Cross-Collection Assistant Search"
   5. an empty or 201-character `search` raises the tool's invalid-argument error, and a failing collections listing propagates.
   - **Scenarios covered**: US1-AC1 (every collection searched); edge cases "a collection cannot be read" and "a collection has more matches than the limit"; FR-012, FR-016.
   - **Verify RED**: `pnpm nx run movie-mcp:test --output-style=static -- -k search_collections` → expected: every test failing — `AttributeError: module 'src.tools' has no attribute 'search_collections'`
-- [ ] T005 [P] Write the integration test in `mcp-servers/movie-mcp/tests/integration/test_read_tools.py`, against real mc-service and Keycloak, reusing the seeded-collection and second-user fixtures in `conftest.py`. User A has three collections, with one title in two of them; user B has a collection holding a title A searches for. Assert that:
+  - **Observed RED**: `14 failed, 11 deselected` — every one `AttributeError: module 'src.tools' has no attribute 'search_collections'`.
+- [X] T005 [P] Write the integration test in `mcp-servers/movie-mcp/tests/integration/test_read_tools.py`, against real mc-service and Keycloak, reusing the seeded-collection and second-user fixtures in `conftest.py`. User A has three collections, with one title in two of them; user B has a collection holding a title A searches for. Assert that:
   - A's `search_collections` returns all three of A's collections;
   - the shared title is present in both of A's entries;
   - no entry ever carries B's collection id or movie;
@@ -79,13 +80,16 @@ description: "Task list for Cross-Collection Assistant Search"
   The test imports `src.tools` in-process (as `test_read_tools.py` already does), so its RED can only be seen **before T006 adds the function**. That is why it comes before T006.
   - **Scenarios covered**: US1-AC6 (only the member's own collections), US2-AC1 (the movie in each collection that holds it); FR-015.
   - **Verify RED**: `MCM_REQUIRE_LIVE_STACK=1 pnpm nx run movie-mcp:test:integration --output-style=static -- -k search_collections` → expected: 1 failing — `ImportError: cannot import name 'search_collections' from 'src.tools'`. Make sure it is 0 skipped; a skip means the stack is not up, which is not RED.
-- [ ] T006 Implement `search_collections` in `mcp-servers/movie-mcp/src/tools.py`, following [the contract](contracts/movie-mcp-search-collections.md) and research R2. Its result entries carry `data-model.md` CollectionSearchResult.collectionId, CollectionSearchResult.name, CollectionSearchResult.isDefault, CollectionSearchResult.status, CollectionSearchResult.items and CollectionSearchResult.hasMore, and it enforces the `data-model.md` "Validation rules" on `search`. Prerequisites: T004 and T005 verified RED.
+  - **Observed RED**: `1 failed, 23 deselected`, 0 skipped — `ImportError: cannot import name 'search_collections' from 'src.tools'`.
+  - **Deviation**: movie-mcp's `conftest.py` had no second-user fixture (it lives in movie-assistant's `test_authz_parity.py` / `kc_admin.py`). Ported that provisioning into movie-mcp's conftest as `other_user_token` (throwaway Keycloak member with `mc-user`, deleted in `finally`); conftest now also reads `.env.local` for the service-account secret. `search_collections` is imported inside the test so its RED is one failing test, not a module collection error.
+- [X] T006 Implement `search_collections` in `mcp-servers/movie-mcp/src/tools.py`, following [the contract](contracts/movie-mcp-search-collections.md) and research R2. Its result entries carry `data-model.md` CollectionSearchResult.collectionId, CollectionSearchResult.name, CollectionSearchResult.isDefault, CollectionSearchResult.status, CollectionSearchResult.items and CollectionSearchResult.hasMore, and it enforces the `data-model.md` "Validation rules" on `search`. Prerequisites: T004 and T005 verified RED.
   - `list_collections`, then concurrent `list_movies(..., filters={"search": term})` calls under `asyncio.Semaphore(10)`, over the one client passed in;
   - each failure is caught into `status: "unavailable"`, recording the collection id and status code on the current span, never the term or the token;
   - correct the `list_collections` docstring's "owned + shared" to "collections the caller can reach (mc-service DAC)" (research R3).
 
   Register it in `mcp-servers/movie-mcp/src/server.py` as `@mcp.tool() async def search_collections(search: str)` with `tool_span("search_collections")`, the same way as `list_movies`. Requirement-ID provenance goes in comments only (FR-001, FR-012, FR-016); identifiers stay behavioural.
   - **Verify GREEN**: the T004 command → expected: 0 failures — `N passed`. Then the T005 command → `1 passed`, 0 skipped. Then `pnpm nx run movie-mcp:test --output-style=static` → the whole unit suite still passes.
+  - **Observed GREEN**: T004 → `14 passed, 11 deselected`; T005 → `1 passed, 23 deselected`, 0 skipped; `movie-mcp:test` → `25 passed`; `movie-mcp:test:integration` (full, `MCM_REQUIRE_LIVE_STACK=1`) → `24 passed`, 0 skipped; `movie-mcp:lint` → ruff + mypy clean.
 - [ ] T007 [P] Write the allowlist test in `agents/movie-assistant/tests/unit/test_allowlist.py`:
   - `is_tool_allowed("search", "search_collections")` is True;
   - it is False for `curator`, `navigator`, `query`, `organizer`, `import_collection`, `export_collection` and `supervisor`;
