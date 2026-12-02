@@ -113,7 +113,7 @@ description: "Task list for Cross-Collection Assistant Search"
 
 ### Tests for User Story 1 (TDD checkpoint format) ⚠️
 
-- [ ] T009 [P] [US1] Write node unit tests in `agents/movie-assistant/tests/unit/test_search.py` against the new seam. `build_search_node(list_collections=…, search_collections=…, web_search=…)` with stubs returning `data-model.md` CollectionSearchResult entries. Assert:
+- [X] T009 [P] [US1] Write node unit tests in `agents/movie-assistant/tests/unit/test_search.py` against the new seam. `build_search_node(list_collections=…, search_collections=…, web_search=…)` with stubs returning `data-model.md` CollectionSearchResult entries. Assert:
   1. a movie held only in a non-preferred collection is returned in one turn, with no further tool call;
   2. every preferred-collection option precedes every other option;
   3. no two groups interleave;
@@ -131,11 +131,11 @@ description: "Task list for Cross-Collection Assistant Search"
   - **Scenarios covered**: US1-AC1, AC2, AC3, AC5, AC6 (by construction: only the tool's collections), AC7; edge cases "nothing matches in any collection", "preferred collection has no matches", "only one collection", "a collection has no matches", "cannot be read", "more matches than the limit", "asks to search only one collection"; FR-001–FR-005, FR-008, FR-011–FR-014, FR-016.
   - **Verify RED**: `pnpm nx run movie-assistant:test --output-style=static -- -k "cross_collection"` → expected: every new test failing — `TypeError: build_search_node() got an unexpected keyword argument 'search_collections'`
   - **Observed RED**: `15 failed, 2 passed` — all 15 new tests `TypeError: build_search_node() got an unexpected keyword argument 'search_collections'`; the 2 passes are pre-existing `test_navigator.py` tests whose names contain `cross_collection`.
-- [ ] T010 [P] [US1] Add a group-ordering resolver case to `agents/movie-assistant/tests/unit/test_resolvers_adversarial.py` and a Hypothesis property to `tests/unit/test_resolvers_properties.py` for the new pure ordering function. Adversarial: names that differ only in case, names with leading articles or punctuation, a default that is also preferred, no default, duplicate names with different ids. Properties: the output is a permutation of the non-empty inputs; when a preferred collection is present it comes first; when the default differs from it, the default comes second; the remainder is sorted.
+- [X] T010 [P] [US1] Add a group-ordering resolver case to `agents/movie-assistant/tests/unit/test_resolvers_adversarial.py` and a Hypothesis property to `tests/unit/test_resolvers_properties.py` for the new pure ordering function. Adversarial: names that differ only in case, names with leading articles or punctuation, a default that is also preferred, no default, duplicate names with different ids. Properties: the output is a permutation of the non-empty inputs; when a preferred collection is present it comes first; when the default differs from it, the default comes second; the remainder is sorted.
   - **Scenarios covered**: US1-AC3, US1-AC7; FR-004, FR-005; the template's rule that a new resolver joins the catalogue the moment it is written.
   - **Verify RED**: `pnpm nx run movie-assistant:test --output-style=static -- -k "collection_group_order"` → expected: failing — `ImportError: cannot import name 'order_collection_groups' from 'src.nodes.search'`
   - **Observed RED**: `9 failed` (8 adversarial + 1 Hypothesis property) — `ImportError: cannot import name 'order_collection_groups' from 'src.nodes.search'`. Imported inside each test so the rest of both catalogues keeps running.
-- [ ] T011 [P] [US1] Write tests for the `render_selection(options, groups=None)` builder in `agents/movie-assistant/tests/unit/test_generative_ui_tools.py`:
+- [X] T011 [P] [US1] Write tests for the `render_selection(options, groups=None)` builder in `agents/movie-assistant/tests/unit/test_generative_ui_tools.py`:
   - `groups` is emitted only when given;
   - `group` is kept only on `movie` options whose key is in `groups`, and dropped otherwise;
   - a call without `groups` is byte-identical to today's output.
@@ -144,7 +144,7 @@ description: "Task list for Cross-Collection Assistant Search"
   - **Scenarios covered**: US1-AC4 (the collection name reaches the client); FR-006.
   - **Verify RED**: `pnpm nx run movie-assistant:test --output-style=static -- -k "render_selection and group"` → expected: failing — `TypeError: render_selection() got an unexpected keyword argument 'groups'`
   - **Observed RED**: `7 failed` — the 6 new tests `TypeError: render_selection() got an unexpected keyword argument 'groups'`, plus T009's `…render_selection_carries_groups…`, which the filter also selects.
-- [ ] T012 [P] [US1] Write client unit tests in `frontend/mcm-app/src/components/agent/selection-options.test.tsx`:
+- [X] T012 [P] [US1] Write client unit tests in `frontend/mcm-app/src/components/agent/selection-options.test.tsx`:
   - a grouped payload renders a `selection-group-<i>` header per group, in order, showing the collection name;
   - a `hasMore` group shows the "More matches than shown" note;
   - each group caps at 5, with its own `selection-more-<i>`;
@@ -155,7 +155,7 @@ description: "Task list for Cross-Collection Assistant Search"
   - **Scenarios covered**: US1-AC3, US1-AC4; FR-006, FR-017 (one component for both platforms); SC-002.
   - **Verify RED**: `pnpm nx run mcm-app:test --output-style=static -- selection-options` → expected: the new tests failing — `Unable to find an element by: [data-testid="selection-group-0"]`
   - **Observed RED**: `5 failed, 6 passed` — `Unable to find an element with testID: selection-group-0` (and `-1`, `selection-more-0`), and the accessibility label `Received: "Choose Dune (2021)"`. The schema test passes already (Zod strips unknown keys); the 5 pre-existing tests pass.
-- [ ] T013 [P] [US1] Write the agent integration test in `agents/movie-assistant/tests/integration/test_search_flow.py`, through the real graph, real movie-mcp and real mc-service. Seed three collections for the test user (the default plus two). Searching for a title held only in a non-default collection, with no current screen, returns that collection's group, labelled, in a single turn. Tear down the seed in `finally`.
+- [X] T013 [P] [US1] Write the agent integration test in `agents/movie-assistant/tests/integration/test_search_flow.py`, through the real graph, real movie-mcp and real mc-service. Seed three collections for the test user (the default plus two). Searching for a title held only in a non-default collection, with no current screen, returns that collection's group, labelled, in a single turn. Tear down the seed in `finally`.
 
   This file builds the graph **in-process** (`build_graph`, with the classifier stubbed), so its RED can only be seen before T017 changes `search.py` and `runtime_nodes.py`. That is why it is written here, with the other US1 tests. It needs T006 deployed in the locally run movie-mcp (the header of `test_search_flow.py` says how to start it).
   - **Scenarios covered**: US1-AC1, US1-AC7; SC-001.
@@ -217,10 +217,12 @@ description: "Task list for Cross-Collection Assistant Search"
   - **Harness notes**: run in `mcr.microsoft.com/playwright:v1.65.1-noble` from a staged named volume (the worktree bind-mount arrives empty), both env files passed, `E2E_REQUIRE_AGENT_STACK=1`. A first attempt failed at `gotoHome` instead: `/home` auto-redirects to a DEFAULT collection (FR-009), so the test now loads home BEFORE making "Zulu" the default, and clears it again in `finally`.
   - **Verify GREEN** (rebuild and recreate the gateway, movie-mcp and app first; confirm the deployed source as in Conventions): the same command → the new test passes, and the existing `agent-search` tests still pass.
   - **Observed GREEN** (R1: agent images rebuilt by `agent-stack.mjs` with `MODEL_PROVIDER=anthropic`, `mcm-bff:latest` rebuilt and `mcm-bff-service-nonsecure` recreated; deployed gateway `grep -c search_collections` → 4, movie-mcp → 2, `selection-group-` present in `/app/runtime/dist`): the whole `agent-search` file → `2 passed, 1 flaky, 1 failed` — the new test failed only on its OWN assertion (`toHaveAttribute('aria-label', …)`: the DS Button renders `accessibilitylabel="Choose Quasar … (2020) in 112 Zulu …"`, a raw attribute, not `aria-label`) after its group-order assertions all passed; the flaky one is the pre-existing "Alpha" `@model-decision` test (180 s model wait on attempt 1, passed on retry). After correcting the attribute name: the new test → `1 passed`. The existing `agent-search` tests: 2 passed + 1 flaky-then-passed on this deployment.
-- [ ] T019 [US1] Extend the Android flow in `frontend/mcm-app/tests/e2e/mobile/agent-search.yaml` with the same scenario. Use this file, not a new one, so the parity table and T023/T027 keep one target. Seed through the BFF the way the other mobile flows do, then assert the group headers by testID, in order.
+- [X] T019 [US1] Extend the Android flow in `frontend/mcm-app/tests/e2e/mobile/agent-search.yaml` with the same scenario. Use this file, not a new one, so the parity table and T023/T027 keep one target. Seed through the BFF the way the other mobile flows do, then assert the group headers by testID, in order.
   - **Scenarios covered**: US1-AC4 (Android), FR-017; SC-008 (Android).
   - **Verify RED** (**before rebuilding any image**: E2E runs against the deployed containers, so the stale deployment is what makes RED observable; reload the app against it): `maestro test frontend/mcm-app/tests/e2e/mobile/agent-search.yaml` → expected: `Assertion is false: id: selection-group-0 is visible`
   - **Verify GREEN** (after rebuilding the APK or reloading the dev client against the redeployed stack): the same command → the flow passes.
+  - **Deviation (operator decision, 2026-12-02)**: not runnable as written here — no `/dev/kvm` and no `maestro` in this sandbox, and `openwiki/runbooks/android-emulator.md` routes assistant-dock flows to CI's `app-e2e` job only; nor can Maestro seed through the BFF (`_setup-fixtures.yaml`: its `http` client lacks the app's session cookie), and the shared fixture holds no title in two collections. Asked; the operator chose **UI-seed, verify in CI**. The flow seeds two uniquely-named collections through the create form and the same title + year into each through the add-movie form (A English, B French — the detail screen's language is the only Metro-less way to tell which copy opened), then asserts the group headers (`selection-group-0/1`, A above B), the two picks, US3's controls and US2's tap. Cleanup deletes each collection by ITS OWN card's delete (`childOf` + `containsDescendants`), `optional`, so it can leak but never delete another card.
+  - **RED**: not observable (no local emulator). **GREEN**: the PR's `app-e2e` agent leg (`agent-search` is in `scripts/ci-mobile-agent-flows.sh`); its run id and verdict go in the PR's closing comment (T039).
 
 **Checkpoint**: US1 is fully functional. One search finds a movie anywhere, grouped and labelled on web and Android.
 
@@ -234,7 +236,7 @@ description: "Task list for Cross-Collection Assistant Search"
 
 ### Tests for User Story 2 (TDD checkpoint format) ⚠️
 
-- [ ] T020 [P] [US2] Write node unit tests in `agents/movie-assistant/tests/unit/test_search.py`:
+- [X] T020 [P] [US2] Write node unit tests in `agents/movie-assistant/tests/unit/test_search.py`:
   - a title in two collections yields two `SearchResult`s, one in each group;
   - their option `value`s are `"<Title> (<Year>) in <Collection>"` and distinct (`data-model.md` SearchResult.value);
   - posting either value in `awaiting_pick` navigates to that copy's `collectionId`/`movieId`;
@@ -243,7 +245,7 @@ description: "Task list for Cross-Collection Assistant Search"
   - **Scenarios covered**: US2-AC1, US2-AC2; FR-007; SC-005.
   - **Verify RED**: `pnpm nx run movie-assistant:test --output-style=static -- -k "duplicate_copies"` → expected: failing. The tapped value navigates to the first copy's collection for both taps: `assert 'col-scifi' == 'col-favorites'`.
   - **Observed RED**: `4 failed, 2 passed` — values `assert ['Dune (2021)', 'Dune (2021)'] == ['Dune (2021) in Favorites', 'Dune (2021) in Sci-Fi']`; tapping the Sci-Fi copy navigated to `{collectionId: 'col-favorites', movieId: 'm-fav'}` (the first copy, for both taps); a typed bare "Dune" NAVIGATED (`'navigate_to_movie' == 'render_selection'`) — a guess. The 2 passes are the one-result-per-group shape that US1 already delivers.
-- [ ] T021 [P] [US2] Add the duplicate shapes to the adversarial catalogue in `agents/movie-assistant/tests/unit/test_resolvers_adversarial.py`: the same title and year in two collections; collection names that are prefixes of each other ("Sci-Fi" / "Sci-Fi Classics"); a collection name containing " in ". The exact-value pick must resolve to the right copy, and the bare-title fallback must return None.
+- [X] T021 [P] [US2] Add the duplicate shapes to the adversarial catalogue in `agents/movie-assistant/tests/unit/test_resolvers_adversarial.py`: the same title and year in two collections; collection names that are prefixes of each other ("Sci-Fi" / "Sci-Fi Classics"); a collection name containing " in ". The exact-value pick must resolve to the right copy, and the bare-title fallback must return None.
   - **Scenarios covered**: US2-AC1; the template's code-orchestration resolution coverage.
   - **Verify RED**: `pnpm nx run movie-assistant:test --output-style=static -- -k "exact_value_pick"` → expected: failing — `ImportError: cannot import name 'resolve_exact_value'`
   - **Observed RED**: `19 failed` — 13 × `ImportError: cannot import name 'resolve_exact_value'`, 6 × `… 'resolve_search_pick'`.
@@ -261,12 +263,13 @@ description: "Task list for Cross-Collection Assistant Search"
   - **Observed GREEN**: T020 + T021 commands → `25 passed`; `-k "search or resolvers"` → all pass except the T024 transition row; full `movie-assistant:test` → `1 failed, 1327 passed, 1 skipped` (that same T024 row); `movie-assistant:lint` clean; `test:integration -k search_flow` (deployed R1 movie-mcp) → `6 passed`, 0 skipped.
   - **Assertions updated at the cause**: three assertions read the owned button `value` as `"<Title> (<Year>)"` — `test_search.py::test_multiple_matches_show_result_buttons_no_autopick`, and `test_search_flow.py::test_search_single_match_…` / `test_search_multiple_matches_disambiguate`. Each now checks the LABEL for that text and the VALUE for the new `"… in <Collection>"` form, so both still fail if either regresses.
   - **Added**: `resolve_search_pick` (exact value → `resolve_option` → None when the pick has a same-title, same-year twin), used by the `awaiting_pick` handler — see the T021 note.
-- [ ] T023 [US2] Add a duplicate-copy case to the web E2E in `frontend/mcm-app/tests/e2e/web/agent-search.spec.ts`, as `@model-decision`, reusing T018's seed. Assert that the shared title has one pick under each of two group headers, and that tapping the copy under the second group lands on a URL containing that collection's id. Mirror it in the Android flow from T019.
+- [X] T023 [US2] Add a duplicate-copy case to the web E2E in `frontend/mcm-app/tests/e2e/web/agent-search.spec.ts`, as `@model-decision`, reusing T018's seed. Assert that the shared title has one pick under each of two group headers, and that tapping the copy under the second group lands on a URL containing that collection's id. Mirror it in the Android flow from T019.
   - **Scenarios covered**: US2-AC1, US2-AC2; SC-005, SC-008.
   - **Verify RED** (**before rebuilding any image**: E2E runs against the deployed containers, so the stale deployment is what makes RED observable): the T018 and T019 commands → expected: failing — the URL holds the first collection's id, not the second's.
   - **Observed RED (web)** (R1 stack — US1 deployed, US2 not): `1 failed` — `page.waitForURL: Timeout 180000ms exceeded`; the tap on the pick under the SECOND header (`112 Copy B …`) navigated to `/collections/6b0f97bf04db3a4c76342824/movies/…2825`, the FIRST collection's copy (`112 Copy A`, created first). Both group headers and both picks rendered (US1). Android: see T019.
   - **Verify GREEN** (after redeploying): the same commands → pass.
   - **Observed GREEN (web)** (R2: US1 + US2 rebuilt and redeployed; gateway `grep -c resolve_search_pick` → 2): the US2 test → passed — the tap under the second header opened `/collections/<second id>/movies/…`. Same run: the other `agent-search` tests 2 passed (cancel; US2) + 1 flaky (the pre-existing "Alpha" test, empty dock on attempt 1 — the send never registered, before any search — passed on retry; the same first-test-of-the-run flake as on R1), and the two tests carrying T027's new assertions failed as T027's RED. Android: see T019.
+  - **Android half**: in the same `agent-search.yaml` 112 section as T019 — see T019's deviation note; GREEN from the PR's `app-e2e` run.
 
 **Checkpoint**: US1 and US2 both work independently.
 
@@ -280,7 +283,7 @@ description: "Task list for Cross-Collection Assistant Search"
 
 ### Tests for User Story 3 (TDD checkpoint format) ⚠️
 
-- [ ] T024 [P] [US3] Rewrite the spec-derived transition table in `agents/movie-assistant/tests/unit/test_state_machine_transitions.py`, derived from [data-model.md](data-model.md) Transitions, not from the code. Rows:
+- [X] T024 [P] [US3] Rewrite the spec-derived transition table in `agents/movie-assistant/tests/unit/test_state_machine_transitions.py`, derived from [data-model.md](data-model.md) Transitions, not from the code. Rows:
   - `""` + search → `awaiting_pick`;
   - `awaiting_pick` + owned value → navigate;
   - `awaiting_pick` + "search the web" → web;
@@ -293,7 +296,7 @@ description: "Task list for Cross-Collection Assistant Search"
   - **Scenarios covered**: US3-AC1, AC2, AC3; FR-009, FR-010, FR-013, FR-014.
   - **Verify RED**: `pnpm nx run movie-assistant:test --output-style=static -- -k state_machine` → expected: the new rows failing. For example, the legacy `awaiting_collection` row gets `search_stage == 'awaiting_collection'` where `''` → fresh was expected.
   - **Observed RED**: `6 failed, 53 passed` — the new rows `legacy-awaiting_scope→fresh-search`, `legacy-awaiting_collection→fresh-search`, `pick(web)-search-my-collections→all-collection-search` and the three `pick-typed-…→all-collection-search` rows (`search another collection`, `another collection`, `a collection`, which got `collection_buttons`). Rows now pin the next `search_stage` where that is the point (`expect_stage`). Removed: the five retired-stage rows (scope-web, scope-collection, collection-pick, collection-no-match, pick-another-collection→collection-buttons); the pre-existing `fresh->1-coll-none-resolvable→scope` row (failing since T017) became `…→all-collection-search`.
-- [ ] T025 [P] [US3] Write node unit tests in `agents/movie-assistant/tests/unit/test_search.py`:
+- [X] T025 [P] [US3] Write node unit tests in `agents/movie-assistant/tests/unit/test_search.py`:
   - the control options on both the match and no-match branches are exactly `["search the web", "exit search"]`;
   - the web-results controls are `["search my collections", "exit search"]`;
   - "search the web" after an owned search stamps the **preferred** collection as `addCollectionId`, and stamps none when no preferred collection resolved;
@@ -320,7 +323,7 @@ description: "Task list for Cross-Collection Assistant Search"
   - **Verify GREEN**: the T024 and T025 commands → 0 failures. Then `pnpm nx run movie-assistant:test --output-style=static` → the whole unit suite passes, including the T017 note's tests.
   - **Observed GREEN**: `-k "state_machine or follow_up_controls"` → `69 passed`; full `movie-assistant:test` → `1335 passed, 1 skipped` (the pre-existing Hypothesis "Identical years" skip), 0 failed — including the T017 note's transition row, now rewritten by T024; `movie-assistant:lint` clean.
   - **`graph.py`**: no stage-continuation guard named the retired SEARCH stages (`stage == "awaiting_collection"` at the add-continuation is the curator's own `add_stage`, unchanged); its `search_stage` comment was updated. The search-continuation guard now also treats an exact posted value (`resolve_exact_value`) as a pick, so a tap on `"… in <Collection>"` that classifies as `add` stays in search (R6).
-- [ ] T027 [US3] Update the web E2E in `frontend/mcm-app/tests/e2e/web/agent-search.spec.ts`:
+- [X] T027 [US3] Update the web E2E in `frontend/mcm-app/tests/e2e/web/agent-search.spec.ts`:
   - the existing no-match test also asserts that the controls contain "Search the web" and do not contain "Search another collection";
   - the matching test from T018 asserts the same.
 
@@ -329,6 +332,8 @@ description: "Task list for Cross-Collection Assistant Search"
   - **Verify RED** (**before rebuilding any image**: E2E runs against the deployed containers, so the stale deployment is what makes RED observable): the T018 and T019 commands → expected: failing — `expect(locator).toHaveCount(0)` received 1 for "Search another collection".
   - **Observed RED (web)** (R2 stack — US1 + US2, not US3): both the no-match test and the T018 matching test → `expect(locator).toHaveCount(expected) failed … getByText('Search another collection', { exact: true }) Expected: 0 Received: 1`, on both attempts; their `Search the web` count-1 assertions passed. Android: see T019.
   - **Verify GREEN** (after redeploying): the same commands → pass.
+  - **Observed GREEN (web)** (R3: all three stories rebuilt and redeployed; gateway `grep -c CTRL_ANOTHER` → 0, `SEARCH_MY_COLLECTIONS` → 3; BFF bundle carries the "More matches than shown" note): the whole `agent-search` file → `4 passed, 1 flaky` — every 112 test passes; the flaky one is again the pre-existing first test of the run ("Alpha", empty dock on attempt 1, passed on retry — seen on R1, R2 and R3 alike).
+  - **Android half**: `assertNotVisible: "Search another collection"` and the `Search the web` scroll in `agent-search.yaml`'s 112 section — see T019; GREEN from the PR's `app-e2e` run.
 
 **Checkpoint**: all three stories work independently.
 
@@ -343,8 +348,9 @@ description: "Task list for Cross-Collection Assistant Search"
   - **Done when**: all are green with ≥ 70 % line coverage on the new code (FR coverage per the constitution), and the SC-004 token-leak scan in `movie-assistant:test` passes (`-k leak_scan`).
 - [ ] T029 Run both integration tiers with `MCM_REQUIRE_LIVE_STACK=1`: `movie-mcp:test:integration` and `movie-assistant:test:integration`.
   - **Done when**: both pass with 0 skipped. Quote the pass and skip counts here.
-- [ ] T030 Run the replay golden gate: `LLM_CASSETTE_MODE=replay pnpm nx run movie-assistant:test:golden --output-style=static`.
+- [X] T030 Run the replay golden gate: `LLM_CASSETTE_MODE=replay pnpm nx run movie-assistant:test:golden --output-style=static`.
   - **Done when**: it passes with no cassette misses. This proves the supervisor's `search` routing is unaffected (no golden changes are expected; research R10).
+  - **Done**: `LLM_CASSETTE_MODE=replay … test:golden` → `51 passed, 77 deselected`, 0 failed, 0 skipped — no cassette misses; supervisor `search` routing unaffected.
 - [ ] T031 Run the performance check (SC-009) from [quickstart.md](quickstart.md): 10 collections of about 50 movies each, 20 searches against a one-collection baseline, measured on the `search` node span.
   - **Done when**: the median difference is ≤ 2 s. Record both medians here. If it is over 2 s, stop and raise research R1's alternative with the operator; do not tune limits.
 - [X] T032 [P] Update `agents/movie-assistant/README.md`:
