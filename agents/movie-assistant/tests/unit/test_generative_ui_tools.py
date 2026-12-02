@@ -110,3 +110,89 @@ def test_multi_select_coerces_values_to_strings() -> None:
     """Option values are posted back as message text, so they must be text."""
     props = render_multi_select(prompt="?", options=[{"label": 1, "value": 2, "selected": "yes"}])
     assert props["options"][0] == {"label": "1", "value": "2", "selected": True}
+
+
+# ── 112 US1 (T011): render_selection(options, groups=None) ───────────────────────────────────
+#
+# contracts/render-selection-groups.md "Emitter rules": `groups` is emitted only when given (never
+# empty); `group` is kept only on `movie` options whose key is in `groups`; a call without groups
+# is byte-identical to the feature-013 output, so web-result and legacy payloads do not change.
+
+_OPTS_GROUPED = [
+    {"label": "Dune (2021)", "value": "Dune (2021)", "kind": "movie", "group": "c-sci"},
+    {"label": "Dune (2021)", "value": "Dune (2021)", "kind": "movie", "group": "c-fav"},
+    {"label": "Search the web", "value": "search the web", "kind": "control", "group": "c-sci"},
+]
+_GROUPS = [
+    {"key": "c-sci", "title": "Sci-Fi", "hasMore": True},
+    {"key": "c-fav", "title": "Favorites", "hasMore": False},
+]
+
+
+def test_render_selection_emits_groups_in_order_when_given() -> None:
+    from src.tools.generative_ui_tools import render_selection
+
+    props = render_selection(_OPTS_GROUPED, groups=_GROUPS)
+    assert props["groups"] == _GROUPS
+    assert [o.get("group") for o in props["options"]] == ["c-sci", "c-fav", None]
+
+
+def test_render_selection_group_is_kept_only_on_movie_options_with_a_known_key() -> None:
+    from src.tools.generative_ui_tools import render_selection
+
+    options = [
+        {"label": "A (2000)", "value": "A (2000)", "kind": "movie", "group": "c-sci"},
+        {"label": "B (2001)", "value": "B (2001)", "kind": "movie", "group": "c-unknown"},
+        {"label": "Horror", "value": "Horror", "kind": "collection", "group": "c-sci"},
+        {"label": "Exit search", "value": "exit search", "kind": "control", "group": "c-sci"},
+    ]
+    props = render_selection(
+        options, groups=[{"key": "c-sci", "title": "Sci-Fi", "hasMore": False}]
+    )
+    assert "group" in props["options"][0] and props["options"][0]["group"] == "c-sci"
+    assert all("group" not in o for o in props["options"][1:])
+
+
+def test_render_selection_group_keys_are_dropped_when_no_groups_given() -> None:
+    from src.tools.generative_ui_tools import render_selection
+
+    props = render_selection(_OPTS_GROUPED, groups=None)
+    assert "groups" not in props
+    assert all("group" not in o for o in props["options"])
+
+
+def test_render_selection_empty_groups_are_omitted_not_emitted_empty() -> None:
+    from src.tools.generative_ui_tools import render_selection
+
+    props = render_selection(_OPTS_GROUPED, groups=[])
+    assert "groups" not in props
+
+
+def test_render_selection_without_groups_is_byte_identical_to_feature_013() -> None:
+    import json
+
+    from src.tools.generative_ui_tools import render_selection
+
+    options = [
+        {"label": "Dune (2021)", "value": "Dune (2021)", "kind": "movie"},
+        {"label": "Exit search", "value": "exit search", "kind": "weird"},
+    ]
+    expected = {
+        "options": [
+            {"label": "Dune (2021)", "value": "Dune (2021)", "kind": "movie"},
+            {"label": "Exit search", "value": "exit search", "kind": "control"},
+        ]
+    }
+    assert json.dumps(render_selection(options, groups=None)) == json.dumps(expected)
+    assert json.dumps(render_selection(options)) == json.dumps(expected)
+
+
+def test_render_selection_group_fields_are_coerced_to_contract_types() -> None:
+    from src.tools.generative_ui_tools import render_selection
+
+    props = render_selection(
+        [{"label": "A", "value": "A", "kind": "movie", "group": 7}],
+        groups=[{"key": 7, "title": None, "hasMore": 1, "extra": "dropped"}],
+    )
+    assert props["groups"] == [{"key": "7", "title": "", "hasMore": True}]
+    assert props["options"][0]["group"] == "7"

@@ -119,6 +119,15 @@ _WRITE_TOOLS = frozenset({"add_movie", "update_movie", "delete_movie", "create_c
 # instructions conflict here, and least privilege is the one that survives).
 _METADATA_TOOLS = frozenset({"get_movie_metadata"})
 
+# 112 (research R1): searches every collection the member can reach in ONE call, fanning out
+# inside movie-mcp (at most 10 concurrent reads) so a search costs one limiter slot, not N+1.
+#
+# Deliberately NOT folded into `_READ_TOOLS`, for the same reason as `_METADATA_TOOLS`: that set
+# is the grant handed to curator, navigator and query as well, and none of them needs a read that
+# spans every collection. Only the search workflow gets it (least privilege;
+# contracts/movie-mcp-search-collections.md "Authorization").
+_CROSS_COLLECTION_SEARCH_TOOLS = frozenset({"search_collections"})
+
 # 014 spreadsheet-mcp tools — file processing only (parse/build), called in PURE CODE from the
 # import/export nodes (handle arg, never LLM-chosen). No backend/domain access.
 _SPREADSHEET_TOOLS = frozenset(
@@ -134,7 +143,9 @@ _AGENT_ALLOWLISTS: dict[str, frozenset[str]] = {
     "organizer": _READ_TOOLS | _WRITE_TOOLS | _METADATA_TOOLS,
     "navigator": _READ_TOOLS,  # in-app navigation (US3/T059) — read-only target resolution
     "query": _READ_TOOLS,  # collection Q&A (US4/T071) — read-only count/list/find
-    "search": _READ_TOOLS,  # unified search workflow (US7/T066) — owned reads + web search_title
+    # unified search workflow (US7/T066) — owned reads + web search_title, plus the 112
+    # cross-collection read. Sole holder of _CROSS_COLLECTION_SEARCH_TOOLS.
+    "search": _READ_TOOLS | _CROSS_COLLECTION_SEARCH_TOOLS,
     # 014 US2 import: read collections/movies (tab→collection match + dedup) + parse + HITL-gated
     # create/update writes (compose-then-replace, no blanking). No delete.
     "import_collection": frozenset({"list_collections", "list_movies"})

@@ -22,14 +22,13 @@ from langchain_core.messages import AIMessage, HumanMessage
 
 from src.nodes.organizer import build_organizer
 from src.nodes.search import (
-    CTRL_ANOTHER,
     CTRL_EXIT,
-    SCOPE_A_COLLECTION,
     SCOPE_THE_WEB,
     build_search_node,
 )
 from src.tools.generative_ui_tools import RENDER_COLLECTION_SUMMARY, RENDER_SELECTION
 from src.tools.ui_action_tools import NAVIGATE_TO_MOVIE
+from tests.fixtures.search_stubs import search_collections_over
 
 
 # ── outcome classifier (the observable result of a transition) ──────────────────────────────
@@ -100,8 +99,11 @@ def _search_node(colls, by_cid=None, web=None):
     async def web_search(_q, _y):
         return {"results": web or []}
 
+    # 112: per-collection fixtures reach the node through the `search_collections` adapter.
     return build_search_node(
-        list_collections=list_collections, list_movies=list_movies, web_search=web_search
+        list_collections=list_collections,
+        search_collections=search_collections_over(list_collections, list_movies),
+        web_search=web_search,
     )
 
 
@@ -115,6 +117,26 @@ class S:
     colls: list[dict[str, Any]] = field(default_factory=lambda: _COLLS_DEFAULT)
     by_cid: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
     web: list[dict[str, Any]] = field(default_factory=list)
+    # 112: the next `search_stage`, where the transition's point is the stage it lands in.
+    expect_stage: str | None = None
+
+
+# 112 (data-model.md "Transitions"): the canonical control a web-results screen offers to go back
+# to the member's own collections, and the retired single-collection phrasings that now land there.
+_SEARCH_MY_COLLECTIONS = "search my collections"
+_RETIRED_ANOTHER = "search another collection"
+
+
+def _owned(title: str, year: int, cid: str, cname: str, mid: str) -> dict[str, Any]:
+    return {
+        "title": title,
+        "year": year,
+        "collectionId": cid,
+        "collectionName": cname,
+        "movieId": mid,
+        "kind": "owned",
+        "value": f"{title} ({year}) in {cname}",
+    }
 
 
 _SEARCH_TRANSITIONS: list[S] = [
@@ -140,8 +162,9 @@ _SEARCH_TRANSITIONS: list[S] = [
         {},
         "find Inception in my Sci-Fi collection",
         "control_buttons",
-        "New Scope 1: no match → control buttons (search another / web / exit)",
+        "112 FR-014: no match in any collection → control buttons (web / exit)",
         by_cid={_SCIFI: []},
+        expect_stage="awaiting_pick",
     ),
     S(
         "fresh-no-title→ask",
@@ -161,67 +184,47 @@ _SEARCH_TRANSITIONS: list[S] = [
         web=_WEB_ONE,
     ),
     S(
-        "fresh->1-coll-none-resolvable→scope",
+        "fresh->1-coll-none-resolvable→all-collection-search",
         {},
-        "find Coherence",
-        "scope_buttons",
-        "New Scope 1: >1 collection, none resolvable → scope buttons",
-        colls=_COLLS_NO_DEFAULT,
-    ),
-    # ── awaiting_scope ──────────────────────────────────────────────────────────────────────
-    S(
-        "scope-web→web",
-        {"search_stage": "awaiting_scope", "search_query": "Coherence"},
-        SCOPE_THE_WEB,
-        "web_card",
-        "scope → 'search the web' runs a web search",
-        colls=_COLLS_NO_DEFAULT,
-        web=_WEB_ONE,
-    ),
-    S(
-        "scope-collection→collection-buttons",
-        {"search_stage": "awaiting_scope", "search_query": "Coherence"},
-        SCOPE_A_COLLECTION,
-        "collection_buttons",
-        "scope → 'search a collection' lists collections",
-        colls=_COLLS_NO_DEFAULT,
-    ),
-    # ── awaiting_collection ─────────────────────────────────────────────────────────────────
-    S(
-        "collection-pick→buttons",
-        {"search_stage": "awaiting_collection", "search_query": "Avatar"},
-        "Sci-Fi",
+        "find Avatar",
         "result_buttons",
-        "collection pick → owned search there (1+ → buttons)",
+        "112 R4: >1 collection, none resolvable → every collection searched, no scope question",
+        colls=_COLLS_NO_DEFAULT,
+        by_cid={_HORROR: [_AVATAR]},
+        expect_stage="awaiting_pick",
+    ),
+    # ── legacy stages (112 data-model: awaiting_scope / awaiting_collection retired) ────────
+    S(
+        "legacy-awaiting_scope→fresh-search",
+        {"search_stage": "awaiting_scope", "search_query": "Coherence"},
+        "find Avatar",
+        "result_buttons",
+        "112: a checkpoint still in awaiting_scope is treated as a fresh search on that text",
+        colls=_COLLS_NO_DEFAULT,
         by_cid={_SCIFI: [_AVATAR]},
+        expect_stage="awaiting_pick",
     ),
     S(
-        "collection-no-match→reoffer",
-        {"search_stage": "awaiting_collection", "search_query": "Avatar"},
-        "Nonexistent",
-        "collection_buttons",
-        "an unknown collection name → re-offer the list",
+        "legacy-awaiting_collection→fresh-search",
+        {"search_stage": "awaiting_collection", "search_query": "Coherence"},
+        "find Avatar",
+        "result_buttons",
+        "112: a checkpoint still in awaiting_collection is treated as a fresh search on that text",
+        by_cid={_HORROR: [_AVATAR]},
+        expect_stage="awaiting_pick",
     ),
     # ── awaiting_pick ───────────────────────────────────────────────────────────────────────
     S(
-        "pick-owned-result→navigate",
+        "pick-owned-value→navigate",
         {
             "search_stage": "awaiting_pick",
             "search_scope": _SCIFI,
             "search_query": "Avatar",
-            "search_results": [
-                {
-                    "title": "Avatar",
-                    "year": 2009,
-                    "collectionId": _SCIFI,
-                    "movieId": "m-av",
-                    "kind": "owned",
-                }
-            ],
+            "search_results": [_owned("Avatar", 2009, _SCIFI, "Sci-Fi", "m-av")],
         },
-        "Avatar (2009)",
+        "Avatar (2009) in Sci-Fi",
         "navigate",
-        "tapping an owned result navigates to it",
+        "tapping an owned result (its posted value) navigates to it",
     ),
     S(
         "pick-web-result→web-card",
@@ -238,18 +241,6 @@ _SEARCH_TRANSITIONS: list[S] = [
         "tapping a web result renders its preview card",
     ),
     S(
-        "pick-another-collection→collection-buttons",
-        {
-            "search_stage": "awaiting_pick",
-            "search_scope": _SCIFI,
-            "search_query": "X",
-            "search_results": [],
-        },
-        CTRL_ANOTHER,
-        "collection_buttons",
-        "'search another collection' lists collections",
-    ),
-    S(
         "pick-the-web→web",
         {
             "search_stage": "awaiting_pick",
@@ -264,6 +255,38 @@ _SEARCH_TRANSITIONS: list[S] = [
         web=_WEB_ONE,
     ),
     S(
+        "pick(web)-search-my-collections→all-collection-search",
+        {
+            "search_stage": "awaiting_pick",
+            "search_scope": "web",
+            "search_query": "Avatar",
+            "search_results": [],
+        },
+        _SEARCH_MY_COLLECTIONS,
+        "result_buttons",
+        "112 R8: 'search my collections' on a web screen re-runs the all-collection search",
+        by_cid={_HORROR: [_AVATAR]},
+        expect_stage="awaiting_pick",
+    ),
+    *[
+        S(
+            f"pick-typed-{phrase.replace(' ', '-')}→all-collection-search",
+            {
+                "search_stage": "awaiting_pick",
+                "search_scope": _SCIFI,
+                "search_query": "Avatar",
+                "search_results": [],
+            },
+            phrase,
+            "result_buttons",
+            "112 R8 / FR-013: a retired single-collection phrasing re-runs the all-collection "
+            "search — never a collection picker",
+            by_cid={_HORROR: [_AVATAR]},
+            expect_stage="awaiting_pick",
+        )
+        for phrase in (_RETIRED_ANOTHER, "another collection", "a collection")
+    ],
+    S(
         "pick-exit→exit",
         {
             "search_stage": "awaiting_pick",
@@ -274,6 +297,7 @@ _SEARCH_TRANSITIONS: list[S] = [
         CTRL_EXIT,
         "exit",
         "'exit search' clears the workflow",
+        expect_stage="",
     ),
     # ── 050 / item #149: the terminal card, where there is no stage left ─────────────────────
     #
@@ -326,6 +350,8 @@ async def test_search_transition(t: S) -> None:
     node = _search_node(t.colls, t.by_cid, t.web)
     out = await node({"messages": [HumanMessage(content=t.text)], **t.state})
     assert _classify(out) == t.expect, f"{t.id}: {t.spec}"
+    if t.expect_stage is not None:
+        assert out.get("search_stage") == t.expect_stage, f"{t.id}: {t.spec}"
 
 
 # ── ORGANIZE disambiguation workflow (013 Inc5 new bug 1 + Cancel) ──────────────────────────

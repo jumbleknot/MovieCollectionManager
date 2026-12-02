@@ -1,7 +1,7 @@
 """movie-mcp tools — thin wrappers over mc-service REST (no domain logic).
 
 Contract: specs/012-multi-agent-mvp/contracts/movie-mcp-tools.md.
-Reads (T021): get_collection, list_movies, list_collections.
+Reads (T021): get_collection, list_movies, list_collections; (112) search_collections.
 Writes (T043: add_movie, create_collection; T051: update_movie, delete_movie) — carry
 an idempotency key, executed only on the approved-resume path.
 
@@ -15,10 +15,12 @@ is ever logged.
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 import httpx
 from mcp.server.mcpserver.exceptions import ToolError
+from opentelemetry import trace
 
 _API = "/api/v1"
 
@@ -88,7 +90,7 @@ def make_mc_client(base_url: str, token: str) -> httpx.AsyncClient:
 
 
 async def list_collections(client: httpx.AsyncClient) -> list[dict[str, Any]]:
-    """GET /api/v1/collections — collections the user can reach (owned + shared)."""
+    """GET /api/v1/collections — the collections the caller can reach (mc-service DAC)."""
     resp = await client.get(f"{_API}/collections")
     resp.raise_for_status()
     data: list[dict[str, Any]] = resp.json()
@@ -140,6 +142,88 @@ async def count_movies(
     resp.raise_for_status()
     data: dict[str, Any] = resp.json()
     return data
+
+
+# ── Cross-collection search (feature 112) ──────────────────────────────────────────────────
+#
+# Contract: specs/112-cross-collection-search/contracts/movie-mcp-search-collections.md.
+# Composes two existing reads — the collections listing, then each collection's first `search`
+# page — so the search agent searches every collection in ONE tool call (research R1: an N+1
+# fan-out from the agent would trip the gateway's 30-calls-per-minute per-agent limiter). No
+# matching, filtering or ordering of its own: items are mc-service's page verbatim, collections
+# keep mc-service's order, and ownership is mc-service DAC (R3, FR-015). Its only logic is
+# transport: bounded concurrency (R2) and per-collection failure isolation (FR-016).
+
+SEARCH_TERM_MAX_CHARS = 200
+# At most this many per-collection reads in flight at once, on one HTTP client (R2): bounds the
+# load one member can put on mc-service while keeping ~10 collections at one search's latency.
+SEARCH_CONCURRENCY = 10
+
+
+class InvalidArgumentToolError(ToolError):
+    """A tool argument failed validation before any mc-service call (`invalid_argument`)."""
+
+    def __init__(self, detail: str) -> None:
+        super().__init__(f"invalid_argument: {detail}")
+
+
+async def _search_one_collection(
+    client: httpx.AsyncClient,
+    collection: dict[str, Any],
+    search: str,
+    limit: asyncio.Semaphore,
+) -> dict[str, Any]:
+    """One collection's first `search` page as a CollectionSearchResult; never raises."""
+    collection_id = str(collection.get("collectionId", ""))
+    entry: dict[str, Any] = {
+        "collectionId": collection_id,
+        "name": collection.get("name", ""),
+        "isDefault": bool(collection.get("isDefault", False)),
+        "status": "ok",
+        "items": [],
+        "hasMore": False,
+    }
+    status_code: int | None = None
+    try:
+        async with limit:
+            page = await list_movies(client, collection_id, filters={"search": search})
+        entry["items"] = page.get("items") or []
+        entry["hasMore"] = page.get("nextCursor") is not None
+        return entry
+    except httpx.HTTPStatusError as exc:
+        status_code = exc.response.status_code
+    except httpx.HTTPError:
+        status_code = None  # transport error or timeout: no status to report
+    # FR-016: this collection could not be searched; the others are unaffected. Recorded on the
+    # current tool span with the collection id and status code ONLY — never the search term or the
+    # token (SC-004; the span is name-only by design, see observability.tool_span).
+    attributes: dict[str, Any] = {"collection.id": collection_id}
+    if status_code is not None:
+        attributes["http.status_code"] = status_code
+    trace.get_current_span().add_event("collection_unavailable", attributes)
+    entry["status"] = "unavailable"
+    return entry
+
+
+async def search_collections(client: httpx.AsyncClient, search: str) -> dict[str, Any]:
+    """Search every collection the caller can reach for `search`, in one call (feature 112).
+
+    Returns `{ "collections": [CollectionSearchResult, ...] }` in mc-service's listing order:
+    `{collectionId, name, isDefault, status, items, hasMore}` per collection (FR-001, FR-012).
+    A failing listing propagates (as `list_collections`); a failing per-collection read becomes
+    `status: "unavailable"` with no items (FR-016). `search` is forwarded verbatim.
+    """
+    trimmed = (search or "").strip()
+    if not trimmed:
+        raise InvalidArgumentToolError("search must not be empty")
+    if len(trimmed) > SEARCH_TERM_MAX_CHARS:
+        raise InvalidArgumentToolError(f"search must be at most {SEARCH_TERM_MAX_CHARS} characters")
+    collections = await list_collections(client)
+    limit = asyncio.Semaphore(SEARCH_CONCURRENCY)
+    entries = await asyncio.gather(
+        *(_search_one_collection(client, c, search, limit) for c in collections)
+    )
+    return {"collections": list(entries)}
 
 
 async def get_movie_metadata(client: httpx.AsyncClient) -> dict[str, Any]:

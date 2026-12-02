@@ -29,7 +29,7 @@ from src.checkpoint_retention import bounded_checkpointer
 from src.kill_switch import assistant_disabled
 from src.nodes.import_disambiguation import is_cancel_import
 from src.nodes.organizer import is_organize_cancel
-from src.nodes.search import is_search_cancel
+from src.nodes.search import is_search_cancel, resolve_exact_value
 from src.nodes.supervisor import (
     resolve_option,
     route_after_approval,
@@ -90,8 +90,9 @@ class GraphState(MessagesState):
     # structural only; the runtime organizer overwrites it from config["configurable"] each run
     # (carried via the BFF→gateway header bridge, never the run body).
     ui_snapshot: dict[str, Any] | None
-    # Multi-turn SEARCH workflow (013 US7): "" | "awaiting_scope" | "awaiting_collection" |
-    # "awaiting_pick". `search_scope` is a collection id or "web"; `search_query` is the title
+    # Multi-turn SEARCH workflow (013 US7; 112 retired "awaiting_scope"/"awaiting_collection"):
+    # "" | "awaiting_pick". `search_scope` is the preferred collection id (the web add target),
+    # "" when none resolved, or "web"; `search_query` is the title
     # carried across button-tap turns; `search_results` are the candidates awaiting a pick.
     # Pure-conversation state — nothing here carries a credential (SC-004).
     search_stage: str
@@ -433,9 +434,12 @@ def _supervisor_node(
             # as `add`). Keep it in the search node, which resolves the pick in pure code. Only a
             # reply that does NOT match an offered result escapes to a genuinely new action (Bug 2:
             # a pick leaked to the curator's enrich preview, which carries no clickable TMDB link).
+            results = state.get("search_results") or []
+            # 112 US2: a tap posts "<Title> (<Year>) in <Collection>" — an exact value is a pick.
             if (
                 intent in ("add", "organize")
-                and resolve_option(text, state.get("search_results") or []) is None
+                and resolve_exact_value(text, results) is None
+                and resolve_option(text, results) is None
             ):
                 return {"intent": intent, **_SEARCH_STATE_RESET}
             return {"intent": "search"}

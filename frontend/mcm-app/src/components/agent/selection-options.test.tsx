@@ -10,7 +10,7 @@ import React from 'react';
 import { fireEvent, render } from '@/test-support/render';
 import * as copilot from '@copilotkit/react-native';
 
-import { SelectionOptions } from '@/components/agent/selection-options';
+import { SelectionOptions, renderSelectionParameters } from '@/components/agent/selection-options';
 
 jest.mock('@copilotkit/react-native', () => ({
   useAgent: jest.fn(),
@@ -120,5 +120,104 @@ describe('SelectionOptions', () => {
     const { getByTestId } = await render(<SelectionOptions options={options} />);
     await fireEvent.press(getByTestId('selection-option-control-1'));
     expect(addMessage).toHaveBeenCalledWith(expect.objectContaining({ content: 'search the web' }));
+  });
+});
+
+/**
+ * 112 US1 (T012) — results grouped by collection.
+ *
+ * contracts/render-selection-groups.md "Rendering rules": a header per group (`selection-group-<i>`)
+ * showing the collection name; a "More matches than shown" note when `hasMore`; at most 5 picks per
+ * group with a per-group `selection-more-<i>`; pick testIDs `selection-option-pick-<n>` with `n`
+ * running across all picks in display order; a grouped pick's accessibility label names its
+ * collection. Ungrouped payloads render exactly as before (the tests above are unchanged).
+ */
+describe('SelectionOptions — collection groups (112)', () => {
+  const groups = [
+    { key: 'c-sci', title: 'Sci-Fi', hasMore: false },
+    { key: 'c-fav', title: 'Favorites', hasMore: true },
+  ];
+  const pick = (label: string, group: string) => ({
+    label,
+    value: `${label} in ${group}`,
+    kind: 'movie' as const,
+    group,
+  });
+  const controls = [
+    { label: 'Search the web', value: 'search the web', kind: 'control' as const },
+    { label: 'Exit search', value: 'exit search', kind: 'control' as const },
+  ];
+
+  it('renders a header per group, in order, showing the collection name', async () => {
+    const options = [pick('Dune (2021)', 'c-sci'), pick('Dune (2021)', 'c-fav'), ...controls];
+    const { getByTestId } = await render(<SelectionOptions options={options} groups={groups} />);
+    expect(getByTestId('selection-group-0')).toHaveTextContent(/Sci-Fi/);
+    expect(getByTestId('selection-group-1')).toHaveTextContent(/Favorites/);
+  });
+
+  it('shows the "more matches than shown" note only on a hasMore group', async () => {
+    const options = [pick('Dune (2021)', 'c-sci'), pick('Dune (2021)', 'c-fav')];
+    const { getByTestId } = await render(<SelectionOptions options={options} groups={groups} />);
+    expect(getByTestId('selection-group-1')).toHaveTextContent(/More matches than shown/);
+    expect(getByTestId('selection-group-0')).not.toHaveTextContent(/More matches than shown/);
+  });
+
+  it('caps each group at 5 with its own overflow, and numbers picks across groups', async () => {
+    const sci = Array.from({ length: 7 }, (_, i) => pick(`S${i} (200${i})`, 'c-sci'));
+    const fav = [pick('F0 (2010)', 'c-fav'), pick('F1 (2011)', 'c-fav')];
+    const { getByTestId, queryByTestId } = await render(
+      <SelectionOptions options={[...sci, ...fav, ...controls]} groups={groups} />,
+    );
+    // group 0: picks 0-4 visible, 5-6 behind selection-more-0
+    expect(getByTestId('selection-option-pick-4')).toHaveTextContent('S4 (2004)');
+    expect(queryByTestId('selection-option-pick-5')).toBeNull();
+    expect(getByTestId('selection-more-0')).toBeTruthy();
+    // group 1 is NOT hidden behind group 0's overflow; its numbering continues across groups
+    expect(getByTestId('selection-option-pick-7')).toHaveTextContent('F0 (2010)');
+    expect(getByTestId('selection-option-pick-8')).toHaveTextContent('F1 (2011)');
+    expect(queryByTestId('selection-more-1')).toBeNull();
+    // controls stay visible
+    expect(getByTestId('selection-option-control-1')).toBeTruthy();
+
+    await fireEvent.press(getByTestId('selection-more-0'));
+    expect(getByTestId('selection-option-pick-6')).toHaveTextContent('S6 (2006)');
+  });
+
+  it('labels a grouped pick with its collection for screen readers, and posts its value', async () => {
+    const options = [pick('Dune (2021)', 'c-sci'), pick('Dune (2021)', 'c-fav')];
+    const { getByTestId } = await render(<SelectionOptions options={options} groups={groups} />);
+    expect(getByTestId('selection-option-pick-1').props.accessibilityLabel).toBe(
+      'Choose Dune (2021) in Favorites',
+    );
+    await fireEvent.press(getByTestId('selection-option-pick-1'));
+    expect(addMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ role: 'user', content: 'Dune (2021) in c-fav' }),
+    );
+  });
+
+  it('renders picks with an unknown group after the grouped section, ungrouped', async () => {
+    const options = [pick('Dune (2021)', 'c-sci'), pick('Lost (2000)', 'c-gone')];
+    const { getByTestId, queryByTestId } = await render(
+      <SelectionOptions options={options} groups={[groups[0]]} />,
+    );
+    expect(getByTestId('selection-group-0')).toHaveTextContent(/Sci-Fi/);
+    expect(queryByTestId('selection-group-1')).toBeNull();
+    expect(getByTestId('selection-option-pick-1').props.accessibilityLabel).toBe(
+      'Choose Lost (2000)',
+    );
+  });
+
+  it('accepts payloads with and without group/groups in the tool schema', () => {
+    expect(
+      renderSelectionParameters.safeParse({
+        options: [{ label: 'A', value: 'A', kind: 'movie' }],
+      }).success,
+    ).toBe(true);
+    expect(
+      renderSelectionParameters.safeParse({
+        options: [{ label: 'A', value: 'A in X', kind: 'movie', group: 'c1' }],
+        groups: [{ key: 'c1', title: 'X', hasMore: false }],
+      }).success,
+    ).toBe(true);
   });
 });

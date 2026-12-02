@@ -216,7 +216,7 @@ Tools fall into three categories with fixed naming so the BFF routes results wit
 
 | Workflow | Node(s) + state | Determinism boundary |
 |----------|-----------------|----------------------|
-| **Search** | `search` (`search_stage`: `""→awaiting_scope→awaiting_collection→awaiting_pick`) | LLM = only the `search` intent label; collection resolution, disambiguation, web fallback, and picks are all pure code |
+| **Search** | `search` (`search_stage`: `""→awaiting_pick`); one movie-mcp `search_collections` read covers every collection (112) | LLM = only the `search` intent label; preferred-collection resolution, grouping (preferred → default → A–Z), disambiguation, web fallback, and picks are all pure code |
 | **Add disambiguation** | `curator` (`add_stage`: `awaiting_pick` / `awaiting_collection`) | LLM = entity extraction + phrasing; the pick (`resolve_option`: year/title/ordinal/index) and target resolution are pure code |
 | **Organize batch-approval** | `organizer` + `approval_gate` (`pending_batches`) | LLM = a typed `plan` (`plan_operations`); code resolves titles→movies (exact `(title,year)` → article-insensitive substring; a partial title matching several owned movies on a single-op request disambiguates with buttons via `organize_stage`/`resolve_option`, pure code), chunks into ≤50-item batches, drives a sequential HITL approval loop, and re-validates against drift on apply (missing → skipped, never guessed) |
 | **Query resolution** | `query` | LLM = one extraction (`{collection_ref, filter}`); the count/list decision + filter mapping are pure code; read-only (never reaches the gate). Locating a specific film ("do I have X") is the **search** node's job |

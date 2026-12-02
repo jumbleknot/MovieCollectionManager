@@ -15,6 +15,7 @@ checkout green); locally they run against the live stack.
 from __future__ import annotations
 
 import os
+import uuid
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -39,7 +40,12 @@ def _load_env_file(path: Path) -> dict[str, str]:
     return values
 
 
-_E2E_ENV = _load_env_file(_REPO_ROOT / "frontend" / "mcm-app" / ".env.e2e.local")
+_FRONTEND = _REPO_ROOT / "frontend" / "mcm-app"
+# .env.local supplies the Keycloak service-account secret the second-user fixture needs (112 T005).
+_E2E_ENV = {
+    **_load_env_file(_FRONTEND / ".env.e2e.local"),
+    **_load_env_file(_FRONTEND / ".env.local"),
+}
 
 
 def _cfg(key: str, default: str = "") -> str:
@@ -55,6 +61,9 @@ TEST_USER = _cfg("E2E_TEST_USER", "testuser")
 # Feature 027 US4: no hardcoded credential fallback. Empty when unset is fail-clean — the suite
 # already skips (below) when the ROPC creds from the same .env.e2e.local are absent.
 TEST_PASSWORD = _cfg("E2E_TEST_PASSWORD")
+SERVICE_CLIENT_ID = _cfg("KEYCLOAK_SERVICE_CLIENT_ID", "mcm-bff-service")
+SERVICE_CLIENT_SECRET = _cfg("KEYCLOAK_SERVICE_CLIENT_SECRET")
+APP_CLIENT_ID = "movie-collection-manager"
 
 
 # ── CI gate: a SKIPPED integration suite must not report green (048 FR-012) ─────────────────────
@@ -150,11 +159,11 @@ def mc_token() -> str:
     return str(resp.json()["access_token"])
 
 
-def _movie_body(title: str) -> dict[str, Any]:
+def _movie_body(title: str, year: int = 2001) -> dict[str, Any]:
     """A fully-populated MovieRequest (mc-service rejects missing non-Option fields)."""
     return {
         "title": title,
-        "year": 2001,
+        "year": year,
         "contentType": "Movie",
         "language": "English",
         "owned": True,
@@ -214,3 +223,109 @@ def seeded_collection(mc_base_url: str, mc_token: str) -> Iterator[dict[str, str
         if collection_id:
             client.delete(f"/api/v1/collections/{collection_id}")
         client.close()
+
+
+def movie_body(title: str, year: int = 2001) -> dict[str, Any]:
+    """Public alias of the MovieRequest builder for test modules (112 T005)."""
+    return _movie_body(title, year)
+
+
+# ── a second, throwaway member (112 T005: FR-015, results only from the caller's collections) ──
+#
+# Ported from agents/movie-assistant/tests/integration/kc_admin.py (the T045 cross-user
+# provisioning): create a realm user through the Keycloak admin API with the BFF service account,
+# grant the `mc-user` app role, log in through the same ROPC client. Torn down in `finally`.
+
+
+def _admin_token() -> str:
+    if not SERVICE_CLIENT_SECRET.strip():
+        pytest.skip(
+            "missing credential(s): KEYCLOAK_SERVICE_CLIENT_SECRET\n"
+            "  read from : frontend/mcm-app/.env.local, then .env.e2e.local, then the process env\n"
+            "  fix       : node scripts/gen-dev-env.mjs\n"
+            "  NOT a reason to conclude this suite cannot run here — see "
+            "docs/runbooks/local-dev.md §'A credential-driven skip'."
+        )
+    resp = httpx.post(
+        f"{KEYCLOAK_URL}/realms/{KEYCLOAK_REALM}/protocol/openid-connect/token",
+        data={
+            "grant_type": "client_credentials",
+            "client_id": SERVICE_CLIENT_ID,
+            "client_secret": SERVICE_CLIENT_SECRET,
+        },
+        timeout=15.0,
+    )
+    if resp.status_code != 200:
+        pytest.skip(f"service-account admin token failed ({resp.status_code})")
+    return str(resp.json()["access_token"])
+
+
+@pytest.fixture
+def other_user_token(mc_token: str) -> Iterator[str]:  # noqa: ARG001 - mc_token gates the ROPC creds
+    """A real `mc-user` JWT for a freshly created second member; the user is deleted afterwards."""
+    admin = _admin_token()
+    base = f"{KEYCLOAK_URL}/admin/realms/{KEYCLOAK_REALM}"
+    auth = {"Authorization": f"Bearer {admin}", "Content-Type": "application/json"}
+    username = f"t112-other-{uuid.uuid4().hex[:8]}"
+    password = f"Other-{uuid.uuid4().hex[:12]}!"
+    uid = ""
+    try:
+        httpx.post(
+            f"{base}/users",
+            headers=auth,
+            timeout=15.0,
+            json={
+                "username": username,
+                "enabled": True,
+                "emailVerified": True,
+                "email": f"{username}@test.local",
+                "firstName": "T112",
+                "lastName": "Other",
+                "requiredActions": [],
+            },
+        ).raise_for_status()
+        found = httpx.get(
+            f"{base}/users",
+            params={"username": username, "exact": "true"},
+            headers=auth,
+            timeout=15.0,
+        )
+        found.raise_for_status()
+        uid = str(found.json()[0]["id"])
+        httpx.put(
+            f"{base}/users/{uid}/reset-password",
+            headers=auth,
+            timeout=15.0,
+            json={"type": "password", "value": password, "temporary": False},
+        ).raise_for_status()
+        clients = httpx.get(
+            f"{base}/clients", params={"clientId": APP_CLIENT_ID}, headers=auth, timeout=15.0
+        )
+        clients.raise_for_status()
+        app_id = clients.json()[0]["id"]
+        role = httpx.get(f"{base}/clients/{app_id}/roles/mc-user", headers=auth, timeout=15.0)
+        role.raise_for_status()
+        httpx.post(
+            f"{base}/users/{uid}/role-mappings/clients/{app_id}",
+            headers=auth,
+            json=[role.json()],
+            timeout=15.0,
+        ).raise_for_status()
+        login = httpx.post(
+            f"{KEYCLOAK_URL}/realms/{KEYCLOAK_REALM}/protocol/openid-connect/token",
+            data={
+                "grant_type": "password",
+                "client_id": ROPC_CLIENT_ID,
+                "client_secret": ROPC_CLIENT_SECRET,
+                "username": username,
+                "password": password,
+                "scope": "openid",
+            },
+            timeout=15.0,
+        )
+        if login.status_code != 200:
+            pytest.skip(f"second-user ROPC login failed ({login.status_code})")
+        yield str(login.json()["access_token"])
+    finally:
+        if uid:
+            httpx.delete(f"{base}/users/{uid}", headers=auth, timeout=15.0)

@@ -829,3 +829,65 @@ def test_movie_term_never_discards_a_title_the_text_actually_names(title: str) -
     assert len(term) >= 4, (
         f"text names {title!r} but the extracted term {term!r} is too short to trigger a read"
     )
+
+
+# ---------------------------------------------------------------------------
+# order_collection_groups (112 US1) — group ordering invariants
+# ---------------------------------------------------------------------------
+#
+# data-model.md CollectionGroup ordering. For ANY set of collection results:
+#   - the output is a permutation of the inputs that have items (empty groups omitted, FR-008);
+#   - a preferred collection with items comes first (FR-003);
+#   - a default with items that is not the preferred comes next (FR-005);
+#   - everything after those is sorted by (casefold name, collectionId) (FR-005).
+
+_group_name_st = st.text(
+    alphabet=st.characters(whitelist_categories=("Lu", "Ll", "Nd", "Zs", "Pd")),
+    min_size=1,
+    max_size=12,
+)
+
+
+@st.composite
+def _collection_groups_st(draw: Any) -> tuple[list[dict[str, Any]], str | None, str | None]:
+    n = draw(st.integers(min_value=0, max_value=8))
+    groups = [
+        {
+            "collectionId": f"c{i:02d}",
+            "name": draw(_group_name_st),
+            "isDefault": False,
+            "status": "ok",
+            "items": [{"movieId": f"m{i}"}] * draw(st.integers(min_value=0, max_value=2)),
+            "hasMore": False,
+        }
+        for i in range(n)
+    ]
+    ids = [g["collectionId"] for g in groups]
+    pick = st.one_of(st.none(), st.sampled_from(ids)) if ids else st.none()
+    return groups, draw(pick), draw(pick)
+
+
+@given(data=_collection_groups_st())
+@settings(max_examples=300, suppress_health_check=[HealthCheck.too_slow])
+def test_collection_group_order_invariants(
+    data: tuple[list[dict[str, Any]], str | None, str | None],
+) -> None:
+    from src.nodes.search import order_collection_groups
+
+    groups, preferred, default = data
+    out = [g["collectionId"] for g in order_collection_groups(list(groups), preferred, default)]
+    non_empty = [g for g in groups if g["items"]]
+    by_id = {g["collectionId"]: g for g in groups}
+
+    assert sorted(out) == sorted(g["collectionId"] for g in non_empty)
+    assert len(out) == len(set(out))
+
+    rest = list(out)
+    if preferred is not None and by_id[preferred]["items"]:
+        assert rest[0] == preferred
+        rest = rest[1:]
+    if default is not None and default != preferred and by_id[default]["items"]:
+        assert rest[0] == default
+        rest = rest[1:]
+    keys = [(str(by_id[c]["name"]).casefold(), c) for c in rest]
+    assert keys == sorted(keys)

@@ -605,7 +605,8 @@ def _build_query_node(cfg: RuntimeNodeConfig) -> Any:
 def _build_search_node(cfg: RuntimeNodeConfig) -> Any:
     """Search node (US7/T066): the unified movie-search workflow.
 
-    Combines movie-mcp reads (the user's OWN collections/movies, per-run downscoped token) with a
+    Combines movie-mcp reads (the user's OWN collections, and since 112 one `search_collections`
+    call across all of them, per-run downscoped token) with a
     token-free web-api-mcp `search_title` fallback. Resolution + disambiguation are pure code (no
     LLM → no golden churn); the reads only return the user's own data, so a navigate target is
     reachable by construction (FR-030 / DAC parity).
@@ -640,16 +641,14 @@ def _build_search_node(cfg: RuntimeNodeConfig) -> Any:
             )
             return list(read_or_raise(out, list))
 
-        async def list_movies(collection_id: str, term: str) -> list[dict[str, Any]]:
-            # Owned search: the first page of the server-side search is enough — the node
-            # post-filters article-insensitively (US8).
-            args: dict[str, Any] = {"collectionId": collection_id}
-            if term:
-                args["filter"] = {"search": term}
+        async def search_collections(term: str) -> list[dict[str, Any]]:
+            # 112: ONE movie-mcp call searches every collection the member owns (first page per
+            # collection, at most 10 concurrent reads inside movie-mcp) — one limiter slot per
+            # search, not N+1 (research R1). The node post-filters article-insensitively (US8).
             out = await invoke_tool(
                 agent="search",
-                tool_name="list_movies",
-                arguments=args,
+                tool_name="search_collections",
+                arguments={"search": term},
                 server=movie,
                 subject_token=subject_token,
                 call=cfg.call,
@@ -657,7 +656,7 @@ def _build_search_node(cfg: RuntimeNodeConfig) -> Any:
                 acquire_token=acquire,
                 rate_scope=user_id,
             )
-            return list(read_or_raise(out, dict).get("items", []))
+            return list(read_or_raise(out, dict).get("collections", []))
 
         tmdb_key = _tmdb_key_of(_agent_config_of(config))
 
@@ -684,7 +683,9 @@ def _build_search_node(cfg: RuntimeNodeConfig) -> Any:
 
         nonce = str(len(state.get("messages", []) or []))
         result = await build_search_node(
-            list_collections=list_collections, list_movies=list_movies, web_search=web_search
+            list_collections=list_collections,
+            search_collections=search_collections,
+            web_search=web_search,
         )(state)
         return _stamp_ui_action_nonce(result, nonce)
 

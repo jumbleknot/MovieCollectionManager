@@ -51,7 +51,7 @@ _TRANSPORT_SECURITY = TransportSecuritySettings(enable_dns_rebinding_protection=
 
 @mcp.tool()
 async def list_collections() -> list[dict[str, Any]]:
-    """List the collections the user can reach (owned + shared)."""
+    """List the collections the user can reach (mc-service DAC)."""
     with tool_span("list_collections"):
         async with tools.make_mc_client(MC_SERVICE_URL, get_request_token()) as client:
             return await tools.list_collections(client)
@@ -75,6 +75,22 @@ async def list_movies(
     with tool_span("list_movies"):
         async with tools.make_mc_client(MC_SERVICE_URL, get_request_token()) as client:
             return await tools.list_movies(client, collectionId, cursor=cursor, filters=filter)
+
+
+@mcp.tool()
+async def search_collections(search: str) -> dict[str, Any]:
+    """Search every collection the user can reach for one term, in one call (feature 112).
+
+    One entry per collection: { collectionId, name, isDefault, status, items, hasMore }. A
+    collection that could not be searched is `status: "unavailable"` rather than a tool error.
+    """
+    with tool_span("search_collections"):
+        async with tools.make_mc_client(MC_SERVICE_URL, get_request_token()) as client:
+            try:
+                return await tools.search_collections(client, search)
+            except httpx.HTTPStatusError as exc:
+                # The collections listing failed: surface its status, never its body.
+                raise tools.tool_error_from_http_status(exc) from exc
 
 
 @mcp.tool()

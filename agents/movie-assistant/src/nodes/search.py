@@ -10,13 +10,19 @@ Multi-turn via a PURE-CODE state machine (mirrors the T069 add state machine —
 code, so the only golden surface is the supervisor intent label, not this node). Button taps post
 canonical tokens that re-enter the node and advance `search_stage`:
 
-    ""                     fresh search — extract title, resolve collection, run owned search
-    "awaiting_scope"       >1 collection, none resolvable — pick "a collection" / "the web"
-    "awaiting_collection"  pick which collection to search
+    ""                     fresh search — extract title, search EVERY collection (112)
     "awaiting_pick"        results shown — pick a result, or a control button
 
-Collection resolution (pure code, Bug 1): named → current-screen (ui_snapshot) → default → only;
-else (>1, none) scope buttons. Zero collections → straight to web search (AC5).
+The pre-112 "awaiting_scope" / "awaiting_collection" stages (a scope question, a collection
+picker) are retired: a checkpoint still holding one is treated as a fresh search.
+
+Cross-collection search (112): ONE movie-mcp `search_collections` call searches every collection
+the member owns. The PREFERRED collection is still resolved exactly as before (pure code, Bug 1:
+named → current-screen (ui_snapshot) → default → only; none when >1 and nothing resolves), but it
+now only decides which group comes first: results are grouped by collection, preferred → default →
+the rest A–Z (`order_collection_groups`), each group labelled with its collection's name. A
+collection with no match has no group; one that could not be searched is named as missing.
+Zero collections → straight to web search (AC5).
 
 Title extraction is PURE CODE (strip lead verb + trailing collection clause) — so the assistant
 never injects an article it wasn't given (Bug 3a) and there is no extraction golden kind. Owned
@@ -24,8 +30,9 @@ matching is article-insensitive (US8, `text_match`). Owned pick → `navigate_to
 pick → a TMDB preview card (US10, AC10). "exit search" leaves the workflow (AC11).
 
 Reads return only the user's OWN data (downscoped token), so a navigate target is reachable by
-construction (FR-030 / DAC parity). `build_search_node(list_collections, list_movies, web_search)`
-is the seam: all three are async closures over `invoke_tool` in production (stubs in tests).
+construction (FR-030 / DAC parity). `build_search_node(list_collections, search_collections,
+web_search)` is the seam: all three are async closures over `invoke_tool` in production (stubs in
+tests).
 """
 
 from __future__ import annotations
@@ -52,17 +59,35 @@ from src.tools.generative_ui_tools import (
 from src.tools.ui_action_tools import NAVIGATE_TO_MOVIE, navigate_to_movie
 
 ListCollectionsFn = Callable[[], Awaitable[list[dict[str, Any]]]]
-# Owned search: (collection_id, search_term) → the matching movies (first page is enough — the
-# search filter is applied server-side; the node post-filters article-insensitively).
-ListMoviesFn = Callable[[str, str], Awaitable[list[dict[str, Any]]]]
+# Owned search across every collection (112): search_term → one CollectionSearchResult per
+# collection, `{collectionId, name, isDefault, status, items, hasMore}` (movie-mcp
+# `search_collections`; `items` is mc-service's first page — the node post-filters it
+# article-insensitively, so what counts as a match is unchanged, FR-018).
+SearchCollectionsFn = Callable[[str], Awaitable[list[dict[str, Any]]]]
 # Web search: (query, year) → { results: [{title, year, sourceId, posterUrl, overview}], ... }.
 WebSearchFn = Callable[[str, int | None], Awaitable[dict[str, Any]]]
 
-# ── canonical control/scope tokens (button `value`s; also accepted typed) ──────────────────
-SCOPE_A_COLLECTION = "search a collection"
+# ── canonical control tokens (button `value`s; also accepted typed) ────────────────────────
 SCOPE_THE_WEB = "search the web"
-CTRL_ANOTHER = "search another collection"
+# 112 (research R8): offered on web-result screens; re-runs the search across every collection.
+SEARCH_MY_COLLECTIONS = "search my collections"
 CTRL_EXIT = "exit search"
+
+# Typed in `awaiting_pick`, these re-run the all-collection search (112 R8): every search already
+# covers every collection, so the retired single-collection phrasings ("search another collection",
+# the old "search a collection" control) land somewhere sensible instead of on a picker (FR-013).
+_ALL_COLLECTIONS_REPLIES = frozenset(
+    {
+        SEARCH_MY_COLLECTIONS,
+        "my collections",
+        "search another collection",
+        "another collection",
+        "search a collection",
+        "a collection",
+    }
+)
+# Stages retired by 112 (data-model.md). A checkpoint still holding one is a fresh search.
+_RETIRED_STAGES = frozenset({"awaiting_scope", "awaiting_collection"})
 
 
 def is_search_cancel(text: str) -> bool:
@@ -231,13 +256,36 @@ def _resolve_scope_collection(
     return None
 
 
-async def _owned_matches(
-    title: str, collection_id: str, list_movies: ListMoviesFn
+def order_collection_groups(
+    results: Sequence[dict[str, Any]], preferred_id: str | None, default_id: str | None
 ) -> list[dict[str, Any]]:
-    """The user's movies in `collection_id` matching `title`, article-insensitively (US8)."""
-    term = normalize_title(title) or title
-    items = await list_movies(collection_id, term)
-    return [m for m in items if titles_match(title, str(m.get("title", "")))]
+    """Order per-collection results for display (112, data-model.md CollectionGroup ordering).
+
+    PURE. Collections with no items are omitted (FR-008). Then:
+      1. the preferred collection, if one resolved (FR-003);
+      2. the default collection, when it is not the preferred one (FR-005);
+      3. the rest by `name.casefold()`, ties broken by `collectionId` so the order is deterministic.
+    Names are compared as-is (no article or punctuation stripping): this is presentation order,
+    not matching.
+    """
+    present = [r for r in results if r.get("items")]
+
+    def cid(r: dict[str, Any]) -> str:
+        return str(r.get("collectionId") or "")
+
+    head: list[dict[str, Any]] = []
+    for wanted in (preferred_id, default_id):
+        if not wanted or any(cid(h) == wanted for h in head):
+            continue
+        hit = next((r for r in present if cid(r) == wanted), None)
+        if hit is not None:
+            head.append(hit)
+    taken = {cid(h) for h in head}
+    rest = sorted(
+        (r for r in present if cid(r) not in taken),
+        key=lambda r: (str(r.get("name") or "").casefold(), cid(r)),
+    )
+    return head + rest
 
 
 def _result_label(item: dict[str, Any]) -> str:
@@ -246,40 +294,135 @@ def _result_label(item: dict[str, Any]) -> str:
     return f"{title} ({year})" if year else title
 
 
-def _result_options(results: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """One selectable `movie` button per result; the tap posts the canonical "Title (Year)"."""
-    return [
-        {"label": _result_label(r), "value": _result_label(r), "kind": "movie"} for r in results
+def _owned_value(item: dict[str, Any], collection_name: str) -> str:
+    """The text an owned result's button posts: "<Title> (<Year>) in <Collection>" (112, R6).
+
+    Unique within one turn's results — a movie held in two collections posts two different
+    values, so a tap names exactly one copy (FR-007).
+    """
+    return f"{_result_label(item)} in {collection_name}"
+
+
+def _normalized(text: str) -> str:
+    return " ".join((text or "").split()).casefold()
+
+
+def resolve_exact_value(text: str, results: Sequence[dict[str, Any]]) -> dict[str, Any] | None:
+    """The result whose posted `value` IS `text` (trimmed, whitespace-collapsed, casefolded). PURE.
+
+    A tapped button posts its value verbatim, so this is how a tap on one of two copies of a film
+    reaches THAT copy (112 US2, research R6). Anything that is not a whole value → None.
+    """
+    wanted = _normalized(text)
+    if not wanted:
+        return None
+    return next((r for r in results if r.get("value") and _normalized(r["value"]) == wanted), None)
+
+
+def resolve_search_pick(text: str, results: Sequence[dict[str, Any]]) -> dict[str, Any] | None:
+    """Resolve a reply in `awaiting_pick` to one result, or None to ask again. PURE.
+
+    1. an exact posted value (a tap) — `resolve_exact_value`;
+    2. otherwise the shared `resolve_option` (typed year / title / ordinal / index);
+    3. but when that names an owned film held in MORE than one collection (same title, same year),
+       return None: a typed "Dune" cannot say which copy, and guessing would open the wrong one
+       (013 FR-014: re-ask, never guess).
+    """
+    exact = resolve_exact_value(text, results)
+    if exact is not None:
+        return exact
+    pick = resolve_option(text, list(results))
+    if pick is None or pick.get("kind") != "owned":
+        return pick
+    key = (_normalized(str(pick.get("title") or "")), str(pick.get("year")))
+    twins = [
+        r
+        for r in results
+        if r.get("kind") == "owned"
+        and (_normalized(str(r.get("title") or "")), str(r.get("year"))) == key
     ]
+    return pick if len(twins) <= 1 else None
+
+
+def _result_options(results: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """One selectable `movie` button per result; the tap posts the result's canonical value.
+
+    An owned result posts "<Title> (<Year>) in <Collection>" and carries its collection as `group`
+    (112), so the client shows it under that collection's header; a web result posts
+    "<Title> (<Year>)". Labels are always "<Title> (<Year>)".
+    """
+    options: list[dict[str, Any]] = []
+    for r in results:
+        option: dict[str, Any] = {
+            "label": _result_label(r),
+            "value": str(r.get("value") or _result_label(r)),
+            "kind": "movie",
+        }
+        if r.get("kind") == "owned" and r.get("collectionId"):
+            option["group"] = str(r["collectionId"])
+        options.append(option)
+    return options
+
+
+def _groups_from_results(results: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Rebuild the collection groups, in display order, from stored owned results (a re-pick).
+
+    The stored results are already in display order, so first appearance IS the group order.
+    `hasMore` is not stored with the results, so a re-offered group does not repeat that note.
+    """
+    groups: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for r in results:
+        cid = str(r.get("collectionId") or "")
+        if r.get("kind") != "owned" or not cid or cid in seen:
+            continue
+        seen.add(cid)
+        groups.append({"key": cid, "title": str(r.get("collectionName") or ""), "hasMore": False})
+    return groups
+
+
+def _quoted_names(names: Sequence[str]) -> str:
+    """'"A"', '"A" and "B"', '"A", "B" and "C"' — for naming collections in a reply."""
+    quoted = [f'"{n}"' for n in names]
+    if len(quoted) <= 1:
+        return "".join(quoted)
+    return ", ".join(quoted[:-1]) + " and " + quoted[-1]
 
 
 def _control_options(*, on_web: bool) -> list[dict[str, Any]]:
-    """The workflow control buttons offered alongside results / on no results (AC6/AC9/AC11)."""
+    """The workflow control buttons offered alongside results / on no results (AC6/AC9/AC11).
+
+    112 (research R8, FR-009/FR-010): owned-search turns offer the web and exit only — every search
+    already covers every collection; web-result screens offer "Search my collections" and exit.
+    """
     if on_web:
         return [
-            {"label": "Search a collection", "value": SCOPE_A_COLLECTION, "kind": "control"},
+            {"label": "Search my collections", "value": SEARCH_MY_COLLECTIONS, "kind": "control"},
             {"label": "Exit search", "value": CTRL_EXIT, "kind": "control"},
         ]
     return [
-        {"label": "Search another collection", "value": CTRL_ANOTHER, "kind": "control"},
         {"label": "Search the web", "value": SCOPE_THE_WEB, "kind": "control"},
         {"label": "Exit search", "value": CTRL_EXIT, "kind": "control"},
     ]
 
 
 def _selection(
-    content: str, options: list[dict[str, Any]], *, call_id: str, **state: Any
+    content: str,
+    options: list[dict[str, Any]],
+    *,
+    call_id: str,
+    groups: list[dict[str, Any]] | None = None,
+    **state: Any,
 ) -> dict[str, Any]:
     """An assistant turn carrying a `render_selection` tool call + the advanced search state."""
+    args = render_selection(options, groups=groups)
     return {
         **_LIFECYCLE_RESET,
         **state,
         "messages": [
             AIMessage(
                 content=content,
-                tool_calls=[
-                    {"name": RENDER_SELECTION, "args": render_selection(options), "id": call_id}
-                ],
+                tool_calls=[{"name": RENDER_SELECTION, "args": args, "id": call_id}],
             )
         ],
     }
@@ -385,87 +528,138 @@ def _exit() -> dict[str, Any]:
     }
 
 
-def _scope_buttons(query: str) -> dict[str, Any]:
-    """>1 collection, none resolvable → ask where to search (AC4)."""
-    return _selection(
-        f'Where should I look for "{query}"?',
-        [
-            {"label": "Search a collection", "value": SCOPE_A_COLLECTION, "kind": "scope"},
-            {"label": "Search the web", "value": SCOPE_THE_WEB, "kind": "scope"},
-        ],
-        call_id="search-scope",
-        search_stage="awaiting_scope",
-        search_query=query,
-        search_results=[],
-    )
-
-
-def _collection_buttons(query: str, collections: list[dict[str, Any]]) -> dict[str, Any]:
-    """Offer the user's collections as buttons (AC5); the client caps at 5 + view more."""
-    options = [
-        {"label": str(c.get("name") or ""), "value": str(c.get("name") or ""), "kind": "collection"}
-        for c in collections
-        if c.get("name")
-    ]
-    return _selection(
-        "Which collection should I search?",
-        options,
-        call_id="search-collections",
-        search_stage="awaiting_collection",
-        search_query=query,
-        search_results=[],
-    )
-
-
 def build_search_node(
     *,
     list_collections: ListCollectionsFn,
-    list_movies: ListMoviesFn,
+    search_collections: SearchCollectionsFn,
     web_search: WebSearchFn,
 ) -> Any:
     """Build the unified search node from injected downscoped reads (movie-mcp) + web search."""
 
-    async def _run_owned(query: str, collection: dict[str, Any]) -> dict[str, Any]:
-        cid = str(collection["collectionId"])
-        name = str(collection.get("name") or "your collection")
-        matches = await _owned_matches(query, cid, list_movies)
-        if not matches:
-            return _selection(
-                f'I couldn\'t find "{query}" in your "{name}" collection. Want to look elsewhere?',
-                _control_options(on_web=False),
-                call_id="search-none",
-                search_stage="awaiting_pick",
-                search_scope=cid,
-                search_query=query,
-                search_results=[],
-            )
-        # New Scope 1: ANY owned result(s) — even exactly one — are offered as buttons (+ the
-        # control buttons) so the user chooses to open one or search elsewhere; never auto-navigate
-        # (the navigation happens only when the user taps a result, in the awaiting_pick handler).
+    async def _run_owned(
+        query: str, collections: list[dict[str, Any]], preferred: dict[str, Any] | None
+    ) -> dict[str, Any]:
+        """Search EVERY collection in one call and offer the matches grouped by collection (112).
+
+        `preferred` (named → current → default → only, resolved by the caller exactly as before
+        112) only decides which group comes first; `search_scope` records it as the web add target.
+        """
+        preferred_id = str(preferred.get("collectionId") or "") if preferred else ""
+        preferred_name = str(preferred.get("name") or "") if preferred else ""
+        default = next((c for c in collections if c.get("isDefault")), None)
+        default_id = str(default.get("collectionId") or "") if default else ""
+
+        entries = await search_collections(normalize_title(query) or query)
+        readable = [e for e in entries if e.get("status") != "unavailable"]
+        missing = [str(e.get("name") or "") for e in entries if e.get("status") == "unavailable"]
+        # FR-018: what counts as a match is unchanged — the same article-insensitive post-filter
+        # of mc-service's first page, now applied to each collection's page.
+        filtered = [
+            {
+                **e,
+                "items": [
+                    m
+                    for m in (e.get("items") or [])
+                    if titles_match(query, str(m.get("title", "")))
+                ],
+            }
+            for e in readable
+        ]
+        ordered = order_collection_groups(filtered, preferred_id or None, default_id or None)
         results = [
             {
                 "title": str(m.get("title") or ""),
                 "year": m.get("year"),
-                "collectionId": cid,
+                "collectionId": str(e.get("collectionId") or ""),
+                "collectionName": str(e.get("name") or ""),
                 "movieId": str(m.get("movieId") or ""),
                 "kind": "owned",
+                "value": _owned_value(m, str(e.get("name") or "")),
             }
-            for m in matches
+            for e in ordered
+            for m in e["items"]
         ]
-        listed = ", ".join(_result_label(r) for r in results[:_BUTTON_CAP])
-        prompt = (
-            f'I found "{listed}" in "{name}". Open it, or search elsewhere?'
-            if len(results) == 1
-            else f'I found a few matches for "{query}" in "{name}": {listed}. Which one?'
+        groups = [
+            {
+                "key": str(e.get("collectionId") or ""),
+                "title": str(e.get("name") or ""),
+                "hasMore": bool(e.get("hasMore", False)),
+            }
+            for e in ordered
+        ]
+        # FR-016: a collection that could not be searched is NAMED, never silently left out.
+        missing_note = (
+            f" I couldn't search {_quoted_names(missing)} just now, so these results may be "
+            "incomplete."
+            if missing
+            else ""
+        )
+        state: dict[str, Any] = {
+            "search_stage": "awaiting_pick",
+            "search_scope": preferred_id,
+            "search_query": query,
+            "search_results": results,
+        }
+
+        if entries and not readable:
+            # Nothing could be read — never claim "no matches" for collections never searched.
+            return _selection(
+                f"I couldn't search your collections just now, so I can't tell whether you have "
+                f'"{query}". Want to try the web?',
+                _control_options(on_web=False),
+                call_id="search-unavailable",
+                **state,
+            )
+
+        if not results:
+            if missing:
+                lead = f'I couldn\'t find "{query}" in the collections I could search.'
+            elif preferred_name:
+                lead = (
+                    f'I couldn\'t find "{query}" in "{preferred_name}" — none of your collections '
+                    "has it."
+                )
+            else:
+                lead = f'None of your collections has "{query}".'
+            return _selection(
+                f"{lead}{missing_note} Want to look elsewhere?",
+                _control_options(on_web=False),
+                call_id="search-none",
+                **state,
+            )
+
+        # New Scope 1 (013): ANY owned result(s) — even exactly one — are offered as buttons (+ the
+        # control buttons); never auto-navigate (navigation happens only on a tap, awaiting_pick).
+        parts: list[str] = []
+        if preferred_id and all(g["key"] != preferred_id for g in groups):
+            # FR-011: say the preferred collection had nothing BEFORE listing the others.
+            parts.append(
+                f'I couldn\'t find "{query}" in "{preferred_name}", but I found it elsewhere.'
+            )
+        if len(results) == 1:
+            only = results[0]
+            parts.append(
+                f'I found "{_result_label(only)}" in "{only["collectionName"]}". '
+                "Open it, or search the web?"
+            )
+        else:
+            listing = "; ".join(
+                f"{e['name']}: " + ", ".join(_result_label(m) for m in e["items"][:_BUTTON_CAP])
+                for e in ordered
+            )
+            parts.append(f'I found matches for "{query}" — {listing}. Which one?')
+        # FR-012 / SC-010: say so whenever a collection has more matches than are shown.
+        parts.extend(
+            f'There are more matches in "{g["title"]}" than shown — try a fuller title.'
+            for g in groups
+            if g["hasMore"]
         )
         return _selection(
-            prompt,
+            " ".join(parts) + missing_note,
             _result_options(results) + _control_options(on_web=False),
             call_id="search-pick",
-            search_stage="awaiting_pick",
-            search_scope=cid,
-            search_query=query,
-            search_results=results,
+            groups=groups,
+            **state,
         )
 
     async def _run_web(
@@ -511,6 +705,19 @@ def build_search_node(
             search_results=stored,
         )
 
+    async def _search_all(query: str, ui_snapshot: Any) -> dict[str, Any]:
+        """Re-run the search for `query` across every collection (112 R8: "Search my collections").
+
+        The preferred collection is resolved exactly as on a fresh search with nothing named
+        (current screen → default → only); with no collections at all, the web, as AC5.
+        """
+        collections = await list_collections()
+        if not collections:
+            return await _run_web(query)
+        extraction = {"title": query, "collection_ref": "", "current": False, "year": None}
+        preferred = _resolve_scope_collection(extraction, ui_snapshot, collections)
+        return await _run_owned(query, collections, preferred)
+
     async def search(state: dict[str, Any]) -> dict[str, Any]:
         text = _last_user_text(state.get("messages", []))
         stage = str(state.get("search_stage") or "")
@@ -531,29 +738,10 @@ def build_search_node(
         if stage and (CTRL_EXIT in low or low in _STAGE_CANCEL_REPLIES):
             return _exit()
 
-        if stage == "awaiting_scope":
-            if "web" in low:
-                return await _run_web(query)
-            if "collection" in low or low == "a collection":
-                collections = await list_collections()
-                return _collection_buttons(query, collections)
-            return _scope_buttons(query)
-
-        if stage == "awaiting_collection":
-            collections = await list_collections()
-            chosen = next(
-                (c for c in collections if str(c.get("name", "")).casefold() == low), None
-            ) or next(
-                (
-                    c
-                    for c in collections
-                    if (n := str(c.get("name", "")).casefold()) and len(n) >= 2 and n in low
-                ),
-                None,
-            )
-            if chosen is not None:
-                return await _run_owned(query, chosen)
-            return _collection_buttons(query, collections)
+        # 112: the scope question and the collection picker are retired; a checkpoint still in
+        # one of their stages treats this message as a fresh search (data-model.md Transitions).
+        if stage in _RETIRED_STAGES:
+            stage = ""
 
         if stage == "awaiting_pick":
             if low in {SCOPE_THE_WEB, "the web", "web"}:
@@ -571,11 +759,12 @@ def build_search_node(
                         None,
                     )
                 return await _run_web(query, add_target=add_target)
-            if low in {CTRL_ANOTHER, SCOPE_A_COLLECTION, "another collection", "a collection"}:
-                collections = await list_collections()
-                return _collection_buttons(query, collections)
+            if low in _ALL_COLLECTIONS_REPLIES:
+                return await _search_all(query, state.get("ui_snapshot"))
             results = list(state.get("search_results") or [])
-            pick = resolve_option(text, results)
+            # 112 US2: an exact posted value first (a tap names one copy), then the shared
+            # resolver — never guessing between two copies of the same film.
+            pick = resolve_search_pick(text, results)
             if pick is not None:
                 if pick.get("kind") == "web":
                     return _web_card(pick)
@@ -586,6 +775,7 @@ def build_search_node(
                 "Sorry, I didn't catch which one. Please pick a button.",
                 _result_options(results) + _control_options(on_web=on_web),
                 call_id="search-repick",
+                groups=_groups_from_results(results),
                 search_stage="awaiting_pick",
                 search_scope=str(state.get("search_scope") or ""),
                 search_query=query,
@@ -612,9 +802,9 @@ def build_search_node(
             title, peeled = split_trailing_collection(title, collections)
             if peeled:
                 extraction = {**extraction, "title": title, "collection_ref": peeled}
-        target = _resolve_scope_collection(extraction, state.get("ui_snapshot"), collections)
-        if target is None:  # AC4: >1 collection, none resolvable → scope buttons
-            return _scope_buttons(title)
-        return await _run_owned(title, target)
+        # FR-002: the preferred collection is resolved exactly as before 112; None (>1 collection,
+        # nothing named/on screen, no default) now means "no first group", not a scope question.
+        preferred = _resolve_scope_collection(extraction, state.get("ui_snapshot"), collections)
+        return await _run_owned(title, collections, preferred)
 
     return search

@@ -137,3 +137,37 @@ def test_get_movie_metadata_grant_did_not_widen_the_shared_read_set():
     for agent in ("curator", "navigator", "query", "search"):
         assert is_tool_allowed(agent, "list_movies") is True, f"{agent} lost its normal reads"
         assert is_tool_allowed(agent, "get_movie_metadata") is False
+
+
+# ── 112 (T007): search_collections is the SEARCH agent's alone ───────────────────────────────
+#
+# The cross-collection read fans out across every collection the member owns in one call. Only
+# the search workflow needs that; granting it through `_READ_TOOLS` would also hand it to the
+# curator, navigator and query agents (least privilege — constitution §Per-Agent Tool
+# Allowlists; contracts/movie-mcp-search-collections.md "Authorization").
+
+
+def test_search_agent_may_call_search_collections():
+    assert is_tool_allowed("search", "search_collections") is True
+
+
+@pytest.mark.parametrize(
+    "agent",
+    [
+        "curator",
+        "navigator",
+        "query",
+        "organizer",
+        "import_collection",
+        "export_collection",
+        "supervisor",
+    ],
+)
+def test_only_the_search_agent_may_call_search_collections(agent):
+    assert is_tool_allowed(agent, "search_collections") is False
+
+
+def test_search_collections_is_not_in_the_shared_read_set():
+    from src.tools.mcp_tools import _READ_TOOLS
+
+    assert "search_collections" not in _READ_TOOLS

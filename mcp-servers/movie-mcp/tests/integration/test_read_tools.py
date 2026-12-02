@@ -10,6 +10,8 @@ faithfully (no domain remapping — FR-022) for a freshly-seeded, isolated colle
 
 from __future__ import annotations
 
+import uuid
+
 import httpx
 import pytest
 
@@ -22,6 +24,8 @@ from src.tools import (
     list_movies,
     make_mc_client,
 )
+
+from .conftest import movie_body
 
 
 @pytest.mark.asyncio
@@ -180,3 +184,86 @@ async def test_read_tools_movie_metadata_values_are_accepted_by_add_movie(
 
         assert created["ownedMedia"] == formats
         assert created["ripQuality"] == formats
+
+
+# ── 112 T005: search_collections against the REAL mc-service, two real members ───────────────
+#
+# User A (testuser) owns three fresh collections, one title held in two of them; user B (a
+# throwaway member) owns a collection holding a title A searches for. One call must return all
+# three of A's collections, the shared title in both of A's holding entries, and nothing of B's
+# (FR-015 — by mc-service DAC; movie-mcp adds no ownership filter of its own, research R3).
+#
+# `search_collections` is imported INSIDE the test so that, before the tool exists, this test
+# alone fails (ImportError) and the rest of the module still runs.
+
+
+@pytest.mark.asyncio
+async def test_read_tools_search_collections_spans_own_collections_only(
+    mc_base_url: str, mc_token: str, other_user_token: str
+) -> None:
+    from src.tools import search_collections  # noqa: PLC0415 - see the note above
+
+    suffix = uuid.uuid4().hex[:8]
+    shared_title = f"Probe112 Shared {suffix}"
+    other_title = f"Probe112 Only {suffix}"
+    a_ids: list[str] = []
+    b_id = ""
+    b_movie_id = ""
+    a_http = httpx.AsyncClient(
+        base_url=mc_base_url,
+        headers={"Authorization": f"Bearer {mc_token}", "Content-Type": "application/json"},
+        timeout=15.0,
+    )
+    b_http = httpx.AsyncClient(
+        base_url=mc_base_url,
+        headers={"Authorization": f"Bearer {other_user_token}", "Content-Type": "application/json"},
+        timeout=15.0,
+    )
+    try:
+        for label in ("Fav", "SciFi", "Anim"):
+            r = await a_http.post("/api/v1/collections", json={"name": f"t112-{label}-{suffix}"})
+            r.raise_for_status()
+            a_ids.append(r.json()["collectionId"])
+        fav, scifi, anim = a_ids
+        for cid in (fav, scifi):
+            (
+                await a_http.post(
+                    f"/api/v1/collections/{cid}/movies", json=movie_body(shared_title, 2021)
+                )
+            ).raise_for_status()
+        up = movie_body(f"Probe112 Up {suffix}", 2009)
+        (await a_http.post(f"/api/v1/collections/{anim}/movies", json=up)).raise_for_status()
+
+        r = await b_http.post("/api/v1/collections", json={"name": f"t112-B-{suffix}"})
+        r.raise_for_status()
+        b_id = r.json()["collectionId"]
+        r = await b_http.post(
+            f"/api/v1/collections/{b_id}/movies", json=movie_body(shared_title, 2021)
+        )
+        r.raise_for_status()
+        b_movie_id = r.json()["movieId"]
+        only_b = movie_body(other_title, 2016)
+        (await b_http.post(f"/api/v1/collections/{b_id}/movies", json=only_b)).raise_for_status()
+
+        async with make_mc_client(mc_base_url, mc_token) as client:
+            result = await search_collections(client, f"Probe112 Shared {suffix}")
+
+        entries = {e["collectionId"]: e for e in result["collections"]}
+        # All three of A's collections are searched (FR-001), each reporting ok.
+        assert set(a_ids) <= set(entries)
+        assert all(entries[cid]["status"] == "ok" for cid in a_ids)
+        # The shared title is in BOTH holding entries (FR-007), and not in the third.
+        for cid in (fav, scifi):
+            assert [m["title"] for m in entries[cid]["items"]] == [shared_title]
+        assert entries[anim]["items"] == []
+        # Nothing of B's — neither the collection nor its copy of the same title (FR-015).
+        assert b_id not in entries
+        all_movie_ids = {m["movieId"] for e in result["collections"] for m in e["items"]}
+        assert b_movie_id not in all_movie_ids
+    finally:
+        for cid in a_ids:
+            await a_http.delete(f"/api/v1/collections/{cid}")
+        if b_id:
+            await b_http.delete(f"/api/v1/collections/{b_id}")
+        await a_http.aclose()
+        await b_http.aclose()
