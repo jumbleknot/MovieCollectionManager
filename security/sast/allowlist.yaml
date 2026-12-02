@@ -279,19 +279,8 @@
 # minimumReleaseAgeExclude entry (see tools/openwiki-generator/pnpm-workspace.yaml). `pnpm audit` on the
 # generator tree no longer reports the advisory.
 
-# ── picomatch GHSA-fc5q-39xc-vjpf (operator-approved 2026-11-18, time-boxed) ──────────────────────────
-# ReDoS through single-branch repeated extglobs, affecting picomatch <= 4.0.7 with NO patched release
-# (pnpm audit: patched_versions null), so neither a lockfile refresh nor Renovate can discharge it.
-# It began failing every PR on 2026-11-18; main's previous sast run predates the advisory.
-# NOT REACHABLE from a request, by the same reasoning as the braces/micromatch triage above. picomatch
-# is reached only through build and test tooling: react-native → @react-native/community-cli-plugin
-# → metro (jest-worker, metro-file-map), jest-haste-map/anymatch, and the openwiki generator. These
-# match glob patterns that come from repository configuration. No first-party code imports picomatch
-# (grep of frontend/mcm-app/src, agents/ and mcp-servers/, 2026-11-18). pnpm audit reports the metro
-# chain as "prod" only because react-native declares the CLI plugin as a dependency.
-- scanner: "pnpm-audit"
-  id: "GHSA-fc5q-39xc-vjpf"
-  locationPattern: "^(tools/openwiki-generator:)?picomatch@(2\\.3\\.2|4\\.0\\.7)$"
-  justification: "ReDoS in picomatch <= 4.0.7 with no patched release (pnpm audit patched_versions: null). Reached only through build and test tooling (react-native → metro, jest-haste-map/anymatch, the openwiki generator), which matches glob patterns from repository configuration, never from a request. No first-party code imports picomatch. Time-boxed so the gate re-blocks. By the expiry, check for a patched picomatch (or a withdrawal) and discharge or re-measure."
-  addedBy: "claude (operator-approved, steve, 2026-11-18)"
-  expiry: "2026-12-18"
+# ── picomatch GHSA-fc5q-39xc-vjpf entry: DELETED 2026-12-02 (advisory WITHDRAWN) ─────────────────────
+# The advisory was withdrawn upstream on 2026-11-18 (OSV `withdrawn: 2026-11-18T15:38:56Z`), the same
+# day this entry was approved, so pnpm audit no longer reports it and the entry matched nothing. The
+# lockfiles still hold picomatch 2.3.2 and 4.0.7: this was a withdrawal, not a fix. The entry is
+# deleted rather than left to expire on 2026-12-18. If the advisory is reinstated, this gate blocks again.
