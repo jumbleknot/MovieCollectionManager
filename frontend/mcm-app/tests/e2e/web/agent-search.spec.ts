@@ -320,11 +320,12 @@ test.describe('Assistant unified search workflow (013 US7 + US10)', () => {
           names.bravo,
         );
         await expect(options.locator('[data-testid="selection-group-3"]')).toHaveCount(0);
-        // US1-AC4 / SC-002: each result names its collection.
+        // US1-AC4 / SC-002: each result names its collection. (The DS Button renders its
+        // accessibilityLabel as a raw `accessibilitylabel` attribute on web, not aria-label.)
         for (const [i, name] of [names.zulu, names.alpha, names.bravo].entries()) {
           await expect(
             options.locator(`[data-testid="selection-option-pick-${i}"]`),
-          ).toHaveAttribute('aria-label', `Choose ${title} (2020) in ${name}`);
+          ).toHaveAttribute('accessibilitylabel', `Choose ${title} (2020) in ${name}`);
         }
         // FR-011: the reply says the on-screen collection had nothing, before the others.
         const reply = await page
@@ -340,6 +341,48 @@ test.describe('Assistant unified search workflow (013 US7 + US10)', () => {
         if (priorDefault) await setDefault(request, priorDefault, true);
         else await setDefault(request, zulu, false);
       }
+    },
+  );
+
+  // ── 112 US2: every copy of a movie, and a tap opens THAT copy ──────────────────────────────
+
+  test(
+    'a movie held in two collections appears once under each, and tapping the second copy opens it (112 US2)',
+    { tag: '@model-decision' },
+    async ({ page, request }) => {
+      test.setTimeout(420_000);
+      const s = Date.now().toString(36);
+      const title = `Orbit ${s}`;
+      const first = `112 Copy A ${s}`;
+      const second = `112 Copy B ${s}`;
+      await seedCollection(request, first, [title]);
+      const secondId = await seedCollection(request, second, [title]);
+
+      await gotoHome(page);
+      await openDock(page);
+      await send(page, `find ${title}`);
+
+      const options = page.locator('[data-testid="selection-options"]').last();
+      // SC-005: one pick under each of the two group headers (A–Z: no preferred, no default).
+      await expect(options.locator('[data-testid="selection-group-0"]')).toContainText(first, {
+        timeout: ACTION_TIMEOUT,
+      });
+      await expect(options.locator('[data-testid="selection-group-1"]')).toContainText(second);
+      await expect(options.locator('[data-testid="selection-option-pick-0"]')).toHaveAttribute(
+        'accessibilitylabel',
+        `Choose ${title} (2020) in ${first}`,
+      );
+      await expect(options.locator('[data-testid="selection-option-pick-1"]')).toHaveAttribute(
+        'accessibilitylabel',
+        `Choose ${title} (2020) in ${second}`,
+      );
+      await expect(options.locator('[data-testid="selection-option-pick-2"]')).toHaveCount(0);
+
+      // US2-AC1: tapping the copy under the SECOND header opens the copy in THAT collection.
+      await options.locator('[data-testid="selection-option-pick-1"]').click();
+      await page.waitForURL(new RegExp(`/collections/${secondId}/movies/[^/]+`), {
+        timeout: ACTION_TIMEOUT,
+      });
     },
   );
 });
