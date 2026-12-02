@@ -225,9 +225,9 @@
 - scanner: "pnpm-audit"
   id: "GHSA-mrhx-c7xc-m3w5"
   locationPattern: "^zod@3\\.25\\.7[56]$"
-  justification: "Memory exhaustion while validating oversized constrained collections. Fixed ONLY in zod 4.6.6+ (OSV: introduced 0, fixed 4.6.6); no 3.x release carries the fix. zod 3.25.76/3.25.75 are pinned by the BFF agent stack, not first-party code: @ag-ui/core/client/proto 1.0.2, @a2ui/web_core 0.10.4, @ai-sdk/* 2.x/3.x (anthropic, gateway, google, google-vertex, mcp, openai-compatible) and @microsoft/agents-activity/-hosting 1.9.1 (lockfile re-measured 2026-10-23); the app itself is on zod 4.6.7. Forcing zod 4 onto libraries written against the zod 3 API would break the agent runtime, so remediation is upstream (CopilotKit / ag-ui / ai-sdk moving to zod 4). The agent endpoints sit behind BFF session auth. RENEWED 2026-11-01 to 2026-12-01 after re-measuring: the lockfile still resolves zod 3.25.76 under the same agent-stack dependents, and upstream still hard-requires zod 3 at its newest releases — @ag-ui/client 1.0.3 (zod ^3.25.76), @a2ui/web_core 0.14.0 (^3.25.76), @copilotkit/runtime 1.83.0 (^3.25.18) and @copilotkit/shared 1.83.0 (^3.23.3). (ai 7, @ai-sdk/* and @modelcontextprotocol/sdk now accept zod 4, so CopilotKit/ag-ui are the remaining blockers.) Re-check those three by the expiry."
-  addedBy: "claude (operator-approved, steve; renewed 2026-11-01 on re-measurement)"
-  expiry: "2026-12-01"
+  justification: "Memory exhaustion while validating oversized constrained collections. Fixed ONLY in zod 4.6.6+ (OSV: introduced 0, fixed 4.6.6); no 3.x release carries the fix. zod 3.25.76/3.25.75 are pinned by the BFF agent stack, not first-party code: @ag-ui/core/client/proto 1.0.2, @a2ui/web_core 0.10.4, @ai-sdk/* 2.x/3.x (anthropic, gateway, google, google-vertex, mcp, openai-compatible) and @microsoft/agents-activity/-hosting 1.9.1 (lockfile re-measured 2026-10-23); the app itself is on zod 4.6.7. Forcing zod 4 onto libraries written against the zod 3 API would break the agent runtime, so remediation is upstream (CopilotKit / ag-ui / ai-sdk moving to zod 4). The agent endpoints sit behind BFF session auth. RENEWED 2026-11-01 to 2026-12-01 after re-measuring: the lockfile still resolves zod 3.25.76 under the same agent-stack dependents, and upstream still hard-requires zod 3 at its newest releases — @ag-ui/client 1.0.3 (zod ^3.25.76), @a2ui/web_core 0.14.0 (^3.25.76), @copilotkit/runtime 1.83.0 (^3.25.18) and @copilotkit/shared 1.83.0 (^3.23.3). (ai 7, @ai-sdk/* and @modelcontextprotocol/sdk now accept zod 4, so CopilotKit/ag-ui are the remaining blockers.) RENEWED AGAIN 2026-12-02 to 2027-01-01 after re-measuring (the entry had expired 2026-12-01): the lockfile still resolves only zod 3.25.76 and no zod 3.x release carries the fix. @ag-ui/client and @ag-ui/core 1.0.5 now accept ^3.25.18 || ^4.0.0, so ag-ui is no longer a blocker; the remaining blockers at their newest releases are @copilotkit/runtime 1.91.0 (^3.25.18), @copilotkit/shared 1.91.0 (^3.23.3) and @a2ui/web_core 0.17.0 (^3.25.76). Deletion is tracked as item #1174 (see also item #945); re-check those three by the expiry."
+  addedBy: "claude (operator-approved, steve; renewed 2026-11-01 and 2026-12-02 on re-measurement)"
+  expiry: "2027-01-01"
 
 # ── graphql-scalars GHSA-x8rm-f576-gq67 (published 2026-10-28, operator-approved 2026-10-29) ───────
 # NOT REACHABLE, measured 2026-10-29 in the shipped dist of the exact versions the lockfile pins. The ReDoS
@@ -241,9 +241,9 @@
 - scanner: "pnpm-audit"
   id: "GHSA-x8rm-f576-gq67"
   locationPattern: "^graphql-scalars@1\\.26\\.0$"
-  justification: "ReDoS in the GraphQLPhoneNumber regex only. Not reachable: @copilotkit/runtime@1.79.1 imports only GraphQLJSON/GraphQLJSONObject, and type-graphql@2.0.0-rc.1 only GraphQLTimestamp/GraphQLDateTimeISO (shipped dist grepped 2026-10-29), so no PhoneNumber type exists in our schema for graphql-js to parse. Fixed only in 2.0.1, outside both dependents' ^1 ranges. Version-keyed, so a different graphql-scalars version re-blocks. RENEWED 2026-11-01 to 2026-12-01 after re-measuring: lockfile still graphql-scalars 1.26.0 / @copilotkit/runtime 1.79.1 / type-graphql 2.0.0-rc.1, so the dist measurement stands; the newest @copilotkit/runtime (1.83.0) still declares graphql-scalars ^1.23.0, so a CopilotKit bump does not discharge this. Re-check the copilotkit range by the expiry."
-  addedBy: "claude (operator-approved, steve; renewed 2026-11-01 on re-measurement)"
-  expiry: "2026-12-01"
+  justification: "ReDoS in the GraphQLPhoneNumber regex only. Not reachable: @copilotkit/runtime@1.79.1 imports only GraphQLJSON/GraphQLJSONObject, and type-graphql@2.0.0-rc.1 only GraphQLTimestamp/GraphQLDateTimeISO (shipped dist grepped 2026-10-29), so no PhoneNumber type exists in our schema for graphql-js to parse. Fixed only in 2.0.1, outside both dependents' ^1 ranges. Version-keyed, so a different graphql-scalars version re-blocks. RENEWED 2026-11-01 to 2026-12-01 after re-measuring: lockfile still graphql-scalars 1.26.0 / @copilotkit/runtime 1.79.1 / type-graphql 2.0.0-rc.1, so the dist measurement stands; the newest @copilotkit/runtime (1.83.0) still declares graphql-scalars ^1.23.0, so a CopilotKit bump does not discharge this. Re-check the copilotkit range by the expiry. RENEWED AGAIN 2026-12-02 to 2027-01-01 after re-measuring (the entry had expired 2026-12-01): the lockfile is still graphql-scalars 1.26.0 but @copilotkit/runtime has moved to 1.87.1, so reachability was re-measured on that version: its shipped dist (npm pack, grep) imports only GraphQLJSON and GraphQLJSONObject from graphql-scalars, never GraphQLPhoneNumber, so the regex is still unreachable. The newest @copilotkit/runtime (1.91.0) still declares graphql-scalars ^1.23.0, so a CopilotKit bump still does not discharge this; deletion is tracked as item #1174."
+  addedBy: "claude (operator-approved, steve; renewed 2026-11-01 and 2026-12-02 on re-measurement)"
+  expiry: "2027-01-01"
 
 # ── decode-uri-component GHSA-qr28-fpjm-wq7f entry: DELETED 2026-11-07 (feature 087, FR-018) ────────────
 # Its only path was expo-router@57.0.29 > query-string@7.1.3 > decode-uri-component@0.2.2. expo-router 58
@@ -279,19 +279,8 @@
 # minimumReleaseAgeExclude entry (see tools/openwiki-generator/pnpm-workspace.yaml). `pnpm audit` on the
 # generator tree no longer reports the advisory.
 
-# ── picomatch GHSA-fc5q-39xc-vjpf (operator-approved 2026-11-18, time-boxed) ──────────────────────────
-# ReDoS through single-branch repeated extglobs, affecting picomatch <= 4.0.7 with NO patched release
-# (pnpm audit: patched_versions null), so neither a lockfile refresh nor Renovate can discharge it.
-# It began failing every PR on 2026-11-18; main's previous sast run predates the advisory.
-# NOT REACHABLE from a request, by the same reasoning as the braces/micromatch triage above. picomatch
-# is reached only through build and test tooling: react-native → @react-native/community-cli-plugin
-# → metro (jest-worker, metro-file-map), jest-haste-map/anymatch, and the openwiki generator. These
-# match glob patterns that come from repository configuration. No first-party code imports picomatch
-# (grep of frontend/mcm-app/src, agents/ and mcp-servers/, 2026-11-18). pnpm audit reports the metro
-# chain as "prod" only because react-native declares the CLI plugin as a dependency.
-- scanner: "pnpm-audit"
-  id: "GHSA-fc5q-39xc-vjpf"
-  locationPattern: "^(tools/openwiki-generator:)?picomatch@(2\\.3\\.2|4\\.0\\.7)$"
-  justification: "ReDoS in picomatch <= 4.0.7 with no patched release (pnpm audit patched_versions: null). Reached only through build and test tooling (react-native → metro, jest-haste-map/anymatch, the openwiki generator), which matches glob patterns from repository configuration, never from a request. No first-party code imports picomatch. Time-boxed so the gate re-blocks. By the expiry, check for a patched picomatch (or a withdrawal) and discharge or re-measure."
-  addedBy: "claude (operator-approved, steve, 2026-11-18)"
-  expiry: "2026-12-18"
+# ── picomatch GHSA-fc5q-39xc-vjpf entry: DELETED 2026-12-02 (advisory WITHDRAWN) ─────────────────────
+# The advisory was withdrawn upstream on 2026-11-18 (OSV `withdrawn: 2026-11-18T15:38:56Z`), the same
+# day this entry was approved, so pnpm audit no longer reports it and the entry matched nothing. The
+# lockfiles still hold picomatch 2.3.2 and 4.0.7: this was a withdrawal, not a fix. The entry is
+# deleted rather than left to expire on 2026-12-18. If the advisory is reinstated, this gate blocks again.
