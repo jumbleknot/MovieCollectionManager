@@ -345,15 +345,18 @@ description: "Task list for Cross-Collection Assistant Search"
   - **Done when**: it passes with no cassette misses. This proves the supervisor's `search` routing is unaffected (no golden changes are expected; research R10).
 - [ ] T031 Run the performance check (SC-009) from [quickstart.md](quickstart.md): 10 collections of about 50 movies each, 20 searches against a one-collection baseline, measured on the `search` node span.
   - **Done when**: the median difference is ≤ 2 s. Record both medians here. If it is over 2 s, stop and raise research R1's alternative with the operator; do not tune limits.
-- [ ] T032 [P] Update `agents/movie-assistant/README.md`:
+- [X] T032 [P] Update `agents/movie-assistant/README.md`:
   - line 60: the `search_stage` list becomes `""`/`awaiting_pick`;
   - line 64: "never sums across all" becomes the cross-collection grouping (112);
   - line 75: add the optional `group`/`groups` to the `render_selection` shape.
   - **Done when**: the T002 terms `awaiting_scope` and `awaiting_collection` have no hits in this file, and it describes the grouped search.
-- [ ] T033 [P] Update `docs/MCM-Architecture.md:219`, the search row, to `""→awaiting_pick` with the cross-collection read. Add `search_collections` wherever the document lists movie-mcp's read tools, and to `mcp-servers/movie-mcp/README.md:15` (the read-tools table, noting "search only" and the concurrency bound of 10).
+  - **Done**: `grep -c -E 'awaiting_scope|awaiting_collection' agents/movie-assistant/README.md` → 0; the search bullet describes the grouped cross-collection search, the `render_selection` bullet the optional `group`/`groups`.
+- [X] T033 [P] Update `docs/MCM-Architecture.md:219`, the search row, to `""→awaiting_pick` with the cross-collection read. Add `search_collections` wherever the document lists movie-mcp's read tools, and to `mcp-servers/movie-mcp/README.md:15` (the read-tools table, noting "search only" and the concurrency bound of 10).
   - **Done when**: both documents name `search_collections` and neither names the retired stages for search.
-- [ ] T034 [P] Update `docs/runbooks/agent-layer.md:202`: replace "search scope" in the `render_selection` "Used by" cell with "search results grouped by collection (112)", and add the `selection-group-{i}` testID next to the button testIDs.
+  - **Done**: `search_collections` named in `docs/MCM-Architecture.md` (the search row — the document has no list of movie-mcp read tools to extend) and in `mcp-servers/movie-mcp/README.md` (read-tools table: search agent only, concurrency bound of 10); `awaiting_scope` → no hits in the architecture doc.
+- [X] T034 [P] Update `docs/runbooks/agent-layer.md:202`: replace "search scope" in the `render_selection` "Used by" cell with "search results grouped by collection (112)", and add the `selection-group-{i}` testID next to the button testIDs.
   - **Done when**: the row names the new testID and no longer claims search scope buttons.
+  - **Done**: the row names `selection-group-{i}` (and `selection-more-{i}`) and "search results grouped by collection (112)" instead of "search scope".
 - [ ] T035 Refresh the openwiki pages whose `resource` changed, in this PR (required `okf` check V17), using the `wiki-refresh` skill:
   - `node scripts/wiki-refresh.mjs --stale`, then for each page `--diff`, edit only what the diff invalidates, then `--record`;
   - expected pages: `openwiki/architecture/agent-layer.md` and `openwiki/projects/agent-gateway.md` (from T034), plus `openwiki/projects/mcp-servers.md`, `openwiki/architecture/system-overview.md` and `openwiki/projects/mc-service.md` (from T033);

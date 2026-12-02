@@ -199,7 +199,7 @@ search) so the ownership question is never a trap; a bare yes/no stays in the ad
 
 | Tool | Component / testID | Used by |
 |---|---|---|
-| `render_selection` | **`selection-options`**; buttons `selection-option-pick-{i}` (kind `movie`/`collection`) or `selection-option-control-{i}` (everything else, e.g. **`ownership`**) | navigator `_clarify`, import picks, search scope, **the US4 ownership Yes/No** |
+| `render_selection` | **`selection-options`**; buttons `selection-option-pick-{i}` (kind `movie`/`collection`; `i` runs across all groups) or `selection-option-control-{i}` (everything else, e.g. **`ownership`**); collection headers `selection-group-{i}`, per-group overflow `selection-more-{i}` | navigator `_clarify`, import picks, search results grouped by collection (112), **the US4 ownership Yes/No** |
 | `render_disambiguation` | `disambiguation-options`; buttons `disambig-option-{i}` | curator's ambiguous **movie candidates** |
 | `render_multi_select` (047) | **`multi-select-options`**; toggles `multi-select-option-{i}`, `multi-select-confirm`, `multi-select-summary` | the US4 ownership **media-format / rip-quality** toggle lists |
 

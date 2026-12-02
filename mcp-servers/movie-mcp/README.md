@@ -13,6 +13,7 @@ Tool contract + per-agent allowlist: [`../../specs/012-multi-agent-mvp/contracts
 | Tool | Op | Notes |
 |---|---|---|
 | `list_collections` / `get_collection` / `list_movies` / `count_movies` / `get_movie_metadata` | read | keyset pagination; surfaces 404 (DAC/IDOR parity, feature 011) |
+| `search_collections` | read | **search agent only** (112). Lists the caller's collections, then each one's first `search` page — at most 10 concurrent reads on one client; per collection `{collectionId, name, isDefault, status, items, hasMore}`, a failed collection `status: "unavailable"` rather than a tool error |
 | `create_collection` / `add_movie` | write | `idempotencyKey` header; at-most-once via mc-service uniqueness (dup → 409 → `skipped_duplicate`) |
 | `update_movie` / `delete_movie` | write | full-replacement update; 404 → `skipped_missing` |
 

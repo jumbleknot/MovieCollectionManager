@@ -57,12 +57,17 @@ summary precedes the mc-service write, and afterEach teardown will race the orph
 ### Increment 2 — unified search workflow (US7–US10)
 
 - **Unified movie search (`nodes/search.py`, US7)** — ONE multi-turn, pure-code state machine
-  (`search_stage`: `awaiting_scope`/`awaiting_collection`/`awaiting_pick`) is the single
+  (`search_stage`: `""`/`awaiting_pick`) is the single
   resolution path for search-style movie prompts ("show me / find / search / open / go to
   `<movie>`"), replacing the prior split query(find) + navigator(movie) handling for those
-  prompts. **Bug 1**: a generic "my collection" resolves to current-screen → default → only
-  (never sums across all). **Bug 2**: multiple matches DISAMBIGUATE via `render_selection`
-  buttons (no auto-open). Web fallback (`web-api-mcp search_title`) → a read-only TMDB preview
+  prompts. **Cross-collection (112)**: one movie-mcp `search_collections` call searches EVERY
+  collection the member owns; the preferred collection (named → current-screen → default → only,
+  as 013's Bug 1 fix resolves it) only decides which group comes first — results are grouped by
+  collection, preferred → default → the rest A–Z, each group labelled, a collection that could not
+  be searched named as missing. Each owned button posts `"<Title> (<Year>) in <Collection>"`, so a
+  movie held in two collections is picked unambiguously. The 013 scope question, collection picker
+  and "Search another collection" are retired; web-result screens offer "Search my collections".
+  **Bug 2**: multiple matches DISAMBIGUATE via `render_selection` buttons (no auto-open). Web fallback (`web-api-mcp search_title`) → a read-only TMDB preview
   card. Owned pick → `navigate_to_movie`; "exit search" ends. Title extraction is pure code (no
   article injection — Bug 3a). This is the **only** golden-affecting change: the supervisor gains
   a `search` intent (navigate is now scoped to COLLECTIONS; movie targets → search) — re-recorded
@@ -72,9 +77,11 @@ summary precedes the mc-service write, and afterEach teardown will race the orph
   `titles_match`: a query matches a stored title regardless of a leading `a`/`an`/`the` on either
   side (fixes Bug 3). Mirrors the mc-service `title_sort_key` (US9 sort). Wired into the search
   owned-match + the query `find` path.
-- **Generalized selection buttons (`render_selection`, US7)** — `options: [{label,value,kind}]`
-  (kind `movie`/`collection`/`scope`/`control`); a tap posts `value` through the dock send path
-  (client `selection-options.tsx`, picks capped 5+overflow, controls always shown).
+- **Generalized selection buttons (`render_selection`, US7)** — `options: [{label,value,kind,group?}]`
+  (kind `movie`/`collection`/`scope`/`control`) plus, since 112, optional `groups: [{key,title,hasMore}]`
+  in display order; a `movie` option's `group` names its collection. A tap posts `value` through
+  the dock send path (client `selection-options.tsx`: a header per group, picks capped 5+overflow
+  per group, controls always shown).
 - **Web preview card link + add (`render_movie_card` extension, US10)** — a web (`source="tmdb"`)
   card carries `url` (the `tmdb_movie_url` FR-016 rule, reused from US5) rendered as a tappable
   link + an `addable` affordance whose tap posts an approval-gated add message. Never auto-adds.
