@@ -130,9 +130,11 @@ description: "Task list for Cross-Collection Assistant Search"
   14. when every collection is `ok` and none matches, the text says that none of the member's collections holds a match, and no group is emitted (FR-014; distinct from item 10, where nothing could be read).
   - **Scenarios covered**: US1-AC1, AC2, AC3, AC5, AC6 (by construction: only the tool's collections), AC7; edge cases "nothing matches in any collection", "preferred collection has no matches", "only one collection", "a collection has no matches", "cannot be read", "more matches than the limit", "asks to search only one collection"; FR-001–FR-005, FR-008, FR-011–FR-014, FR-016.
   - **Verify RED**: `pnpm nx run movie-assistant:test --output-style=static -- -k "cross_collection"` → expected: every new test failing — `TypeError: build_search_node() got an unexpected keyword argument 'search_collections'`
+  - **Observed RED**: `15 failed, 2 passed` — all 15 new tests `TypeError: build_search_node() got an unexpected keyword argument 'search_collections'`; the 2 passes are pre-existing `test_navigator.py` tests whose names contain `cross_collection`.
 - [ ] T010 [P] [US1] Add a group-ordering resolver case to `agents/movie-assistant/tests/unit/test_resolvers_adversarial.py` and a Hypothesis property to `tests/unit/test_resolvers_properties.py` for the new pure ordering function. Adversarial: names that differ only in case, names with leading articles or punctuation, a default that is also preferred, no default, duplicate names with different ids. Properties: the output is a permutation of the non-empty inputs; when a preferred collection is present it comes first; when the default differs from it, the default comes second; the remainder is sorted.
   - **Scenarios covered**: US1-AC3, US1-AC7; FR-004, FR-005; the template's rule that a new resolver joins the catalogue the moment it is written.
   - **Verify RED**: `pnpm nx run movie-assistant:test --output-style=static -- -k "collection_group_order"` → expected: failing — `ImportError: cannot import name 'order_collection_groups' from 'src.nodes.search'`
+  - **Observed RED**: `9 failed` (8 adversarial + 1 Hypothesis property) — `ImportError: cannot import name 'order_collection_groups' from 'src.nodes.search'`. Imported inside each test so the rest of both catalogues keeps running.
 - [ ] T011 [P] [US1] Write tests for the `render_selection(options, groups=None)` builder in `agents/movie-assistant/tests/unit/test_generative_ui_tools.py`:
   - `groups` is emitted only when given;
   - `group` is kept only on `movie` options whose key is in `groups`, and dropped otherwise;
@@ -141,6 +143,7 @@ description: "Task list for Cross-Collection Assistant Search"
   Follow [contracts/render-selection-groups.md](contracts/render-selection-groups.md) "Emitter rules".
   - **Scenarios covered**: US1-AC4 (the collection name reaches the client); FR-006.
   - **Verify RED**: `pnpm nx run movie-assistant:test --output-style=static -- -k "render_selection and group"` → expected: failing — `TypeError: render_selection() got an unexpected keyword argument 'groups'`
+  - **Observed RED**: `7 failed` — the 6 new tests `TypeError: render_selection() got an unexpected keyword argument 'groups'`, plus T009's `…render_selection_carries_groups…`, which the filter also selects.
 - [ ] T012 [P] [US1] Write client unit tests in `frontend/mcm-app/src/components/agent/selection-options.test.tsx`:
   - a grouped payload renders a `selection-group-<i>` header per group, in order, showing the collection name;
   - a `hasMore` group shows the "More matches than shown" note;
@@ -151,11 +154,13 @@ description: "Task list for Cross-Collection Assistant Search"
   - `renderSelectionParameters` accepts payloads with and without `group`/`groups`.
   - **Scenarios covered**: US1-AC3, US1-AC4; FR-006, FR-017 (one component for both platforms); SC-002.
   - **Verify RED**: `pnpm nx run mcm-app:test --output-style=static -- selection-options` → expected: the new tests failing — `Unable to find an element by: [data-testid="selection-group-0"]`
+  - **Observed RED**: `5 failed, 6 passed` — `Unable to find an element with testID: selection-group-0` (and `-1`, `selection-more-0`), and the accessibility label `Received: "Choose Dune (2021)"`. The schema test passes already (Zod strips unknown keys); the 5 pre-existing tests pass.
 - [ ] T013 [P] [US1] Write the agent integration test in `agents/movie-assistant/tests/integration/test_search_flow.py`, through the real graph, real movie-mcp and real mc-service. Seed three collections for the test user (the default plus two). Searching for a title held only in a non-default collection, with no current screen, returns that collection's group, labelled, in a single turn. Tear down the seed in `finally`.
 
   This file builds the graph **in-process** (`build_graph`, with the classifier stubbed), so its RED can only be seen before T017 changes `search.py` and `runtime_nodes.py`. That is why it is written here, with the other US1 tests. It needs T006 deployed in the locally run movie-mcp (the header of `test_search_flow.py` says how to start it).
   - **Scenarios covered**: US1-AC1, US1-AC7; SC-001.
   - **Verify RED**: `MCM_REQUIRE_LIVE_STACK=1 pnpm nx run movie-assistant:test:integration --output-style=static -- -k cross_collection` → expected: 1 failing — the reply says it couldn't find the title, because today's node searches only the default collection. 0 skipped.
+  - **Observed RED**: `1 failed, 127 deselected`, 0 skipped — `AssertionError: I couldn't find "Probe112 Zephyr …" in your "t112-def-…" collection.` Seeds three collections and makes one the default with `PATCH {isDefault: true}` (testuser owned none, and new collections are never default).
 
 ### Implementation for User Story 1
 

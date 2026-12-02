@@ -315,3 +315,58 @@ async def test_search_web_fallback_shows_preview_card(
         assert "render_movie_card" in names or "render_selection" in names
     finally:
         await _delete_collection(token, collection_id)
+
+
+# ── 112 US1 (T013): one search covers every collection ─────────────────────────────────────
+#
+# Three collections for the test user — one made the DEFAULT, two others — and a title held ONLY
+# in a non-default one. With no current screen the preferred collection is the default (FR-002),
+# so the pre-112 node searched only that and answered "couldn't find". The 112 node searches every
+# collection in one movie-mcp `search_collections` call and returns the holding collection's
+# group, labelled, in the same turn (US1-AC1, US1-AC7, SC-001).
+#
+# Needs a movie-mcp that has `search_collections` (feature 112 T006) at MOVIE_MCP_URL — run it from
+# this checkout as the module docstring shows.
+
+
+async def _set_default(token: str, collection_id: str) -> None:
+    async with _mc(token) as client:
+        r = await client.patch(f"{_API}/collections/{collection_id}", json={"isDefault": True})
+        r.raise_for_status()
+
+
+async def test_search_cross_collection_finds_title_in_non_default_collection_in_one_turn(
+    subject_token: str, reexchange_env: dict[str, str]
+) -> None:
+    await _require_movie_mcp()
+    token = await _downscoped(subject_token, reexchange_env)
+    suffix = uuid.uuid4().hex[:8]
+    title = f"Probe112 Zephyr {suffix}"
+    names = {k: f"t112-{k}-{suffix}" for k in ("def", "holds", "other")}
+    ids: dict[str, str] = {}
+    try:
+        ids["def"] = await _seed_collection(token, names["def"], [(f"Probe112 Up {suffix}", 2009)])
+        ids["holds"] = await _seed_collection(token, names["holds"], [(title, 2016)])
+        ids["other"] = await _seed_collection(token, names["other"], [])
+        await _set_default(token, ids["def"])
+
+        graph = _graph(_live_cfg(reexchange_env))
+        final = await graph.ainvoke(
+            {"messages": [("user", f"find {title}")]},
+            _config(f"t112-xc-{suffix}", subject_token),
+        )
+        last = _last(final)
+        assert "navigate_to_movie" not in _tool_names(last)
+        sel = _tool_call(last, "render_selection")
+        movies = [o for o in sel["args"]["options"] if o["kind"] == "movie"]
+        assert [o["label"] for o in movies] == [f"{title} (2016)"], last.content
+        assert movies[0]["group"] == ids["holds"]
+        assert sel["args"]["groups"] == [
+            {"key": ids["holds"], "title": names["holds"], "hasMore": False}
+        ]
+        # The default (preferred) had no match → said first, before the holding collection (FR-011).
+        assert names["def"] in last.content and names["holds"] in last.content
+        assert last.content.index(names["def"]) < last.content.index(names["holds"])
+    finally:
+        for cid in ids.values():
+            await _delete_collection(token, cid)

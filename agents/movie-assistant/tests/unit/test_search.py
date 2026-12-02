@@ -825,3 +825,297 @@ def test_scope_split_prefers_the_longest_matching_collection_name() -> None:
         "Coherence",
         "Sci-Fi Classics",
     )
+
+
+# ── 112 US1 (T009): one search covers every collection, grouped preferred → default → A–Z ─────
+#
+# The new seam is `build_search_node(list_collections=…, search_collections=…, web_search=…)`.
+# `search_collections(term)` stands in for movie-mcp's tool: one entry per collection,
+# `{collectionId, name, isDefault, status, items, hasMore}` (data-model.md CollectionSearchResult).
+# Every assertion is about what the member sees and in what order — derived from spec.md US1 and
+# data-model.md, not from the implementation.
+
+
+def _xc_searcher(
+    colls: list[dict[str, Any]],
+    by_cid: dict[str, list[dict[str, Any]]],
+    *,
+    unavailable: tuple[str, ...] = (),
+    has_more: tuple[str, ...] = (),
+    calls: list[str] | None = None,
+):
+    """A `search_collections` stub: mc-service-like substring match per collection."""
+
+    async def f(term: str) -> list[dict[str, Any]]:
+        if calls is not None:
+            calls.append(term)
+        low = term.casefold()
+        out = []
+        for c in colls:
+            cid = str(c["collectionId"])
+            down = cid in unavailable
+            items = [] if down else [
+                m for m in by_cid.get(cid, []) if low in str(m.get("title", "")).casefold()
+            ]
+            out.append(
+                {
+                    "collectionId": cid,
+                    "name": c.get("name", ""),
+                    "isDefault": bool(c.get("isDefault", False)),
+                    "status": "unavailable" if down else "ok",
+                    "items": items,
+                    "hasMore": cid in has_more,
+                }
+            )
+        return out
+
+    return f
+
+
+def _xc_node(colls, by_cid=None, *, web=None, **searcher_kwargs):
+    return build_search_node(
+        list_collections=_collections(colls),
+        search_collections=_xc_searcher(colls, by_cid or {}, **searcher_kwargs),
+        web_search=_web(web or []),
+    )
+
+
+def _movie_options(out: dict[str, Any]) -> list[dict[str, Any]]:
+    call = _tool_call(out)
+    assert call["name"] == RENDER_SELECTION
+    return [o for o in call["args"]["options"] if o["kind"] == "movie"]
+
+
+def _group_keys(out: dict[str, Any]) -> list[str]:
+    return [g["key"] for g in _tool_call(out)["args"].get("groups", [])]
+
+
+def _text(out: dict[str, Any]) -> str:
+    return str(out["messages"][-1].content)
+
+
+# Member A from quickstart.md: Favorites (default), Sci-Fi, Animation.
+_XC_COLLS = [
+    {"collectionId": "c-fav", "name": "Favorites", "isDefault": True},
+    {"collectionId": "c-sci", "name": "Sci-Fi"},
+    {"collectionId": "c-ani", "name": "Animation"},
+]
+_XC_MOVIES = {
+    "c-fav": [{"movieId": "m-dune-fav", "title": "Dune", "year": 2021}],
+    "c-sci": [
+        {"movieId": "m-dune-sci", "title": "Dune", "year": 2021},
+        {"movieId": "m-arrival", "title": "Arrival", "year": 2016},
+    ],
+    "c-ani": [{"movieId": "m-up", "title": "Up", "year": 2009}],
+}
+_ON_ANIMATION = {"current_screen": "collection", "collection_id": "c-ani"}
+_ON_SCIFI = {"current_screen": "collection", "collection_id": "c-sci"}
+
+
+@pytest.mark.asyncio
+async def test_cross_collection_finds_a_movie_only_in_a_non_preferred_collection_in_one_turn():
+    # (1) US1-AC1 / SC-001: Arrival lives only in Sci-Fi; the member is on Animation.
+    calls: list[str] = []
+    node = _xc_node(_XC_COLLS, _XC_MOVIES, calls=calls)
+    out = await node(_state("find Arrival", ui_snapshot=_ON_ANIMATION))
+    options = _movie_options(out)
+    assert [o["label"] for o in options] == ["Arrival (2016)"]
+    assert options[0]["group"] == "c-sci"
+    assert len(calls) == 1  # ONE search call — never a second search per collection
+    assert out["search_stage"] == "awaiting_pick"
+    assert out["search_results"][0]["collectionName"] == "Sci-Fi"  # FR-006
+
+
+@pytest.mark.asyncio
+async def test_cross_collection_preferred_collection_options_come_first():
+    # (2) US1-AC2 / FR-003 / SC-003: on Sci-Fi, both Sci-Fi copies precede any other group's.
+    node = _xc_node(_XC_COLLS, _XC_MOVIES)
+    out = await node(_state("find Dune", ui_snapshot=_ON_SCIFI))
+    groups = [o["group"] for o in _movie_options(out)]
+    assert groups[0] == "c-sci"
+    first_other = next(i for i, g in enumerate(groups) if g != "c-sci")
+    assert all(g != "c-sci" for g in groups[first_other:])
+
+
+@pytest.mark.asyncio
+async def test_cross_collection_groups_never_interleave():
+    # (3) US1-AC3 / FR-004: two non-preferred groups, each kept together.
+    colls = [
+        {"collectionId": "c-home", "name": "Home", "isDefault": True},
+        {"collectionId": "c-b", "name": "Beta"},
+        {"collectionId": "c-a", "name": "Alpha"},
+    ]
+    by_cid = {
+        "c-a": [
+            {"movieId": "a1", "title": "Star Wars", "year": 1977},
+            {"movieId": "a2", "title": "Star Trek", "year": 2009},
+        ],
+        "c-b": [
+            {"movieId": "b1", "title": "Star Wars", "year": 1977},
+            {"movieId": "b2", "title": "Star Trek", "year": 2009},
+        ],
+    }
+    out = await _xc_node(colls, by_cid)(_state("find Star"))
+    groups = [o["group"] for o in _movie_options(out)]
+    # contiguous runs only: the sequence of distinct groups has no repeats
+    runs = [g for i, g in enumerate(groups) if i == 0 or groups[i - 1] != g]
+    assert runs == ["c-a", "c-b"]
+    assert len(runs) == len(set(runs))
+
+
+@pytest.mark.asyncio
+async def test_cross_collection_named_collection_is_first_and_others_still_follow():
+    # (4) US1-AC5 / FR-013: naming Sci-Fi orders it first; Favorites still returns below it.
+    node = _xc_node(_XC_COLLS, _XC_MOVIES)
+    out = await node(_state("find Dune in Sci-Fi"))
+    assert _group_keys(out) == ["c-sci", "c-fav"]
+    assert out["search_scope"] == "c-sci"  # the preferred collection (data-model search_scope)
+
+
+@pytest.mark.asyncio
+async def test_cross_collection_order_is_preferred_then_default_then_alphabetical():
+    # (5) US1-AC7 / FR-005 / data-model CollectionGroup ordering: casefold name, then id.
+    colls = [
+        {"collectionId": "c-def", "name": "My Movies", "isDefault": True},
+        {"collectionId": "c-pref", "name": "Zed"},
+        {"collectionId": "c-z2", "name": "beta"},
+        {"collectionId": "c-z1", "name": "Beta"},
+        {"collectionId": "c-alpha", "name": "alpha"},
+    ]
+    film = {"title": "Heat", "year": 1995}
+    by_cid = {c["collectionId"]: [{**film, "movieId": f"m-{c['collectionId']}"}] for c in colls}
+    snap = {"current_screen": "collection", "collection_id": "c-pref"}
+    out = await _xc_node(colls, by_cid)(_state("find Heat", ui_snapshot=snap))
+    # preferred (on screen) → default → alpha, then the two "beta"s tie on casefold → by id
+    assert _group_keys(out) == ["c-pref", "c-def", "c-alpha", "c-z1", "c-z2"]
+
+
+@pytest.mark.asyncio
+async def test_cross_collection_collections_without_matches_produce_no_group():
+    # (6) FR-008: Animation holds no Dune → no Animation group (and no empty header).
+    out = await _xc_node(_XC_COLLS, _XC_MOVIES)(_state("find Dune"))
+    assert "c-ani" not in _group_keys(out)
+    assert set(_group_keys(out)) == {"c-fav", "c-sci"}
+
+
+@pytest.mark.asyncio
+async def test_cross_collection_post_filter_drops_a_group_whose_items_do_not_title_match():
+    # (6, cont.) the article-insensitive post-filter is unchanged (FR-018): a server-side hit
+    # that is not a title match ("Dunes of Mars" for "Dune" is fine; "Dunkirk" is not) is dropped,
+    # and a collection left empty by that filter has no group.
+    colls = [
+        {"collectionId": "c1", "name": "Home", "isDefault": True},
+        {"collectionId": "c2", "name": "War"},
+    ]
+
+    async def searcher(term: str) -> list[dict[str, Any]]:
+        return [
+            {"collectionId": "c1", "name": "Home", "isDefault": True, "status": "ok",
+             "items": [{"movieId": "m1", "title": "Dune", "year": 2021}], "hasMore": False},
+            {"collectionId": "c2", "name": "War", "isDefault": False, "status": "ok",
+             "items": [{"movieId": "m2", "title": "Dunkirk", "year": 2017}], "hasMore": False},
+        ]
+
+    node = build_search_node(
+        list_collections=_collections(colls), search_collections=searcher, web_search=_web([])
+    )
+    out = await node(_state("find Dune"))
+    assert _group_keys(out) == ["c1"]
+
+
+@pytest.mark.asyncio
+async def test_cross_collection_says_the_preferred_collection_had_no_matches_first():
+    # (7) FR-011 / quickstart Scenario 1: on Animation, Arrival is only in Sci-Fi.
+    out = await _xc_node(_XC_COLLS, _XC_MOVIES)(_state("find Arrival", ui_snapshot=_ON_ANIMATION))
+    text = _text(out)
+    assert "Animation" in text
+    assert text.index("Animation") < text.index("Sci-Fi")
+    assert "couldn't find" in text.casefold() or "no matches" in text.casefold()
+
+
+@pytest.mark.asyncio
+async def test_cross_collection_calls_out_a_group_with_more_matches_than_shown():
+    # (8) FR-012 / SC-010.
+    out = await _xc_node(_XC_COLLS, _XC_MOVIES, has_more=("c-sci",))(_state("find Dune"))
+    text = _text(out).casefold()
+    assert "more" in text and "sci-fi" in text
+    groups = {g["key"]: g for g in _tool_call(out)["args"]["groups"]}
+    assert groups["c-sci"]["hasMore"] is True
+    assert groups["c-fav"]["hasMore"] is False
+
+
+@pytest.mark.asyncio
+async def test_cross_collection_names_an_unavailable_collection_and_calls_results_incomplete():
+    # (9) FR-016: Sci-Fi could not be searched; Favorites' Dune is still shown.
+    out = await _xc_node(_XC_COLLS, _XC_MOVIES, unavailable=("c-sci",))(_state("find Dune"))
+    text = _text(out)
+    assert "Sci-Fi" in text
+    assert "incomplete" in text.casefold()
+    assert _group_keys(out) == ["c-fav"]
+
+
+@pytest.mark.asyncio
+async def test_cross_collection_all_unavailable_says_so_and_never_claims_no_matches():
+    # (10) FR-016: nothing could be read → say that, not "no matches"; offer the web.
+    every = tuple(c["collectionId"] for c in _XC_COLLS)
+    out = await _xc_node(_XC_COLLS, _XC_MOVIES, unavailable=every)(_state("find Dune"))
+    text = _text(out).casefold()
+    assert "couldn't search" in text
+    assert "no match" not in text and "none of your collections" not in text
+    assert _movie_options(out) == []
+    assert SCOPE_THE_WEB in _selection_values(out)
+
+
+@pytest.mark.asyncio
+async def test_cross_collection_single_collection_member_still_gets_a_labelled_group():
+    # (11) edge "only one collection".
+    colls = [{"collectionId": "c1", "name": "Sci-Fi"}]
+    by_cid = {"c1": [{"movieId": "m1", "title": "Avatar", "year": 2009}]}
+    out = await _xc_node(colls, by_cid)(_state("find Avatar"))
+    groups = _tool_call(out)["args"]["groups"]
+    assert groups == [{"key": "c1", "title": "Sci-Fi", "hasMore": False}]
+    assert _movie_options(out)[0]["group"] == "c1"
+
+
+@pytest.mark.asyncio
+async def test_cross_collection_none_resolvable_lists_groups_alphabetically_without_scope_question():
+    # (12) edge "no preferred collection can be chosen": no scope question, A–Z groups.
+    colls = [
+        {"collectionId": "c1", "name": "Sci-Fi"},
+        {"collectionId": "c2", "name": "Horror"},
+    ]
+    by_cid = {
+        "c1": [{"movieId": "m1", "title": "Dune", "year": 2021}],
+        "c2": [{"movieId": "m2", "title": "Dune", "year": 1984}],
+    }
+    out = await _xc_node(colls, by_cid)(_state("search for Dune"))
+    assert out["search_stage"] == "awaiting_pick"
+    assert _group_keys(out) == ["c2", "c1"]  # Horror, Sci-Fi
+    assert "search a collection" not in _selection_values(out)
+    assert out["search_scope"] == ""
+
+
+@pytest.mark.asyncio
+async def test_cross_collection_render_selection_carries_groups_in_display_order():
+    # (13) contracts/render-selection-groups.md: groups in display order; each owned movie
+    # option carries its group key; the group title is the collection name.
+    out = await _xc_node(_XC_COLLS, _XC_MOVIES)(_state("find Dune", ui_snapshot=_ON_SCIFI))
+    args = _tool_call(out)["args"]
+    assert args["groups"] == [
+        {"key": "c-sci", "title": "Sci-Fi", "hasMore": False},
+        {"key": "c-fav", "title": "Favorites", "hasMore": False},
+    ]
+    assert [o["group"] for o in _movie_options(out)] == ["c-sci", "c-fav"]
+    assert all("group" not in o for o in args["options"] if o["kind"] != "movie")
+
+
+@pytest.mark.asyncio
+async def test_cross_collection_no_match_anywhere_says_no_collection_holds_it():
+    # (14) FR-014: every collection read fine and none matched → say so; no group.
+    out = await _xc_node(_XC_COLLS, _XC_MOVIES)(_state("find Nosuchfilm"))
+    text = _text(out).casefold()
+    assert "none of your collections" in text
+    assert "nosuchfilm" in text
+    assert "groups" not in _tool_call(out)["args"]
+    assert _movie_options(out) == []
+    assert SCOPE_THE_WEB in _selection_values(out)

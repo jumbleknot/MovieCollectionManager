@@ -797,3 +797,71 @@ def test_nav_filler_worded_titles_still_trigger_a_read(movie: dict) -> None:
     assert _movie_term(text), f"term extraction erased {movie['title']!r} entirely"
     assert _mentions_a_movie(text, ""), f"{movie['title']!r} would not trigger a movie read"
     assert _nav_match_movie(text, NAV_FILLER_WORD_TITLES) == movie
+
+
+# ============================================================================
+# order_collection_groups — 112 US1 group ordering (FR-003–FR-005, FR-008)
+# ============================================================================
+#
+# data-model.md CollectionGroup ordering: preferred → default (when not the preferred) → the rest
+# by `name.casefold()`, ties broken by collectionId; groups with no items are omitted. Imported
+# inside each test so a missing function fails these tests only, not this whole catalogue.
+
+
+def _grp(cid: str, name: str, *, items: int = 1, default: bool = False) -> dict[str, Any]:
+    return {
+        "collectionId": cid,
+        "name": name,
+        "isDefault": default,
+        "status": "ok",
+        "items": [{"movieId": f"{cid}-m{i}", "title": "Dune"} for i in range(items)],
+        "hasMore": False,
+    }
+
+
+def _order(groups: list[dict[str, Any]], preferred: str | None, default: str | None) -> list[str]:
+    from src.nodes.search import order_collection_groups
+
+    return [g["collectionId"] for g in order_collection_groups(groups, preferred, default)]
+
+
+def test_collection_group_order_names_differing_only_in_case_sort_by_id() -> None:
+    groups = [_grp("c2", "sci-fi"), _grp("c1", "Sci-Fi"), _grp("c3", "SCI-FI")]
+    assert _order(groups, None, None) == ["c1", "c2", "c3"]
+
+
+def test_collection_group_order_leading_articles_and_punctuation_are_not_stripped() -> None:
+    # Ordering is plain casefold — "The Classics" sorts under T, "(Old)" before letters.
+    groups = [_grp("c1", "The Classics"), _grp("c2", "Animation"), _grp("c3", "(Old) Tapes")]
+    assert _order(groups, None, None) == ["c3", "c2", "c1"]
+
+
+def test_collection_group_order_default_that_is_also_preferred_appears_once_first() -> None:
+    groups = [_grp("c-z", "Zed"), _grp("c-def", "Mine", default=True), _grp("c-a", "Alpha")]
+    assert _order(groups, "c-def", "c-def") == ["c-def", "c-a", "c-z"]
+
+
+def test_collection_group_order_without_a_default() -> None:
+    groups = [_grp("c-z", "Zed"), _grp("c-p", "Pref"), _grp("c-a", "Alpha")]
+    assert _order(groups, "c-p", None) == ["c-p", "c-a", "c-z"]
+
+
+def test_collection_group_order_default_second_when_not_preferred() -> None:
+    groups = [_grp("c-a", "Alpha"), _grp("c-def", "Zulu", default=True), _grp("c-p", "Mike")]
+    assert _order(groups, "c-p", "c-def") == ["c-p", "c-def", "c-a"]
+
+
+def test_collection_group_order_duplicate_names_with_different_ids_are_deterministic() -> None:
+    groups = [_grp("c9", "Movies"), _grp("c1", "Movies"), _grp("c5", "Movies")]
+    assert _order(groups, None, None) == ["c1", "c5", "c9"]
+    assert _order(list(reversed(groups)), None, None) == ["c1", "c5", "c9"]
+
+
+def test_collection_group_order_omits_empty_groups_including_an_empty_preferred() -> None:
+    groups = [_grp("c-p", "Pref", items=0), _grp("c-d", "Def", items=0), _grp("c-a", "Alpha")]
+    assert _order(groups, "c-p", "c-d") == ["c-a"]
+
+
+def test_collection_group_order_unknown_preferred_or_default_ids_are_ignored() -> None:
+    groups = [_grp("c-b", "Beta"), _grp("c-a", "Alpha")]
+    assert _order(groups, "nope", "gone") == ["c-a", "c-b"]
