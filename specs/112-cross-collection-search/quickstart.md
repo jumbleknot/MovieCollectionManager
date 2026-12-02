@@ -45,7 +45,7 @@ Also run the lint targets for all three projects. Run the web E2E regression too
 | 4 | Tap Dune under Favorites | The app opens Favorites' copy of Dune, not Sci-Fi's (R6). |
 | 5 | Ask "find Nosuchfilm" | It says no collection holds a match. The buttons are **Search the web** and **Exit search** only (FR-014, SC-006/007). |
 | 6 | Signed in as A, ask "find Arrival" | Only A's Sci-Fi copy appears. B's collection never does (FR-015). |
-| 7 | Stop mc-service just before the per-collection reads (or point one collection id at a forced 5xx in the movie-mcp integration test) | The turn names the missing collection and says the results may be incomplete (FR-016). |
+| 7 | Not driven by hand: a collection failing mid-search cannot be staged reliably on a live stack. **Evidence**: tasks T004 (movie-mcp marks the failed collection `unavailable`, others unaffected) and T009 items 9–10 (the reply names it and says the results are incomplete). | The turn names the missing collection and says the results may be incomplete (FR-016). |
 | 8 | Ask "search the web" after Scenario 1 | TMDB results behave as today. The add target is the preferred collection (Animation). The web screen offers **Search my collections** (R8). |
 | 9 | Every result button | It sits under its collection's header, and its accessibility label includes the collection name (SC-002). |
 

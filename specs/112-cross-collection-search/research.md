@@ -21,7 +21,7 @@ The search node calls `list_collections` and then this tool: two tool calls per 
 
 **Rationale**:
 - The gateway's per-agent tool-call limiter allows 30 calls per 60 s per (agent, user) (`agent_rate_limit.py`, `_DEFAULT_LIMIT = 30`). If the agent fanned out itself, each search would cost N+1 calls: 11 for a member with 10 collections. Two or three searches in a minute would then trip the limiter and fail.
-- One tool call per search keeps the limiter's meaning unchanged.
+- One tool call per search keeps the limiter's meaning unchanged: it still caps how often the assistant searches. It no longer caps backend load one-for-one, because one call now fans out to as many as N+1 movie-service requests, and the movie service has no per-user limit of its own. That load is bounded per call by the concurrency cap of 10 (R2), and per user by the gateway limiter and the BFF's per-user request limit, both unchanged.
 - movie-mcp stays a thin wrapper. The tool composes two existing mc-service endpoints that need no change. It forwards the same downscoped JWT and applies no matching or ordering rules of its own. Matching stays in mc-service, and the article-insensitive post-filter stays in the agent (FR-018).
 
 **Alternatives considered**:

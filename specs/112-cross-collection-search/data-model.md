@@ -70,5 +70,5 @@ legacy awaiting_scope / awaiting_collection ──any──▶ treated as "" (fr
 
 ## Validation rules
 
-- `search` must be non-empty after trimming. The node already asks "What movie would you like to search for?" before calling the tool, and the tool rejects an empty term as a tool error.
+- `search` must be 1–200 characters after trimming. The node already asks "What movie would you like to search for?" instead of calling the tool with an empty term. The tool rejects an empty or over-long term as an `invalid_argument` tool error ([contract](contracts/movie-mcp-search-collections.md)).
 - No field holds a token. `collectionName` and titles appear in checkpointed state, as titles already do today. They are domain display data, not PII.

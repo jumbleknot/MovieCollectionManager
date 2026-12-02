@@ -72,7 +72,7 @@ There are no golden-pair changes: the search node is pure code, and the supervis
 |---|---|---|
 | Technology agnosticism (spec vs plan) | ✅ | The spec stays tool-free. Every technical choice is in this plan and research.md. |
 | Behaviour-descriptive identifiers | ✅ | `search_collections`, `CollectionGroup`, `group`/`groups`. Requirement IDs appear only in traceability comments. |
-| Doc-impact sweep | ⏳ at `/speckit-tasks` | Identifiers renamed or removed: `CTRL_ANOTHER`, "Search another collection", `SCOPE_A_COLLECTION`, "Search a collection", `awaiting_scope`, `awaiting_collection`, `_collection_buttons`, `_scope_buttons`. Added: `search_collections`. Sweep `docs/`, `openwiki/`, the READMEs, and the `selection-options.tsx` header comment. |
+| Doc-impact sweep | ✅ | Run at `/speckit-tasks` and recorded in tasks.md T002; its hits are T032–T035, and the close-out re-search is T036. Original scope: Identifiers renamed or removed: `CTRL_ANOTHER`, "Search another collection", `SCOPE_A_COLLECTION`, "Search a collection", `awaiting_scope`, `awaiting_collection`, `_collection_buttons`, `_scope_buttons`. Added: `search_collections`. Sweep `docs/`, `openwiki/`, the READMEs, and the `selection-options.tsx` header comment. |
 | Security: deny by default / least privilege | ✅ | The new tool is granted to the `search` agent only, through its own set, not `_READ_TOOLS` ([contract](contracts/movie-mcp-search-collections.md)). |
 | Agents never call backends directly | ✅ | Agent → movie-mcp → mc-service REST with the downscoped user token, as today. |
 | No domain logic in agents or MCP | ✅ | Matching stays in mc-service, and the article-insensitive post-filter is the existing agent behaviour. movie-mcp composes two existing endpoints with no rules of its own. Group ordering is presentation (R1, R4). |
@@ -144,3 +144,5 @@ frontend/mcm-app/
 ## Complexity Tracking
 
 No constitution violations to justify. The one non-obvious choice, adding a composing read tool to movie-mcp instead of fanning out from the agent or adding an mc-service endpoint, is recorded in [research.md](research.md) R1 with the rejected alternatives.
+
+**How this reads against "Thin Wrappers Over Existing APIs" (MCP Tool Layer).** `search_collections` calls only existing mc-service endpoints, forwards the caller's token unchanged, and adds no matching, filtering, validation of domain data, or ordering. Its only logic is transport: concurrency and per-collection failure isolation. A thin wrapper that composes two reads is still a thin wrapper. If review reads the principle more strictly, the fallback is research R1's mc-service endpoint. That would be a plan change, not a constitution amendment.

@@ -79,6 +79,7 @@ After a search, the assistant today offers to search another collection and to s
 - **The member has only one collection**: the search behaves as it does today, and its results are still labelled with that collection.
 - **A collection has no matches**: it is not listed at all; no empty groups are shown.
 - **The member names a collection that does not exist**: handled as it is today; this feature does not change that behaviour.
+- **No preferred collection can be chosen** (several collections, none named, none current, no default): there is no first group; all collections' results are grouped and listed alphabetically by name.
 - **A collection cannot be read during the search**: the assistant tells the member the results are incomplete and which collection is missing, rather than silently leaving it out.
 - **A collection has more matches than the limit**: that collection's group shows results up to today's limit and says it has more (FR-012); other collections' groups are unaffected.
 - **The member asks to search only one collection**: the search still covers all collections; the named collection's results come first (FR-013).
