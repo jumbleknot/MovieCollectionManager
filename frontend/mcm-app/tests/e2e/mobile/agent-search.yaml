@@ -141,3 +141,248 @@ appId: com.grumpyrobot.mcmapp
 - assertNotVisible:
     id: "approval-request"
 
+
+# ══════════════════════════════════════════════════════════════════════════════════════════════
+# 112 — one search covers every collection (Android parity, FR-017). Mirror of the 112 tests in
+# tests/e2e/web/agent-search.spec.ts:
+#   US1 (T019) — results grouped by collection, a header per collection (`selection-group-<i>`);
+#   US2 (T023) — a movie held in two collections appears once under each, and tapping the copy
+#                under the SECOND header opens THAT copy;
+#   US3 (T027) — "Search the web" is offered, "Search another collection" never is.
+#
+# Seeding: Maestro cannot seed through the BFF (its evalScript `http` client lacks the native app's
+# session cookie — see _setup-fixtures.yaml), and the shared fixture holds no title in two
+# collections, so this section seeds through the UI forms: two uniquely-named collections, each
+# holding the same uniquely-named title and year. The two copies differ ONLY in language (English /
+# French), which the detail screen shows — the one way a Metro-less flow can tell which copy
+# opened, since there is no URL to read. With no preferred collection (searching from home) and no
+# default, the groups are A–Z: "112 Copy A …" then "112 Copy B …".
+#
+# Runs only in CI's app-e2e agent leg (no local emulator for agent flows — android-emulator.md).
+# ══════════════════════════════════════════════════════════════════════════════════════════════
+
+- launchApp:
+    stopApp: true
+    clearState: true
+- runFlow: "_login-helper.yaml"
+- extendedWaitUntil:
+    visible:
+      id: "home-screen-create-button"
+    timeout: 20000
+- evalScript: ${output.ts = String(Date.now()).slice(-7)}
+
+# ── Seed: two collections through the create form ──
+- tapOn:
+    id: "home-screen-create-button"
+- extendedWaitUntil:
+    visible:
+      id: "home-screen-create-modal"
+    timeout: 5000
+- tapOn:
+    id: "collection-form-name-input"
+- inputText: "112 Copy A ${output.ts}"
+- tapOn:
+    id: "collection-form-submit-button"
+- extendedWaitUntil:
+    notVisible:
+      id: "home-screen-create-modal"
+    timeout: 10000
+- tapOn:
+    id: "home-screen-create-button"
+- extendedWaitUntil:
+    visible:
+      id: "home-screen-create-modal"
+    timeout: 5000
+- tapOn:
+    id: "collection-form-name-input"
+- inputText: "112 Copy B ${output.ts}"
+- tapOn:
+    id: "collection-form-submit-button"
+- extendedWaitUntil:
+    notVisible:
+      id: "home-screen-create-modal"
+    timeout: 10000
+
+# ── Seed: the same title + year in each, through the add-movie form (A = English, B = French) ──
+- scrollUntilVisible:
+    element:
+      text: "112 Copy A ${output.ts}"
+    direction: DOWN
+    timeout: 15000
+- tapOn:
+    text: "112 Copy A ${output.ts}"
+- extendedWaitUntil:
+    visible:
+      id: "collection-screen-add-movie"
+    timeout: 30000
+- tapOn:
+    id: "collection-screen-add-movie"
+- extendedWaitUntil:
+    visible:
+      id: "movie-form-title-input"
+    timeout: 90000
+- tapOn:
+    id: "movie-form-title-input"
+- inputText: "Orbit ${output.ts}"
+- tapOn:
+    id: "movie-form-year-input"
+- inputText: "2020"
+- tapOn:
+    id: "movie-form-language-input"
+- inputText: "English"
+- pressKey: Back
+- tapOn:
+    id: "movie-form-submit-button"
+- extendedWaitUntil:
+    visible:
+      id: "movie-detail-title"
+    timeout: 15000
+- tapOn:
+    id: "nav-home"
+- extendedWaitUntil:
+    visible:
+      id: "home-screen-create-button"
+    timeout: 20000
+
+- scrollUntilVisible:
+    element:
+      text: "112 Copy B ${output.ts}"
+    direction: DOWN
+    timeout: 15000
+- tapOn:
+    text: "112 Copy B ${output.ts}"
+- extendedWaitUntil:
+    visible:
+      id: "collection-screen-add-movie"
+    timeout: 30000
+- tapOn:
+    id: "collection-screen-add-movie"
+- extendedWaitUntil:
+    visible:
+      id: "movie-form-title-input"
+    timeout: 90000
+- tapOn:
+    id: "movie-form-title-input"
+- inputText: "Orbit ${output.ts}"
+- tapOn:
+    id: "movie-form-year-input"
+- inputText: "2020"
+- tapOn:
+    id: "movie-form-language-input"
+- inputText: "French"
+- pressKey: Back
+- tapOn:
+    id: "movie-form-submit-button"
+- extendedWaitUntil:
+    visible:
+      id: "movie-detail-title"
+    timeout: 15000
+- tapOn:
+    id: "nav-home"
+- extendedWaitUntil:
+    visible:
+      id: "home-screen-create-button"
+    timeout: 20000
+
+# ── One search, from home ──
+- tapOn:
+    id: "assistant-dock-toggle"
+- extendedWaitUntil:
+    visible:
+      id: "assistant-dock-panel"
+    timeout: 10000
+- tapOn:
+    id: "assistant-dock-input"
+- inputText: "find Orbit ${output.ts}"
+- pressKey: Back
+- tapOn:
+    id: "assistant-dock-send"
+
+# US1 (T019): grouped results with a header per collection. The dock auto-scrolls to the trailing
+# controls, so scroll UP to the first header (same reason as the pick-0 scroll above).
+- scrollUntilVisible:
+    element:
+      id: "selection-group-0"
+    direction: UP
+    timeout: 150000
+- assertVisible:
+    id: "selection-group-1"
+# The header text is EXACTLY the collection name (Maestro text is a full match, so the reply text,
+# which also names both collections, does not match). A above B — A–Z, never interleaved.
+- assertVisible:
+    text: "112 Copy A ${output.ts}"
+    above:
+      text: "112 Copy B ${output.ts}"
+- assertVisible:
+    id: "selection-option-pick-0"
+- assertVisible:
+    id: "selection-option-pick-1"
+- assertNotVisible:
+    id: "selection-option-pick-2"
+
+# US3 (T027): the web is offered; another collection never is.
+- scrollUntilVisible:
+    element:
+      text: "Search the web"
+    direction: DOWN
+    timeout: 20000
+- assertNotVisible:
+    text: "Search another collection"
+
+# US2 (T023): the copy under the SECOND header opens THAT copy — the French one.
+- scrollUntilVisible:
+    element:
+      id: "selection-option-pick-1"
+    direction: UP
+    timeout: 20000
+- tapOn:
+    id: "selection-option-pick-1"
+- extendedWaitUntil:
+    visible:
+      id: "movie-detail-language"
+    timeout: 150000
+- assertVisible:
+    id: "movie-detail-language"
+    text: "French"
+
+# ── Cleanup: delete the two collections, each by ITS OWN card's delete button. Optional, so a
+# cleanup hiccup can only leak a uniquely-named collection (swept by the next web global setup),
+# never fail the flow — and the selector names the exact card, so it can never delete another. ──
+- tapOn:
+    id: "nav-home"
+- extendedWaitUntil:
+    visible:
+      id: "home-screen-create-button"
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      text: "112 Copy A ${output.ts}"
+    direction: DOWN
+    timeout: 15000
+    optional: true
+- tapOn:
+    id: "collection-card-action-delete"
+    childOf:
+      id: "collection-card"
+      containsDescendants:
+        - text: "112 Copy A ${output.ts}"
+    optional: true
+- tapOn:
+    id: "delete-dialog-confirm-button"
+    optional: true
+- scrollUntilVisible:
+    element:
+      text: "112 Copy B ${output.ts}"
+    direction: DOWN
+    timeout: 15000
+    optional: true
+- tapOn:
+    id: "collection-card-action-delete"
+    childOf:
+      id: "collection-card"
+      containsDescendants:
+        - text: "112 Copy B ${output.ts}"
+    optional: true
+- tapOn:
+    id: "delete-dialog-confirm-button"
+    optional: true
