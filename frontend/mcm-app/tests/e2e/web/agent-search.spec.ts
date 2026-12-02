@@ -14,12 +14,12 @@
  */
 
 import { test, expect } from './fixtures/worker-session';
-import { type Page } from '@playwright/test';
+import { type APIRequestContext, type Page } from '@playwright/test';
 
 import { E2E_BASE_URL as BASE } from './setup/target';
 import { requireAgentStack } from './setup/agent-stack-gate';
 import { FIXTURE_COLLECTIONS } from '../fixtures/base-dataset';
-import { cleanupOwnedCollections } from './setup/e2e-cleanup';
+import { cleanupOwnedCollections, createOwnedCollection } from './setup/e2e-cleanup';
 
 const ACTION_TIMEOUT = 180_000;
 const BROWSE = FIXTURE_COLLECTIONS.BROWSE; // 'E2E Browse'
@@ -42,6 +42,72 @@ async function openDock(page: Page): Promise<void> {
     state: 'visible',
     timeout: 10000,
   });
+}
+
+// ── 112: seeding for the cross-collection search tests ──────────────────────────────────────
+
+function movieBody(title: string, year: number): Record<string, unknown> {
+  return {
+    title,
+    year,
+    contentType: 'Movie',
+    language: 'English',
+    owned: true,
+    ripped: false,
+    childrens: false,
+    ownedMedia: [],
+    ripQuality: [],
+    genres: ['Science Fiction'],
+    rated: 'PG-13',
+    directors: [],
+    actors: [],
+    tags: [],
+    movieSet: null,
+    originalTitle: null,
+    releaseDate: null,
+    outline: null,
+    plot: null,
+    runtime: null,
+    externalIds: [],
+  };
+}
+
+async function seedCollection(
+  request: APIRequestContext,
+  name: string,
+  titles: string[],
+): Promise<string> {
+  const id = await createOwnedCollection(request, name);
+  for (const title of titles) {
+    const m = await request.post(`/bff-api/collections/${id}/movies`, {
+      data: movieBody(title, 2020),
+    });
+    expect(m.ok(), `seeding "${title}" into "${name}"`).toBeTruthy();
+  }
+  return id;
+}
+
+async function currentDefaultId(request: APIRequestContext): Promise<string | null> {
+  const res = await request.get('/bff-api/collections');
+  expect(res.ok()).toBeTruthy();
+  const list = (await res.json()) as { collectionId: string; isDefault?: boolean }[];
+  return list.find((c) => c.isDefault)?.collectionId ?? null;
+}
+
+async function setDefault(
+  request: APIRequestContext,
+  id: string,
+  isDefault: boolean,
+): Promise<void> {
+  const res = await request.patch(`/bff-api/collections/${id}`, { data: { isDefault } });
+  expect(res.ok(), `set isDefault=${isDefault} on ${id}`).toBeTruthy();
+}
+
+/** Open a collection IN-APP from /home (research R15: never deep-load a non-home route). */
+async function openCollectionFromHome(page: Page, name: string): Promise<void> {
+  const card = page.locator('[data-testid="collection-card"]', { hasText: name });
+  await card.getByTestId('collection-card-action-open').click();
+  await expect(page.getByTestId('collection-screen-add-movie')).toBeVisible({ timeout: 60000 });
 }
 
 async function send(page: Page, text: string): Promise<void> {
@@ -199,6 +265,81 @@ test.describe('Assistant unified search workflow (013 US7 + US10)', () => {
       // Nothing was added to the collection by the cancelled search.
       const collections = await request.get('/bff-api/collections');
       expect(collections.ok()).toBeTruthy();
+    },
+  );
+
+  // ── 112 US1: one search covers every collection ─────────────────────────────────────────────
+  //
+  // Seeded per test with a unique suffix: a PREFERRED collection (on screen, no match), a DEFAULT
+  // named "Zulu" (so default-first is distinguishable from A–Z), and "Alpha" + "Bravo". The title
+  // is in the last three. One search must return all three groups, default first then A–Z, each
+  // labelled — and say the on-screen collection had nothing first. Tagged @model-decision like its
+  // siblings: reaching the search node depends on the supervisor's intent classification (plan,
+  // Agent E2E split); the ordering itself is pinned by the unit tests.
+
+  test(
+    'one search finds a movie in a non-preferred collection, grouped preferred → default → alphabetical (112 US1)',
+    { tag: '@model-decision' },
+    async ({ page, request }) => {
+      test.setTimeout(420_000);
+      const s = Date.now().toString(36);
+      const title = `Quasar ${s}`;
+      const names = {
+        pref: `112 Pref ${s}`,
+        zulu: `112 Zulu ${s}`,
+        alpha: `112 Alpha ${s}`,
+        bravo: `112 Bravo ${s}`,
+      };
+      const priorDefault = await currentDefaultId(request);
+      await seedCollection(request, names.pref, [`Nebula ${s}`]);
+      const zulu = await seedCollection(request, names.zulu, [title]);
+      await seedCollection(request, names.alpha, [title]);
+      await seedCollection(request, names.bravo, [title]);
+      try {
+        // /home auto-redirects to a DEFAULT collection (FR-009), so load it first and only then
+        // make "Zulu" the default — server-side, which is all the search reads.
+        await gotoHome(page);
+        await setDefault(request, zulu, true);
+        await openCollectionFromHome(page, names.pref);
+        await openDock(page);
+        await send(page, `find ${title}`);
+
+        const options = page.locator('[data-testid="selection-options"]').last();
+        await expect(options.locator('[data-testid="selection-group-0"]')).toBeVisible({
+          timeout: ACTION_TIMEOUT,
+        });
+        // US1-AC7 / SC-004: default first, then the rest A–Z; the on-screen collection has no
+        // group because it holds no match (FR-008).
+        await expect(options.locator('[data-testid="selection-group-0"]')).toContainText(
+          names.zulu,
+        );
+        await expect(options.locator('[data-testid="selection-group-1"]')).toContainText(
+          names.alpha,
+        );
+        await expect(options.locator('[data-testid="selection-group-2"]')).toContainText(
+          names.bravo,
+        );
+        await expect(options.locator('[data-testid="selection-group-3"]')).toHaveCount(0);
+        // US1-AC4 / SC-002: each result names its collection.
+        for (const [i, name] of [names.zulu, names.alpha, names.bravo].entries()) {
+          await expect(
+            options.locator(`[data-testid="selection-option-pick-${i}"]`),
+          ).toHaveAttribute('aria-label', `Choose ${title} (2020) in ${name}`);
+        }
+        // FR-011: the reply says the on-screen collection had nothing, before the others.
+        const reply = await page
+          .locator('[data-testid="assistant-msg-assistant"]')
+          .last()
+          .innerText();
+        expect(reply).toContain(names.pref);
+        expect(reply.indexOf(names.pref)).toBeLessThan(reply.indexOf(names.zulu));
+        // SC-001: found in ONE search — nothing was auto-opened, no second search was needed.
+        await expect(page).not.toHaveURL(/\/movies\//);
+      } finally {
+        // Leave the worker's default exactly as it was (none, normally — see gotoHome above).
+        if (priorDefault) await setDefault(request, priorDefault, true);
+        else await setDefault(request, zulu, false);
+      }
     },
   );
 });
