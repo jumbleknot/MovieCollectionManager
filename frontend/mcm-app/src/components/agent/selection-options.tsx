@@ -131,7 +131,7 @@ export function SelectionOptions({ options, groups }: SelectionOptionsProps) {
               <View testID={`selection-group-${sectionIndex}`} accessibilityRole="header">
                 <Text
                   fontFamily="heading"
-                  fontSize={13}
+                  fontSize={14}
                   fontWeight="600"
                   color={theme.onSurface?.val}
                 >
