@@ -41,7 +41,10 @@ Weights and buckets are read by both reports and the CLI.
 
 - [ ] T002 Write contract tests (FR-002, FR-003, FR-005, FR-018, SC-002), covering
   `data-model.md` `v_token_weights.*` and `v_session_buckets.*`:
-  - (a) `v_token_weights` returns one row whose ratios equal the latest `token_weights` row;
+  - (a) `v_token_weights` returns one row whose ratios equal the latest `token_weights` row. The
+    no-row fallback (all 1, source `unweighted (no weight row)`) is asserted by running the view's own
+    `SELECT` over an empty weights CTE: the view is defined over a CTE `w` that the test can substitute
+    (the shared store always holds a weight row);
   - (b) seed session S with turns on feature A (2 turns), feature B (1 turn), `main` (1 turn) and one
     call with no turn row. `v_session_buckets` gives three rows (A, B, NULL); `turns` are 2/1/1; every
     token column and `weighted_tokens` sums to `v_session_totals` for S; the shares sum to 1 (±0.0001);
@@ -70,10 +73,14 @@ the sessions' totals.
     five rows, weighted sums to `v_feature_totals.weighted_tokens` for F, raw per type equals F's columns;
   - (b) session breakdown: two rows; for S2, this + none = `v_session_totals` per token type and
     weighted; Σ `this_weighted` = F's weighted; Σ `this_turns` = F's `turns`;
-  - (c) activity breakdown: a row for an activity F never did, with 0; shares sum to 1.
+  - (c) activity breakdown: a row for an activity F never did, with 0; shares sum to 1;
+  - (d) one session's part (FR-008): `v_feature_session_token_breakdown` for (F, S2) has five rows
+    whose weighted sum equals S2's `this_weighted`; summed over S1 and S2 it equals (a) per type;
+    `v_feature_session_activity` for (F, S2) sums to S2's `this_weighted`, and its turns sum to
+    S2's `this_turns`.
   - **Verify RED**: store contract → the new tests fail (`relation … does not exist`).
-- [ ] T005 [US1] Implement `v_feature_token_breakdown`, `v_feature_session_breakdown` and
-  `v_feature_activity_breakdown` in `080-usage-reports.sql` per `data-model.md` (feature
+- [ ] T005 [US1] Implement `v_feature_token_breakdown`, `v_feature_session_breakdown`,
+  `v_feature_activity_breakdown`, `v_feature_session_token_breakdown` and `v_feature_session_activity` in `080-usage-reports.sql` per `data-model.md` (feature
   token rows only over this-feature calls; activity list = every distinct `usage.turns.activity` plus
   `unclassified`; turns from `usage.turns`).
   - **Verify GREEN**: store contract → T004 passes, 0 skipped.
@@ -89,19 +96,21 @@ the sessions' totals.
     `/d/claude-code-usage-feature/` with `var-feature=${__value.raw}`;
   - no link anywhere contains `://` (relative only, no host).
   - **Verify RED**: guard → fails (`ENOENT … claude-code-usage-feature.json`, mount list mismatch).
-- [ ] T007 [US1] Create `infrastructure-as-code/docker/observability/grafana/dashboards/claude-code-usage-feature.json`
-  per `contracts/dashboards.md` (feature report), without the typical table (that is US2), and add its
-  read-only mount to `infrastructure-as-code/docker/observability/compose.prod.yaml`. Add the feature
-  link override to **Features and their outcomes** in `claude-code-usage.json`.
-  - **Verify GREEN**: guard → passes. The link to the session report is asserted as a URL string, so it
-    does not need the session dashboard to exist yet.
-- [ ] T008 [US1] Extend the store test "every Grafana panel query runs as usage_reader" in
+- [ ] T007 [US1] Extend the store test "every Grafana panel query runs as usage_reader" in
   `store-contract.test.mjs` to read all dashboard files in the folder, run panel **and variable**
   queries, and substitute `$feature` / `${feature}` with a seeded feature id and `$session` /
   `${session}` with `all` and with a seeded session uuid (both runs) (research R7).
-  - **Verify RED → GREEN**: before T007 is merged into the run it fails on the missing file. After T007 it
-    passes for the main and feature dashboards.
+  Also time each panel query and assert it runs in under 2 s (plan Performance Goals).
+  - **Verify RED**: store contract → fails, because `claude-code-usage-feature.json` does not exist yet
+    (the test asserts the feature dashboard file exists; T015 adds the same assertion for the session file).
 
+- [ ] T008 [US1] Create `infrastructure-as-code/docker/observability/grafana/dashboards/claude-code-usage-feature.json`
+  per `contracts/dashboards.md` (feature report), without the typical table (that is US2), and add its
+  read-only mount to `infrastructure-as-code/docker/observability/compose.prod.yaml`. Add the feature
+  link override to **Features and their outcomes** in `claude-code-usage.json`.
+  - **Verify GREEN**: guard → passes; store contract → T007's panel-SQL test passes for the main and
+    feature dashboards. The link to the session report is asserted as a URL string, so it
+    does not need the session dashboard to exist yet.
 **Checkpoint**: the feature report shows where the tokens went; the main table links to it.
 
 ---
@@ -173,6 +182,7 @@ with the session selected.
 - [ ] T015 [P] [US3] Extend the guard (FR-017, FR-022, FR-023):
   - the session report: uid `claude-code-usage-session`, variable `session`, hidden time picker, titles
     covering "by feature", "compared with typical", "token types", "activities", "turns over time";
+  - store contract: the panel-SQL test (T007) also asserts `claude-code-usage-session.json` exists;
   - the "by feature" table links to `/d/claude-code-usage-feature/` with `var-feature=${__value.raw}`
     and `var-session=${session}`;
   - **Verify RED**: guard → fails (`ENOENT … claude-code-usage-session.json`).
@@ -257,7 +267,7 @@ session link and two feature links, largest first. Without it, one "not configur
 
 ## Dependencies & Execution Order
 
-- T001 → T002/T003 (foundational) → US1 (T004–T008) → US2 (T009–T012).
+- T001 → T002/T003 (foundational) → US1 (T004–T008, T007 before T008) → US2 (T009–T012).
 - US3 (T013–T016) needs T003 and the US1 feature report (for the cross-link), and is independent of US2.
 - US4 (T017–T020) needs T003 (buckets) only; it can run in parallel with US1–US3.
 - Polish after all stories.

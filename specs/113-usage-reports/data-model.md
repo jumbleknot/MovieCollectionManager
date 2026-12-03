@@ -56,6 +56,14 @@ One row per feature × session that has ≥ 1 turn attributed to the feature.
 **Invariants**: this + other + none = session totals; Σ this_weighted over sessions =
 `v_feature_totals.weighted_tokens`; Σ this_turns = `v_feature_totals.turns`.
 
+### `usage.v_feature_session_token_breakdown` / `usage.v_feature_session_activity`
+
+One session's part of a feature (FR-008), for the feature report when `$session` is set. The same
+columns as `v_feature_token_breakdown` (resp. `v_feature_activity_breakdown`), plus `session_id`,
+over that session's this-feature calls only. **Invariants**: Σ over token types of weighted =
+`v_feature_session_breakdown.this_weighted`; Σ over sessions per type = `v_feature_token_breakdown`;
+activity turns sum to `this_turns`.
+
 ### `usage.v_feature_token_breakdown` / `usage.v_session_token_breakdown`
 
 One row per feature (resp. session) × token type; all five rows are always present.

@@ -24,10 +24,10 @@ Time picker hidden; no panel uses `$__timeFilter`.
 | headline stats: weighted, raw, sessions, turns, model calls | `v_feature_totals` / `v_feature_session_breakdown` | session-filtered when `$session` ≠ all |
 | "sessions' full usage" | `v_feature_session_breakdown` | this / other / no feature sums |
 | "compared with typical" | `v_feature_typical` | rows only when `$session` = all; note "too few to compare (n=N)" when not `enough` |
-| "token types" | `v_feature_token_breakdown` (all) or `v_session_buckets` (one session's part) | raw, weight, weighted, share |
+| "token types" | `v_feature_token_breakdown` (all) or `v_feature_session_token_breakdown` (one session's part) | raw, weight, weighted, share |
 | "weights" | `v_token_weights` | as-of, source, "comparison measure, not a bill" |
 | "sessions" | `v_feature_session_breakdown` | session id → session report; second link sets `var-session` here |
-| "activities" | `v_feature_activity_breakdown` (all) or turns of the session (one) | with typical share column from `v_feature_typical` (`activity:*`) when all |
+| "activities" | `v_feature_activity_breakdown` (all) or `v_feature_session_activity` (one) | with typical share column from `v_feature_typical` (`activity:*`) when all |
 | "outcomes" | `v_feature_totals` + `v_feature_ratios` | tasks "n/a" without a task list |
 
 ## Session report: `claude-code-usage-session.json` (uid `claude-code-usage-session`, new)
