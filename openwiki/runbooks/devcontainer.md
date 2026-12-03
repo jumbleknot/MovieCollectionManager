@@ -3,10 +3,10 @@ type: Runbook
 title: Containerized dev environment (devcontainer — Docker Desktop / DinD path)
 description: The RETAINED Docker Desktop / Docker-in-Docker dev container — kept solely for Android emulator support via /dev/kvm, while the Docker Sandbox microVM is the primary environment. Summarizes the two-tier isolation model, the thin Dockerfile layer and its measured ~13 GB copy-up cost, the canonical egress allowlist behind the in-container firewall (its schema, exclusions and fatal-precondition design), the in-container dev-ollama helper, the MCM_-prefixed credential rule (Anthropic and Fireworks), and the worktree, DinD-lock, pnpm-store and Android-KVM traps.
 resource: docs/runbooks/devcontainer.md
-resource-sha256: a646c6156f87ddda54456f2bbe0f3345d48c9c26325674183e73429c77f2cb47
+resource-sha256: 0597aa7ea153a87e4d39faa219f1dc6474c096407bb6e4a5a52e749e05e22de3
 tags: [devcontainer, docker, security, isolation, runbook, android]
 generated: { by: "openwiki/0.7.1", at: "2026-11-07T15:45:38.591Z" }
-timestamp: 2026-11-21T17:39:21.263Z
+timestamp: 2026-12-03T16:24:09.776Z
 ---
 
 # Containerized dev environment (devcontainer — Docker Desktop / DinD path)
@@ -164,7 +164,8 @@ and reads committed files.
   fixed in committed config (`containerEnv.DOCKER_CONFIG`) — don't remove that fix.
 - **A host env var forwarded via `${localEnv}` (`MCM_ANTHROPIC_API_KEY`, `MCM_DEVCONTAINER_IMAGE`,
   `FORGE_REGISTRY_HOST`, `TMDB_API_KEY`, `MCM_FORGE_TOKEN`, `MCM_FORGE_ISSUE_TOKEN`, and feature 105's
-  `MCM_USAGE_INGEST_URL` / `MCM_USAGE_TOKEN_URL`) is read from
+  `MCM_USAGE_INGEST_URL` / `MCM_USAGE_TOKEN_URL`, and feature 113's optional `MCM_USAGE_GRAFANA_URL`
+  for the `/usage` report links) is read from
   the VS Code process's own environment at launch time.** Setting it after VS Code is already running
   does nothing — VS Code must be relaunched with the value already present, then the container
   recreated. `setx` alone is not enough; fully quit VS Code and relaunch from a shell where the

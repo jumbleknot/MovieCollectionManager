@@ -228,6 +228,34 @@ Expected: `unshipped: none` and `spool: 0 files`. Activity labels come back for 
 Features come back only where the turn's worktree still exists, because a removed worktree's branch
 can no longer be resolved. Those turns count as `no feature`.
 
+### 3.9 After the feature 113 merge (the usage reports)
+
+The merge adds one schema file (`080-usage-reports.sql`: views and two functions, no tables), two
+dashboards (the feature and session reports) mounted into `prod-observability`, and one optional dev
+container value. No new Komodo Variable.
+
+1. Redeploy **`prod-dev-usage`**. The `dev-usage-schema-init` log ends with
+   `applying 080-usage-reports.sql`, then `schema applied`, and the container stays healthy.
+2. Redeploy **`prod-observability`**. In Grafana → **Claude Code usage**, click a feature in
+   **Features and their outcomes**: **Claude Code usage — feature** opens with it selected, and its
+   headline weighted figure equals the table's. Click a session id in its **Sessions** table:
+   **Claude Code usage — session** opens. **Efficiency by kind** now shows the median (p10–p90, n) over
+   the last 90 days, the same definition the feature report compares against.
+3. For the links that `/usage` prints, add Grafana's base URL to `~/.mcm-sandbox-env` in the Sandbox VM
+   (topology like the two store URLs in 3.5, never committed), then recreate the container:
+
+   ```bash
+   H=$(git -C /workspaces/mcm remote get-url origin | sed -E 's#^[a-z]+://([^@/]*@)?([^:/]+).*#\2#')
+   printf 'MCM_USAGE_GRAFANA_URL=http://%s:19002\n' "$H" >> ~/.mcm-sandbox-env
+   grep -c '^MCM_USAGE_GRAFANA_URL=' ~/.mcm-sandbox-env
+   ```
+
+   Expected: `1`. On the DinD path, set `MCM_USAGE_GRAFANA_URL` in the host env instead. After the
+   recreate, `node scripts/cc-usage.mjs doctor` shows `grafana url: set`, and
+   `node scripts/cc-usage.mjs now --session <id>` ends with a `reports` block. The links in that block
+   carry the host into the chat on purpose (feature 113's decision: a host in the chat is fine, the
+   repository must never hold one). Every other line of output stays redacted.
+
 ## 4. `doctor`, line by line
 
 | Line | Meaning | If wrong |
@@ -240,6 +268,7 @@ can no longer be resolved. Those turns count as `no feature`.
 | `token: client credential rejected` | Keycloak refused the secret (400/401) | Secret wrong or rotated: redo 3.1 step 6 and 3.5 |
 | `token: store rejects token` | Keycloak issued a token, but PostgREST refused it (401) | Almost always a signing-key rotation, see §5 |
 | `unshipped: N transcripts — …` | Transcripts with bytes not yet shipped | Normal right after a session; persistent means the hooks are not running or are in back-off |
+| `grafana url: not set` | `MCM_USAGE_GRAFANA_URL` is not in the container env; `now` prints no report links | 3.9 step 3 (optional; capture is unaffected) |
 
 A `ship failed` line in the log with `reason: store 500` means the database refused a batch. The
 spooled copy is replayed first on that session's every ship, so the same 500 restarts the back-off
@@ -310,8 +339,20 @@ In a session, the `usage` skill (`.claude/skills/usage/SKILL.md`) picks the comm
 `now --session <id>` (offline-capable), `sessions`, `trend --by week|area|activity|feature|spec`,
 `compare`, `feature <branch|spec:NNN|id>`, `features`, `findings`, `accept`/`reject`, `sync`, `tag`
 (`node scripts/cc-usage.mjs --help`). Grafana's **Claude Code usage** dashboard (`prod-observability`)
-shows the weekly trend by activity, area, spec and feature, the features table with outcomes, and the
-no-feature and unclassified shares. It reads only the views, as `usage_reader`.
+shows the weekly trend by activity, area, spec and feature, the features table with outcomes and ratios
+(per task, per commit, per 100 lines, rework share, CI-diagnosis share), and the no-feature and
+unclassified shares. It reads only the views, as `usage_reader`.
+
+**The reports (feature 113).** A feature in the features table opens **Claude Code usage — feature**.
+It shows where the feature's weighted tokens went (token types with their weights, sessions, activities),
+its outcomes, and every figure beside the typical value for merged features of the same kind (median,
+p10–p90 and n over the 90 days ending at its merge; "too few to compare" below 3). It also shows its
+sessions' full usage in three buckets: this feature, other features, no feature. Picking one session
+narrows the report to that session's part and hides the typical values. A session id opens
+**Claude Code usage — session**: its usage by feature (each linking back with the session selected),
+token types, activities, turns over time and its measures against sessions of the same dominant activity
+(28 days before it; "too few to compare" below 5). Both reports cover the whole life of the feature or
+session and ignore the time picker. `now --session <id>` prints links to both (3.9 step 3).
 
 Findings need a baseline: under 14 days of data, or below a rule's minimum sample, the answer is
 `not enough data`. That is expected, not a fault.

@@ -1,7 +1,7 @@
 {
   "uid": "claude-code-usage",
   "title": "Claude Code usage",
-  "description": "Feature 105: weighted Claude Code tokens by activity, area, spec and feature, with feature outcomes. Counts only; no content is stored. Source: the prod-dev-usage store, read as usage_reader (views only).",
+  "description": "Feature 105: weighted Claude Code tokens by activity, area, spec and feature, with feature outcomes. Counts only; no content is stored. Click a feature for its report (feature 113). Source: the prod-dev-usage store, read as usage_reader (views only).",
   "tags": [
     "claude-code",
     "usage",
@@ -85,7 +85,7 @@
     },
     {
       "id": 3,
-      "title": "Efficiency by kind (like with like)",
+      "title": "Efficiency by kind (typical, last 90 days)",
       "type": "table",
       "datasource": {
         "type": "grafana-postgresql-datasource",
@@ -107,9 +107,10 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT kind, features, merged_prs, weighted_tokens, weighted_per_merged_pr, weighted_per_task_done, rework_share\nFROM usage.v_feature_efficiency\nORDER BY kind"
+          "rawSql": "SELECT kind,\n  CASE metric WHEN 'weighted_tokens' THEN 'weighted per merged PR' WHEN 'weighted_per_task_done' THEN 'weighted per task done' ELSE 'rework share' END AS measure,\n  median, p10, p90, n, CASE WHEN enough THEN '' ELSE 'too few to compare (n=' || n || ')' END AS note\nFROM usage.v_kind_typical\nWHERE metric IN ('weighted_tokens', 'weighted_per_task_done', 'rework_share')\nORDER BY kind, measure"
         }
-      ]
+      ],
+      "description": "Feature 113: the median (p10–p90, n) over merged features of each kind merged in the last 90 days — the same definition the feature report compares against. Replaces the pooled, all-time figure."
     },
     {
       "id": 4,
@@ -324,9 +325,55 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT feature_id AS feature, kind, spec_dir AS spec, pr_state AS pr, pr_number, sessions, turns,\n       round(weighted_tokens) AS weighted, commits, lines_added, lines_removed,\n       CASE WHEN tasks_total IS NULL THEN 'n/a' ELSE tasks_done || '/' || tasks_total END AS tasks,\n       ci_runs_red, ci_runs_green, backlog_closed, first_seen_at, merged_at\nFROM usage.v_feature_totals\nWHERE $__timeFilter(first_seen_at)\nORDER BY first_seen_at DESC\nLIMIT 100"
+          "rawSql": "SELECT t.feature_id AS feature, t.kind, t.spec_dir AS spec, t.pr_state AS pr, t.pr_number, t.sessions, t.turns,\n       round(t.weighted_tokens) AS weighted, t.commits, t.lines_added, t.lines_removed,\n       CASE WHEN t.tasks_total IS NULL THEN 'n/a' ELSE t.tasks_done || '/' || t.tasks_total END AS tasks,\n       t.ci_runs_red, t.ci_runs_green, t.backlog_closed,\n       round(r.weighted_per_task_done) AS weighted_per_task_done, round(r.weighted_per_commit) AS weighted_per_commit,\n       round(r.weighted_per_100_lines) AS weighted_per_100_lines, r.rework_share, r.ci_diagnosis_share,\n       t.first_seen_at, t.merged_at\nFROM usage.v_feature_totals t\nJOIN usage.v_feature_ratios r ON r.feature_id = t.feature_id\nWHERE $__timeFilter(t.first_seen_at)\nORDER BY t.first_seen_at DESC\nLIMIT 100"
         }
-      ]
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "rework_share"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "ci_diagnosis_share"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "feature"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Feature report",
+                    "url": "/d/claude-code-usage-feature/feature?var-feature=${__value.raw}"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
     }
   ]
 }

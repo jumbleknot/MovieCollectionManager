@@ -1,0 +1,359 @@
+{
+  "uid": "claude-code-usage-session",
+  "title": "Claude Code usage — session",
+  "description": "Feature 113: one session over its whole life — its usage split by the features it worked on (each links to that feature's report with this session selected) and no feature, by token type, by activity and turn by turn, with its measures beside typical sessions of the same dominant activity. Source: the prod-dev-usage store, read as usage_reader (views only).",
+  "tags": [
+    "claude-code",
+    "usage",
+    "feature-113"
+  ],
+  "editable": false,
+  "schemaVersion": 39,
+  "time": {
+    "from": "now-1y",
+    "to": "now"
+  },
+  "timepicker": {
+    "hidden": true
+  },
+  "refresh": "",
+  "templating": {
+    "list": [
+      {
+        "name": "session",
+        "label": "Session",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "dev-usage-store"
+        },
+        "query": "SELECT session_id::text AS __value, left(session_id::text, 8) || ' · ' || COALESCE(to_char(started_at, 'YYYY-MM-DD HH24:MI'), '?') || ' · ' || COALESCE(starting_branch, '') AS __text FROM usage.v_session_totals ORDER BY started_at DESC NULLS LAST LIMIT 200",
+        "definition": "SELECT session_id::text AS __value, left(session_id::text, 8) || ' · ' || COALESCE(to_char(started_at, 'YYYY-MM-DD HH24:MI'), '?') || ' · ' || COALESCE(starting_branch, '') AS __text FROM usage.v_session_totals ORDER BY started_at DESC NULLS LAST LIMIT 200",
+        "refresh": 1,
+        "sort": 0,
+        "includeAll": false,
+        "multi": false
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Session (headline)",
+      "type": "stat",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "dev-usage-store"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "dev-usage-store"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT weighted_tokens AS weighted, (input_tokens + output_tokens + cache_read_tokens + cache_write_5m_tokens + cache_write_1h_tokens) AS \"raw tokens\", turns, model_calls AS \"model calls\", compactions\nFROM usage.v_session_totals\nWHERE session_id::text = '${session}'"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "value_and_name"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 2,
+      "title": "Session",
+      "type": "table",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "dev-usage-store"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "dev-usage-store"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT s.started_at AS started, s.ended_at AS ended, s.starting_branch AS branch, m.activity AS \"dominant activity\", s.capture_status AS capture, array_to_string(s.partial_reasons, ', ') AS \"partial because\"\nFROM usage.v_session_totals s\nLEFT JOIN usage.v_session_metrics m ON m.session_id = s.session_id\nWHERE s.session_id::text = '${session}'"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "By feature (this session's usage per feature, and no feature)",
+      "type": "table",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "dev-usage-store"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 12,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "dev-usage-store"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT COALESCE(feature_id, 'no feature') AS feature, turns, model_calls AS \"model calls\", total_tokens AS \"raw tokens\", weighted_tokens AS weighted, share\nFROM usage.v_session_buckets\nWHERE session_id::text = '${session}'\nORDER BY weighted_tokens DESC"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "share"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "feature"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Feature report, this session selected",
+                    "url": "/d/claude-code-usage-feature/feature?var-feature=${__value.raw}&var-session=${session}"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 4,
+      "title": "Compared with typical (sessions of the same dominant activity, 28 days before it)",
+      "type": "table",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "dev-usage-store"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 4,
+        "w": 12,
+        "h": 11
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "dev-usage-store"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT metric, value AS \"this session\", CASE WHEN enough THEN median END AS typical, CASE WHEN enough THEN p10 END AS p10, CASE WHEN enough THEN p90 END AS p90, n, CASE WHEN enough THEN '' ELSE 'too few to compare (n=' || n || ')' END AS note\nFROM usage.v_session_typical\nWHERE session_id::text = '${session}'\nORDER BY metric"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Token types",
+      "type": "table",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "dev-usage-store"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 11,
+        "w": 12,
+        "h": 6
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "dev-usage-store"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT ord AS \"#\", token_type AS \"token type\", raw_tokens AS \"raw tokens\", weight AS \"× weight\", weighted_tokens AS weighted, share_of_weighted AS \"share of weighted\"\nFROM usage.v_session_token_breakdown\nWHERE session_id::text = '${session}'\nORDER BY ord"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "share of weighted"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 6,
+      "title": "Activities",
+      "type": "table",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "dev-usage-store"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 15,
+        "w": 12,
+        "h": 6
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "dev-usage-store"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT activity, turns, weighted_tokens AS weighted, share\nFROM usage.v_session_activity_breakdown\nWHERE session_id::text = '${session}' AND (turns > 0 OR weighted_tokens > 0)\nORDER BY weighted_tokens DESC"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "share"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 7,
+      "title": "Turns over time (weighted per turn, context at its start)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "dev-usage-store"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 21,
+        "w": 24,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "dev-usage-store"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT started_at AS time, weighted_tokens AS \"weighted\", context_tokens_at_start AS \"context at start\"\nFROM usage.v_session_turns\nWHERE session_id::text = '${session}' AND started_at IS NOT NULL\nORDER BY started_at"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "points",
+            "pointSize": 6
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 8,
+      "title": "Turns",
+      "type": "table",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "dev-usage-store"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 29,
+        "w": 24,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "dev-usage-store"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT turn_seq AS turn, started_at AS started, activity, COALESCE(feature_id, 'no feature') AS feature, context_tokens_at_start AS \"context at start\", model_calls AS \"model calls\", weighted_tokens AS weighted\nFROM usage.v_session_turns\nWHERE session_id::text = '${session}'\nORDER BY turn_seq"
+        }
+      ]
+    }
+  ]
+}

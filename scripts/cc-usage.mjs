@@ -29,7 +29,8 @@ commands:
   hook                              invoked by Claude Code's SessionStart / Stop / SessionEnd hooks; always exit 0, prints nothing
   doctor                            capture health: configured, last ship, spool, back-off, token state, unshipped transcripts
   oracle-check [--fixtures <dir>]   compare parser totals on the fixtures with the committed ccusage oracle; exit 1 on any mismatch
-  now --session <id>                this session so far: tokens by type, context now, top tool outputs, subagent share (works offline)
+  now --session <id>                this session so far: tokens by type, context now, top tool outputs, subagent share (works offline),
+                                    then links to its session and feature reports (needs MCM_USAGE_GRAFANA_URL)
   sessions [--since 7d] [--branch b] [--area x] [--feature f] [--activity a] [--spec n]
                                     one row per session from the store; with --feature, the tokens attributed to it
   feature <branch|spec:NNN|feature_id> [--all]
@@ -47,7 +48,7 @@ commands:
   sync --session <id>               ship this session now, ignoring the 15-minute interval
   tag --session <id> <label>        set the session's manual tag
 
-  --json on now/sessions/trend/compare prints every row as JSON. Output is capped at 10 rows otherwise.
+  --json on now/sessions/trend/compare prints every row as JSON (sessions adds session_report_url). Output is capped at 10 rows otherwise.
 `;
 
 const COMMANDS = {

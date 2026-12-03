@@ -269,6 +269,9 @@ services:
       - ./grafana/datasources/zz-dev-usage.yaml:/otel-lgtm/grafana/conf/provisioning/datasources/zz-dev-usage.yaml:ro
       - ./grafana/dashboards/dev-usage.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/dev-usage.yaml:ro
       - ./grafana/dashboards/claude-code-usage.json:/otel-lgtm/dev-usage-dashboards/claude-code-usage.json:ro
+      # Feature 113: the feature and session reports, opened from the main dashboard and from `/usage`.
+      - ./grafana/dashboards/claude-code-usage-feature.json:/otel-lgtm/dev-usage-dashboards/claude-code-usage-feature.json:ro
+      - ./grafana/dashboards/claude-code-usage-session.json:/otel-lgtm/dev-usage-dashboards/claude-code-usage-session.json:ro
     networks:
       - backend-network
     healthcheck:
