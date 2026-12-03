@@ -3,9 +3,9 @@ type: Runbook
 title: Claude Code token usage capture (prod-dev-usage)
 description: How every dev-container Claude Code session ships per-session, per-turn and per-tool token counts — never content — through committed lifecycle hooks and scripts/cc-usage.mjs to the tailnet-only prod-dev-usage store (Postgres + PostgREST on 19040, Keycloak client-credentials tokens), the operator setup that turns it on, what doctor reports, and the traps — best-effort SessionEnd, the per-session lock and spool order, the JWKS fetched only at deploy, and not-configured meaning do nothing.
 resource: docs/runbooks/dev-usage.md
-resource-sha256: 92b855152547d340d853c49ed801a543129ae6ec4352a0c1f6927f8ec964d8fe
+resource-sha256: 6b7ab3c2126371cae1b57cd0ab98e404a41bf45aa1929000450c513e253e040a
 tags: [claude-code, usage, tokens, postgrest, keycloak, devcontainer, runbook]
-timestamp: 2026-11-22T03:20:26.350Z
+timestamp: 2026-12-03T16:24:09.628Z
 ---
 
 # Claude Code token usage capture (prod-dev-usage)
@@ -18,10 +18,13 @@ short-lived Keycloak token for the service-account client `dev-usage-capture`, c
 until 60 s before it expires. Each turn also carries an activity label and the feature it worked on,
 both decided in the container. The `usage` skill and `cc-usage.mjs` answer questions per session,
 feature, spec and activity (`now` works offline). Findings compare recent sessions with the developer's
-own 28-day baseline. A Grafana dashboard in `prod-observability` reads the views. The runbook covers:
+own 28-day baseline. Grafana dashboards in `prod-observability` read the views: the overview, plus (feature
+113) a feature report and a session report, cross-linked, that compare each figure with the typical value
+for the same kind of feature or session. `now` prints links to both when `MCM_USAGE_GRAFANA_URL` is set.
+The runbook covers:
 - the one-time operator setup, ending with a reinstall of the host backup copies, which do not dump the
   store until then;
-- the smaller round after the US2–US4 merge;
+- the smaller rounds after the US2–US4 merge and the feature 113 merge;
 - the `doctor` reference;
 - key rotation;
 - restore and its drill;
