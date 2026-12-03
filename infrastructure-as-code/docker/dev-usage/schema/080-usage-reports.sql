@@ -1,0 +1,4 @@
+-- Feature 113: the feature and session usage reports (specs/113-usage-reports/data-model.md).
+-- Views and two functions only, no tables. CREATE OR REPLACE, so a re-apply changes nothing; applied
+-- after 070 because schema-init applies every *.sql in name order. Grafana's usage_reader reads views
+-- only; the functions are SECURITY INVOKER and read only views, so usage_reader's reach is unchanged.

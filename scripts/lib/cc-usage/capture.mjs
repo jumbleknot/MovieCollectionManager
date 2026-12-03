@@ -329,6 +329,7 @@ export function doctorLines(env = process.env) {
   const p = paths(cfg.configDir);
   const lines = ['cc-usage doctor'];
   lines.push(cfg.configured ? 'configured: yes' : `configured: no (missing ${cfg.missing.join(', ')})`);
+  lines.push(String(env.MCM_USAGE_GRAFANA_URL ?? '').trim() ? 'grafana url: set' : 'grafana url: not set');
   const ship = readJson(p.ship, null);
   lines.push(`last ship: ${ship?.lastOkAt ? iso(ship.lastOkAt) : 'never'}`);
   const depth = spoolDepth(cfg.configDir);

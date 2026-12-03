@@ -144,7 +144,7 @@ the same new branch at once derive the same `b@<date>` id, so their upserts conv
 | `v_baseline` | Per activity: median and p90 of each metric over a trailing window, with `n` |
 | `v_feature_totals` | Per feature: sessions contributing, turns, tokens by type, main vs subagent, weighted, activity mix — a `SUM` over `v_turn_totals` grouped by `feature_id`, joined to `features` outcomes (FR-037) |
 | `v_no_feature_totals` | The same sums for turns with `feature_id` null |
-| `v_feature_efficiency` | Weighted tokens per merged PR (all features), per task done (only where `tasks_total` is not null), rework share (tokens after `first_red_at`), grouped by `kind` for like-with-like comparison (FR-039) |
+| `v_feature_efficiency` | Weighted tokens per merged PR (all features), per task done (only where `tasks_total` is not null), rework share (tokens after `first_red_at`), grouped by `kind` for like-with-like comparison (FR-039). **Superseded by feature 113**: no panel reads it; the dashboard's "Efficiency by kind" now reads `v_kind_typical` (median over merged features, last 90 days). Kept in the store (views are append-only). |
 | `v_weekly_trend` | Week × activity × area × feature × spec aggregates for Grafana |
 
 **Conservation invariant** (SC-010, an integration-test assertion): `SUM(v_feature_totals) +

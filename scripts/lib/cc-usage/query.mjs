@@ -8,6 +8,7 @@ import { storeClient, Unreachable } from './store-client.mjs';
 import { dominantActivity, emptySummary, foldSummary, parseSessionFiles, TOKEN_TYPES } from './session-summary.mjs';
 import { configuredHosts, renderTable } from './render-table.mjs';
 import { listSessions, sessionPaths } from './transcript-files.mjs';
+import { grafanaBase, renderReports, reportLinks, sessionReportUrl } from './report-links.mjs';
 
 export { Unreachable };
 
@@ -93,6 +94,18 @@ export async function now(cfg, { session, json }) {
   } catch (e) {
     if (!(e instanceof Unreachable)) throw e;
   }
+  // Feature 113: links to the reports. Buckets come from the store; null when it cannot answer.
+  const base = grafanaBase();
+  let buckets = null;
+  if (base) {
+    try {
+      const rows = await store(cfg).get(`/v_session_buckets?${q([`session_id=eq.${session}`, 'select=feature_id,share'])}`);
+      buckets = rows.length ? rows : null;
+    } catch (e) {
+      if (!(e instanceof Unreachable)) throw e;
+    }
+  }
+  const reports = reportLinks({ base, sessionId: session, buckets });
   const result = {
     session_id: session,
     tokens: { ...s.tokens, total },
@@ -102,6 +115,7 @@ export async function now(cfg, { session, json }) {
     subagent_share: total ? Math.round((s.sub / total) * 1000) / 1000 : 0,
     top_tools: top,
     recent_median: recent,
+    reports,
   };
   if (json) return { code: 0, out: JSON.stringify(result, null, 2) };
   const hosts = configuredHosts();
@@ -112,7 +126,9 @@ export async function now(cfg, { session, json }) {
     renderTable(top, [{ key: 'tool' }, { key: 'family' }, { key: 'calls', align: 'right' }, { key: 'bytes', align: 'right' }], { hosts }),
     recent ? `recent ${recent.activity ? `${recent.activity} ` : ''}sessions: median ${recent.tokens.toLocaleString('en-US')} tokens (n=${recent.n}); this session ${total.toLocaleString('en-US')}` : 'recent sessions: store unreachable',
   ];
-  return { code: 0, out: lines.join('\n') };
+  // The links are appended AFTER the redacted lines, on purpose (research R8): a host in the chat is
+  // fine, and the redactor would make the links unclickable.
+  return { code: 0, out: `${lines.join('\n')}\n${renderReports(reports)}` };
 }
 
 const SESSION_COLS = [
@@ -165,7 +181,9 @@ export async function sessions(cfg, { since, branch, area, feature, activity, sp
     'order=started_at.desc',
     'limit=500',
   ];
-  const rows = (await st.get(`/v_session_totals?${q(params)}`)).map(sessionRow);
+  const base = grafanaBase();
+  const rows = (await st.get(`/v_session_totals?${q(params)}`)).map(sessionRow)
+    .map((r) => (json ? { ...r, session_report_url: base ? sessionReportUrl(base, r.session_id) : null } : r));
   if (feature) {
     for (const r of rows) r.attributed = attributed.get(r.session_id) ?? 0;
     const cols = [...SESSION_COLS.slice(0, 4), { key: 'attributed', align: 'right' }, ...SESSION_COLS.slice(4)];

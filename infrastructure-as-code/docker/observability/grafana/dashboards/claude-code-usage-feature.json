@@ -1,0 +1,513 @@
+{
+  "uid": "claude-code-usage-feature",
+  "title": "Claude Code usage — feature",
+  "description": "Feature 113: one feature over its whole life — where its weighted tokens went (token type, session, activity), all of its sessions' usage in three buckets, and how it compares with typical merged features of the same kind. Pick one session to see that session's part. Source: the prod-dev-usage store, read as usage_reader (views only).",
+  "tags": [
+    "claude-code",
+    "usage",
+    "feature-113"
+  ],
+  "editable": false,
+  "schemaVersion": 39,
+  "time": {
+    "from": "now-1y",
+    "to": "now"
+  },
+  "timepicker": {
+    "hidden": true
+  },
+  "refresh": "",
+  "templating": {
+    "list": [
+      {
+        "name": "feature",
+        "label": "Feature",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "dev-usage-store"
+        },
+        "query": "SELECT feature_id AS __value, feature_id || ' · ' || branch AS __text FROM usage.v_feature_totals ORDER BY first_seen_at DESC NULLS LAST",
+        "definition": "SELECT feature_id AS __value, feature_id || ' · ' || branch AS __text FROM usage.v_feature_totals ORDER BY first_seen_at DESC NULLS LAST",
+        "refresh": 1,
+        "sort": 0,
+        "includeAll": false,
+        "multi": false
+      },
+      {
+        "name": "session",
+        "label": "Session",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "dev-usage-store"
+        },
+        "query": "SELECT session_id::text AS __value, left(session_id::text, 8) || ' · ' || COALESCE(to_char(started_at, 'YYYY-MM-DD HH24:MI'), '?') AS __text FROM usage.v_feature_session_breakdown WHERE feature_id = '${feature}' ORDER BY started_at",
+        "definition": "SELECT session_id::text AS __value, left(session_id::text, 8) || ' · ' || COALESCE(to_char(started_at, 'YYYY-MM-DD HH24:MI'), '?') AS __text FROM usage.v_feature_session_breakdown WHERE feature_id = '${feature}' ORDER BY started_at",
+        "refresh": 1,
+        "sort": 0,
+        "includeAll": true,
+        "multi": false,
+        "allValue": "all",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "This feature (headline)",
+      "type": "stat",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "dev-usage-store"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "dev-usage-store"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT SUM(this_weighted) AS \"weighted\", SUM(this_total_tokens) AS \"raw tokens\", COUNT(*) AS \"sessions\", SUM(this_turns) AS \"turns\", SUM(this_model_calls) AS \"model calls\"\nFROM usage.v_feature_session_breakdown\nWHERE feature_id = '${feature}' AND ('${session}' = 'all' OR session_id::text = '${session}')"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "value_and_name"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 2,
+      "title": "Feature",
+      "type": "table",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "dev-usage-store"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "dev-usage-store"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT feature_id AS feature, kind, pr_state AS \"PR state\", pr_number AS \"PR\", merged_at AS merged, first_seen_at AS \"first seen\"\nFROM usage.v_feature_totals\nWHERE feature_id = '${feature}'"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Sessions' full usage (this feature / other features / no feature)",
+      "type": "stat",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "dev-usage-store"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 12,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "dev-usage-store"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT SUM(this_weighted) AS \"this feature\", SUM(other_weighted) AS \"other features\", SUM(none_weighted) AS \"no feature\", SUM(session_weighted) AS \"sessions' total\"\nFROM usage.v_feature_session_breakdown\nWHERE feature_id = '${feature}' AND ('${session}' = 'all' OR session_id::text = '${session}')"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "value_and_name"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 4,
+      "title": "Weights (weighted tokens are a comparison measure, not a bill)",
+      "type": "table",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "dev-usage-store"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 4,
+        "w": 12,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "dev-usage-store"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT as_of AS \"as of\", input, output, cache_read AS \"cache read\", cache_write_5m AS \"cache write 5m\", cache_write_1h AS \"cache write 1h\", source\nFROM usage.v_token_weights"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Compared with typical (merged features of the same kind, 90 days ending at the merge)",
+      "type": "table",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "dev-usage-store"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 12,
+        "h": 11
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "dev-usage-store"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT metric, value AS \"this feature\", CASE WHEN enough THEN median END AS typical, CASE WHEN enough THEN p10 END AS p10, CASE WHEN enough THEN p90 END AS p90, n, CASE WHEN enough THEN '' ELSE 'too few to compare (n=' || n || ')' END AS note\nFROM usage.v_feature_typical\nWHERE feature_id = '${feature}' AND '${session}' = 'all' AND metric NOT LIKE 'activity:%'\nORDER BY metric"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "Token types",
+      "type": "table",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "dev-usage-store"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 8,
+        "w": 12,
+        "h": 6
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "dev-usage-store"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT ord AS \"#\", token_type AS \"token type\", raw_tokens AS \"raw tokens\", weight AS \"× weight\", weighted_tokens AS weighted, share_of_weighted AS \"share of weighted\"\nFROM usage.v_feature_token_breakdown\nWHERE feature_id = '${feature}' AND '${session}' = 'all'\nUNION ALL\nSELECT ord, token_type, raw_tokens, weight, weighted_tokens, share_of_weighted\nFROM usage.v_feature_session_token_breakdown\nWHERE feature_id = '${feature}' AND session_id::text = '${session}'\nORDER BY 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "share of weighted"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 7,
+      "title": "About typical values",
+      "type": "text",
+      "gridPos": {
+        "x": 12,
+        "y": 14,
+        "w": 12,
+        "h": 5
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "Typical values describe **whole features**: the median, p10 and p90 over merged features of the same kind merged in the 90 days ending at this feature's merge (now, if it is not merged). They are hidden when one session is selected, and shown as \"too few to compare\" below 3 features. The feature's figures here are its own (this-feature) usage, so they match the main dashboard; the full usage of its sessions is in the buckets above."
+      }
+    },
+    {
+      "id": 8,
+      "title": "Sessions",
+      "type": "table",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "dev-usage-store"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 19,
+        "w": 24,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "dev-usage-store"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT session_id::text AS session, started_at AS started, this_turns AS turns, this_model_calls AS \"model calls\", session_total_tokens AS \"session raw tokens\", this_weighted AS \"this feature\", other_weighted AS \"other features\", none_weighted AS \"no feature\", share_of_feature AS \"share of feature\"\nFROM usage.v_feature_session_breakdown\nWHERE feature_id = '${feature}'\nORDER BY started_at"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "share of feature"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "session"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Session report",
+                    "url": "/d/claude-code-usage-session/session?var-session=${__value.raw}"
+                  },
+                  {
+                    "title": "This feature, this session only",
+                    "url": "/d/claude-code-usage-feature/feature?var-feature=${feature:percentencode}&var-session=${__value.raw}"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 9,
+      "title": "Activities (share of weighted)",
+      "type": "barchart",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "dev-usage-store"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 26,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "dev-usage-store"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT a.activity, a.share\nFROM usage.v_feature_activity_breakdown a\nWHERE a.feature_id = '${feature}' AND '${session}' = 'all' AND (a.turns > 0 OR a.weighted_tokens > 0)\nUNION ALL\nSELECT activity, share\nFROM usage.v_feature_session_activity\nWHERE feature_id = '${feature}' AND session_id::text = '${session}' AND (turns > 0 OR weighted_tokens > 0)\nORDER BY 2 DESC"
+        }
+      ],
+      "options": {
+        "orientation": "horizontal",
+        "xField": "activity"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 10,
+      "title": "Activities",
+      "type": "table",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "dev-usage-store"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 26,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "dev-usage-store"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT a.activity, a.turns, a.weighted_tokens AS weighted, a.share, t.median AS \"typical share\", t.n\nFROM usage.v_feature_activity_breakdown a\nLEFT JOIN usage.v_feature_typical t ON t.feature_id = a.feature_id AND t.metric = 'activity:' || a.activity AND t.enough\nWHERE a.feature_id = '${feature}' AND '${session}' = 'all' AND (a.turns > 0 OR a.weighted_tokens > 0)\nUNION ALL\nSELECT activity, turns, weighted_tokens, share, NULL::numeric, NULL::bigint\nFROM usage.v_feature_session_activity\nWHERE feature_id = '${feature}' AND session_id::text = '${session}' AND (turns > 0 OR weighted_tokens > 0)\nORDER BY 3 DESC"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "share"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "typical share"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 11,
+      "title": "Outcomes",
+      "type": "table",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "dev-usage-store"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 34,
+        "w": 24,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "dev-usage-store"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT t.commits, t.lines_added AS \"lines +\", t.lines_removed AS \"lines −\",\n  CASE WHEN t.tasks_total IS NULL THEN 'n/a' ELSE t.tasks_done || '/' || t.tasks_total END AS tasks,\n  t.ci_runs_red AS \"CI red\", t.ci_runs_green AS \"CI green\", t.backlog_closed AS \"backlog closed\",\n  r.weighted_per_task_done AS \"per task\", r.weighted_per_commit AS \"per commit\", r.weighted_per_100_lines AS \"per 100 lines\",\n  r.rework_share AS \"rework share\", r.ci_diagnosis_share AS \"CI-diagnosis share\"\nFROM usage.v_feature_totals t\nJOIN usage.v_feature_ratios r ON r.feature_id = t.feature_id\nWHERE t.feature_id = '${feature}'"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "rework share"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "CI-diagnosis share"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -138,7 +138,7 @@ committed config.
    `containerEnv.DOCKER_CONFIG=/home/coder/.docker-dind` (a clean dir) so the inner DinD docker CLI
    ignores that helper. No action needed; just don't remove it.
 
-### Host env vars forwarded via `${localEnv}` (MCM_DEVCONTAINER_IMAGE, FORGE_REGISTRY_HOST, MCM_ANTHROPIC_API_KEY, TMDB_API_KEY, MCM_FORGE_TOKEN, MCM_FORGE_ISSUE_TOKEN, MCM_USAGE_INGEST_URL, MCM_USAGE_TOKEN_URL)
+### Host env vars forwarded via `${localEnv}` (MCM_DEVCONTAINER_IMAGE, FORGE_REGISTRY_HOST, MCM_ANTHROPIC_API_KEY, TMDB_API_KEY, MCM_FORGE_TOKEN, MCM_FORGE_ISSUE_TOKEN, MCM_USAGE_INGEST_URL, MCM_USAGE_TOKEN_URL, MCM_USAGE_GRAFANA_URL)
 
 `devcontainer.json` forwards a few HOST env vars into the container (build arg + `containerEnv`) via
 `${localEnv:VAR}` so no host-sensitive value enters git. **The extension reads them from the VS Code
@@ -257,6 +257,10 @@ already in its environment*, and the container recreated.
   nothing, nothing fails, and the first sweep after all three are set catches up from the transcripts
   still on the volume. `node scripts/cc-usage.mjs doctor` reports which is missing. Operator steps:
   [dev-usage.md](dev-usage.md).
+- **`MCM_USAGE_GRAFANA_URL`**: Grafana's base URL (feature 113), a `${localEnv}` forward like the two
+  store URLs and, like them, topology that is never committed. Optional: unset, `now` says the report
+  links are not configured and nothing else changes; `doctor` prints `grafana url: set` or `not set`.
+  Operator step: [dev-usage.md §3.9](dev-usage.md).
 
 **Setup (Windows) — the two gotchas that bite here** (identical for `MCM_ANTHROPIC_API_KEY`, `TMDB_API_KEY` and both `MCM_FORGE_*` tokens)**:**
 

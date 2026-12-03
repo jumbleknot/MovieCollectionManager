@@ -14,6 +14,8 @@ Counts only: tokens by type, turns, tool names and output sizes. No prompt or to
 
 - "How much has this session used?" — always for THIS session:
   `node scripts/cc-usage.mjs now --session ${CLAUDE_SESSION_ID}`
+  It ends with a `reports` block: pass its session and feature report links on verbatim whenever you
+  answer about a session's usage; if it says the address is not configured, say so once.
 - "Which sessions used the most this week?" / "on branch X?" / "touching docs?":
   `node scripts/cc-usage.mjs sessions --since 7d [--branch <b>] [--area <dir>]`
 - "Is usage going up?" — `node scripts/cc-usage.mjs trend --by week` (or `area`, `activity`,

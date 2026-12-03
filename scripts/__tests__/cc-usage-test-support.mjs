@@ -104,12 +104,14 @@ export function tempConfigDir() {
 export function envFor(configDir, store, extra = {}) {
   const env = { ...process.env, CLAUDE_CONFIG_DIR: configDir, ...extra };
   // Hermetic: no real store config, and no forge credential (US3 outcome collection would call the forge).
-  for (const k of ['MCM_USAGE_INGEST_URL', 'MCM_USAGE_TOKEN_URL', 'MCM_USAGE_CLIENT_SECRET', 'MCM_FORGE_TOKEN', 'MCM_FORGE_ISSUE_TOKEN']) delete env[k];
+  for (const k of ['MCM_USAGE_INGEST_URL', 'MCM_USAGE_TOKEN_URL', 'MCM_USAGE_CLIENT_SECRET', 'MCM_USAGE_GRAFANA_URL', 'MCM_FORGE_TOKEN', 'MCM_FORGE_ISSUE_TOKEN']) delete env[k];
   if (store) {
     env.MCM_USAGE_INGEST_URL = store.ingestUrl;
     env.MCM_USAGE_TOKEN_URL = store.tokenUrl;
     env.MCM_USAGE_CLIENT_SECRET = 'test-secret';
   }
+  // The Grafana base is hermetic too, but a test may set it (feature 113).
+  if (extra.MCM_USAGE_GRAFANA_URL) env.MCM_USAGE_GRAFANA_URL = extra.MCM_USAGE_GRAFANA_URL;
   for (const [k, v] of Object.entries(extra)) if (v === undefined) delete env[k];
   return env;
 }

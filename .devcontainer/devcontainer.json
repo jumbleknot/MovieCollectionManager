@@ -147,6 +147,10 @@
     // and `node scripts/cc-usage.mjs doctor` says so. Operator steps: docs/runbooks/dev-usage.md.
     "MCM_USAGE_INGEST_URL": "${localEnv:MCM_USAGE_INGEST_URL}",
     "MCM_USAGE_TOKEN_URL": "${localEnv:MCM_USAGE_TOKEN_URL}",
+    // Feature 113 — Grafana's base URL, for the report links `node scripts/cc-usage.mjs now` prints.
+    // Optional (unset → "not configured", nothing else changes). Topology like the two above: from
+    // the host env, NEVER committed; the links carry it into the chat only (docs/runbooks/dev-usage.md).
+    "MCM_USAGE_GRAFANA_URL": "${localEnv:MCM_USAGE_GRAFANA_URL}",
     // Feature 075: local `MODEL_PROVIDER=anthropic` runs get the cached-tier supervisor, the same
     // burst-shaped saving CI takes. INERT on the Ollama default — the `ANTHROPIC_` prefix means it
     // is only read when that provider is active, so the dev-container default (self-hosted Ollama)

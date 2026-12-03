@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { obtainAccessToken } from '../../../../scripts/lib/cc-usage/obtain-access-token.mjs';
@@ -367,13 +367,30 @@ it('US3: token_weights upserts by as_of and the latest changes v_call_weighted',
   assert.equal(Number(w2), 10 + 9);
 });
 
-it('US3: every Grafana panel query runs as usage_reader against the real views', () => {
-  const dash = JSON.parse(readFileSync(new URL('../../observability/grafana/dashboards/claude-code-usage.json', import.meta.url), 'utf8'));
-  for (const p of dash.panels) {
-    for (const t of p.targets) {
-      const sql = t.rawSql.replace(/\$__timeFilter\([^)]*\)/g, 'true');
-      const r = psqlFails(sql, 'usage_reader');
-      assert.equal(r.status, 0, `${p.title}: ${r.stderr}`);
+// Feature 113 (T007): every dashboard in the folder — panels AND variable queries — with the report
+// variables substituted by a real feature and session (and `all`), each query under 2 s.
+it('US3/113: every Grafana panel and variable query of every dashboard runs as usage_reader, under 2 s', async () => {
+  const dir = new URL('../../observability/grafana/dashboards/', import.meta.url);
+  const files = readdirSync(dir).filter((f) => f.endsWith('.json'));
+  for (const want of ['claude-code-usage.json', 'claude-code-usage-feature.json']) assert.ok(files.includes(want), `${want} exists`);
+  const [f] = await getJson('/v_feature_session_breakdown?limit=1');
+  assert.ok(f, 'a feature with a session is seeded by the earlier tests');
+  for (const file of files) {
+    const dash = JSON.parse(readFileSync(new URL(file, dir), 'utf8'));
+    const queries = [
+      ...dash.panels.flatMap((p) => (p.targets ?? []).map((t) => [p.title, t.rawSql])),
+      ...(dash.templating?.list ?? []).filter((v) => v.type === 'query').map((v) => [`variable ${v.name}`, typeof v.query === 'string' ? v.query : v.query?.rawSql]),
+    ];
+    for (const session of ['all', f.session_id]) {
+      for (const [title, raw] of queries) {
+        const sql = raw.replace(/\$__timeFilter\([^)]*\)/g, 'true')
+          .replace(/\$\{feature(?::[a-z]+)?\}|\$feature\b/g, f.feature_id)
+          .replace(/\$\{session(?::[a-z]+)?\}|\$session\b/g, session);
+        const t0 = Date.now();
+        const r = psqlFails(sql, 'usage_reader');
+        assert.equal(r.status, 0, `${file} · ${title}: ${r.stderr}`);
+        assert.ok(Date.now() - t0 < 2000, `${file} · ${title} took ${Date.now() - t0} ms`);
+      }
     }
   }
 });
@@ -429,4 +446,171 @@ it('US4: findings upsert by finding_id; PATCH can change status and accepted_at;
   assert.equal(bad.status, 400, 'status is an enum');
   const del = await req(`/findings?finding_id=eq.${encodeURIComponent(id)}`, { method: 'DELETE' });
   assert.ok([401, 403].includes(del.status), `DELETE → ${del.status}`);
+});
+
+// --- 113: feature and session usage reports (specs/113-usage-reports) -------------------------------
+// Isolated seeds (research R5): unique branch prefixes and activity names; features merged in 2031, so
+// no other test's data falls inside a 90-day window. Calls carry input tokens only where an exact
+// weighted figure is needed (input's weight is 1 in every weight row these tests see).
+const onlyInput = (sid, n, input, extra = {}) => call(sid, n, { input_tokens: input, output_tokens: 0, cache_read_tokens: 0, cache_write_5m_tokens: 0, cache_write_1h_tokens: 0, ...extra });
+const near = (a, b, msg) => assert.ok(Math.abs(Number(a) - Number(b)) < 1e-6, `${msg}: ${a} vs ${b}`);
+const TOKEN_TYPES = ['input', 'output', 'cache_read', 'cache_write_5m', 'cache_write_1h'];
+let n113 = 20000;
+const nextN = () => { n113 += 1; return n113; };
+
+it('113 foundational: v_token_weights is the latest weight row, and all 1 when there is none', async () => {
+  const [w] = await getJson('/v_token_weights');
+  const latest = psql('SELECT input, output, cache_read, cache_write_5m, cache_write_1h FROM usage.token_weights ORDER BY as_of DESC LIMIT 1').trim().split('|').map(Number);
+  assert.deepEqual(TOKEN_TYPES.map((t) => Number(w[t])), latest);
+  // The fallback, inside a rolled-back transaction (the shared store always holds a weight row).
+  const empty = psql('BEGIN; DELETE FROM usage.token_weights; SELECT input, output, cache_read, cache_write_5m, cache_write_1h, source FROM usage.v_token_weights; ROLLBACK;').trim().split('\n').filter((l) => l.includes('|'));
+  assert.equal(empty.length, 1);
+  assert.deepEqual(empty[0].split('|'), ['1', '1', '1', '1', '1', 'unweighted (no weight row)']);
+});
+
+it('113 foundational: v_session_buckets splits a session by feature and sums to its totals', async () => {
+  await token();
+  const p = `it-113b-${randomUUID().slice(0, 6)}`;
+  const A = `${p}-a@2026-11-18`;
+  const B = `${p}-b@2026-11-18`;
+  const S = randomUUID();
+  const turns = [turn(S, 1, { feature_id: A, attribution_rule: 'worktree' }), turn(S, 2, { feature_id: A, attribution_rule: 'worktree' }),
+    turn(S, 3, { feature_id: B, attribution_rule: 'worktree' }), turn(S, 4)];
+  const calls = [1, 2, 3, 4, 99].map((seq) => call(S, nextN(), { turn_seq: seq, message_id: `msg_113b_${seq}_${p}` }));
+  assert.deepEqual(await sendBatches({ sessions: [session(S)], features: [feat(A), feat(B)], turns, model_calls: calls }, shipOpts(S)), { ok: true, spooled: false });
+  const rows = await getJson(`/v_session_buckets?session_id=eq.${S}`);
+  const by = Object.fromEntries(rows.map((r) => [r.feature_id ?? 'none', r]));
+  assert.deepEqual(Object.keys(by).sort(), [A, B, 'none'].sort());
+  assert.deepEqual([by[A].turns, by[B].turns, by.none.turns].map(Number), [2, 1, 1], 'turns from usage.turns; the call with no turn adds tokens, not a turn');
+  const [tot] = await getJson(`/v_session_totals?session_id=eq.${S}`);
+  for (const k of [...TOKEN_COLS, 'weighted_tokens']) near(rows.reduce((a, r) => a + Number(r[k]), 0), tot[k], `buckets sum ${k}`);
+  near(rows.reduce((a, r) => a + Number(r.share), 0), 1, 'shares');
+  assert.equal(by.none.model_calls, 2, 'main turn + the call with no turn');
+  for (const v of ['v_session_buckets', 'v_token_weights']) assert.equal(psqlFails(`SELECT 1 FROM usage.${v} LIMIT 1`, 'usage_reader').status, 0, v);
+});
+
+it('113 US1: feature token, session and activity breakdowns conserve to v_feature_totals and v_session_totals', async () => {
+  await token();
+  const p = `it-113f-${randomUUID().slice(0, 6)}`;
+  const F = `${p}@2026-11-18`;
+  const [S1, S2] = [randomUUID(), randomUUID()];
+  const ship = async (sid, turns, calls) => assert.deepEqual(await sendBatches({ sessions: [session(sid, { started_at: '2026-11-18T10:00:00Z' })], features: [feat(F, { kind: 'spec' })], turns, model_calls: calls }, shipOpts(sid)), { ok: true, spooled: false });
+  await ship(S1, [turn(S1, 1, { feature_id: F, attribution_rule: 'worktree', activity: 'implement' })], [call(S1, nextN(), { turn_seq: 1, message_id: `msg_113f_1_${p}` })]);
+  await ship(S2, [turn(S2, 1, { feature_id: F, attribution_rule: 'worktree', activity: 'test' }), turn(S2, 2, { feature_id: F, attribution_rule: 'worktree', activity: 'implement' }), turn(S2, 3, { activity: 'implement' })],
+    [1, 2, 3].map((seq) => call(S2, nextN(), { turn_seq: seq, message_id: `msg_113f_2_${seq}_${p}` })));
+  const [ft] = await getJson(`/v_feature_totals?feature_id=eq.${encodeURIComponent(F)}`);
+
+  const tok = await getJson(`/v_feature_token_breakdown?feature_id=eq.${encodeURIComponent(F)}&order=ord`);
+  assert.deepEqual(tok.map((r) => r.token_type), TOKEN_TYPES);
+  near(tok.reduce((a, r) => a + Number(r.weighted_tokens), 0), ft.weighted_tokens, 'token types → feature weighted');
+  for (const r of tok) assert.equal(Number(r.raw_tokens), Number(ft[`${r.token_type}_tokens`]), r.token_type);
+
+  const ses = await getJson(`/v_feature_session_breakdown?feature_id=eq.${encodeURIComponent(F)}`);
+  assert.equal(ses.length, 2);
+  near(ses.reduce((a, r) => a + Number(r.this_weighted), 0), ft.weighted_tokens, 'Σ this_weighted');
+  assert.equal(ses.reduce((a, r) => a + Number(r.this_turns), 0), Number(ft.turns), 'Σ this_turns');
+  const s2 = ses.find((r) => r.session_id === S2);
+  const [t2] = await getJson(`/v_session_totals?session_id=eq.${S2}`);
+  near(Number(s2.this_weighted) + Number(s2.other_weighted) + Number(s2.none_weighted), t2.weighted_tokens, 'S2 buckets');
+  assert.equal(Number(s2.this_total_tokens) + Number(s2.other_total_tokens) + Number(s2.none_total_tokens), Number(t2.input_tokens) + Number(t2.output_tokens) + Number(t2.cache_read_tokens) + Number(t2.cache_write_5m_tokens) + Number(t2.cache_write_1h_tokens));
+  assert.equal(Number(s2.none_turns), 1);
+
+  const act = await getJson(`/v_feature_activity_breakdown?feature_id=eq.${encodeURIComponent(F)}`);
+  const acts = Object.fromEntries(act.map((r) => [r.activity, r]));
+  assert.ok(acts['ci-diagnosis'] || acts.unclassified, 'activities the feature never did are listed');
+  assert.equal(Number((acts['ci-diagnosis'] ?? acts.unclassified).weighted_tokens), 0);
+  near(act.reduce((a, r) => a + Number(r.share), 0), 1, 'activity shares');
+  assert.equal(Number(acts.implement.turns) + Number(acts.test.turns), 3);
+
+  // One session's part (FR-008).
+  const stok = await getJson(`/v_feature_session_token_breakdown?feature_id=eq.${encodeURIComponent(F)}&session_id=eq.${S2}&order=ord`);
+  assert.equal(stok.length, 5);
+  near(stok.reduce((a, r) => a + Number(r.weighted_tokens), 0), s2.this_weighted, 'S2 part token types');
+  const all = await getJson(`/v_feature_session_token_breakdown?feature_id=eq.${encodeURIComponent(F)}`);
+  for (const t of TOKEN_TYPES) assert.equal(all.filter((r) => r.token_type === t).reduce((a, r) => a + Number(r.raw_tokens), 0), Number(ft[`${t}_tokens`]), `Σ sessions ${t}`);
+  const sact = await getJson(`/v_feature_session_activity?feature_id=eq.${encodeURIComponent(F)}&session_id=eq.${S2}`);
+  near(sact.reduce((a, r) => a + Number(r.weighted_tokens), 0), s2.this_weighted, 'S2 part activities');
+  assert.equal(sact.reduce((a, r) => a + Number(r.turns), 0), Number(s2.this_turns));
+});
+
+it('113 US2: ratios, and typical values over merged same-kind features in the 90 days ending at the merge', async () => {
+  await token();
+  const p = `it-113t-${randomUUID().slice(0, 6)}`;
+  const S = randomUUID();
+  const G = (i) => `${p}-g${i}@2031-01-01`;
+  // Every row carries the same keys: a bulk upsert takes its columns from the rows it is sent.
+  const full = (id, extra) => feat(id, { kind: 'spec', pr_state: 'merged', merged_at: null, commits: 2, lines_added: 50, lines_removed: 50, tasks_total: 10, tasks_done: 5, ...extra });
+  const features = [
+    ...[1, 2, 3, 4, 5, 6].map((i) => full(G(i), { merged_at: `2031-03-0${i}T12:00:00Z`, ...(i === 1 ? { tasks_total: null, tasks_done: null } : {}) })),
+    full(G(0), { merged_at: '2030-10-01T12:00:00Z', commits: 1 }),
+    full(`${p}-u@2031-01-01`, { pr_state: 'open', commits: 0 }),
+  ];
+  const turns = []; const calls = [];
+  const add = (fid, weighted, activity = 'implement') => { const seq = turns.length + 1; turns.push(turn(S, seq, { feature_id: fid, attribution_rule: 'worktree', activity })); calls.push(onlyInput(S, nextN(), weighted, { turn_seq: seq, message_id: `msg_113t_${seq}_${p}` })); };
+  [1, 2, 3, 4, 5, 6].forEach((i) => add(G(i), i * 10));
+  add(G(0), 1000);
+  add(`${p}-u@2031-01-01`, 7, 'ci-diagnosis');
+  assert.deepEqual(await sendBatches({ sessions: [session(S, { started_at: '2031-01-01T00:00:00Z' })], features, turns, model_calls: calls }, shipOpts(S)), { ok: true, spooled: false });
+
+  const ratios = Object.fromEntries((await getJson(`/v_feature_ratios?feature_id=like.${p}*`)).map((r) => [r.feature_id, r]));
+  assert.equal(ratios[G(1)].weighted_per_task_done, null, 'no task list → empty');
+  near(ratios[G(2)].weighted_per_task_done, 4, '20 / 5 tasks');
+  near(ratios[G(2)].weighted_per_commit, 10, '20 / 2 commits');
+  near(ratios[G(2)].weighted_per_100_lines, 20, '20 per 100 lines');
+  assert.equal(ratios[`${p}-u@2031-01-01`].weighted_per_commit, null, '0 commits → empty');
+  near(ratios[G(2)].ci_diagnosis_share, 0, 'no ci-diagnosis work → 0');
+  near(ratios[`${p}-u@2031-01-01`].ci_diagnosis_share, 1, 'all ci-diagnosis');
+  near(ratios[G(2)].rework_share, 0, 'no red run → 0');
+
+  const typ = async (fid, metric) => (await getJson(`/v_feature_typical?feature_id=eq.${encodeURIComponent(fid)}&metric=eq.${encodeURIComponent(metric)}`))[0];
+  const w6 = await typ(G(6), 'weighted_tokens');
+  assert.deepEqual([Number(w6.n), Number(w6.median), Number(w6.p10), Number(w6.p90), w6.enough, Number(w6.value)], [6, 35, 15, 55, true, 60]);
+  assert.equal(Number((await typ(G(6), 'weighted_per_task_done')).n), 5, 'the feature without a task list is left out');
+  const w2 = await typ(G(2), 'weighted_tokens');
+  assert.deepEqual([Number(w2.n), w2.enough], [2, false]);
+  const u = await typ(`${p}-u@2031-01-01`, 'weighted_tokens');
+  assert.ok(u, 'an unmerged feature has typical values (window ending now)');
+  assert.ok((await getJson(`/v_feature_typical?feature_id=eq.${encodeURIComponent(G(6))}&metric=like.activity:*`)).some((r) => r.metric === 'activity:ci-diagnosis' && Number(r.value) === 0), 'activity shares, 0 when absent');
+
+  // SC-007: a later merge does not move an earlier feature's comparison.
+  await sendBatches({ sessions: [session(S)], features: [full(G(7), { merged_at: '2031-03-10T12:00:00Z' })] }, shipOpts(S));
+  const w2again = await typ(G(2), 'weighted_tokens');
+  assert.deepEqual([w2again.n, w2again.median], [w2.n, w2.median]);
+
+  // The kind view is the same function ending now (one definition, FR-030).
+  const asReader = (sql) => { const r = psqlFails(sql, 'usage_reader'); assert.equal(r.status, 0, r.stderr); return r.stdout.trim(); };
+  assert.equal(asReader("SELECT metric, median, p10, p90, n FROM usage.v_kind_typical WHERE kind = 'spec' ORDER BY metric"),
+    asReader("SELECT metric, median, p10, p90, n FROM usage.feature_typical_for('spec', now()) ORDER BY metric"));
+});
+
+it('113 US3: session breakdowns, turns, and typical values over same-activity sessions in the 28 days before', async () => {
+  await token();
+  const act = `it-113s-${randomUUID().slice(0, 6)}`;
+  const ids = [];
+  for (const [i, day] of ['01', '02', '03', '04', '05', '06'].entries()) {
+    const sid = randomUUID(); ids.push(sid);
+    const at = `2031-05-${day}T09:00:00Z`;
+    await sendBatches({ sessions: [session(sid, { started_at: at })], turns: [turn(sid, 1, { started_at: at, context_tokens_at_start: (i + 1) * 10, activity: act, activity_rule: 'it' })],
+      model_calls: [call(sid, nextN(), { turn_seq: 1, message_id: `msg_${act}_${i}` })] }, shipOpts(sid));
+  }
+  const old = randomUUID();
+  await sendBatches({ sessions: [session(old, { started_at: '2031-03-01T09:00:00Z' })], turns: [turn(old, 1, { started_at: '2031-03-01T09:00:00Z', context_tokens_at_start: 99999, activity: act })],
+    model_calls: [call(old, nextN(), { turn_seq: 1, message_id: `msg_${act}_old` })] }, shipOpts(old));
+
+  const floor = async (sid) => (await getJson(`/v_session_typical?session_id=eq.${sid}&metric=eq.floor_tokens`))[0];
+  const f6 = await floor(ids[5]);
+  assert.deepEqual([Number(f6.n), Number(f6.median), f6.enough, Number(f6.value)], [6, 35, true, 60]);
+  const f4 = await floor(ids[3]);
+  assert.deepEqual([Number(f4.n), f4.enough], [4, false]);
+
+  const sid = ids[0];
+  const [tot] = await getJson(`/v_session_totals?session_id=eq.${sid}`);
+  const tok = await getJson(`/v_session_token_breakdown?session_id=eq.${sid}&order=ord`);
+  assert.equal(tok.length, 5);
+  near(tok.reduce((a, r) => a + Number(r.weighted_tokens), 0), tot.weighted_tokens, 'session token types');
+  const acts = await getJson(`/v_session_activity_breakdown?session_id=eq.${sid}`);
+  near(acts.reduce((a, r) => a + Number(r.share), 0), 1, 'session activity shares');
+  assert.ok(acts.some((r) => r.activity !== act && Number(r.weighted_tokens) === 0), 'absent activities are 0');
+  const turns = await getJson(`/v_session_turns?session_id=eq.${sid}`);
+  assert.deepEqual(turns.map((t) => [t.turn_seq, t.feature_id, t.activity]), [[1, null, act]]);
 });
