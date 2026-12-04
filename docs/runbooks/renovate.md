@@ -1253,7 +1253,16 @@ verdict. `renovate.yml` writes Renovate's JSON log at debug level (`RENOVATE_LOG
 | step | fails on |
 | --- | --- |
 | `preflight`, before the run | `RENOVATE_TOKEN` empty, `401`, or a `403` on the user / repository / pulls / issues reads — naming the missing scope. Write scopes cannot be probed without writing |
-| `verdict --log`, after the run | no `Repository finished`, a result other than `done`, any ERROR/FATAL entry; on a **live run inside the lockFileMaintenance window**, a lock-file branch that is `not-scheduled`, starved (`pr-limit-reached`, `branch-limit-reached`, `commit-*-limit-reached`), rejected (`already-existed` — a closed PR), `error`, or **absent**; on a **scheduled** run, a health digest on item #311 older than 8 days |
+| `verdict --log`, after the run | no `Repository finished`, a result other than `done`, any ERROR/FATAL entry; on a **live run inside the lockFileMaintenance window**, a lock-file branch that is `not-scheduled`, starved (`pr-limit-reached`, `branch-limit-reached`, `commit-*-limit-reached`) — unless `renovate.json` demotes it below routine work (below) — rejected (`already-existed` — a closed PR), `error`, or **absent**; on a **scheduled** run, a health digest on item #311 older than 8 days |
+
+**A demoted lock refresh that starves is deferred, not dead.** The OpenWiki generator's lock refresh
+sits at `prPriority: -1` (§1) *so that* it loses the window's slots, so `branch-limit-reached` there is
+the design working. Run #8584 (2026-12-04, the first full window since the verdict landed) went red on
+exactly that while it had created all six PRs it was budgeted for. The verdict now reads the demoted
+package files from `renovate.json` (a `lockFileMaintenance` rule with `prPriority` < 0, by
+`matchFileNames`, matched against each upgrade's `packageFile` in `branches info extended`) and reports
+such a branch as `deferred`. Only starvation is exempt: a demoted branch that errored, was rejected or
+was not scheduled still fails, and the demoted branch alone does not count as a live channel.
 
 `no-work` on the lock-file branch is "nothing to refresh" — a pass, reported as such. Outside the
 window a `not-scheduled` lock-file branch is expected and only reported, and a dry run never fails

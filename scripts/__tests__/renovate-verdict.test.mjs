@@ -18,6 +18,7 @@ import {
   preflight,
   resolveCommand,
   DEAD_STATES,
+  demotedLockFiles,
 } from '../renovate-verdict.mjs';
 import { parseWindow, inWindow } from '../lib/renovate-window.mjs';
 import { ArgvError } from '../lib/argv-contract.mjs';
@@ -35,7 +36,16 @@ const branch = (branchName, result, updateType = 'minor') => ({ branchName, resu
 const info = (...branches) => ({ level: 20, msg: 'branches info extended', branchesInformation: branches, time: '2026-11-20T07:09:00.000Z' });
 const LFM = (result, name = 'renovate/lock-file-maintenance') => branch(name, result, 'lockFileMaintenance');
 
-const judge = (entries, { dryRun = false } = {}) => judgeRun(entries, { window: WINDOW, dryRun });
+const DEMOTED = demotedLockFiles(CONFIG);
+const judge = (entries, { dryRun = false } = {}) => judgeRun(entries, { window: WINDOW, dryRun, demoted: DEMOTED });
+// The OpenWiki generator's lock refresh as Renovate logs it: the branch name the `openwiki generator`
+// group gives it, and the packageFile Renovate 44 copies into every upgrade of `branches info extended`.
+const GENERATOR_FILE = 'tools/openwiki-generator/package.json';
+const generatorLFM = (result) => ({
+  branchName: 'renovate/lock-file-maintenance-openwiki-generator',
+  result,
+  upgrades: [{ depName: 'lock file maintenance', packageFile: GENERATOR_FILE, updateType: 'lockFileMaintenance' }],
+});
 
 test('the window fixtures really are inside and outside the window renovate.json declares', () => {
   assert.equal(inWindow(IN, WINDOW), true);
@@ -83,6 +93,56 @@ test('the WORST lock-file branch decides: one starved ecosystem is a dead channe
   const r = judge([start(IN), info(LFM('pr-created'), LFM('pr-limit-reached', 'renovate/lock-file-maintenance-python-deps')), finished()]);
   assert.equal(r.lockFile.state, 'starved');
   assert.equal(r.failures.length, 1);
+});
+
+test('demotedLockFiles reads renovate.json: the OpenWiki generator lock refresh is the demoted one (prPriority < 0)', () => {
+  // The verdict's exemption and the config's demotion must be the SAME fact. If the demotion rule is
+  // removed or renumbered to >= 0, this fails and the generator's channel is judged like the others again.
+  assert.deepEqual([...DEMOTED], [GENERATOR_FILE]);
+});
+
+test('demotedLockFiles ignores rules that are not lockFileMaintenance or not below routine priority', () => {
+  const cfg = { packageRules: [
+    { matchFileNames: ['a/package.json'], matchUpdateTypes: ['lockFileMaintenance'], prPriority: 0 },
+    { matchFileNames: ['b/package.json'], prPriority: -1 },
+    { matchFileNames: ['c/package.json'], matchUpdateTypes: ['lockFileMaintenance'], prPriority: -2 },
+  ] };
+  assert.deepEqual([...demotedLockFiles(cfg)], ['c/package.json']);
+  assert.deepEqual([...demotedLockFiles({})], []);
+});
+
+test('#8584 (2026-12-04): the DEMOTED generator lock refresh starved by the budget is DEFERRED, not a dead channel', () => {
+  // The real shape: three lock refreshes created, the generator's — demoted below routine work on
+  // 2026-11-12 so that docker digest pins gets a slot — hit branch-limit-reached as designed.
+  const r = judge([start(IN), info(
+    LFM('pr-created', 'renovate/lock-file-maintenance-cargo-deps'),
+    LFM('pr-created'),
+    LFM('pr-created', 'renovate/lock-file-maintenance-python-deps'),
+    generatorLFM('branch-limit-reached'),
+  ), finished()]);
+  assert.deepEqual(r.failures, []);
+  assert.equal(r.lockFile.state, 'refreshed');
+  assert.match(r.report.join('\n'), /lock-file-maintenance-openwiki-generator=branch-limit-reached \(deferred: demoted below routine work\)/);
+});
+
+test('a demoted lock refresh is exempt ONLY from starvation: errored, rejected or not-scheduled still fail', () => {
+  for (const [result, state] of [['error', 'error'], ['already-existed', 'rejected'], ['not-scheduled', 'not-scheduled']]) {
+    const r = judge([start(IN), info(LFM('pr-created'), generatorLFM(result)), finished()]);
+    assert.equal(r.lockFile.state, state, result);
+    assert.equal(r.failures.length, 1, `${result}: ${r.failures.join('\n')}`);
+  }
+});
+
+test('a NON-demoted lock refresh starved beside a deferred generator still fails the run', () => {
+  const r = judge([start(IN), info(LFM('branch-limit-reached'), generatorLFM('branch-limit-reached')), finished()]);
+  assert.equal(r.lockFile.state, 'starved');
+  assert.equal(r.failures.length, 1);
+});
+
+test('the generator ALONE, deferred, is not a healthy channel: the other lock refreshes must appear', () => {
+  const r = judge([start(IN), info(generatorLFM('branch-limit-reached')), finished()]);
+  assert.equal(r.lockFile.state, 'absent');
+  assert.match(r.failures.join('\n'), /lock-file channel is ABSENT/);
 });
 
 test('OUTSIDE the window a not-scheduled lock-file branch is expected, and reported without failing', () => {
