@@ -83,6 +83,11 @@ class GraphState(MessagesState):
     # it fetches details for the chosen sourceId instead of re-searching (ephemeral; cleared
     # once consumed). Carries no credential — SC-004 (`state.forbid_token_fields`).
     resolved_pick: dict[str, Any] | None
+    # Item #932: the intent of the turn that OFFERED the pending options ("enrich" | "add"), so a
+    # pick resolves back to THAT workflow. A look-up ("tell me about Avatar") offers options with
+    # the same `add_stage="awaiting_pick"` as an add; without this the pick was routed as an add
+    # and the organizer asked which collection to add a film the member had only looked up.
+    pick_intent: str
     # Remaining organize batches awaiting sequential approval (US2/FR-009b); each is a Proposal.
     pending_batches: list[Proposal]
     # Sanitized readable UI-state snapshot for context-aware "this" resolution (US3/R15):
@@ -157,6 +162,7 @@ _ADD_STATE_RESET: dict[str, Any] = {
     "add_target": None,
     "options": [],
     "resolved_pick": None,
+    "pick_intent": "",
     "candidate": None,
     "match_confidence": "",
     "pending_batches": [],
@@ -386,16 +392,21 @@ def _supervisor_node(
 
         # Continue an in-progress add (multi-turn disambiguation, T069/R14).
         if stage == "awaiting_pick":
+            # Resolve back to the workflow that OFFERED the options (item #932): a look-up's pick
+            # previews the film and ends; only an add's pick continues into the add. Pure code —
+            # the classifier's reading of the pick text plays no part. An offer recorded before
+            # this field existed has no origin and keeps the historic add behaviour.
+            origin = "enrich" if state.get("pick_intent") == "enrich" else "add"
             pick = resolve_option(text, state.get("options") or [])
             if pick is not None:
                 # An ordinal/year/title pick — hand the chosen option to the curator.
-                return {"intent": "add", "resolved_pick": pick}
+                return {"intent": origin, "resolved_pick": pick}
             # No resolvable pick: respect a clear switch (organize) or off-topic abandonment
             # (out_of_domain → decline escapes the pending pick); otherwise it is an in-domain
             # reply (a re-typed title or garbled pick) → curator re-enriches / re-offers.
             if intent in ("organize", "out_of_domain"):
                 return {"intent": intent}
-            return {"intent": "add"}
+            return {"intent": origin}
 
         if stage == "awaiting_collection" and intent != "organize":
             # The reply names the collection for the already-resolved movie (a bare collection
