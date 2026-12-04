@@ -68,7 +68,7 @@ jobs:
       # Pin Node (item #992): without this the job runs the runner's implicit Node, not the repo's —
       # check-toolchain-consistency.mjs rule 4 fails a Node-running job that has no setup-node.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
-        with: { node-version: 26.13.1 }
+        with: { node-version: 26.14.0 }
       - name: Validate the scanner detects planted keys (and clean tree passes)
         run: bash scripts/ci-log-step.sh secret-scan-validate-scanner-detects node scripts/secret-scan.mjs --selftest
       - name: Scan committed files for credential-shaped strings
@@ -104,7 +104,7 @@ jobs:
       # Pin Node (item #992): without this the job runs the runner's implicit Node, not the repo's —
       # check-toolchain-consistency.mjs rule 4 fails a Node-running job that has no setup-node.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
-        with: { node-version: 26.13.1 }
+        with: { node-version: 26.14.0 }
       - name: Install pnpm (version from package.json packageManager; Node 26 has no corepack)
         run: bash scripts/ci-log-step.sh naming-install-pnpm sh scripts/install-pnpm.sh
       - name: Install JS dependencies
@@ -265,7 +265,7 @@ jobs:
       # Pin Node (item #992): without this the job runs the runner's implicit Node, not the repo's —
       # check-toolchain-consistency.mjs rule 4 fails a Node-running job that has no setup-node.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
-        with: { node-version: 26.13.1 }
+        with: { node-version: 26.14.0 }
       # The gate imports `yaml` (a root dependency, as several other check-* gates do), so this job
       # needs the workspace installed exactly like `naming` does. Without it the gate dies on
       # ERR_MODULE_NOT_FOUND before running a single check — a job that fails for its own missing
@@ -315,7 +315,7 @@ jobs:
       # Pin Node (item #992): without this the job runs the runner's implicit Node, not the repo's —
       # check-toolchain-consistency.mjs rule 4 fails a Node-running job that has no setup-node.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
-        with: { node-version: 26.13.1 }
+        with: { node-version: 26.14.0 }
       - name: Install pnpm (version from package.json packageManager; Node 26 has no corepack)
         run: bash scripts/ci-log-step.sh agent-gates-install-pnpm sh scripts/install-pnpm.sh
       - name: Install uv
@@ -391,7 +391,7 @@ jobs:
       # Pin Node (item #992): without this the job runs the runner's implicit Node, not the repo's —
       # check-toolchain-consistency.mjs rule 4 fails a Node-running job that has no setup-node.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
-        with: { node-version: 26.13.1 }
+        with: { node-version: 26.14.0 }
       - name: Ensure the PR base ref is available for the changed-files diff
         if: ${{ github.event_name == 'pull_request' }}
         env:
@@ -534,7 +534,7 @@ jobs:
       # up certifying a config against a runtime the real run does not have.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
-          node-version: 26.13.1
+          node-version: 26.14.0
       # Item #631: this was pinned to 44.131.0 from 2026-10-02 to 2026-10-10, because renovate 44.131.1–44.132.1
       # depended on @yarnpkg/core@4.9.2, which npm cannot install (a Yarn-only `patch:` spec;
       # EUNSUPPORTEDPROTOCOL). Under npx that failure exits 1 and prints nothing but the path to npm's log.
