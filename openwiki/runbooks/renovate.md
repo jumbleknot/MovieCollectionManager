@@ -3,10 +3,10 @@ type: Runbook
 title: Renovate dependency bot
 description: Operating the Renovate dependency bot — the security, lockfile-refresh, docker-base-image, docker-digest-pin and routine channels with their Friday-window versus nightly-cron cadences and the prPriority ranking (5/3/2/0, and -1 for the OpenWiki generator's lock refresh) that allocates the six in-window PR slots, the CVE sweep's Friday-and-Tuesday slots ordered strictly ahead of the window, the one-runner Friday cron ladder, the PR budget that binds before the schedule and blocks branch creation too, the dispatch-and-verify procedure with the renovate/mode status, the Dependency Dashboard tick reference, the version holds and approval gates (including the item 912 upload-artifact ceiling and the item 913 java-jdk regex hold), the pinned toolchains and the answered python re-lock question, the floating-tag cooldown treadmill, the silent failure modes (pinDigest collisions, timestamp-pending registries, unmatched files, rules with no extractor), the accepted residuals, and the two-place config validator that is deliberately not path-gated, and the version-pin guard that fails any pin no manager captures and no reasoned exclusion excuses.
 resource: docs/runbooks/renovate.md
-resource-sha256: d54269129d1debd2e5d489f3715705beb5568ca14dc9d074e8cd07eea82ed1a0
+resource-sha256: 77382765d4c8af7c0a584b8d332011d5d730bdd5d660b36d80902277d75d4d99
 tags: [renovate, ci, dependencies, runbook]
 generated: { by: "openwiki/0.7.1", at: "2026-11-07T19:55:04.696Z" }
-timestamp: 2026-11-24T23:30:55.459Z
+timestamp: 2026-12-04T11:28:41.062Z
 ---
 
 # Renovate dependency bot
@@ -89,7 +89,8 @@ branch exists.
   missing scope; write scopes cannot be probed without writing) and a **verdict** after it. The verdict
   fails on no `Repository finished`, a result other than `done`, or any ERROR entry; on a live run
   inside the lockFileMaintenance window, on a lock-file branch that is `not-scheduled`, starved by a
-  limit, rejected (`already-existed`, a closed PR), `error`, or absent; and on a scheduled run, on a
+  limit (a refresh `renovate.json` demotes below routine work, today the OpenWiki generator's, is
+  reported as `deferred` instead: losing the slot is its design, and run #8584 went red on it), rejected (`already-existed`, a closed PR), `error`, or absent; and on a scheduled run, on a
   health digest on item #311 older than 8 days. `no-work` is "nothing to refresh" and passes. The one
   thing the run cannot report is that it did not happen, so `renovate-health` exits 1 when no
   scheduled run on `main` started inside the window in the last 8 days. This replaced

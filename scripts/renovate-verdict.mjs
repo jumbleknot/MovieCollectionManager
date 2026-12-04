@@ -16,7 +16,9 @@
 //   verdict --log <f>    AFTER the run. Fails on: no `Repository finished`, a result other than
 //                        `done`, any ERROR/FATAL entry, and — on a LIVE run inside the
 //                        lockFileMaintenance window — a lock-file channel that was not scheduled,
-//                        starved by a limit, rejected (closed PR), errored, or absent. On a scheduled
+//                        starved by a limit (unless renovate.json demotes that refresh below
+//                        routine work: then it is reported as deferred), rejected (closed PR),
+//                        errored, or absent. On a scheduled
 //                        run it also fails when item #311's newest health digest is older than 8 days:
 //                        the digest is comment-only, so its silence is noticed HERE or not at all.
 //
@@ -57,6 +59,23 @@ export function lockFileState(result) {
 /** The states that mean the channel is DEAD for this window — the ones a live window run fails on. */
 export const DEAD_STATES = new Set(['not-scheduled', 'starved', 'rejected', 'error', 'absent']);
 
+/**
+ * The lock refreshes renovate.json deliberately ranks BELOW routine work (a lockFileMaintenance rule
+ * with prPriority < 0), as package files. Today that is the OpenWiki generator's
+ * (tools/openwiki-generator/package.json, demoted 2026-11-12 so `docker digest pins` gets a window
+ * slot): it is EXPECTED to be starved whenever the window's budget is spent, which is most weeks. Read
+ * from the config rather than named here, so the exemption cannot outlive the demotion.
+ */
+export function demotedLockFiles(config) {
+  const files = new Set();
+  for (const rule of config?.packageRules ?? []) {
+    if (!(rule?.matchUpdateTypes ?? []).includes('lockFileMaintenance')) continue;
+    if (!(Number(rule.prPriority) < 0)) continue;
+    for (const f of rule.matchFileNames ?? []) files.add(f);
+  }
+  return files;
+}
+
 /** Parse an ndjson log; unparseable lines are counted, not fatal (Renovate can interleave stack text). */
 export function parseLog(text) {
   const entries = [];
@@ -76,10 +95,11 @@ export function parseLog(text) {
  * The verdict on one run.
  *
  * @param {object[]} entries the parsed JSON log
- * @param {{window: object|null, dryRun: boolean}} ctx  window = parseWindow(renovate.json)
+ * @param {{window: object|null, dryRun: boolean, demoted?: Set<string>}} ctx  window = parseWindow(renovate.json),
+ *   demoted = demotedLockFiles(renovate.json)
  * @returns {{failures: string[], report: string[], lockFile: {state: string, branches: object[]}|null, inWindow: boolean|null}}
  */
-export function judgeRun(entries, { window, dryRun }) {
+export function judgeRun(entries, { window, dryRun, demoted = new Set() }) {
   const failures = [];
   const report = [];
 
@@ -118,12 +138,23 @@ export function judgeRun(entries, { window, dryRun }) {
     for (const b of branches) counts[b.result ?? '<none>'] = (counts[b.result ?? '<none>'] ?? 0) + 1;
     report.push(`branches: ${branches.length} — ${Object.entries(counts).map(([k, v]) => `${k} ${v}`).join(', ')}`);
     const lf = branches.filter((b) => (b.upgrades ?? []).some((u) => u?.updateType === 'lockFileMaintenance'));
-    const states = lf.map((b) => ({ branch: b.branchName, result: b.result, state: lockFileState(b.result) }));
-    // Worst state wins: one dead lock-file branch is a dead channel for that ecosystem.
+    // A DEMOTED lock refresh (every upgrade's packageFile is one renovate.json ranks below routine
+    // work) that a limit starved is DEFERRED by design, not dead — run #8584 (2026-12-04) went red on
+    // exactly that. Only starvation is exempt: a demoted branch that errored, was rejected or was not
+    // scheduled is as broken as any other.
+    const isDemoted = (b) => (b.upgrades ?? []).length > 0 && b.upgrades.every((u) => demoted.has(u?.packageFile));
+    const states = lf.map((b) => {
+      const state = lockFileState(b.result);
+      return { branch: b.branchName, result: b.result, state: state === 'starved' && isDemoted(b) ? 'deferred' : state };
+    });
+    // Worst state wins: one dead lock-file branch is a dead channel for that ecosystem. A deferred
+    // branch does not count either way, so the demoted channel alone is still ABSENT.
     const order = ['error', 'rejected', 'starved', 'not-scheduled', 'other', 'nothing', 'refreshed'];
-    const state = states.length ? order.find((s) => states.some((x) => x.state === s)) : 'absent';
+    const judged = states.filter((x) => x.state !== 'deferred');
+    const state = judged.length ? order.find((s) => judged.some((x) => x.state === s)) : 'absent';
     lockFile = { state, branches: states };
-    report.push(`lock-file maintenance: ${state}${states.length ? ` — ${states.map((s) => `${s.branch}=${s.result}`).join(', ')}` : ' (no lockFileMaintenance branch in this run)'}`);
+    const describe = (x) => `${x.branch}=${x.result}${x.state === 'deferred' ? ' (deferred: demoted below routine work)' : ''}`;
+    report.push(`lock-file maintenance: ${state}${states.length ? ` — ${states.map(describe).join(', ')}` : ' (no lockFileMaintenance branch in this run)'}`);
   }
 
   // A live run inside the window is the only run whose lock-file channel MUST have worked.
@@ -215,7 +246,7 @@ async function runVerdict(logPath) {
   const config = JSON.parse(readFileSync(resolve(REPO_ROOT, 'renovate.json'), 'utf8'));
   const { entries, unparseable } = parseLog(text);
   const dryRun = Boolean(process.env.RENOVATE_DRY_RUN?.trim());
-  const { failures, report } = judgeRun(entries, { window: parseWindow(config), dryRun });
+  const { failures, report } = judgeRun(entries, { window: parseWindow(config), dryRun, demoted: demotedLockFiles(config) });
   if (unparseable) report.push(`(${unparseable} non-JSON line(s) in the log were skipped)`);
 
   // Item #1123: the health digest's silence, noticed by the one job guaranteed to run nightly.
