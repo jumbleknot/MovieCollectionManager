@@ -32,7 +32,7 @@ services:
   # uid 10001, and this volume is created fresh — in CI on EVERY run — inheriting the image's /data
   # (10001, 0750). Any other uid fails at startup with `Permission denied (os error 13)`.
   mcm-bff-backup-rustfs:
-    image: rustfs/rustfs:1.0.6@sha256:ee717072290bec9b11abfc0365f8310b00df1cd9b3639943edae47bdef05044a
+    image: rustfs/rustfs:1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c
     container_name: mcm-bff-backup-rustfs
     restart: unless-stopped
     environment:
@@ -75,7 +75,7 @@ services:
   # in full and keys had to be rotated. These are test-fixture credentials rather than production
   # ones, but the sibling webdav-init below does it this way too.
   mcm-bff-backup-rustfs-init:
-    image: rustfs/rustfs:1.0.6@sha256:ee717072290bec9b11abfc0365f8310b00df1cd9b3639943edae47bdef05044a
+    image: rustfs/rustfs:1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c
     container_name: mcm-bff-backup-rustfs-init
     depends_on:
       mcm-bff-backup-rustfs:
