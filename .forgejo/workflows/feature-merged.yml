@@ -41,7 +41,7 @@ jobs:
           fetch-depth: 2
           ref: ${{ inputs.sha || github.sha }}
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
-        with: { node-version: 26.13.1 }
+        with: { node-version: 26.14.0 }
       - name: Close the proposal this merge completes, or report a partial merge (no test run)
         env:
           GITHUB_TOKEN: ${{ github.token }}
