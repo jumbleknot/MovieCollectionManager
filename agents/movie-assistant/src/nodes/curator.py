@@ -179,6 +179,9 @@ def build_curator(*, extract: ExtractFn, search: SearchFn, details: DetailsFn) -
         ):
             target_collection = "this"
         stage = str(state.get("add_stage") or "")
+        # Item #932: the workflow an offer of options belongs to, recorded on every offer so the
+        # supervisor resolves the pick back to it (a look-up's pick must never start an add).
+        pick_intent = "enrich" if state.get("intent") == "enrich" else "add"
 
         # Awaiting only the collection for an already-resolved movie (T069/R14): the reply names
         # the collection — thread it to the organizer; do NOT re-enrich (keep the candidate).
@@ -218,6 +221,7 @@ def build_curator(*, extract: ExtractFn, search: SearchFn, details: DetailsFn) -
                     options=options,
                     target=target_collection,
                     stage="awaiting_pick",
+                    pick_intent=pick_intent,
                 )
             return _reply(
                 "What movie would you like me to look up?",
@@ -241,6 +245,7 @@ def build_curator(*, extract: ExtractFn, search: SearchFn, details: DetailsFn) -
                 options=result.options,
                 target=target_collection,
                 stage="awaiting_pick",
+                pick_intent=pick_intent,
             )
 
         assert result.candidate is not None  # exact ⇒ candidate present
@@ -269,6 +274,7 @@ def _exact_result(candidate: EnrichedMovieCandidate, target_collection: str) -> 
         "options": [],
         "add_stage": "",
         "resolved_pick": None,
+        "pick_intent": "",
     }
 
 
@@ -279,6 +285,7 @@ def _reply(
     options: list[dict[str, Any]] | None = None,
     target: str = "",
     stage: str = "",
+    pick_intent: str = "",
 ) -> dict[str, Any]:
     # 013 US4: when offering ambiguous matches, also emit a render_disambiguation tool call so the
     # client renders selectable buttons (text above is the fallback). Picks resolve unchanged.
@@ -298,6 +305,8 @@ def _reply(
         # Preserve the spoken target across re-asks (RC2) and set the lifecycle stage (RC1).
         "target_collection_name": target,
         "add_stage": stage,
+        # Set only while offering options; any other reply clears it with the stage (#932).
+        "pick_intent": pick_intent,
     }
     if options is not None:
         out["options"] = options

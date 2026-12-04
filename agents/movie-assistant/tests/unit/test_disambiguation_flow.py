@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from typing import Any
 
+import pytest
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.types import Command
 
@@ -302,6 +303,77 @@ async def test_unresolvable_pick_reasks_without_proposing() -> None:
     result = await graph.ainvoke({"messages": [("user", "the green pirates one")]}, cfg)
     assert "__interrupt__" not in result  # cannot resolve → re-ask, never guess (FR-014)
     assert result["match_confidence"] == "ambiguous"  # still awaiting a pick
+
+
+# ── Item #932: a pick in a LOOK-UP disambiguation stays a look-up ─────────────────────────────
+#
+# "tell me about <ambiguous>" offers options exactly like an add does (add_stage=awaiting_pick),
+# but the pick used to be routed as intent=add, so the organizer started an add the member never
+# asked for: "Which collection should I add Avatar to?" when no collection carried the default
+# flag, the children's question when one did. Which of the two a run hit depended on which
+# collection other E2E flows had left as default — so the Maestro gate flipped on identical code.
+
+_NO_DEFAULT = [
+    {"collectionId": "a" * 24, "name": "E2E Browse", "isDefault": False, "movieCount": 0},
+    {"collectionId": "c" * 24, "name": "E2E Default", "isDefault": False, "movieCount": 0},
+]
+_WITH_DEFAULT = [
+    {"collectionId": "a" * 24, "name": "E2E Browse", "isDefault": False, "movieCount": 0},
+    {"collectionId": "c" * 24, "name": "E2E Default", "isDefault": True, "movieCount": 0},
+]
+
+
+async def _lookup_then_pick(collections: list[dict[str, Any]], pick: str, thread: str) -> Any:
+    graph = _build(collections=collections)
+    cfg = _config(thread)
+    offered = await graph.ainvoke(
+        {"messages": [("user", "tell me about Pirates of the Caribbean")]}, cfg
+    )
+    assert offered["match_confidence"] == "ambiguous"
+    return await graph.ainvoke({"messages": [("user", pick)]}, cfg)
+
+
+@pytest.mark.parametrize("collections", [_NO_DEFAULT, _WITH_DEFAULT], ids=["no-default", "default"])
+@pytest.mark.parametrize(
+    "pick",
+    # A button tap posts the canonical "<title> (<year>)"; a typed ordinal resolves the same way.
+    [f"{_OPTIONS[1]['title']} ({_OPTIONS[1]['year']})", "the second one"],
+    ids=["tapped-title", "ordinal"],
+)
+async def test_lookup_pick_previews_the_film_and_never_starts_an_add(
+    collections: list[dict[str, Any]], pick: str
+) -> None:
+    result = await _lookup_then_pick(collections, pick, f"lookup-{pick}-{len(collections)}")
+    assert "__interrupt__" not in result  # no approval gate: a look-up never writes
+    assert result["intent"] == "enrich"
+    assert result["add_stage"] == ""  # no collection / children's / ownership question
+    last = result["messages"][-1]
+    assert "Which collection" not in str(last.content)
+    # The turn ENDS on the curator's preview card for the picked film.
+    assert [c["name"] for c in last.tool_calls] == ["render_movie_card"]
+    assert result["candidate"].title == _OPTIONS[1]["title"]
+
+
+async def test_lookup_unresolvable_pick_reoffers_and_still_resolves_as_a_lookup() -> None:
+    graph = _build(collections=_NO_DEFAULT)
+    cfg = _config("lookup-reoffer")
+    await graph.ainvoke({"messages": [("user", "tell me about Pirates of the Caribbean")]}, cfg)
+    reoffer = await graph.ainvoke({"messages": [("user", "the green pirates one")]}, cfg)
+    assert reoffer["match_confidence"] == "ambiguous"  # re-offered, not guessed
+    result = await graph.ainvoke({"messages": [("user", "the 2007 one")]}, cfg)
+    assert result["intent"] == "enrich"
+    assert result["add_stage"] == ""
+    assert result["candidate"].year == 2007
+
+
+async def test_add_pick_still_continues_the_add() -> None:
+    # The fix keys on the turn that OFFERED the options: an "add" offer still proceeds to the add.
+    graph = _build(collections=_NO_DEFAULT)
+    cfg = _config("add-pick")
+    await graph.ainvoke({"messages": [("user", "add Pirates of the Caribbean")]}, cfg)
+    result = await graph.ainvoke({"messages": [("user", "the second one")]}, cfg)
+    assert result["intent"] == "add"
+    assert result["add_stage"] == "awaiting_collection"  # no default → asks, as T069 requires
 
 
 # ── RC3 (T069c): default-collection resolution + clarify when none ───────────────────────────
