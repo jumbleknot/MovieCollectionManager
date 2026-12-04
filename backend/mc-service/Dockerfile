@@ -1,5 +1,5 @@
 # Stage 1: Build
-FROM rust:alpine3.21@sha256:9ebb58cb22e0b1d959d5cb58de06e8e45b67760c80eaccaf8b7bbc4dfc6c1be9 AS build
+FROM rust:alpine3.21@sha256:ee8a7478373f5dd94e46fdea48778a0f01714a98c87103fe3906613aa39eca35 AS build
 
 # Install build dependencies (perl + make needed to compile vendored OpenSSL from source)
 RUN apk add --no-cache musl-dev perl make
