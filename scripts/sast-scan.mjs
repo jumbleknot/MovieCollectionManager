@@ -32,7 +32,7 @@ import {
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const IS_WIN = process.platform === 'win32';
-const SEMGREP_PIN = '1.185.0';
+const SEMGREP_PIN = '1.187.0';
 // Item #1120 — pip-audit, the tool that decides whether a Python advisory blocks the merge, was
 // `--with pip-audit` (newest on PyPI every scan). Renovate keeps this pin current (pypi datasource),
 // and runPipAudit() checks the version that actually RESOLVED against it before auditing anything.
