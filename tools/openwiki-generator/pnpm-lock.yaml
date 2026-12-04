@@ -17,11 +17,11 @@ importers:
         specifier: 31.0.1
         version: 31.0.1
       mermaid:
-        specifier: 12.3.0
-        version: 12.3.0
+        specifier: 12.4.0
+        version: 12.4.0
       openwiki:
         specifier: 0.9.0
-        version: 0.9.0(db02342ccb5d1aa5ceb5dd0033f837b1)
+        version: 0.9.0(acae8f1cafe7532ffa02c4a307579ff5)
 
 packages:
 
@@ -1383,8 +1383,8 @@ packages:
     resolution: {integrity: sha512-8q7VEgMJW4J8tcfVPy8g09NcQwZdbwFEqhe/WZkoIzjn/3TGDwtOCYtXGxA3O8tPzpczCCDgv+P2P5y00ZJOOg==}
     engines: {node: '>= 8'}
 
-  mermaid@12.3.0:
-    resolution: {integrity: sha512-4113TdXeLAsMruJ79OpFL5O8+LTFXhQqZ260rF3tgUmiNAtRm4Uume04I+65PRN6yZ69J4f8rVYWW8zRk65UYw==}
+  mermaid@12.4.0:
+    resolution: {integrity: sha512-j2gvsGUFeS/53WdYLl9H5G2YtMZX9G/PlCvV3E5Pf4j5XSnK19DwazU6wki7OTcKeYKed7+qujRDLhy8NV2zBg==}
     engines: {node: '>=22.12.0'}
 
   micromatch@4.0.8:
@@ -3517,7 +3517,7 @@ snapshots:
 
   merge2@1.4.1: {}
 
-  mermaid@12.3.0:
+  mermaid@12.4.0:
     dependencies:
       '@braintree/sanitize-url': 7.1.2
       '@iconify/utils': 3.1.7
@@ -3616,7 +3616,7 @@ snapshots:
       undici: 8.14.0
       zod: 4.6.7
 
-  openwiki@0.9.0(db02342ccb5d1aa5ceb5dd0033f837b1):
+  openwiki@0.9.0(acae8f1cafe7532ffa02c4a307579ff5):
     dependencies:
       '@anthropic-ai/vertex-sdk': 1.1.4(zod@4.6.7)
       '@aws-sdk/client-bedrock-runtime': 3.1182.0
@@ -3647,7 +3647,7 @@ snapshots:
       zod: 4.6.7
     optionalDependencies:
       jsdom: 31.0.1
-      mermaid: 12.3.0
+      mermaid: 12.4.0
     transitivePeerDependencies:
       - '@aws-sdk/credential-provider-node'
       - '@cfworker/json-schema'
