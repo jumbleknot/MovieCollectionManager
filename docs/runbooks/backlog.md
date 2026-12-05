@@ -149,7 +149,7 @@ command finish.
 `.forgejo/workflows/feature-merged.yml` comments with the tests the feature created (by kind, counted from git
 objects), swaps the label to `status/merged` and closes the issue. A merged PR titled `… [Partial Feature]`, or with
 no suffix, gets one "partly merged" comment and the proposal stays at its stage. The suffixes match in any letter
-case. No suffix staying partial is MCM's rule; BELAY's pdlc closes on it (BELAY has been told). The spec is found by
+case. BELAY's pdlc applies the same rule (since its feature 023). The spec is found by
 BELAY's shared rule (`scripts/lib/spec-for-branch.mjs`): a folder named exactly like the branch, else the one with the
 branch's feature number, so a feature's several PR branches (`108-x`, `108-x-outcomes`) all map to it.
 `scripts/forge-pr.mjs open` refuses a `[Full Feature]` title while the spec's `tasks.md` has an unchecked task (the
