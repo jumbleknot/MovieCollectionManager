@@ -3,10 +3,10 @@ type: Runbook
 title: The agent-driven backlog (Forgejo Issues)
 description: How the MCM backlog lives in the repository's own Forgejo tracker and is worked by the coding assistant through scripts/backlog.mjs — the credential bounded server-side by its scope (issues only) and, for this tool, by a client-side guard on which repository it writes, the measured API traps that make a filter fail open, and why a present status/blocked label wins over the dependency graph.
 resource: docs/runbooks/backlog.md
-resource-sha256: 4d9ec8d10c2416d1ce0307a698fdff4baf962f1411988518f9dcc5b3921953e5
+resource-sha256: 8bca8c1d31f540c921304a6f39d4f7353f69acd77938f732d4a0a8deacfb580b
 tags: [backlog, forgejo, issues, tooling, runbook]
 generated: { by: "openwiki/0.9.0", at: "2026-11-14T15:19:42.527Z" }
-timestamp: 2026-12-01T00:04:40.950Z
+timestamp: 2026-12-05T20:01:15.802Z
 ---
 
 # The agent-driven backlog (Forgejo Issues)
@@ -119,7 +119,7 @@ rows are exactly what they were before feature 108.
   (run by the mandatory Spec Kit hooks) posts its stage-trailer comment *before* swapping the one stage label, so a
   failure between the two is completed by a re-run instead of doubled; a move outside the stage table is refused,
   writing nothing, as is a repository missing a stage label. A `[Partial Feature]` or unsuffixed merge only comments
-  (suffixes match in any letter case; unsuffixed staying partial is MCM's rule, not BELAY's). Everything works without
+  (suffixes match in any letter case; BELAY's pdlc keeps an unsuffixed merge partial too). Everything works without
   BELAY's `pdlc` tool, and the six proposal labels and the proposal form are its master contract copied unchanged —
   except `status/bot-managed`, which keeps MCM's own colour and description.
 - **`stage` and `record-tests` decide with BELAY's shared libraries, copied unchanged** (`proposal-stage.mjs`,
