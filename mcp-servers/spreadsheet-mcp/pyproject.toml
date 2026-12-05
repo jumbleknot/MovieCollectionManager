@@ -20,6 +20,14 @@ dev = [
     "mypy>=1.11,<3",
 ]
 
+[tool.uv]
+# Supply-chain cooldown (item #1187): never lock a release uploaded in the last 3 days, matching
+# pnpm's minimumReleaseAge and renovate.json's (feature 034). uv records it in uv.lock as
+# exclude-newer-span, so lock refreshes (Renovate's included) honour it too. A security fix younger
+# than this goes in exclude-newer-package for that one package, never by removing the line.
+# renovate-workflow.guard.test.mjs fails if it is removed.
+exclude-newer = "3 days"
+
 [tool.ruff]
 line-length = 100
 target-version = "py313"

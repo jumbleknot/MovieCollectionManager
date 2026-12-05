@@ -3279,6 +3279,40 @@ test('(#487) the weekly CVE sweep runs STRICTLY EARLIER than the Renovate window
   );
 });
 
+// ── Item #1129 — the security cadence ─────────────────────────────────────────────────────────
+//
+// Security PRs are schedule-exempt, so they arrive on whichever run comes first: worst case, one
+// interval between runs, plus vulnerabilityAlerts.minimumReleaseAge. Decided with item #925's
+// queue-wait figures: at most 24 h. The security cron must also never fire inside the routine window:
+// a run there does routine updates too, ahead of the Friday CVE sweep (item #487). `0 */6 * * *` is
+// exactly that mistake, at 06:00 UTC under EDT and 09:00 UTC under EST.
+const AGE_HOURS = { hour: 1, hours: 1, day: 24, days: 24 };
+
+test('(#1129) security PRs land within 24 h: cron interval + minimumReleaseAge, and the cron stays out of the routine window', () => {
+  const security = (workflow?.on?.schedule ?? []).map((e) => e.cron).filter((c) => cronSlots(c).size > 1);
+  assert.equal(security.length, 1, `expected exactly one multi-slot (security) cron in renovate.yml, got ${JSON.stringify(security)}`);
+  const [cron] = security;
+  const [, hourField, dom, month, dow] = cron.trim().split(/\s+/);
+  assert.deepEqual([dom, month, dow], ['*', '*', '*'], `the security cron '${cron}' must fire every day`);
+  const hours = [...expandCronField(hourField, 0, 23)].sort((a, b) => a - b);
+  const gaps = hours.map((h, i) => ((hours[(i + 1) % hours.length] - h + 24) % 24) || 24);
+  const interval = Math.max(...gaps);
+
+  const m = /^(\d+)\s*(hours?|days?)$/.exec(String(config.vulnerabilityAlerts?.minimumReleaseAge ?? ''));
+  assert.ok(m, `vulnerabilityAlerts.minimumReleaseAge '${config.vulnerabilityAlerts?.minimumReleaseAge}' is not "<n> hours|days"`);
+  const age = Number(m[1]) * AGE_HOURS[m[2]];
+  assert.ok(
+    interval + age <= 24,
+    `a security fix can wait ${interval} h for a run + ${age} h minimumReleaseAge = ${interval + age} h; item #1129 decided <= 24 h`,
+  );
+
+  for (const [label, offset] of Object.entries(TIMEZONE_OFFSETS[config.timezone] ?? {})) {
+    const routine = new Set((config.schedule ?? []).flatMap((w) => [...windowSlotsInUtc(w, offset)]));
+    const inside = [...cronSlots(cron)].filter((s) => routine.has(s));
+    assert.deepEqual(inside, [], `under ${label} the security cron '${cron}' fires inside the routine window at ${inside.join(', ')} (dow:hour UTC)`);
+  }
+});
+
 test('(#487) both crons are UTC-fixed, so DST cannot narrow the gap', () => {
   // Actions cron is UTC-only and does not observe DST. The renovate.json WINDOW is local-time and
   // does drift — but the distance between these two UTC crons cannot. This asserts the property the
@@ -3924,3 +3958,56 @@ test('(081 US5a) the holds do NOT leak: other js majors still ride js majors, wi
     assert.equal(resolvedEnabled(dep), true, `${depName} major in ${packageFile} is disabled`);
   }
 });
+
+// Item #1187: the 3-day supply-chain cooldown covered what Renovate PROPOSES and what pnpm RESOLVES,
+// but not what `uv lock` resolves. The 2026-12-04 Python lock refresh (PR #1182) locked 29 releases
+// younger than 3 days, one of them ~3 h old. uv's `exclude-newer`, set as a relative duration in each
+// project's [tool.uv], closes it for every `uv lock` (Renovate's lock refresh included, since
+// renovate.yml runs the same pinned uv on PATH). uv records the span in uv.lock as `exclude-newer-span`.
+// Every committed uv.lock is found from git, so a new uv project cannot be added without the setting.
+const UV_COOLDOWN_MIN_DAYS = 3;
+
+function spanDays(text) {
+  const friendly = /^(\d+)\s*(day|days|week|weeks)$/.exec(text.trim());
+  if (friendly) return Number(friendly[1]) * (friendly[2].startsWith('week') ? 7 : 1);
+  const iso = /^P(?:(\d+)W)?(?:(\d+)D)?$/.exec(text.trim());
+  if (iso && (iso[1] || iso[2])) return Number(iso[1] ?? 0) * 7 + Number(iso[2] ?? 0);
+  return Number.NaN;
+}
+
+function tomlSection(source, header) {
+  const lines = source.split('\n');
+  const start = lines.findIndex((l) => l.trim() === `[${header}]`);
+  if (start < 0) return null;
+  const end = lines.findIndex((l, i) => i > start && /^\s*\[/.test(l));
+  return lines.slice(start + 1, end < 0 ? undefined : end).join('\n');
+}
+
+const uvLocks = spawnSync('git', ['ls-files', '*uv.lock'], { cwd: REPO_ROOT, encoding: 'utf8' })
+  .stdout.split('\n')
+  .filter((f) => f.endsWith('uv.lock'));
+
+test('(#1187) at least one uv project is found — the control that the discovery below is not empty', () => {
+  assert.ok(uvLocks.length >= 4, `found only ${uvLocks.length} uv.lock files: ${uvLocks.join(', ')}`);
+  assert.equal(spanDays('3 days'), 3);
+  assert.equal(spanDays('P3D'), 3);
+  assert.equal(spanDays('1 week'), 7);
+  assert.ok(Number.isNaN(spanDays('2026-12-01T00:00:00Z')), 'an absolute date is not a rolling cooldown');
+});
+
+for (const lock of uvLocks) {
+  const dir = dirname(lock);
+  test(`(#1187) ${dir}: uv never locks a release younger than ${UV_COOLDOWN_MIN_DAYS} days`, () => {
+    const pyproject = readFileSync(resolve(REPO_ROOT, dir, 'pyproject.toml'), 'utf8');
+    const uvSection = tomlSection(pyproject, 'tool.uv');
+    assert.ok(uvSection !== null, `${dir}/pyproject.toml has no [tool.uv] section`);
+    const m = /^exclude-newer\s*=\s*"([^"]+)"/m.exec(uvSection);
+    assert.ok(m, `${dir}/pyproject.toml [tool.uv] sets no exclude-newer — lock refreshes bypass the cooldown`);
+    assert.ok(spanDays(m[1]) >= UV_COOLDOWN_MIN_DAYS, `${dir}: exclude-newer "${m[1]}" is not a relative duration of at least ${UV_COOLDOWN_MIN_DAYS} days`);
+
+    const options = tomlSection(readFileSync(resolve(REPO_ROOT, lock), 'utf8'), 'options') ?? '';
+    const span = /^exclude-newer-span\s*=\s*"([^"]+)"/m.exec(options);
+    assert.ok(span, `${lock} records no exclude-newer-span — it was not regenerated after the setting changed`);
+    assert.equal(spanDays(span[1]), spanDays(m[1]), `${lock} records ${span[1]} but pyproject says "${m[1]}"`);
+  });
+}
