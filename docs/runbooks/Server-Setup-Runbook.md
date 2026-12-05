@@ -1178,11 +1178,19 @@ use fixed compose project names, container names and published ports (the table 
 **Verify it takes jobs** (as root, after the next PR or main push):
 
 ```bash
-$ sudo journalctl _UID=$(id -u ci-containers) --since <start> -o cat | tail -20
+$ sudo journalctl _UID=$(id -u ci-containers) --since <start> -o cat | grep -E 'task [0-9]+ repo is'
 ```
 
-**Result on 2026-12-05:** the runner was declared at 17:12:38Z (forge runner id 5, `v12.12.0`).
-Its first container jobs: not yet observed when this section was written.
+The journal mixes the runner's lines with the daemon's. An empty result before the first job is
+normal: check with `tail` that the runner logged `declared successfully` and `[poller] launched`.
+The daemon's `failed to restore thread's network namespace` and `stp_state` warnings are rootless
+noise; the jobs that logged them passed.
+
+**Result on 2026-12-05:** the runner was declared at 17:12:38Z (forge runner id 5, `v12.12.0`). The
+first PR after it (#1199) put two container jobs in flight at once for the first time: `affected`
+(task 31036) and `mc-service-checks` (task 31037) started 7 s apart. `naming` and `sast` (task 31042)
+ran on `ci-containers`. `sast` took 2 min 23 s and peaked at **6 GB** of memory, so MemoryHigh 8G
+is not loose; raise it before adding work to this runner.
 
 **Rollback.** As `ci-containers`, `systemctl --user disable --now forgejo-runner`, then delete
 `ci-mcm-containers` from the repository's runner list. `ci-mcm` was never changed, so nothing else
