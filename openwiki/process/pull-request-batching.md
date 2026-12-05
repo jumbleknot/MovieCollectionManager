@@ -1,15 +1,15 @@
 ---
 type: Process
 title: PR batching — split only when a failure would be ambiguous
-description: The rule for how many pull requests to open for a set of changes, given a single CI runner and a ~35-minute app-e2e job — batch by default, split only when a red build could not be attributed to one change.
+description: The rule for how many pull requests to open for a set of changes, given a single host-job runner slot and a ~35-minute app-e2e job — batch by default, split only when a red build could not be attributed to one change.
 tags: [ci, process, pull-requests, app-e2e]
 timestamp: 2026-07-30T13:49:05-04:00
 ---
 
 # PR batching — split only when a failure would be ambiguous
 
-There is one CI runner and the `app-e2e` job takes about 35 minutes, so every extra pull request
-costs a runner slot — and every merge invalidates the others' base, forcing an update-branch and a
+One runner takes every host job, and the `app-e2e` host job takes about 35 minutes, so every extra pull request
+costs a host-job slot (container jobs have had a second runner since 2026-12-05, item #1197) — and every merge invalidates the others' base, forcing an update-branch and a
 full re-run. A stack of N pull requests therefore trends toward O(N²) `app-e2e` runs. This rule
 governs how to decide when to batch unrelated changes into one PR versus splitting them, and is
 relocated here verbatim from `CLAUDE.md` because it is a non-obvious operational decision, not a
@@ -51,7 +51,7 @@ deliberately rather than paid because the forge appeared to demand it. Whether t
 `false` on 2026-07-26 is unknown; that session's ~4 h measurement stands either way.
 
 What a merge *does* cost unconditionally is one runner slot: the merge commit triggers `app-e2e` on
-`main`, which occupies the single runner ahead of every open PR. Measured twice on 2026-09-06 —
+`main`, which occupies the one host-job slot ahead of every open PR's `app-e2e`. Measured twice on 2026-09-06 —
 after PR #369 merged, `main`'s own `app-e2e` ran ahead of PR #370's, and after #370 merged it ran
 ahead of #372's. Both times a `ci-status watch` expired against a queue, not a stall. Budget for
 that when sequencing merges; see
