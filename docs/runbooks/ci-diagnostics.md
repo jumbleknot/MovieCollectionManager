@@ -135,8 +135,10 @@ confirming it needed a hand-rolled polling loop over that one context.
 > [e2e-testing.md § The instrument traps that cost the most](e2e-testing.md).
 
 **Exit `3` twice running is usually SERIALIZATION, not a dead runner — and merging is what causes
-it.** A merge commit fires `app-e2e` on `main`, and with capacity 1 that run takes the runner ahead
-of every open PR. Measured 2026-09-06: PR #370's `app-e2e` waited on `main`'s post-merge run from
+it.** A merge commit fires `app-e2e` on `main`, and with one host-job slot (`ci-mcm` is the only
+runner with the `kvm` label) that run takes it ahead of every open PR's host jobs. Container jobs
+have had a second runner, `ci-mcm-containers`, since 2026-12-05 (item #1197), so they no longer wait
+behind it. Measured 2026-09-06: PR #370's `app-e2e` waited on `main`'s post-merge run from
 PR #369, then PR #372's waited on `main`'s from PR #370. Both watches expired against a healthy
 queue. Distinguish the two before re-triggering anything — a `running` row for your own branch means
 wait, while recent rows for *other* branches with nothing for yours means starvation:
@@ -197,7 +199,7 @@ for(const s of await r.json()) console.log(s.context.padEnd(38), String(s.status
 ```
 
 A context whose newest entry is `pending` is still coming. Compare its timestamp with the others: an
-hour behind a green board on this capacity-1 runner is normal serialization, not a dead job.
+hour behind a green board is normal serialization behind the one host-job slot, not a dead job.
 
 ---
 
@@ -211,7 +213,7 @@ have believed it ran. The forge says `"Has been skipped"` and `"Has been cancell
 | State | What the API says | What it means | Failure mode if you get it wrong |
 |---|---|---|---|
 | `skipped` | `success`, description `"Has been skipped"` | did not run — **why** is not in the payload (see below) | Fails **safe** as a state; the *cause* label fails LOUD (item #396) |
-| `waiting` | `pending` | queued behind the single runner | Fails **safe** — an unnecessary wait |
+| `waiting` | `pending` | queued for a runner (one host-job slot; two for container jobs) | Fails **safe** — an unnecessary wait |
 | `superseded` | **`failure`** | run cancelled by a newer push | Fails **LOUD** — announces a broken build that isn't |
 | advisory | `failure` on a non-required context | `dast`, `prod-apk`, `trigger-cd` | Either a false "blocked", or a silently dropped regression |
 | `cd-dispatch / trigger-cd` | `success` or `failure`, with the reason as the description | **not a CI result** — the deploy gate's own answer | Reading it as a check; it is the *only* place a declined deploy is visible |

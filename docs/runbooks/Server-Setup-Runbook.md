@@ -844,7 +844,8 @@ start cold and share no layers with container jobs.
 
 MCM's own runner mixes `ubuntu-latest:docker://…` and `kvm:host` in one runner on purpose: MCM's PR
 jobs (`app-e2e`, `dast`, …) need the host, so splitting the runner would not change what PR code can
-reach.
+reach. A second MCM runner added later for *capacity*, not security, carries the container label
+only: §7.6.
 
 **The switch (operator; needs root).** Tell BELAY first. Their workflow change lands in the middle of
 the procedure (step 5), and they re-check their image build afterwards. The agreed slot is
@@ -1056,6 +1057,140 @@ $ sudo -u belay-host-ci DOCKER_HOST=unix:///run/user/$(id -u belay-host-ci)/dock
 **What stays shared after the switch:** the host's disk (both daemons' data roots are on `/`, so
 MCM's `--reserved-space 50GB` builder prune frees only MCM's cache) and the port space (reserved
 above). The Forgejo instance is shared too, but that is not host state.
+
+### 7.6 A second MCM runner for container jobs (item #1197)
+
+**Why.** Item #925 measured the queue on Fridays, when the Renovate window lands a ladder of PRs
+on one capacity-1 runner, and found it over both thresholds. A host job (`app-e2e`, ~35 min) held the
+only slot while every container job of every other PR (`changes`, `affected`, the guardrails,
+`mc-service-checks`) waited behind it. Host jobs cannot run two at a time on this host, because they
+use fixed compose project names, container names and published ports (the table in §7.5), and
+`--network host`. So the second slot takes **container jobs only**.
+
+**Shape** (decided on item #1197, live 2026-12-05):
+
+| Runner | Unix user | Labels | Capacity | Daemon |
+|---|---|---|---|---|
+| `ci-mcm` (unchanged) | `ci` | `ubuntu-latest:docker://node:22-bookworm`, `kvm:host` | 1 | `ci`'s |
+| `ci-mcm-containers` (new, scoped to `mcm`) | `ci-containers` | `ubuntu-latest:docker://node:22-bookworm` | 1 | `ci-containers`'s own |
+
+- **It never takes a host job,** because it has no `kvm` label. A container job goes to whichever of
+  the two runners is free, so `ci-mcm` still runs container jobs when it is idle.
+- **Its own user and daemon, not a second runner under `ci`.** `app-e2e`, `app-image-scan` and
+  `cd-deploy` run `docker image prune -af` on `ci`'s daemon. On a shared daemon that could delete a
+  container job's image while the job was running. A separate user also gets its own cgroup cap.
+- **What it costs:** a separate image store and actions cache, so the runner starts cold, and
+  `node:22-bookworm` is pulled once more.
+
+**Setup (operator; needs root).** Each step names its expected output; stop at the first mismatch.
+
+1. **User, linger, sub-IDs.**
+   ```bash
+   $ sudo useradd -m -s /bin/bash ci-containers && sudo loginctl enable-linger ci-containers
+   $ sudo chmod 0750 /home/ci-containers
+   $ grep -E '^(ci|prod|belay-ci|belay-host-ci|ci-containers):' /etc/subuid /etc/subgid
+   ```
+   One `ci-containers` line in each file, overlapping no other range (on 2026-12-05:
+   `427680:65536`). It does not join the `kvm` group.
+2. **Rootless daemon** (Phase 5), from `sudo machinectl shell ci-containers@`:
+   ```bash
+   ci-containers$ echo $XDG_RUNTIME_DIR            # /run/user/<uid>
+   ci-containers$ dockerd-rootless-setuptool.sh install
+   ci-containers$ mkdir -p ~/.config/docker && cat > ~/.config/docker/daemon.json <<'EOF'
+   {
+     "live-restore": true,
+     "log-driver": "json-file",
+     "log-opts": { "max-size": "10m", "max-file": "3" }
+   }
+   EOF
+   ci-containers$ systemctl --user enable docker && systemctl --user restart docker
+   ci-containers$ echo "export DOCKER_HOST=unix:///run/user/$(id -u)/docker.sock" >> ~/.bashrc
+   ci-containers$ export DOCKER_HOST=unix:///run/user/$(id -u)/docker.sock
+   ci-containers$ docker info | grep -iE 'rootless|Live Restore|Docker Root Dir'
+   ```
+   No `insecure-registries`: container jobs pull from Docker Hub and push nothing to the forge.
+3. **Can a job container reach the forge?** Test on a **user-defined network**, as the runner creates
+   one per job:
+   ```bash
+   ci-containers$ docker network create dnstest && \
+     docker run --rm --network dnstest node:22-bookworm getent hosts <forge host>; \
+     docker network rm dnstest
+   ```
+   It prints the forge's `100.x` address.
+   > **Trap — a plain `docker run` fails this test under every CI user, `ci` included.** On the
+   > default bridge the container's resolver is the LAN router (the host's `/etc/resolv.conf` is the
+   > `127.0.0.53` stub, which a rootless container cannot reach), and the router does not know tailnet
+   > names: `getaddrinfo ENOTFOUND`. On a user-defined network Docker's embedded DNS (`127.0.0.11`)
+   > answers, and it resolves the name. Measured 2026-12-05. Do not "fix" this with a `dns` entry in
+   > `daemon.json`: the jobs never needed one. If one ever does, `--dns 100.100.100.100` (MagicDNS)
+   > also works.
+4. **cgroup cap** (Phase 12). Sized on a 16-core, 57 GB host next to `ci`'s 10 cores and 24/30 GB;
+   MemoryHigh 8G rather than 6G so that linking `mc-service` is not throttled:
+   ```bash
+   $ U=$(id -u ci-containers)
+   $ sudo systemctl set-property "user-$U.slice" CPUQuota=400% MemoryHigh=8G MemoryMax=10G CPUWeight=50 IOWeight=50
+   $ systemctl show "user-$U.slice" -p CPUQuotaPerSecUSec -p MemoryHigh -p MemoryMax -p CPUWeight
+   ```
+   Expect `4s`, `8589934592`, `10737418240`, `50`.
+5. **Create the runner** in the **mcm repository** (Settings → Actions → Runners → Create new
+   runner, not Site Administration), named `ci-mcm-containers`. Keep the screen with the UUID and the
+   40-character secret open until step 6 is done.
+6. **Binary, config, secret.**
+   ```bash
+   $ sudo install -d -o ci-containers -g ci-containers -m 0750 /home/ci-containers/runner
+   $ sudo install -o ci-containers -g ci-containers -m 0755 /home/ci/runner/forgejo-runner /home/ci-containers/runner/
+   $ sudo install -o ci-containers -g ci-containers -m 0644 /home/ci/runner/config.yaml   /home/ci-containers/runner/
+   ```
+   `config.yaml` keeps `capacity: 1`; its cache server uses a random port (`port: 0`), so the two
+   runners do not clash. Write the secret from `sudo machinectl shell ci-containers@`, each line a
+   separate paste so the secret is never echoed:
+   ```bash
+   ci-containers$ install -m 600 /dev/null ~/runner/runner-token
+   ci-containers$ stty -echo; cat > ~/runner/runner-token; stty echo      # paste, Enter, Ctrl-D
+   ci-containers$ t=$(cat ~/runner/runner-token); printf '%s' "$t" > ~/runner/runner-token; unset t; wc -c < ~/runner/runner-token
+   ```
+   Expect `40`.
+7. **The user unit,** in the same shell (`UUID=` from the step 5 screen):
+   ```bash
+   ci-containers$ mkdir -p ~/.config/systemd/user && cat > ~/.config/systemd/user/forgejo-runner.service <<EOF
+   [Unit]
+   Description=Forgejo Actions runner (MCM container jobs)
+   Wants=docker.service
+   After=docker.service
+
+   [Service]
+   Environment=DOCKER_HOST=unix:///run/user/$(id -u)/docker.sock
+   WorkingDirectory=/home/ci-containers/runner
+   ExecStart=/home/ci-containers/runner/forgejo-runner daemon --config /home/ci-containers/runner/config.yaml --url http://<forge host>:3000/ --uuid $UUID --token-url file:///home/ci-containers/runner/runner-token --label ubuntu-latest:docker://node:22-bookworm
+   Restart=always
+   RestartSec=5
+
+   [Install]
+   WantedBy=default.target
+   EOF
+   ci-containers$ grep -c kvm ~/.config/systemd/user/forgejo-runner.service     # 0, or stop
+   ci-containers$ systemctl --user daemon-reload && systemctl --user enable --now forgejo-runner
+   ci-containers$ journalctl --user -u forgejo-runner --no-pager | grep 'declared successfully'
+   ```
+   The repository's runner list then shows both runners, `ci-mcm-containers` with `ubuntu-latest`
+   only. The `Missing env file ".env" is ignored` warning is expected.
+
+**Verify it takes jobs** (as root, after the next PR or main push):
+
+```bash
+$ sudo journalctl _UID=$(id -u ci-containers) --since <start> -o cat | tail -20
+```
+
+**Result on 2026-12-05:** the runner was declared at 17:12:38Z (forge runner id 5, `v12.12.0`).
+Its first container jobs: not yet observed when this section was written.
+
+**Rollback.** As `ci-containers`, `systemctl --user disable --now forgejo-runner`, then delete
+`ci-mcm-containers` from the repository's runner list. `ci-mcm` was never changed, so nothing else
+needs restoring. To remove the rest: `sudo loginctl disable-linger ci-containers && sudo userdel -r
+ci-containers`.
+
+**Still to measure:** the Friday window of 2026-12-11 against item #925's thresholds, with
+`node scripts/ci-status.mjs queue --from <Fri>T06:00:00Z --to <Fri>T16:00:00Z` (item #1197).
 
 ---
 
@@ -1419,7 +1554,7 @@ Beyond Phases 2–5. Status as of the 2026-07-05 hardening pass:
 - ✅ **CrowdSec's goal, met at the edge.** CrowdSec (modern fail2ban with shared blocklists) would need a reverse proxy's access log to auto-ban scanners on the public hostnames; with no reverse proxy (direct edge-TLS, 10.C skipped) there's no access log to parse, so protection lives where the traffic actually enters: Cloudflare free **Managed Ruleset** (auto-on), **Bot Fight Mode**, and one per-IP **rate-limit rule** (URI-Path `*`, ~300 req/10s → block 1 min; note the free plan's rate-limit builder can't match the Hostname field). Plus **Keycloak realm brute-force detection** for credential-stuffing on the IdP itself.
 - ✅ **Image hygiene.** Pin images by digest; **Trivy** scans images in CI (an un-allowlisted fixable CRITICAL blocks the push); **Renovate** (Forgejo-compatible) keeps base images patched — `.forgejo/workflows/renovate.yml` + `renovate.json`, authenticating with a least-privilege `renovate` PAT as `RENOVATE_TOKEN` (Phase 17, [renovate.md](renovate.md)).
 - ✅ **NTP** confirmed (systemd-timesyncd; chrony optional). Keep the clock tight — JWT `exp`/`nbf` validation breaks on clock skew.
-- ✅ **Performance isolation** via host cgroup caps on the CI user slice: `systemctl set-property user-<ci-uid>.slice CPUQuota=1000% MemoryHigh=24G MemoryMax=30G CPUWeight=50 IOWeight=50`, and `user-<prod-uid>.slice CPUWeight=200 IOWeight=200` so prod wins under contention — a runaway build (especially the KVM Android emulator) can't starve prod. (Rootless daemons isolate *security*; cgroup limits isolate *performance*.)
+- ✅ **Performance isolation** via host cgroup caps on the CI user slice: `systemctl set-property user-<ci-uid>.slice CPUQuota=1000% MemoryHigh=24G MemoryMax=30G CPUWeight=50 IOWeight=50`, and `user-<ci-containers-uid>.slice CPUQuota=400% MemoryHigh=8G MemoryMax=10G CPUWeight=50 IOWeight=50` (the container-job runner, §7.6), and `user-<prod-uid>.slice CPUWeight=200 IOWeight=200` so prod wins under contention — a runaway build (especially the KVM Android emulator) can't starve prod. (Rootless daemons isolate *security*; cgroup limits isolate *performance*.)
 - ✅ **UPS + NUT** — Phase 14.
 - **Secrets in Komodo Variables, not Vault.** Prod secrets are masked **Komodo Variables** (`[[NAME]]` in `infrastructure-as-code/komodo/stacks.toml`), materialized into each stack's gitignored `.env.prod` at deploy — the sanctioned mechanism per [ADR-0001](../decisions/ADR-0001-prod-secrets-management.md); the `prod-vault` stack stays deployed **dormant** and agent-layer-scoped only. CI secrets live in Forgejo Actions secrets. No clear-text secret reaches git — EVER (features 021/022/023): tracked-compose credentials are fail-fast `${VAR:?}` refs (no inline literal, no `:-literal` default), real dev values minted by `node scripts/gen-dev-secrets.mjs` into gitignored `stacks/*.env`, and the rule extends to scripts/tests/docs (read env, skip-if-unset). Two jobs of `.forgejo/workflows/guardrails.yml` enforce it on every push/PR: `naming` (`check-no-inline-secrets.mjs`) and `secret-scan` (`secret-scan.mjs`, whole tree) — ported from the GitHub-era `naming-gate.yml` / `secret-scan.yml`.
 - ⚠️ **Deferred (accepted risk) — docker-socket-proxy.** Komodo (and anything mounting `docker.sock`) effectively has root over that daemon; a **docker-socket-proxy** (Tecnativa) allowing only the API calls it needs would narrow that. Deferred because Komodo is tailnet-only + registration-disabled, and Periphery needs broad write access anyway. Never mount the prod socket into an internet-exposed container.

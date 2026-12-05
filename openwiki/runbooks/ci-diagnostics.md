@@ -3,10 +3,10 @@ type: Runbook
 title: CI self-serve diagnostics
 description: How scripts/ci-status.mjs answers "is this commit mergeable" and "why did it fail" from a curated in-repo digest because the forge exposes no log, artifact or per-run-jobs endpoint and refuses actions/upload-artifact v4 or later — the four entry points and exit codes 0-4 including the item 823 exit 4 for a mergeable commit whose dispatched deploy failed, the derived check states and the skip-cause annotation model, exit 3 as runner starvation rather than failure, the advisory-versus-required divergence and the pipe-throws-the-exit-code trap, the dispatched-deploy resolver that reads runs because the deploy posts no commit status, the required app-ci / app-image-scan job that scans the six app images on the PR through the deploy gate's own scanner (spec 084 US3) with its exit 10 scanner-error versus exit 11 blocking-finding split, the one pinned Trivy installer all three scanning workflows share, and the labelled container holds that stop another run's prune deleting the scan tags, the event-versus-trigger_event split (including which run posted a check) and the measured quirks of GET /actions/runs including a queued run's epoch started, the bundle-named-after-the-job rule, the live-fetched required-check set, the read/write token split and the degraded fallback when the write token is empty, the container-registry credential trap where docker manifest inspect answers no such manifest when the CLI is unauthenticated, the AGit detached-head rule, the merge-verification traps, the item 879 branch reaper that deletes a merged branch heading no open PR on every push to main, on a daily 02:30 UTC cron and on dispatch, and the spec 084 US5 registry-retention posture — what the registry keeps, why children are kept by reference rather than by age, the two keys that gate a delete, and the generic packages that prune themselves at publish time.
 resource: docs/runbooks/ci-diagnostics.md
-resource-sha256: 35447c3a05e3004904868068cd92b7f38f19720b2c34aed32cdbdd5a45b2c9ba
+resource-sha256: 16827644fae1011b2302950846a15a1add9465c70b92ed7963fa0fdc51a4ae54
 tags: [ci, forgejo, diagnostics, deploy, tooling, runbook]
 generated: { by: "openwiki/0.7.1", at: "2026-11-07T19:55:04.696Z" }
-timestamp: 2026-11-30T22:47:41.696Z
+timestamp: 2026-12-05T17:19:18.114Z
 ---
 
 # CI self-serve diagnostics
@@ -37,8 +37,8 @@ Two facts decide almost every reading:
 
 - **Exit `0` means mergeable, `1` a required context genuinely failed, `2` bad arguments/auth, `3` still
   waiting when `watch` timed out, `4` (`watch` only) mergeable but the dispatched deploy FAILED.** The `3`
-  is load-bearing — it is deliberately *not* a failure, because there is one runner and a saturated queue
-  is the normal state of this repository. `4` is no verdict's code, so it cannot be misread as either of
+  is load-bearing — it is deliberately *not* a failure, because there is one host-job slot and a saturated
+  queue is the normal state of this repository. `4` is no verdict's code, so it cannot be misread as either of
   the other two; see the item 823 bullet below.
 - **`watch` answers a different question from its exit code.** It waits for advisory contexts too
   (`app-ci / trigger-cd` is the only place a declined or failed deploy is visible), while the exit code is
@@ -479,7 +479,7 @@ covers is the other end of `app-image-scan`: what the registry is allowed to **f
   the sha", which is right only by list order.
 
 - **Exit code `3` (still waiting when `watch` timed out) is deliberately distinct from exit `1` (a
-  required context failed).** There is a single CI runner in this homelab, so a saturated queue is
+  required context failed).** One runner takes every host job in this homelab, so a saturated queue is
   expected and must never be conflated with an actual build failure. An advisory context still
   running at the timeout does **not** change the exit code either: `exit 0 ⟺ mergeable` is
   load-bearing for a `ci-status … && merge` wrapper, so the verdict's own code stands and the
@@ -501,7 +501,9 @@ covers is the other end of `app-image-scan`: what the registry is allowed to **f
   by default. The general form of this trap — that `cmd | tail` reports `tail`'s status for any tool —
   is enumerated in [E2E testing](./e2e-testing.md) § instrument traps.
 - **Exit `3` twice running is usually SERIALIZATION, not a dead runner.** A merge commit fires
-  `app-e2e` on `main`, and with capacity 1 that run takes the runner ahead of every open PR. Measured
+  `app-e2e` on `main`, and with one host-job slot (`ci-mcm`, the only `kvm` runner) that run takes it
+  ahead of every open PR's host jobs. Container jobs have had a second runner since 2026-12-05 (item
+  #1197). Measured
   2026-09-06: PR #370's `app-e2e` waited on `main`'s post-merge run from PR #369, then PR #372's
   waited on `main`'s from PR #370. Distinguish the two: a `running` row for your own branch means
   wait; recent rows for *other* branches with nothing for yours means starvation. Use
@@ -535,7 +537,7 @@ covers is the other end of `app-image-scan`: what the registry is allowed to **f
   ```
 
   A context whose newest entry is `pending` is still coming. Compare its timestamp with the others: an
-  hour behind a green board on this capacity-1 runner is normal serialization, not a dead job.
+  hour behind a green board is normal serialization behind the one host-job slot, not a dead job.
 
 - **A bundle is named after the JOB, which is not always the tail of the context (item 563).**
   Bundles are versioned `<runId>--<jobName>`, and two shapes of context reach a commit here, nesting
