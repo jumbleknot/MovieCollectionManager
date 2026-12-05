@@ -3,10 +3,10 @@ type: Runbook
 title: Homelab server setup (CI/CD + production host)
 description: The phase-ordered from-scratch bring-up runbook for the single physical homelab host running two segregated rootless Docker daemons (CI and prod), Forgejo as source-of-truth forge with its own OCI and generic package registries and a registry-retention job whose weekly run only reports while deleting needs a committed apply mode plus an apply dispatch, a RustFS-backed Nx remote cache whose feature-080 store cutovers are complete and whose temporary migration tooling has since been deleted, a config-as-code nightly host backup whose post-spec-084 restore format the 2026-10-31 restore drill proved, and Komodo for CD to production — summarized phase by phase (0 through 17 plus the quick-reference appendix), with the load-bearing gotchas and the two risks the hardening phase consciously defers.
 resource: docs/runbooks/Server-Setup-Runbook.md
-resource-sha256: b8a6c779b1c35f9b5073c9040f8bf116193765cc4f9eeb15c59bac5014865399
+resource-sha256: 47bbca4d75afbebad678a71657127d72cf0847c4242cfd6a320d36d352bb3cdc
 tags: [infrastructure, homelab, rootless-docker, forgejo, registry, komodo, rustfs, backups, runbook]
 generated: { by: "openwiki/0.7.1", at: "2026-11-07T15:45:38.591Z" }
-timestamp: 2026-11-28T13:26:37.995Z
+timestamp: 2026-12-05T17:36:37.997Z
 ---
 
 # Homelab server setup (CI/CD + production host)
@@ -111,6 +111,20 @@ stacks are deployed), so a partial rebuild cannot skip ahead. The phases, in ord
   runner became the repo-scoped `ci-mcm`, and the check reported ISOLATED (6/6). Separate daemons do **not** separate ports, because each user's rootlesskit binds the host.
   So BELAY, which publishes none today, has **19100–19199** reserved, beside MCM prod's 19000–19099 and
   MCM CI's fixed ports.
+- **7.6 — A second MCM runner for container jobs** (item #1197, live 2026-12-05). Item #925 measured
+  Friday queues over both thresholds, with every container job waiting behind a ~35-minute `app-e2e`
+  on the one slot. Host jobs cannot run two at a time (fixed compose projects, container names and
+  ports, `--network host`), so the new runner, `ci-mcm-containers`, carries only
+  `ubuntu-latest:docker://node:22-bookworm` and never takes a `kvm` job. `ci-mcm` is unchanged and
+  still takes container jobs when idle. The runner runs as its own Unix user, `ci-containers`, with its
+  own rootless daemon, because `app-e2e`, `app-image-scan` and `cd-deploy` run `docker image prune -af`
+  on `ci`'s daemon. Its cgroup cap is 4 cores and 8/10 GB beside `ci`'s 10 cores and 24/30 GB. The
+  runbook holds the procedure with expected outputs, the rollback (stop the unit, delete the runner;
+  `ci-mcm` needs nothing restored) and a measured trap: a plain `docker run` cannot resolve the
+  forge's tailnet name under any CI user, because the default bridge falls back to the LAN router,
+  while a job's own user-defined network resolves it through Docker's embedded DNS. So the
+  reachability check uses a user-defined network, and `daemon.json` gets no `dns` entry. On its first
+  PR (#1199) it ran `naming` and `sast`; `sast` peaked at 6 GB, close to the 8 GB MemoryHigh.
 - **8 — Self-hosted Nx remote cache, RustFS-backed (feature 080).** The open-source Rust
   `nx-cache-server` binary runs as a `prod`-user systemd-user service implementing Nx's built-in
   custom remote-cache-server API (Nx ≥ 20.8) — the first-party `@nx/s3-cache` / `@nx/shared-fs-cache`
