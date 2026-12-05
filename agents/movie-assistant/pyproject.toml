@@ -40,6 +40,12 @@ dev = [
 ]
 
 [tool.uv]
+# Supply-chain cooldown (item #1187): never lock a release uploaded in the last 3 days, matching
+# pnpm's minimumReleaseAge and renovate.json's (feature 034). uv records it in uv.lock as
+# exclude-newer-span, so lock refreshes (Renovate's included) honour it too. A security fix younger
+# than this goes in exclude-newer-package for that one package, never by removing the line.
+# renovate-workflow.guard.test.mjs fails if it is removed.
+exclude-newer = "3 days"
 # pillow is transitive only (nemoguardrails -> fastembed -> pillow) and never imported here:
 # src/ never imports nemoguardrails (only tests/unit/test_rails_config.py parses rails.co), so
 # fastembed and its image path never run in the gateway.

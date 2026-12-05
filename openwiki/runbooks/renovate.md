@@ -1,12 +1,12 @@
 ---
 type: Runbook
 title: Renovate dependency bot
-description: Operating the Renovate dependency bot — the security, lockfile-refresh, docker-base-image, docker-digest-pin and routine channels with their Friday-window versus nightly-cron cadences and the prPriority ranking (5/3/2/0, and -1 for the OpenWiki generator's lock refresh) that allocates the six in-window PR slots, the CVE sweep's Friday-and-Tuesday slots ordered strictly ahead of the window, the one-runner Friday cron ladder, the PR budget that binds before the schedule and blocks branch creation too, the dispatch-and-verify procedure with the renovate/mode status, the Dependency Dashboard tick reference, the version holds and approval gates (including the item 912 upload-artifact ceiling and the item 913 java-jdk regex hold), the pinned toolchains and the answered python re-lock question, the floating-tag cooldown treadmill, the silent failure modes (pinDigest collisions, timestamp-pending registries, unmatched files, rules with no extractor), the accepted residuals, and the two-place config validator that is deliberately not path-gated, and the version-pin guard that fails any pin no manager captures and no reasoned exclusion excuses.
+description: Operating the Renovate dependency bot — the security, lockfile-refresh, docker-base-image, docker-digest-pin and routine channels with their Friday-window versus 12-hourly security-cron cadences and the prPriority ranking (5/3/2/0, and -1 for the OpenWiki generator's lock refresh) that allocates the six in-window PR slots, the CVE sweep's Friday-and-Tuesday slots ordered strictly ahead of the window, the one-runner Friday cron ladder, the PR budget that binds before the schedule and blocks branch creation too, the dispatch-and-verify procedure with the renovate/mode status, the Dependency Dashboard tick reference, the version holds and approval gates (including the item 912 upload-artifact ceiling and the item 913 java-jdk regex hold), the pinned toolchains and the answered python re-lock question, the floating-tag cooldown treadmill, the uv lockfile cooldown (cargo an accepted residual), the silent failure modes (pinDigest collisions, timestamp-pending registries, unmatched files, rules with no extractor), the accepted residuals, and the two-place config validator that is deliberately not path-gated, and the version-pin guard that fails any pin no manager captures and no reasoned exclusion excuses.
 resource: docs/runbooks/renovate.md
-resource-sha256: 77382765d4c8af7c0a584b8d332011d5d730bdd5d660b36d80902277d75d4d99
+resource-sha256: bfc76eda79b12e3597a1335785ed6582ddebf04aeaff2a76df5f2fa82ab2a965
 tags: [renovate, ci, dependencies, runbook]
 generated: { by: "openwiki/0.7.1", at: "2026-11-07T19:55:04.696Z" }
-timestamp: 2026-12-04T11:28:41.062Z
+timestamp: 2026-12-05T02:37:10.262Z
 ---
 
 # Renovate dependency bot
@@ -21,7 +21,7 @@ procedures, measured evidence, and code citations behind every claim below.
 
 | channel | trigger | cadence / rank |
 | --- | --- | --- |
-| **security** — `vulnerabilityAlerts` + OSV | nightly cron `0 3 * * *` | schedule-exempt, unbudgeted |
+| **security** — `vulnerabilityAlerts` + OSV | 12-hourly cron `0 3,15 * * *`, 12 h wait | schedule-exempt, unbudgeted |
 | **lockfile refresh** — `lockFileMaintenance` (pnpm, cargo-deps, python-deps; the OpenWiki generator's at -1) | the window run | Friday, `prPriority: 5` |
 | **docker base images** | the window run | Friday, `prPriority: 3` |
 | **docker digest pins** — `pinDigest` + `digest` updates | the window run | Friday, `prPriority: 2` |
@@ -33,7 +33,7 @@ never a merge.
 ```mermaid
 flowchart TD
     A[Friday window run starts] --> B{Is it security-class work}
-    B -- yes --> C[Schedule-exempt and unbudgeted, lands on the nightly cron]
+    B -- yes --> C[Schedule-exempt and unbudgeted, lands on the 12-hourly security cron]
     B -- no --> D["Sorted by prPriority — lockfile 5, base images 3, digest pins 2, routine 0"]
     D --> E{Is the hourly PR budget still unspent}
     E -- no --> F[No branch and no PR, nothing left behind to resume later]
@@ -47,11 +47,15 @@ branch exists.
 
 ## Scheduling and budget gotchas
 
-- **The nightly cron is NOT the Friday window.** `.forgejo/workflows/renovate.yml` runs `0 3 * * *`
-  (nightly, outside `renovate.json`'s permitted window — schedule-exempt security work only) and
+- **The security cron is NOT the Friday window.** `.forgejo/workflows/renovate.yml` runs `0 3,15 * * *`
+  (every 12 h, outside `renovate.json`'s permitted window — schedule-exempt security work only; with
+  `vulnerabilityAlerts.minimumReleaseAge: 12 hours` a fix reaches a PR within ~24 h, item #1129 — it was
+  nightly + 1 day, ~48 h, until 2026-12-05; 12 h rather than 6 h because item #925 measured the one runner
+  over its queue thresholds on Fridays, follow-up item #1197; any security hour must stay outside the
+  routine window under both DST offsets, which `0 */6 * * *` does not, and the guard asserts it) and
   `0 7 * * 5` (Friday 07:00 UTC, inside the `* 2-4 * * 5` window that covers both the EDT and EST
   offsets). Outside the window Renovate returns `not-scheduled` before branch creation, so "it will
-  sort itself out tonight" is false for routine work — force it instead (see below).
+  sort itself out on the next run" is false for routine work — force it instead (see below).
 - **The CVE sweep's Friday run fires three hours BEFORE the window, on purpose (item #487).**
   `infra-image-scan.yml`'s sweep fires at `0 4 * * 5`; the Renovate window opens at `0 7 * * 5`. If
   the two ran together, `main`'s CVE posture would be unknown until after the very PRs the sweep is
@@ -67,7 +71,7 @@ branch exists.
   the twice-weekly CVE sweep (`infra-image-scan.yml`, Friday plus Tuesday), 06:00
   `devcontainer-image` (a heavy build with a 60-minute timeout), 07:00 the Renovate window, 11:00
   `renovate-health`. That script **posts a public comment when run bare**, on any host (the Windows host too since PR #1029), so run it locally with `--dry-run`. The reaper's daily 02:30 slot is deliberate: it
-  is ahead of the nightly 03:00 and the Friday window, so a merged `renovate/*` branch is gone
+  is ahead of the 03:00 security run and the Friday window, so a merged `renovate/*` branch is gone
   *before* Renovate decides whether to reuse it. A second image build used to sit at 05:00 —
   `minio-image.yml`, for the from-source MinIO build — but feature 080 retired that build for the
   upstream `rustfs/rustfs` object store and deleted the workflow, so 05:00 is now free. The
@@ -497,6 +501,16 @@ None of these produce a red build or a searchable error. They produce absence, a
   13:41Z picked the fix up. So check the fix's publish time (`npm view <pkg> time`) before forcing a
   refresh, and **confirm the resolution in the regenerated lockfile** — a refresh that merely ran is not
   proof it resolved the fix.
+- **uv now holds the same 3-day cutoff; cargo does not (item #1187).** Until 2026-12-05 only pnpm
+  (`minimumReleaseAge: 4320`) enforced it at resolution: the 2026-12-04 refreshes locked 29 Python
+  releases (one ~3 h old) and 14 crates younger than 3 days. Each uv project's `[tool.uv]` now sets
+  `exclude-newer = "3 days"`, recorded in `uv.lock` as `exclude-newer-span = "P3D"`, so every `uv lock` —
+  Renovate's too, which runs the same pinned uv — honours it, and `uv lock --check` stays stable over time.
+  Adding it moved 18 locked packages back one release (pip-audit clean). The guard finds every committed
+  `uv.lock` via git and fails on a missing, shorter or un-relocked setting. A uv security fix younger than
+  the cutoff gets a per-package `exclude-newer-package` exception with the advisory named — never delete
+  the setting; the 12 h security wait being shorter than 3 days means such a PR can fail its `uv lock`
+  until then. Cargo has no publish-time filter and is an accepted residual (below).
 - **A group rule governs UPDATES, not lockfile re-resolution — so lockstep packages are pinned
   EXACTLY.** `lockFileMaintenance` re-resolves every manifest **range** and no `groupName` applies to
   it, so a ranged member of a lockstep pair moves alone on a refresh and the group rule never sees it.
@@ -641,6 +655,12 @@ prints every pin with its manager or reason, on green runs too.
 
 Each of these was *seen* and *decided* rather than overlooked, so the next reader does not rediscover it
 as a suspected defect:
+
+- **`Cargo.lock` refreshes are not held to the 3-day cooldown (item #1187).** Stable cargo has no
+  publish-time filter; exact-pinning every transitive would freeze security fixes too, and replaying
+  refreshes 3 days late discards the gate-greening channel. What remains: Renovate's `minimumReleaseAge`
+  on proposed crates, crates.io yanks, `cargo-audit` in `sast`, and reading a refresh PR's crate list
+  for anything only hours old. Revisit if cargo gains such a filter.
 
 - **`engines.node` is a FLOOR, not a pin, and it stays one.** Every pin runs 24.x; the floor states
   compatibility, not reality. `check-toolchain-consistency.mjs` checks *satisfaction*, deliberately.

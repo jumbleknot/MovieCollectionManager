@@ -18,19 +18,25 @@ single CI runner.
 
 | channel | trigger | schedule |
 | --- | --- | --- |
-| **security** — `vulnerabilityAlerts` + OSV | nightly cron `0 3 * * *` | schedule-**exempt**, unbudgeted |
+| **security** — `vulnerabilityAlerts` + OSV | 12-hourly cron `0 3,15 * * *`, 12 h wait | schedule-**exempt**, unbudgeted |
 | **lockfile refresh** — `lockFileMaintenance` | the window run | Friday, ranked ahead of routine work (`prPriority: 5`) |
 | **docker base images** | the window run | Friday, ranked ahead of the other routine channels (`prPriority: 3`) |
 | **routine** — the other grouped package rules | the window run | Friday only, `prPriority` 0 |
 
 **Nothing auto-merges.** Every group carries `automerge: false`. A tick gets you a PR, never a merge.
 
-### The window is Friday, and the nightly cron is NOT it
+### The window is Friday, and the security cron is NOT it
 
 `.forgejo/workflows/renovate.yml` has two crons doing different jobs:
 
-- `0 3 * * *` — nightly, **outside** `renovate.json`'s permitted window, deliberately. Only
-  schedule-exempt work (security PRs) lands here.
+- `0 3,15 * * *` — every 12 h, **outside** `renovate.json`'s permitted window, deliberately. Only
+  schedule-exempt work (security PRs) lands here. With `vulnerabilityAlerts.minimumReleaseAge: 12 hours`, a fix
+  reaches a PR within ~24 h. Until 2026-12-05 this was nightly with a 1-day wait, up to ~48 h (item #1129). It runs
+  every 12 h, not every 6 h, because item #925 measured the capacity-1 slot over its queue thresholds on Fridays
+  (follow-up: item #1197). An extra run costs ~2 min of the slot and opens no extra PRs, only earlier ones. Any new hour
+  must stay outside the routine window under **both** DST offsets (06:00–08:59 UTC in EDT, 07:00–09:59 in EST),
+  or that run does routine work ahead of the CVE sweep below: `0 */6 * * *` and `0 3,9,15,21 * * *` both fail
+  this, and `0 5,11,17,23 * * *` passes. `renovate-workflow.guard.test.mjs` asserts it.
 - `0 7 * * 5` — Friday 07:00 UTC = 03:00 EDT / 02:00 EST, **inside** the `* 2-4 * * 5` window.
 
 > **The CVE sweep runs at 04:00 UTC on Fridays, three hours BEFORE this window, on purpose (item #487).** It also runs
@@ -43,7 +49,7 @@ single CI runner.
 > fixed and DST cannot narrow it. Do not "tidy the crons together" — a guard test asserts the
 > ordering.
 
-> ⚠️ **Routine branch work does not happen on the nightly run.** Outside the window Renovate returns
+> ⚠️ **Routine branch work does not happen on the security runs.** Outside the window Renovate returns
 > `not-scheduled` *before* branch creation. This has been got wrong repeatedly, including by readers of
 > this repository's own notes: "it will sort itself out tonight" is false for anything except a
 > security PR or an explicit dashboard request. If you want routine work now, you must force it (§3).
@@ -613,6 +619,27 @@ change. The tell is the breadth: when `okf` and `sast` fail together, suspect th
 `pnpm-workspace.yaml`'s `minimumReleaseAgeExclude` — that list is for security-floor exceptions, and
 using it here spends a security mechanism on impatience.
 
+**The same control on the other two lockfile ecosystems (item #1187).** pnpm's `minimumReleaseAge: 4320`
+(in `pnpm-workspace.yaml` and `tools/openwiki-generator/pnpm-workspace.yaml`) is enforced when pnpm resolves.
+Nothing covered uv or cargo until 2026-12-05. The 2026-12-04 refreshes locked 29 Python releases (PR #1182,
+among them `cryptography` 51.0.1, about 3 h old) and 14 crates (PR #1180) that were younger than 3 days.
+
+- **uv: covered.** Each uv project's `[tool.uv]` sets `exclude-newer = "3 days"`, a relative duration that
+  uv records in `uv.lock` as `exclude-newer-span = "P3D"`. Every `uv lock` honours it: a developer's, and
+  Renovate's, which runs the same pinned uv from `setup-uv` (`binarySource: global`). `uv lock --check`
+  stays stable as time passes, so `--locked`/`--frozen` installs are unaffected. Adding the setting
+  re-resolved the four locks and moved 18 packages back to their previous release. That is the control
+  working, and pip-audit was clean on the result. `renovate-workflow.guard.test.mjs` finds every committed
+  `uv.lock` through git and fails if its project lacks the setting, uses less than 3 days, or the lock
+  was not regenerated.
+- **A uv security fix younger than 3 days** is the same case as pnpm's `minimumReleaseAgeExclude`: name
+  that one package in `[tool.uv] exclude-newer-package` (e.g. `{ cryptography = false }`) with a comment
+  that gives the advisory. Never delete `exclude-newer`. Remove the exception once the release has aged.
+  The 12-hour `vulnerabilityAlerts` wait (item #1129) is shorter than this cooldown. So a Python security
+  PR for a very new release can fail its `uv lock` artifact step until the release is 3 days old, or
+  until it gets this exception.
+- **cargo: an accepted residual**, recorded in §7.
+
 > **DECIDED 2026-08-28 (item #271): this is ACCEPTED, not mitigated.** It is infrequent, it fails
 > loudly and safely — a red gate, never a silent bad merge — and with this runbook it is a two-minute
 > diagnosis. Mitigations were considered and rejected as costing more than the friction: shifting the
@@ -1056,6 +1083,16 @@ The audit's *actionable* findings are items **#307** (floating/rotting merge-gat
 Rust, semgrep, cargo-audit, uv), **#308** (the #297 class in app Dockerfiles), and **#309**
 (`renovate-config-validator` runs nowhere in CI). **All three are now closed** — see §5 (the
 pinDigest collision #308 turned up), §8 and §9.
+
+- **`Cargo.lock` refreshes are not held to the 3-day cooldown (item #1187).** Stable cargo has no
+  publish-time filter: nothing like uv's `exclude-newer` or pnpm's `minimumReleaseAge`. PR #1180
+  (2026-12-04) locked 14 crates younger than 3 days, `rustls` 0.23.48 at about 12 h among them. The
+  available substitutes were judged worse than the gap. Pinning every transitive with `=` freezes
+  security fixes as well. Replaying the lock refresh by hand 3 days later throws away the channel that
+  keeps the gates green (§1). What remains: Renovate's `minimumReleaseAge` still gates every crate it
+  *proposes*. crates.io yanks a compromised release, and `cargo-audit` in `sast` fails a lock that
+  holds an advisory. A refresh PR is reviewed before merge, so read its crate list for anything only
+  hours old. Revisit if cargo gains a publish-time filter.
 
 Two residuals were *added* by #307 and are recorded here rather than left to be rediscovered:
 
