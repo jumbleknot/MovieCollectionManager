@@ -19,6 +19,7 @@ import {
   DEPLOYABLE_PATHS,
   changedPathsTouchDeploy,
   decide,
+  decideSettled,
   diffPaths,
   effectiveTip,
   guardrailsChecks,
@@ -123,9 +124,9 @@ test('guardrails that never reported at all is a hard failure, not a silent pass
 });
 
 test('guardrails still in flight on the tip declines loudly rather than deploying', () => {
-  // guardrails is the fast workflow and has long since settled by the time app-e2e finishes, so
-  // `pending` here means something anomalous. Deploying on an unfinished gate is the one outcome
-  // worse than not deploying.
+  // ONE observation. Deploying on an unfinished gate is the one outcome worse than not deploying, so
+  // a single in-flight reading stays fatal here. Waiting for it to settle is decideSettled's job
+  // (item #1204, below): guardrails is no longer reliably finished when trigger-cd runs.
   const inFlight = [
     ...greenGuardrails.slice(1),
     { context: 'guardrails / secret-scan (push)', status: 'pending', description: '', created_at: '2026-08-22T01:05:00Z' },
@@ -275,4 +276,99 @@ test('an unreachable diff base yields null rather than throwing', () => {
   // `decide` turns into a dispatch. An exception here would fail the job and skip the deploy, which
   // is the direction item #230 exists to eliminate.
   assert.equal(diffPaths('0000000000000000000000000000000000000000', 'HEAD'), null);
+});
+
+// ── Item #1204: wait for guardrails to settle instead of failing on the first reading ─────────────
+//
+// Measured 2026-12-06: the merge of PR #1203 (`9fd02f0f`) changed cd-deploy.yml, app-e2e and dast
+// were path-gated out, so app-ci reached trigger-cd within minutes, while `guardrails / sast` was
+// still `waiting` on the second runner. One reading, `guardrails-inconclusive`, fatal: no deploy.
+// sast passed minutes later.
+
+const pendingSast = [
+  ...greenGuardrails.filter((c) => !c.context.includes('sast')),
+  { context: 'guardrails / sast (push)', status: 'pending', description: '', created_at: '2026-08-22T01:05:00Z' },
+];
+const failedSast = [
+  ...greenGuardrails.filter((c) => !c.context.includes('sast')),
+  { context: 'guardrails / sast (push)', status: 'failure', description: 'Failing after 2m', created_at: '2026-08-22T01:06:00Z' },
+];
+
+/** A fake clock and an observe() that replays one input per call (the last one repeats). */
+function harness(observations) {
+  let t = 0;
+  let i = 0;
+  const sleeps = [];
+  return {
+    sleeps,
+    observe: async () => observations[Math.min(i++, observations.length - 1)],
+    sleep: async (ms) => { sleeps.push(ms); t += ms; },
+    now: () => t,
+    get observed() { return i; },
+  };
+}
+const at = (guardrails, effectiveTipSha = CFG_SHA) => ({
+  sha: CFG_SHA,
+  effectiveTipSha,
+  guardrails: guardrailsChecks(guardrails),
+  deployableChanged: true,
+});
+
+test('(1204) sast still waiting, then passed: the gate waits and dispatches', async () => {
+  const h = harness([at(pendingSast), at(pendingSast), at(greenGuardrails)]);
+  const d = await decideSettled({ ...h, maxWaitMs: 600_000, pollMs: 30_000 });
+  assert.equal(d.outcome, 'dispatch');
+  assert.equal(d.dispatch, true);
+  assert.deepEqual(h.sleeps, [30_000, 30_000]);
+});
+
+test('(1204) settled on the first reading: no wait at all', async () => {
+  const h = harness([at(greenGuardrails)]);
+  const d = await decideSettled({ ...h, maxWaitMs: 600_000, pollMs: 30_000 });
+  assert.equal(d.outcome, 'dispatch');
+  assert.equal(h.sleeps.length, 0);
+});
+
+test('(1204) still unsettled at the bound: fatal, and the reason says it waited', async () => {
+  const h = harness([at(pendingSast)]);
+  const d = await decideSettled({ ...h, maxWaitMs: 90_000, pollMs: 30_000 });
+  assert.equal(d.outcome, 'guardrails-inconclusive');
+  assert.equal(d.fatal, true);
+  assert.equal(d.dispatch, false);
+  assert.match(d.reason, /after waiting 90 s/);
+  assert.equal(h.now(), 90_000, 'the wait never overruns its bound');
+});
+
+test('(1204) a failure that lands during the wait stops it at once', async () => {
+  const h = harness([at(pendingSast), at(failedSast), at(greenGuardrails)]);
+  const d = await decideSettled({ ...h, maxWaitMs: 600_000, pollMs: 30_000 });
+  assert.equal(d.outcome, 'guardrails-failed');
+  assert.equal(h.observed, 2);
+});
+
+test('(1204) a newer tip that appears during the wait takes the deploy', async () => {
+  const h = harness([at(pendingSast), at(pendingSast, APP_SHA)]);
+  const d = await decideSettled({ ...h, maxWaitMs: 600_000, pollMs: 30_000 });
+  assert.equal(d.outcome, 'superseded');
+  assert.equal(d.fatal, false);
+});
+
+test('(1204) guardrails not reported yet, then green: waits rather than failing', async () => {
+  const h = harness([at([]), at(greenGuardrails)]);
+  const d = await decideSettled({ ...h, maxWaitMs: 600_000, pollMs: 30_000 });
+  assert.equal(d.outcome, 'dispatch');
+});
+
+test("(1204) the gate step's wrapper ceiling outlasts the gate's own wait", async () => {
+  // If the ceiling fired first, a starved guardrails run would end as a bare `timeout` (exit 124)
+  // instead of the gate's "still unsettled after waiting" decision and its published status.
+  const { readFileSync } = await import('node:fs');
+  const { parse } = await import('yaml');
+  const { SETTLE_MAX_WAIT_MS } = await import('../cd-dispatch-gate.mjs');
+  const wf = parse(readFileSync(new URL('../../.forgejo/workflows/app-ci.yml', import.meta.url), 'utf8'));
+  const gate = wf.jobs['trigger-cd'].steps.find((s) => s.id === 'gate');
+  assert.match(gate.run, /ci-log-step\.sh trigger-cd-gate node scripts\/cd-dispatch-gate\.mjs/);
+  const ceiling = Number(gate.env?.CI_STEP_TIMEOUT_SECONDS);
+  assert.ok(Number.isInteger(ceiling), 'the gate step needs CI_STEP_TIMEOUT_SECONDS');
+  assert.ok(ceiling * 1000 >= SETTLE_MAX_WAIT_MS + 60_000, `ceiling ${ceiling}s vs wait ${SETTLE_MAX_WAIT_MS / 1000}s`);
 });

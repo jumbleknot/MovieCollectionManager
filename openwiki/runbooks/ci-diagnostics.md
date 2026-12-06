@@ -3,10 +3,10 @@ type: Runbook
 title: CI self-serve diagnostics
 description: How scripts/ci-status.mjs answers "is this commit mergeable" and "why did it fail" from a curated in-repo digest because the forge exposes no log, artifact or per-run-jobs endpoint and refuses actions/upload-artifact v4 or later — the four entry points and exit codes 0-4 including the item 823 exit 4 for a mergeable commit whose dispatched deploy failed, the derived check states and the skip-cause annotation model, exit 3 as runner starvation rather than failure, the advisory-versus-required divergence and the pipe-throws-the-exit-code trap, the dispatched-deploy resolver that reads runs because the deploy posts no commit status, the required app-ci / app-image-scan job that scans the six app images on the PR through the deploy gate's own scanner (spec 084 US3) with its exit 10 scanner-error versus exit 11 blocking-finding split, the one pinned Trivy installer all three scanning workflows share, and the labelled container holds that stop another run's prune deleting the scan tags, the event-versus-trigger_event split (including which run posted a check) and the measured quirks of GET /actions/runs including a queued run's epoch started, the bundle-named-after-the-job rule, the live-fetched required-check set, the read/write token split and the degraded fallback when the write token is empty, the container-registry credential trap where docker manifest inspect answers no such manifest when the CLI is unauthenticated, the AGit detached-head rule, the merge-verification traps, the item 879 branch reaper that deletes a merged branch heading no open PR on every push to main, on a daily 02:30 UTC cron and on dispatch, and the spec 084 US5 registry-retention posture — what the registry keeps, why children are kept by reference rather than by age, the two keys that gate a delete, and the generic packages that prune themselves at publish time.
 resource: docs/runbooks/ci-diagnostics.md
-resource-sha256: 16827644fae1011b2302950846a15a1add9465c70b92ed7963fa0fdc51a4ae54
+resource-sha256: 30876858932aab77f01c134eefa783b8cb914bddcc73dffefca93a2ddf846add
 tags: [ci, forgejo, diagnostics, deploy, tooling, runbook]
 generated: { by: "openwiki/0.7.1", at: "2026-11-07T19:55:04.696Z" }
-timestamp: 2026-12-05T17:19:18.114Z
+timestamp: 2026-12-06T21:51:46.661Z
 ---
 
 # CI self-serve diagnostics
@@ -363,6 +363,14 @@ covers is the other end of `app-image-scan`: what the registry is allowed to **f
   tip …` and `nothing deployable changed since the last deploy` are `success` (correct non-deploys);
   a guardrails failure, an unfinished run, or no guardrails at all are `failure` and also red the
   job. **Read this status before concluding a deploy was lost.**
+  **An unfinished or unreported guardrails run is waited for, up to 20 minutes** (item #1204).
+  `trigger-cd` needs only app-ci's jobs, so a path-gated app-ci reaches the gate within minutes, and
+  with two MCM runners guardrails runs beside it: on 2026-12-06 the #1203 merge was refused on one
+  reading (`guardrails / sast (push)=waiting`) and sast passed minutes later. `decideSettled()` polls
+  every 30 s, re-reading the tip each time so `superseded` still wins, and a failure ends the wait at
+  once; only a run still unfinished at the bound is `failure`, with the time waited in the reason. The
+  gate step's wrapper ceiling (1500 s) is pinned above that bound. Recovery from a refusal: once
+  guardrails is green, dispatch `cd-deploy` with `deploy=true` by hand.
   **The semantics are "the tip decides", not "tolerate cancelled".** The gate compares against the
   *effective* tip — the newest commit on `main` that will actually run a workflow — and that
   deliberately skips `[skip ci]` commits, because cd-deploy's own promotion commit is pushed with the
