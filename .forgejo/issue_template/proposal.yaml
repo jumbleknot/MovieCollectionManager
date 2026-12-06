@@ -10,7 +10,8 @@ body:
       value: |
         Filed by a human or by Claude Desktop's proposal-intake session — the sections below are the same
         either way. A proposal says WHAT and WHY, never HOW: no tech stack, libraries or file paths.
-        Draft = `status/proposal-draft`. Ready = `status/needs-spec`. Closed when `specs/NNN-*/` exists.
+        Draft = `status/proposal-draft`. Ready = `status/needs-spec`.
+        Closed when its `[Full Feature]` pull request merges.
   - type: input
     id: feature-name
     attributes:
