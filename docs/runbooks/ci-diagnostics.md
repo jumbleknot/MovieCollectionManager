@@ -277,6 +277,19 @@ states its decision on the commit: `superseded — <sha> is the tip …` and `no
 since the last deploy` are `success` (correct non-deploys); a guardrails failure, an unfinished
 guardrails run, or no guardrails at all are `failure` and also red the job.
 
+**The gate waits for guardrails to finish, for up to 20 minutes (item #1204).** `trigger-cd` needs
+only app-ci's own jobs, and guardrails is a separate workflow. When app-e2e and dast are path-gated
+out, app-ci reaches the gate within minutes, and with two MCM runners guardrails runs beside it. On
+2026-12-06 the merge of #1203 (`9fd02f0f`, a `cd-deploy.yml` change) was refused on one reading,
+`guardrails-inconclusive: … guardrails / sast (push)=waiting`, and sast passed minutes later. So an
+unfinished or not-yet-reported guardrails run is now polled every 30 s, re-reading the tip each time
+(a newer commit that lands meanwhile still turns the answer into `superseded`), and a failure ends
+the wait at once. Only a guardrails run still unfinished after 20 minutes fails, with `… still
+unsettled after waiting 1200 s` in the reason. The wait holds a container slot; if the other slot is
+busy with a long host job, sast can be starved past the bound. **Recovery** is the same either way:
+once guardrails is green on the tip, dispatch the deploy by hand,
+`node scripts/forge-pr.mjs dispatch cd-deploy.yml --ref main --input deploy=true`.
+
 **The superseded trap is the dangerous one.** On a real cancelled commit, **13 of 16 contexts read
 `status: "failure"`** for a commit that was never broken. The tell: *every job dies together on a
 change that could not have affected them all.* It is detected two independent ways — the status

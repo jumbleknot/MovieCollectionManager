@@ -2507,7 +2507,11 @@ jobs:
       # `cd-dispatch / trigger-cd` commit status so a decision NOT to deploy is visible.
       - name: Decide whether to dispatch cd-deploy
         id: gate
+        # Item #1204: the gate now waits up to 20 min for guardrails to settle (SETTLE_MAX_WAIT_MS in
+        # cd-dispatch-gate.mjs). This job sets no timeout-minutes, so the wrapper's ceiling is the
+        # backstop: 25 min, above the gate's own bound, so the gate's message is what a timeout reports.
         env:
+          CI_STEP_TIMEOUT_SECONDS: '1500'
           GH_TOKEN: ${{ secrets.CD_PUSH_TOKEN }}
           GH_API_URL: ${{ github.api_url }}
           GH_REPO: ${{ github.repository }}

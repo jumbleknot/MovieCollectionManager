@@ -204,6 +204,59 @@ export function decide({ sha, effectiveTipSha, guardrails, deployableChanged }) 
   };
 }
 
+/**
+ * The outcomes that mean "guardrails has not finished yet", not "guardrails said no" (item #1204).
+ *
+ * `trigger-cd` needs only app-ci's own jobs, and guardrails is a separate workflow. When app-e2e and
+ * dast are path-gated out, app-ci reaches trigger-cd within minutes, and since the second MCM runner
+ * (item #1197) guardrails runs beside it rather than ahead of it. Measured 2026-12-06 on `9fd02f0f`:
+ * `guardrails / sast (push)=waiting`, one reading, fatal, no deploy; sast passed minutes later.
+ * `guardrails-missing` is the same race one step earlier: the run has not posted its statuses yet.
+ */
+export const UNSETTLED_OUTCOMES = new Set(['guardrails-inconclusive', 'guardrails-missing']);
+
+/** How long the gate waits for guardrails to settle, and how often it looks. */
+export const SETTLE_MAX_WAIT_MS = 20 * 60 * 1000;
+export const SETTLE_POLL_MS = 30 * 1000;
+
+/**
+ * decide(), repeated until guardrails settles or the bound runs out (item #1204).
+ *
+ * `observe()` must re-read everything decide() needs, the branch tip included, on every call. That
+ * is what keeps "the tip decides" true across the wait: a newer commit that lands meanwhile turns the
+ * answer into `superseded`, and that commit's own trigger-cd carries the deploy.
+ *
+ * Every outcome except the two in UNSETTLED_OUTCOMES returns at once, a failure included. At the
+ * bound, the unsettled outcome is returned unchanged in kind (still fatal: an unfinished gate is never
+ * a pass), with how long it waited added to the reason.
+ *
+ * @param {{observe: () => Promise<object>, sleep: (ms: number) => Promise<void>, now: () => number,
+ *          maxWaitMs?: number, pollMs?: number, log?: (line: string) => void}} io
+ */
+export async function decideSettled({
+  observe,
+  sleep,
+  now,
+  maxWaitMs = SETTLE_MAX_WAIT_MS,
+  pollMs = SETTLE_POLL_MS,
+  log = () => {},
+}) {
+  const started = now();
+  for (;;) {
+    const decision = decide(await observe());
+    if (!UNSETTLED_OUTCOMES.has(decision.outcome)) return decision;
+    const waited = now() - started;
+    if (waited >= maxWaitMs) {
+      return {
+        ...decision,
+        reason: `${decision.reason} — still unsettled after waiting ${Math.round(waited / 1000)} s`,
+      };
+    }
+    log(`[cd-dispatch-gate] waiting for guardrails (${Math.round(waited / 1000)} s so far): ${decision.reason}`);
+    await sleep(Math.min(pollMs, maxWaitMs - waited));
+  }
+}
+
 /** `success` for the outcomes that are correct non-deploys; `failure` for the ones a human must see. */
 export function statusStateFor(decision) {
   return decision.fatal ? 'failure' : 'success';
@@ -254,27 +307,37 @@ async function main() {
   const branch = env.GH_BRANCH ?? 'main';
   const repo = env.GH_REPO;
 
-  const commitsRaw = await forgeGet(
-    `/repos/${repo}/commits?sha=${encodeURIComponent(branch)}&page=1&limit=30&stat=false&verification=false&files=false`,
-  );
-  const commits = commitsRaw.map((c) => ({ sha: c.sha, message: c.commit?.message ?? '' }));
-
-  const [statuses, runsRaw] = await Promise.all([
-    forgeGet(`/repos/${repo}/commits/${sha}/statuses?page=1&limit=100`),
-    forgeGet(`/repos/${repo}/actions/runs?${buildRunsQuery({ sha })}`).catch(() => ({})),
-  ]);
-  const runs = Array.isArray(runsRaw) ? runsRaw : (runsRaw?.workflow_runs ?? []);
-
   // `commits` (the branch listing) answers "is anything NEWER than me"; the local log answers
   // "when was the last deploy in MY history". They are different questions and different ranges.
+  // The local answer cannot change during the wait, so it is computed once; the forge's can, so
+  // observe() re-reads it on every pass (item #1204).
   const deploy = lastDeploy(gitLogCommits(sha));
   const changed = deploy ? diffPaths(deploy.commit, sha) : null;
+  const deployableChanged = changed === null ? null : changedPathsTouchDeploy(changed);
 
-  const decision = decide({
-    sha,
-    effectiveTipSha: effectiveTip(commits),
-    guardrails: guardrailsChecks(statuses, { runs, event: 'push' }),
-    deployableChanged: changed === null ? null : changedPathsTouchDeploy(changed),
+  const observe = async () => {
+    const commitsRaw = await forgeGet(
+      `/repos/${repo}/commits?sha=${encodeURIComponent(branch)}&page=1&limit=30&stat=false&verification=false&files=false`,
+    );
+    const commits = commitsRaw.map((c) => ({ sha: c.sha, message: c.commit?.message ?? '' }));
+    const [statuses, runsRaw] = await Promise.all([
+      forgeGet(`/repos/${repo}/commits/${sha}/statuses?page=1&limit=100`),
+      forgeGet(`/repos/${repo}/actions/runs?${buildRunsQuery({ sha })}`).catch(() => ({})),
+    ]);
+    const runs = Array.isArray(runsRaw) ? runsRaw : (runsRaw?.workflow_runs ?? []);
+    return {
+      sha,
+      effectiveTipSha: effectiveTip(commits),
+      guardrails: guardrailsChecks(statuses, { runs, event: 'push' }),
+      deployableChanged,
+    };
+  };
+
+  const decision = await decideSettled({
+    observe,
+    sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+    now: () => Date.now(),
+    log: (l) => console.log(redactForPublication(l)),
   });
 
   const line = `[cd-dispatch-gate] ${decision.outcome}: ${decision.reason}`;
