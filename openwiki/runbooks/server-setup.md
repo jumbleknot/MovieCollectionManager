@@ -3,10 +3,10 @@ type: Runbook
 title: Homelab server setup (CI/CD + production host)
 description: The phase-ordered from-scratch bring-up runbook for the single physical homelab host running two segregated rootless Docker daemons (CI and prod), Forgejo as source-of-truth forge with its own OCI and generic package registries and a registry-retention job whose weekly run only reports while deleting needs a committed apply mode plus an apply dispatch, a RustFS-backed Nx remote cache whose feature-080 store cutovers are complete and whose temporary migration tooling has since been deleted, a config-as-code nightly host backup whose post-spec-084 restore format the 2026-10-31 restore drill proved, and Komodo for CD to production — summarized phase by phase (0 through 17 plus the quick-reference appendix), with the load-bearing gotchas and the two risks the hardening phase consciously defers.
 resource: docs/runbooks/Server-Setup-Runbook.md
-resource-sha256: 47bbca4d75afbebad678a71657127d72cf0847c4242cfd6a320d36d352bb3cdc
+resource-sha256: 92b01364610b11c2a44ecaa35304b565685b25400cde5c29b45747561c3617ce
 tags: [infrastructure, homelab, rootless-docker, forgejo, registry, komodo, rustfs, backups, runbook]
 generated: { by: "openwiki/0.7.1", at: "2026-11-07T15:45:38.591Z" }
-timestamp: 2026-12-05T17:36:37.997Z
+timestamp: 2026-12-06T20:50:36.947Z
 ---
 
 # Homelab server setup (CI/CD + production host)
@@ -115,16 +115,24 @@ stacks are deployed), so a partial rebuild cannot skip ahead. The phases, in ord
   Friday queues over both thresholds, with every container job waiting behind a ~35-minute `app-e2e`
   on the one slot. Host jobs cannot run two at a time (fixed compose projects, container names and
   ports, `--network host`), so the new runner, `ci-mcm-containers`, carries only
-  `ubuntu-latest:docker://node:22-bookworm` and never takes a `kvm` job. `ci-mcm` is unchanged and
-  still takes container jobs when idle. The runner runs as its own Unix user, `ci-containers`, with its
+  `ubuntu-latest:docker://node:22-bookworm` and never takes a `kvm` job. `ci-mcm` still takes
+  container jobs when idle. The runner runs as its own Unix user, `ci-containers`, with its
   own rootless daemon, because `app-e2e`, `app-image-scan` and `cd-deploy` run `docker image prune -af`
   on `ci`'s daemon. Its cgroup cap is 4 cores and 8/10 GB beside `ci`'s 10 cores and 24/30 GB. The
   runbook holds the procedure with expected outputs, the rollback (stop the unit, delete the runner;
-  `ci-mcm` needs nothing restored) and a measured trap: a plain `docker run` cannot resolve the
+  `ci-mcm`'s extra label is harmless and stays) and a measured trap: a plain `docker run` cannot resolve the
   forge's tailnet name under any CI user, because the default bridge falls back to the LAN router,
   while a job's own user-defined network resolves it through Docker's embedded DNS. So the
   reachability check uses a user-defined network, and `daemon.json` gets no `dns` entry. On its first
   PR (#1199) it ran `naming` and `sast`; `sast` peaked at 6 GB, close to the 8 GB MemoryHigh.
+  **A container job that needs more than 8 GB runs on `runs-on: ci-mcm`** (item #933, 2026-12-06), a
+  label only `ci-mcm` carries (`ci-mcm:docker://node:22-bookworm`, on `ci`'s 24/30 GB slice).
+  `cd-deploy`'s `prod-apk` hung twice on `ci-containers` to its 60-minute job kill with no digest: in a
+  deploy, `build-deploy` holds `ci-mcm`, so the APK build took the free 8 GB slot. It peaked at 8.69 GB,
+  and above MemoryHigh the kernel throttles rather than kills (43 million `high` events in
+  `memory.events`, `oom 0`). The throttle covers the whole user slice, so the runner's dockerd stalled
+  too (`context deadline exceeded`), and no bound inside the job could act. The runbook has the
+  host-side check and the paste steps to add the label, which must go on before any workflow uses it.
 - **8 — Self-hosted Nx remote cache, RustFS-backed (feature 080).** The open-source Rust
   `nx-cache-server` binary runs as a `prod`-user systemd-user service implementing Nx's built-in
   custom remote-cache-server API (Nx ≥ 20.8) — the first-party `@nx/s3-cache` / `@nx/shared-fs-cache`

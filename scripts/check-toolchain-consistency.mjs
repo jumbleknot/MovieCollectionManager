@@ -686,6 +686,7 @@ export function findNodeMajorDrift(root = REPO_ROOT, nodePins = null) {
  */
 export const RUNNER_IMPLICIT_NODE = {
   'ubuntu-latest': 'the runner container image node:22-bookworm',
+  'ci-mcm': 'the runner container image node:22-bookworm (ci-mcm only)',
   kvm: "the CI host's own Node (kvm:host)",
 };
 

@@ -62,16 +62,17 @@ test('the heap is written BEFORE the build runs', () => {
 
 test('the build step is bounded by ci-log-step.sh, below the job, so the failure digest still runs', () => {
   // Item #933, reopened by cd-deploy run 9203 (2026-12-06). The bound used to be the STEP's own
-  // `timeout-minutes: 40`, and this forge's runner did not enforce it: the step hung for ~64 min, the
-  // JOB's 60-min timeout killed it, and `Publish failure digest` never ran — the exact outcome the
-  // bound existed to prevent. The bound that works here is the wrapper's (`timeout` inside
-  // ci-log-step.sh, item #326), so that is what this pins.
+  // `timeout-minutes: 40`. On runs 9203 and 9218 the step hung past it to the JOB's 60-min kill, and
+  // `Publish failure digest` never ran. Those hangs were the memory throttle pinned by the next test,
+  // which also stalled the runner's own Docker daemon, so neither bound could act there. The bound
+  // this repository has proven is the wrapper's (`timeout` inside ci-log-step.sh, item #326), so that
+  // is what this pins, for a hang inside the build itself.
   const step = buildStep();
   assert.match(step.run, /scripts\/ci-log-step\.sh prod-apk-build /, 'the build must run inside ci-log-step.sh');
   assert.equal(
     step['timeout-minutes'],
     undefined,
-    'a step-level timeout-minutes is not enforced by this runner (run 9203): bound the step with CI_STEP_TIMEOUT_SECONDS',
+    'bound the step with CI_STEP_TIMEOUT_SECONDS (ci-log-step.sh), not a step-level timeout-minutes (item #933)',
   );
   // No calibrated row may take precedence over the backstop with a different (possibly unbounded) value.
   const ceilings = readFileSync(resolve(REPO_ROOT, 'scripts/ci-step-ceilings.tsv'), 'utf8');
@@ -87,6 +88,18 @@ test('the build step is bounded by ci-log-step.sh, below the job, so the failure
   const digest = (job.steps ?? []).find((s) => s.name === 'Publish failure digest');
   assert.ok(digest, 'prod-apk lost its Publish failure digest step');
   assert.match(String(digest.if ?? ''), /always\(\)/);
+});
+
+test('prod-apk runs on ci-mcm, never on the 8 GB ci-mcm-containers runner', () => {
+  // Item #933, root cause of runs 9203 and 9218 (2026-12-06). Since 2026-12-05 a second runner,
+  // ci-mcm-containers (user ci-containers, uid 1005), takes `ubuntu-latest` jobs too, and its user
+  // slice is capped at MemoryHigh=8G (Server-Setup §7.6). This release build peaked at 8.69 GB there:
+  // the slice logged 43,237,022 `high` throttle events and no OOM, so the build crawled instead of
+  // failing, and the throttle stalled that user's rootless dockerd as well (the runner's Docker API
+  // calls ended in `context deadline exceeded`). `ci-mcm-containers` takes a job only while ci-mcm is
+  // busy, which in a deploy is exactly when `build-deploy` holds it. `ci-mcm` alone carries the
+  // `ci-mcm` label (its slice is 24/30 GB), so the build waits for it instead.
+  assert.equal(job?.['runs-on'], 'ci-mcm', `prod-apk runs-on is ${JSON.stringify(job?.['runs-on'])}`);
 });
 
 // ─── Feature 087 (FR-019, US4 scenario 5) — the PR-time release build gets the same heap ───────────────

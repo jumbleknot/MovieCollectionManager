@@ -760,7 +760,7 @@ After=docker.service
 [Service]
 Environment=DOCKER_HOST=unix:///run/user/1001/docker.sock
 WorkingDirectory=/home/ci/runner
-ExecStart=/home/ci/runner/forgejo-runner daemon --url http://server.tailnet.ts.net:3000/ --uuid <UUID_FROM_UI> --token-url file:///home/ci/runner/runner-token --label ubuntu-latest:docker://node:22-bookworm --label kvm:host
+ExecStart=/home/ci/runner/forgejo-runner daemon --url http://server.tailnet.ts.net:3000/ --uuid <UUID_FROM_UI> --token-url file:///home/ci/runner/runner-token --label ubuntu-latest:docker://node:22-bookworm --label ci-mcm:docker://node:22-bookworm --label kvm:host
 Restart=always
 RestartSec=5
 
@@ -1071,7 +1071,7 @@ use fixed compose project names, container names and published ports (the table 
 
 | Runner | Unix user | Labels | Capacity | Daemon |
 |---|---|---|---|---|
-| `ci-mcm` (unchanged) | `ci` | `ubuntu-latest:docker://node:22-bookworm`, `kvm:host` | 1 | `ci`'s |
+| `ci-mcm` | `ci` | `ubuntu-latest:docker://node:22-bookworm`, `ci-mcm:docker://node:22-bookworm` (added 2026-12-06, see below), `kvm:host` | 1 | `ci`'s |
 | `ci-mcm-containers` (new, scoped to `mcm`) | `ci-containers` | `ubuntu-latest:docker://node:22-bookworm` | 1 | `ci-containers`'s own |
 
 - **It never takes a host job,** because it has no `kvm` label. A container job goes to whichever of
@@ -1192,9 +1192,41 @@ first PR after it (#1199) put two container jobs in flight at once for the first
 ran on `ci-containers`. `sast` took 2 min 23 s and peaked at **6 GB** of memory, so MemoryHigh 8G
 is not loose; raise it before adding work to this runner.
 
+**A container job that needs more than 8 GB runs on `runs-on: ci-mcm` (item #933, 2026-12-06).**
+`cd-deploy`'s `prod-apk` hung twice on the day after this runner went live (runs 9203 and 9218), each
+time to its 60-minute job kill with no failure digest. Both times it had landed on `ci-containers`:
+in a deploy, `build-deploy` (a host job) holds `ci-mcm`, so the container job takes the free slot.
+The release Gradle build peaked at **8.69 GB** there. Above `MemoryHigh` the kernel throttles rather
+than kills, so the slice logged **43,237,022 `high` events and no OOM**, and the build crawled. The
+throttle covers the whole user slice, so `ci-containers`' rootless dockerd stalled too: the runner's
+own Docker API calls ended in `context deadline exceeded`, which is why no bound inside the job
+(the step's `timeout-minutes`, `ci-log-step.sh`'s `timeout`, the `always()` digest) could act.
+Read it from the host:
+
+```bash
+$ cat /sys/fs/cgroup/user.slice/user-$(id -u ci-containers).slice/memory.events   # `high` climbing, `oom 0`
+$ cat /sys/fs/cgroup/user.slice/user-$(id -u ci-containers).slice/memory.peak     # bytes
+```
+
+The fix is a label only `ci-mcm` carries, `ci-mcm:docker://node:22-bookworm`: the same image, on
+`ci`'s 24/30 GB slice. A job on it waits for `ci-mcm` rather than taking the 8 GB slot.
+`prod-apk-gradle-heap.guard.test.mjs` pins `prod-apk` to it. To add the label, as `ci`
+(`sudo machinectl shell ci@`), **while `ci-mcm` is idle** in the runner list, because a restart
+kills the job it is running:
+
+```bash
+ci$ sed -i '/^ExecStart=.*forgejo-runner daemon/{/--label ci-mcm:/!s|$| --label ci-mcm:docker://node:22-bookworm|}' ~/.config/systemd/user/forgejo-runner.service
+ci$ grep -c -- '--label ci-mcm:docker://node:22-bookworm' ~/.config/systemd/user/forgejo-runner.service   # 1
+ci$ systemctl --user daemon-reload && systemctl --user restart forgejo-runner
+ci$ journalctl --user -u forgejo-runner --since '-2 min' --no-pager | grep -E 'declared successfully|labels'
+```
+
+The runner list then shows `ci-mcm` with three labels. Add the label before any workflow uses it: a
+job whose `runs-on` no runner declares waits in the queue indefinitely.
+
 **Rollback.** As `ci-containers`, `systemctl --user disable --now forgejo-runner`, then delete
-`ci-mcm-containers` from the repository's runner list. `ci-mcm` was never changed, so nothing else
-needs restoring. To remove the rest: `sudo loginctl disable-linger ci-containers && sudo userdel -r
+`ci-mcm-containers` from the repository's runner list. `ci-mcm` keeps its extra `ci-mcm` label, which
+is harmless without the second runner, so nothing else needs restoring. To remove the rest: `sudo loginctl disable-linger ci-containers && sudo userdel -r
 ci-containers`.
 
 **Still to measure:** the Friday window of 2026-12-11 against item #925's thresholds, with

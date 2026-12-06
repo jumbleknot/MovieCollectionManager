@@ -369,7 +369,13 @@ jobs:
     # plain mint dispatch (deploy=false) so that stays fast. No job `needs` prod-apk, so skipping it
     # cascades to nothing.
     if: ${{ inputs.deploy == true || inputs.build_apk == true }}
-    runs-on: ubuntu-latest
+    # Item #933. NOT `ubuntu-latest`: since 2026-12-05 that label is also served by ci-mcm-containers,
+    # whose user slice is capped at MemoryHigh=8G (Server-Setup §7.6). This release build peaked at
+    # 8.69 GB there and was throttled, not killed: 43 million `high` events, no OOM, and that user's
+    # rootless dockerd stalled with it, so the job hung to its 60-min kill with no digest (runs 9203,
+    # 9218). `ci-mcm` is a label only the ci-mcm runner carries (ci's slice: 24/30 GB), so in a deploy
+    # this job waits for `build-deploy` to free that runner, as it did before the second runner.
+    runs-on: ci-mcm
     timeout-minutes: 60
     env:
       EXPO_PUBLIC_BFF_NATIVE_URL: https://mcm.${{ vars.BASE_DOMAIN }}
@@ -534,8 +540,10 @@ jobs:
         # Item #933. A STEP ceiling below the job's 60: a hang here runs the job out, and a job killed
         # by `timeout-minutes` never reaches `Publish failure digest` (runs 6766 and 9203 left no
         # bundle). The ceiling is ci-log-step.sh's (`timeout` around the command), NOT a step-level
-        # `timeout-minutes`: this step had `timeout-minutes: 40`, and on cd-deploy run 9203 the runner
-        # let it hang ~64 min to the job kill. 2160 s = max observed 713 s (runs 8921..9107) x 3,
+        # `timeout-minutes`: this step had `timeout-minutes: 40` and hung past it on runs 9203 and 9218.
+        # Those hangs were the memory throttle described at `runs-on:` above, which stalled the runner's
+        # Docker daemon, so no bound inside the job could act; this one is for a hang in the build
+        # itself. 2160 s = max observed 713 s (runs 8921..9107) x 3,
         # rounded up to a minute, the ci-step-ceilings.tsv rule; the build starts ~2 min into the job,
         # so a hang ends near minute 38 and the digest has ~20 min. prod-apk-gradle-heap.guard pins it.
         env:
