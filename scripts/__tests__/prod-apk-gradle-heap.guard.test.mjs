@@ -1,4 +1,4 @@
-// Item #933 — the `prod-apk` release build's Gradle heap and its step timeout, pinned.
+// Item #933 — the `prod-apk` release build's Gradle heap and its step ceiling, pinned.
 //
 // cd-deploy run 6766 OOMed in :app:compressReleaseAssets at the Expo template's -Xmx2048m (the host
 // had 40 GB free), Gradle never exited, and the job sat to its 60-min `timeout-minutes` — which kills
@@ -60,15 +60,30 @@ test('the heap is written BEFORE the build runs', () => {
   assert.ok(heapAt >= 0 && heapAt < run.indexOf('mcm-app:build-apk'));
 });
 
-test('the build step times out before the job does, so the failure digest still runs', () => {
+test('the build step is bounded by ci-log-step.sh, below the job, so the failure digest still runs', () => {
+  // Item #933, reopened by cd-deploy run 9203 (2026-12-06). The bound used to be the STEP's own
+  // `timeout-minutes: 40`, and this forge's runner did not enforce it: the step hung for ~64 min, the
+  // JOB's 60-min timeout killed it, and `Publish failure digest` never ran — the exact outcome the
+  // bound existed to prevent. The bound that works here is the wrapper's (`timeout` inside
+  // ci-log-step.sh, item #326), so that is what this pins.
   const step = buildStep();
-  assert.equal(typeof step['timeout-minutes'], 'number', 'build step needs its own timeout-minutes');
-  assert.equal(typeof job['timeout-minutes'], 'number');
-  // At least 10 minutes of headroom for upload/digest steps after a step timeout.
-  assert.ok(
-    step['timeout-minutes'] <= job['timeout-minutes'] - 10,
-    `step ${step['timeout-minutes']} vs job ${job['timeout-minutes']}`,
+  assert.match(step.run, /scripts\/ci-log-step\.sh prod-apk-build /, 'the build must run inside ci-log-step.sh');
+  assert.equal(
+    step['timeout-minutes'],
+    undefined,
+    'a step-level timeout-minutes is not enforced by this runner (run 9203): bound the step with CI_STEP_TIMEOUT_SECONDS',
   );
+  // No calibrated row may take precedence over the backstop with a different (possibly unbounded) value.
+  const ceilings = readFileSync(resolve(REPO_ROOT, 'scripts/ci-step-ceilings.tsv'), 'utf8');
+  assert.ok(
+    !ceilings.split('\n').some((l) => l.split('\t')[0] === 'prod-apk-build'),
+    'prod-apk-build has a row in ci-step-ceilings.tsv; this test pins the backstop instead',
+  );
+  const seconds = Number(step.env?.CI_STEP_TIMEOUT_SECONDS);
+  assert.ok(Number.isInteger(seconds) && seconds > 0, `CI_STEP_TIMEOUT_SECONDS must be a positive integer, got: ${step.env?.CI_STEP_TIMEOUT_SECONDS}`);
+  assert.equal(typeof job['timeout-minutes'], 'number');
+  // At least 10 minutes of headroom for the steps before the build and the digest after it.
+  assert.ok(seconds <= (job['timeout-minutes'] - 10) * 60, `step ceiling ${seconds}s vs job ${job['timeout-minutes']} min`);
   const digest = (job.steps ?? []).find((s) => s.name === 'Publish failure digest');
   assert.ok(digest, 'prod-apk lost its Publish failure digest step');
   assert.match(String(digest.if ?? ''), /always\(\)/);

@@ -531,13 +531,16 @@ jobs:
       - name: Install dependencies
         run: bash scripts/ci-log-step.sh prod-apk-install-dependencies pnpm install --frozen-lockfile
       - name: Build release APK (public BFF host baked)
-        # Item #933. A STEP timeout below the job's 60: a hang here used to run the job out, and a job
-        # killed by `timeout-minutes` never reaches `Publish failure digest` (run 6766 left no bundle).
-        # A green build takes ~15 min of the job's ~18, so 40 is generous and still leaves the digest
-        # step its time.
-        timeout-minutes: 40
+        # Item #933. A STEP ceiling below the job's 60: a hang here runs the job out, and a job killed
+        # by `timeout-minutes` never reaches `Publish failure digest` (runs 6766 and 9203 left no
+        # bundle). The ceiling is ci-log-step.sh's (`timeout` around the command), NOT a step-level
+        # `timeout-minutes`: this step had `timeout-minutes: 40`, and on cd-deploy run 9203 the runner
+        # let it hang ~64 min to the job kill. 2160 s = max observed 713 s (runs 8921..9107) x 3,
+        # rounded up to a minute, the ci-step-ceilings.tsv rule; the build starts ~2 min into the job,
+        # so a hang ends near minute 38 and the digest has ~20 min. prod-apk-gradle-heap.guard pins it.
         env:
           APK_VARIANT: release
+          CI_STEP_TIMEOUT_SECONDS: '2160'
         # The guard is INSIDE the wrapper (item #177 variant 4). It used to sit above it, so an unset
         # BASE_DOMAIN failed the step with the `::error::` annotation in the job log only — no capture
         # and no `_failed-step` marker, leaving the digest to report "_not reported_" for the one
