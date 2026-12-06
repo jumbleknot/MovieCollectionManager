@@ -1,8 +1,9 @@
 # Source of the shared pdlc files
 
 MCM shares these files with BELAY (`jumbleknot/belay` on this forge). They are copied unchanged from BELAY at commit
-`c39bcba` (pdlc 0.2.11, BELAY feature 023; MCM feature 111). Of the nine shared files, only `proposal-stage.mjs` and
-`proposal-test-count.mjs` changed since `2c6082e2` (pdlc 0.2.10, MCM feature 110).
+`48a1c4b` (pdlc 0.2.12). Only `proposal.yaml` changed since `c39bcba` (pdlc 0.2.11, BELAY feature 023; MCM feature
+111): its close rule now reads "Closed when its `[Full Feature]` pull request merges". Of the nine shared files, only
+`proposal-stage.mjs` and `proposal-test-count.mjs` changed since `2c6082e2` (pdlc 0.2.10, MCM feature 110).
 
 **In this folder:**
 
@@ -12,8 +13,8 @@ MCM shares these files with BELAY (`jumbleknot/belay` on this forge). They are c
 | `proposal-labels.json` | `mcp-servers/pdlc/contract/proposal-labels.json` |
 | `library-files.json` | `mcp-servers/pdlc/contract/library-files.json` |
 
-`proposal.yaml` and `proposal-labels.json` were first copied at `cdaf325` (MCM feature 108). They are unchanged at
-`c39bcba`.
+`proposal.yaml` and `proposal-labels.json` were first copied at `cdaf325` (MCM feature 108). `proposal-labels.json`
+is unchanged at `48a1c4b`.
 
 **The nine files on `library-files.json`.** They are at the same paths in both repositories:
 
