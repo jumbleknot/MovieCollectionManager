@@ -331,7 +331,7 @@ Each project's `coverage` configuration wraps its tier command in `node <root>/s
 
 ### Tests for User Story 2 ⚠️
 
-- [ ] T043 [P] [US2] Extend `scripts/__tests__/coverage-gate.test.mjs` with floor cases. The policy fields come from data-model.md **Project** (`floor`, `floors.nonShell`, `floors.shell`) and **Coverage policy** (`raiseDueMargin`).
+- [X] T043 [P] [US2] Extend `scripts/__tests__/coverage-gate.test.mjs` with floor cases. The policy fields come from data-model.md **Project** (`floor`, `floors.nonShell`, `floors.shell`) and **Coverage policy** (`raiseDueMargin`).
   - at or above the floor passes (US2-AC1);
   - below fails with `FAIL <p> floor: gated X% < floor Y%` and the per-tier figures (US2-AC2, FR-015);
   - deleting covered code while staying at or above the floor passes (US2-AC3);
@@ -342,7 +342,8 @@ Each project's `coverage` configuration wraps its tier command in `node <root>/s
   - the 75% `aspiration` is shown as a reference column and never fails a project, even one at 10% (FR-026).
   - **Scenarios covered**: US2-AC1 to US2-AC5
   - **Verify RED**: `node --test --test-name-pattern "floor" scripts/__tests__/coverage-gate.test.mjs` → expected: ≥8 failing
-- [ ] T044 [P] [US2] Extend `scripts/__tests__/coverage-gate.test.mjs` with policy-change cases. They use a base policy file through `--base-policy-file` (a test seam) and data-model.md **Policy decision** (`project`, `field`, `from`, `to`, `reason`).
+  - **Result**: RED `# fail 14` over `floor|policy` (9 floor cases, including `--floors=report` never failing).
+- [X] T044 [P] [US2] Extend `scripts/__tests__/coverage-gate.test.mjs` with policy-change cases. They use a base policy file through `--base-policy-file` (a test seam) and data-model.md **Policy decision** (`project`, `field`, `from`, `to`, `reason`).
   - a floor lowered 90 → 88 with no entry fails `policy: floor of <p> lowered 90 → 88 with no decisions[] entry` (US2-AC7, FR-018);
   - the same change with a matching entry passes;
   - a tier status changed gated → informational with no entry fails (FR-004);
@@ -350,13 +351,16 @@ Each project's `coverage` configuration wraps its tier command in `node <root>/s
   - with no policy at the base (bootstrap), a floor below its FR-014 lower bound needs an `initial-floor` decision (FR-014).
   - **Scenarios covered**: US2-AC7, FR-004, FR-014, FR-018
   - **Verify RED**: `node --test --test-name-pattern "policy" scripts/__tests__/coverage-gate.test.mjs` → expected: ≥5 failing
+  - **Result**: RED within the same 14. The bootstrap case uses an absent `--base-policy-file` (main has no policy yet).
 
 ### Implementation for User Story 2
 
-- [ ] T045 [US2] Implement the floor gate and raise-due in `scripts/coverage-gate.mjs` (FR-010, FR-011, FR-015, FR-016, FR-019) (prerequisite: T043 verified RED).
+- [X] T045 [US2] Implement the floor gate and raise-due in `scripts/coverage-gate.mjs` (FR-010, FR-011, FR-015, FR-016, FR-019) (prerequisite: T043 verified RED).
   - **Verify GREEN**: `node --test --test-name-pattern "floor" scripts/__tests__/coverage-gate.test.mjs` → expected: `# fail 0`
-- [ ] T046 [US2] Implement the merge-base policy comparison in `scripts/lib/coverage/policy.mjs`: `git show <merge-base>:scripts/coverage-policy.json`, where absent means bootstrap (FR-004, FR-014, FR-018) (prerequisite: T044 verified RED).
+  - **Result**: GREEN. Floors judge every project whose gated tiers ALL reported, touched or not; an untouched project with a partial result (mc-service unit runs on every PR, integration only on Rust/app changes) prints `NOTE … floor not judged` rather than failing on a partial figure. The US1 test helper runs `--floors=report` (floors are not under test there and are null until T049).
+- [X] T046 [US2] Implement the merge-base policy comparison in `scripts/lib/coverage/policy.mjs`: `git show <merge-base>:scripts/coverage-policy.json`, where absent means bootstrap (FR-004, FR-014, FR-018) (prerequisite: T044 verified RED).
   - **Verify GREEN**: `node --test scripts/__tests__/coverage-gate.test.mjs scripts/__tests__/coverage-policy.test.mjs` → expected: `# fail 0`
+  - **Result**: GREEN `# pass 68` across the six coverage suites. `compareWithBase` + `policyAtMergeBase` in policy.mjs; `INITIAL_FLOOR_LOWER_BOUNDS` carries FR-012/FR-014's values (design-system's 76 < 89 is covered by its existing `initial-floor` decision).
 - [ ] T047 [P] [US2] Test and implement the policy guard `scripts/__tests__/coverage-policy.guard.test.mjs`, following [contracts/coverage-policy.md](contracts/coverage-policy.md) "Guards" 1–5:
   - roots are Nx project roots and matched by `changes.app` (FR-021);
   - each gated or informational tier has a producing `:coverage` step and an artifact upload in `app-ci.yml`, and each not-measured tier has none;

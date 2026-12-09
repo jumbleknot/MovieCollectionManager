@@ -15,14 +15,23 @@ import { parseArgs } from 'node:util';
 
 import { judgeChangedLines } from './lib/coverage/classify.mjs';
 import { changedLines, parseDiff } from './lib/coverage/diff.mjs';
-import { PolicyError, loadPolicy, projectFor } from './lib/coverage/policy.mjs';
-import { changedLinesLines, projectLine, reportOnly } from './lib/coverage/report.mjs';
+import {
+  PolicyError,
+  compareWithBase,
+  floorsOf,
+  hasShellFloor,
+  loadPolicy,
+  parsePolicy,
+  policyAtMergeBase,
+  projectFor,
+} from './lib/coverage/policy.mjs';
+import { changedLinesLines, floorLines, projectLine, reportOnly } from './lib/coverage/report.mjs';
 import { allFigures, loadResults } from './lib/coverage/results.mjs';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const USAGE =
   'usage: node scripts/coverage-gate.mjs --results <dir> --base <ref> [--head <ref>] [--policy <file>] ' +
-  '[--out <dir>] [--report-only] [--floors=enforce|report] [--diff-file <file>]';
+  '[--out <dir>] [--report-only] [--floors=enforce|report] [--diff-file <file>] [--base-policy-file <file>]';
 
 function usage(message) {
   console.error(`coverage-gate: ${message}\n${USAGE}`);
@@ -43,6 +52,8 @@ function parse(argv) {
         floors: { type: 'string', default: 'enforce' },
         // Test seam only: a saved `git diff --unified=0` instead of diffing --base…--head.
         'diff-file': { type: 'string' },
+        // Test seam only: the base policy from a file (absent file = bootstrap) instead of git show.
+        'base-policy-file': { type: 'string' },
       },
       strict: true,
       allowPositionals: false,
@@ -93,8 +104,45 @@ function main() {
 
   let failed = false;
   const out = [];
+
+  // Policy changes against the merge-base (FR-004, FR-014, FR-018) and decisions[] append-only.
+  let basePolicy;
+  try {
+    if (values['base-policy-file']) {
+      const f = values['base-policy-file'];
+      basePolicy = existsSync(f) ? parsePolicy(readFileSync(f, 'utf8'), f) : null;
+    } else {
+      basePolicy = policyAtMergeBase({ base: values.base, head: values.head, cwd: REPO_ROOT });
+    }
+  } catch (e) {
+    out.push(`FAIL policy: the policy at the merge-base does not load: ${e.message}`);
+    failed = true;
+  }
+  if (basePolicy !== undefined) {
+    for (const p of compareWithBase(basePolicy, pol)) {
+      out.push(`FAIL policy: ${p}`);
+      failed = true;
+    }
+  }
+
   for (const fig of figures) {
     out.push(projectLine(fig));
+    // Floors (US2): every project whose gated tiers ALL reported is judged, touched or not. An
+    // untouched project with a partial result (mc-service-checks runs its unit tier on every PR, the
+    // integration tier only on Rust changes) is not: its partial figure is not its gated figure.
+    const complete = fig.gated.lines > 0 && fig.problems.length === 0;
+    if (complete) {
+      const floors = floorLines(fig, floorsOf(pol, fig.name), {
+        shellSplit: hasShellFloor(pol, fig.name),
+        margin: pol.raiseDueMargin,
+        aspiration: pol.aspiration,
+        enforce: values.floors === 'enforce',
+      });
+      out.push(...floors.lines);
+      if (floors.failed) failed = true;
+    } else if (fig.gated.lines > 0 && !touched.has(fig.name)) {
+      out.push(`NOTE ${fig.name}: floor not judged — untouched, and its results are incomplete (${fig.problems.map((p) => p.text).join('; ')}).`);
+    }
     if (!touched.has(fig.name)) continue;
     // A touched project is judged only on complete, passing results (integrity; US3 extends this).
     for (const p of fig.problems) {

@@ -146,7 +146,8 @@ function movieMcp(root, { unit = [], integration = [] }) {
 function gate(root, changes, ...extra) {
   const diff = join(root, 'pr.diff');
   writeFileSync(diff, diffText(changes));
-  return run('--results', root, '--base', 'HEAD', '--diff-file', diff, ...extra);
+  // Floors are not under test here (they are null in the real policy until T049): report them only.
+  return run('--results', root, '--base', 'HEAD', '--diff-file', diff, '--floors=report', ...extra);
 }
 
 const tmp = () => {
@@ -262,4 +263,191 @@ test('changed lines: a changed in-scope file absent from every coverage result f
     r.stdout,
     /FAIL movie-mcp: changed file mcp-servers\/movie-mcp\/src\/new_tool\.py is not in any coverage result/,
   );
+});
+
+// ── US2: floors (T043) and policy changes (T044) ─────────────────────────────────────────────────
+//
+// A per-test policy derived from the real one, with the floors each case needs. No diff touches the
+// projects here unless stated, so only the floor gate (and integrity) can fail.
+
+import { readFileSync } from 'node:fs';
+
+const REAL_POLICY = JSON.parse(readFileSync(join(REPO_ROOT, 'scripts', 'coverage-policy.json'), 'utf8'));
+
+function policyFile(root, mutate, name = 'policy.json') {
+  const pol = structuredClone(REAL_POLICY);
+  mutate(pol);
+  const file = join(root, name);
+  writeFileSync(file, JSON.stringify(pol, null, 2));
+  return file;
+}
+
+/** The gate over results + policy, with an empty diff unless `changes` is given. */
+function judge(root, policy, { changes = {}, extra = [] } = {}) {
+  const diff = join(root, 'pr.diff');
+  writeFileSync(diff, diffText(changes));
+  return run('--results', root, '--base', 'HEAD', '--diff-file', diff, '--policy', policy, '--base-policy-file', policy, ...extra);
+}
+
+const floorAt = (project, value) => (pol) => {
+  pol.projects[project].floor = value;
+};
+
+test('floor: at or above the floor passes', () => {
+  const root = tmp();
+  movieMcp(root, { unit: [1, 2, 3, 4, 5] }); // 50%
+  const r = judge(root, policyFile(root, floorAt('movie-mcp', 50)));
+  assert.equal(r.status, 0, r.stdout);
+  assert.match(r.stdout, /PASS movie-mcp floor: gated 50(\.0)?% ≥ floor 50%/);
+});
+
+test('floor: below fails stating the project, floor, figure and per-tier figures (FR-015)', () => {
+  const root = tmp();
+  movieMcp(root, { unit: [1, 2, 3, 4], integration: [1] }); // 40%
+  const r = judge(root, policyFile(root, floorAt('movie-mcp', 48)));
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /FAIL movie-mcp floor: gated 40(\.0)?% < floor 48% \(unit 40(\.0)?%, integration 10(\.0)?%\)/);
+  assert.match(r.stdout, /lower the floor with a decisions\[\] entry/);
+});
+
+test('floor: deleting covered code while staying at or above the floor passes', () => {
+  const root = tmp();
+  // 3 of 5 lines left after deletions, all covered → 60% ≥ 50%.
+  result(root, 'coverage-affected', { project: 'movie-mcp', tier: 'unit', files: { [PY]: hits(5, [1, 2, 3]) } });
+  result(root, 'coverage-app-e2e', { project: 'movie-mcp', tier: 'integration', files: { [PY]: hits(5, []) } });
+  const r = judge(root, policyFile(root, floorAt('movie-mcp', 50)), { changes: {} });
+  assert.equal(r.status, 0, r.stdout);
+});
+
+test('floor: a measured project with no recorded floor fails (FR-019)', () => {
+  const root = tmp();
+  movieMcp(root, { unit: [1, 2, 3, 4, 5] });
+  const r = judge(root, policyFile(root, floorAt('movie-mcp', null)));
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /FAIL movie-mcp: no recorded floor in scripts\/coverage-policy\.json/);
+});
+
+test('floor: mcm-app’s shell and non-shell floors are judged separately (FR-011)', () => {
+  const root = tmp();
+  mcmApp(root, { [SHELL]: hits(10, [1]), [LOGIC]: hits(10, [1, 2, 3, 4, 5, 6, 7]) }); // shell 10%, non-shell 70%
+  const pol = policyFile(root, (p) => {
+    p.projects['mcm-app'].floors = { nonShell: 67, shell: 20 };
+  });
+  const r = judge(root, pol);
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /PASS mcm-app floor \(non-shell\): gated 70(\.0)?% ≥ floor 67%/);
+  assert.match(r.stdout, /FAIL mcm-app floor \(shell\): gated 10(\.0)?% < floor 20%/);
+});
+
+test('floor: floor + 2 passes and reports the raise due, rounded down (FR-016)', () => {
+  const root = tmp();
+  // 7 of 9 lines → 77.8%
+  result(root, 'coverage-affected', { project: 'movie-mcp', tier: 'unit', files: { [PY]: hits(9, [1, 2, 3, 4, 5, 6, 7]) } });
+  result(root, 'coverage-app-e2e', { project: 'movie-mcp', tier: 'integration', files: { [PY]: hits(9, []) } });
+  const r = judge(root, policyFile(root, floorAt('movie-mcp', 75)));
+  assert.equal(r.status, 0, r.stdout);
+  assert.match(r.stdout, /NOTE movie-mcp: gated 77\.8% ≥ floor 75% \+ 2 — raise due at close-out \(to 77\)/);
+});
+
+test('floor: a measured but untouched project is judged on its floor only', () => {
+  const root = tmp();
+  movieMcp(root, { unit: [1] }); // 10%, and every changed-lines rule would also fail if it applied
+  const r = judge(root, policyFile(root, floorAt('movie-mcp', 50)), { changes: { 'README.md': [1] } });
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /FAIL movie-mcp floor/);
+  assert.doesNotMatch(r.stdout, /movie-mcp changed lines/);
+});
+
+test('floor: the 75% aspiration is a reference, never a failure (FR-026)', () => {
+  const root = tmp();
+  movieMcp(root, { unit: [1] }); // 10%
+  const r = judge(root, policyFile(root, floorAt('movie-mcp', 10)));
+  assert.equal(r.status, 0, r.stdout);
+  assert.match(r.stdout, /movie-mcp floor: .*aspiration 75%/);
+});
+
+test('floor: --floors=report prints floor verdicts but never fails on them', () => {
+  const root = tmp();
+  movieMcp(root, { unit: [1] });
+  const r = judge(root, policyFile(root, floorAt('movie-mcp', null)), { extra: ['--floors=report'] });
+  assert.equal(r.status, 0, r.stdout);
+  assert.match(r.stdout, /REPORT movie-mcp: no recorded floor/);
+});
+
+// Policy changes: head policy via --policy, base via --base-policy-file (an absent file = bootstrap).
+function policyChange(baseMutate, headMutate) {
+  const root = tmp();
+  movieMcp(root, { unit: [1, 2, 3, 4, 5, 6, 7, 8, 9], integration: [] }); // 90%
+  const base = policyFile(root, baseMutate, 'base.json');
+  const head = policyFile(root, headMutate, 'head.json');
+  const diff = join(root, 'pr.diff');
+  writeFileSync(diff, diffText({}));
+  return run('--results', root, '--base', 'HEAD', '--diff-file', diff, '--policy', head, '--base-policy-file', base);
+}
+const decision = (over) => ({
+  date: '2026-12-09',
+  by: 'Architect (test)',
+  project: 'movie-mcp',
+  field: 'floor',
+  from: 90,
+  to: 88,
+  reason: 'measured drop explained',
+  ...over,
+});
+
+test('policy: a floor lowered with no decisions[] entry fails (FR-018)', () => {
+  const r = policyChange(floorAt('movie-mcp', 90), floorAt('movie-mcp', 88));
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /FAIL policy: floor of movie-mcp lowered 90 → 88 with no decisions\[\] entry/);
+});
+
+test('policy: the same lowering with a matching decision passes', () => {
+  const r = policyChange(floorAt('movie-mcp', 90), (p) => {
+    p.projects['movie-mcp'].floor = 88;
+    p.decisions.push(decision());
+  });
+  assert.equal(r.status, 0, r.stdout);
+});
+
+test('policy: a tier status change gated → informational with no entry fails (FR-004)', () => {
+  const r = policyChange(floorAt('movie-mcp', 80), (p) => {
+    p.projects['movie-mcp'].floor = 80;
+    p.projects['movie-mcp'].tiers.integration = 'informational';
+  });
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /FAIL policy: tiers\.integration of movie-mcp changed gated → informational with no decisions\[\] entry/);
+});
+
+test('policy: an edited or removed earlier decision fails (decisions[] is append-only)', () => {
+  const edited = policyChange(floorAt('movie-mcp', 80), (p) => {
+    p.projects['movie-mcp'].floor = 80;
+    p.decisions[0].reason = 'rewritten';
+  });
+  assert.equal(edited.status, 1);
+  assert.match(edited.stdout, /FAIL policy: decisions\[\] is append-only/);
+  const removed = policyChange(floorAt('movie-mcp', 80), (p) => {
+    p.projects['movie-mcp'].floor = 80;
+    p.decisions.splice(0, 1);
+  });
+  assert.equal(removed.status, 1);
+  assert.match(removed.stdout, /FAIL policy: decisions\[\] is append-only/);
+});
+
+test('policy: at bootstrap a floor below its FR-014 lower bound needs an initial-floor decision', () => {
+  const root = tmp();
+  movieMcp(root, { unit: [1, 2, 3, 4, 5] }); // 50%
+  const head = policyFile(root, floorAt('movie-mcp', 45), 'head.json');
+  const diff = join(root, 'pr.diff');
+  writeFileSync(diff, diffText({}));
+  const missing = join(root, 'no-base-policy.json'); // absent: main has no policy yet
+  const r = run('--results', root, '--base', 'HEAD', '--diff-file', diff, '--policy', head, '--base-policy-file', missing);
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /FAIL policy: initial floor of movie-mcp is 45, below its FR-014 lower bound 48, with no initial-floor decision/);
+
+  const ok = policyFile(root, (p) => {
+    p.projects['movie-mcp'].floor = 45;
+    p.decisions.push(decision({ field: 'initial-floor', from: 48, to: 45 }));
+  }, 'head-ok.json');
+  const r2 = run('--results', root, '--base', 'HEAD', '--diff-file', diff, '--policy', ok, '--base-policy-file', missing);
+  assert.equal(r2.status, 0, r2.stdout);
 });
