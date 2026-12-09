@@ -147,7 +147,9 @@ function gate(root, changes, ...extra) {
   const diff = join(root, 'pr.diff');
   writeFileSync(diff, diffText(changes));
   // Floors are not under test here (they are null in the real policy until T049): report them only.
-  return run('--results', root, '--base', 'HEAD', '--diff-file', diff, '--floors=report', ...extra);
+  // The base policy is the real one too (no policy change under test), so no git history is read.
+  const policy = join(REPO_ROOT, 'scripts', 'coverage-policy.json');
+  return run('--results', root, '--base', 'HEAD', '--diff-file', diff, '--floors=report', '--base-policy-file', policy, ...extra);
 }
 
 const tmp = () => {
