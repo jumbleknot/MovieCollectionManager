@@ -186,7 +186,7 @@ The Architect can see how much of mcm-app runs during the blocking web E2E tier,
 
 - **FR-010**: Each project MUST have a recorded floor for its gated figure, and the check MUST fail when a pull request's result is below it.
 - **FR-011**: mcm-app MUST have two floors: one for its non-shell files and one for its shell files.
-- **FR-012**: design-system's initial floor MUST be 89%.
+- **FR-012**: design-system's initial floor MUST be 89%. *(Amended 2026-12-09 during implementation: 89% left out the files no test loads; counting them, as FR-027 requires, gives 76%. The floor is 76% with a recorded decision in `scripts/coverage-policy.json`; see research R11.)*
 - **FR-013**: Every other project's initial floor MUST be recorded from the first CI measurement of its gated figure, rounded down to a whole percentage point.
 - **FR-014**: An initial floor recorded under FR-013 MUST NOT be lower than the project's unit-only measurement of 2026-12-07 (mcm-app non-shell 67%, mcm-app shell 10%, movie-assistant 90%, movie-mcp 48%, spreadsheet-mcp 60%) unless the difference is explained in a recorded decision.
 - **FR-015**: A failure of this gate MUST state the project, its floor and its measured gated figure.

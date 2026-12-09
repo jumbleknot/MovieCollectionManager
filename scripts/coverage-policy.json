@@ -32,7 +32,7 @@
       "exclude": ["**/*.d.ts", "**/*.test.{ts,tsx}"],
       "shell": [],
       "tiers": { "unit": "gated" },
-      "floor": 89
+      "floor": 76
     },
     "mc-service": {
       "root": "backend/mc-service",
@@ -76,5 +76,15 @@
       "floor": null
     }
   },
-  "decisions": []
+  "decisions": [
+    {
+      "date": "2026-12-09",
+      "by": "Engineer (Claude, feature 114 implementation; for Architect review in the PR)",
+      "project": "design-system",
+      "field": "initial-floor",
+      "from": 89,
+      "to": 76,
+      "reason": "FR-012's 89% is the 2026-12-07 figure 357/399 lines, measured WITHOUT collectCoverageFrom, so the 70 lines of design-system files no test loads were left out. The policy counts every measured file (an unloaded file is uncovered, never absent: FR-027), which gives 357/469 = 76.1% with the same Istanbul provider and the same 357 covered lines. The floor is that figure rounded down."
+    }
+  ]
 }

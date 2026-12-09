@@ -71,7 +71,7 @@ has no policy file) every floor below its FR-014 lower bound needs an `initial-f
 | `project`, `tier` | string | must match the policy. **No `sha` field**: a remote-cache hit legitimately restores a result produced on an earlier commit with identical inputs; staleness across runs is impossible because results reach the check only as artifacts of the same CI run |
 | `outcome` | `passed` \| `failed` \| `errored` | from the test command's exit and report |
 | `suites` | `{total, runtimeErrors}` | Jest only; `runtimeErrors > 0` ⇒ treated as `errored` (R13) |
-| `tool` | string + version | e.g. `jest-v8 30.x`, `coverage.py 7.x`, `cargo-llvm-cov 0.6.x`, `mcr 2.x` |
+| `tool` | string + version | e.g. `jest-istanbul 30.x`, `coverage.py 7.x`, `cargo-llvm-cov 0.6.x`, `mcr 2.x` |
 | `source` | `in-process` \| `container` | mcm-app integration has one manifest per half (`integration` and `integration-container`), both mapped to tier `integration` |
 | `flaky` | integer | informational tiers only (edge case: "run with failures") |
 

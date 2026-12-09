@@ -58,7 +58,9 @@ test('the committed scripts/coverage-policy.json is valid and names exactly the 
   const pol = JSON.parse(readFileSync(resolve(REPO, 'scripts/coverage-policy.json'), 'utf8'));
   assert.deepEqual(validatePolicy(pol), []);
   assert.deepEqual(Object.keys(pol.projects).sort(), [...PROJECTS].sort());
-  assert.equal(pol.projects['design-system'].floor, 89, 'FR-012');
+  // FR-012 named 89 (a figure that left out unloaded files); the policy records 76 with the reason (research R11).
+  assert.equal(pol.projects['design-system'].floor, 76);
+  assert.ok(pol.decisions.some((d) => d.project === 'design-system' && d.field === 'initial-floor' && d.from === 89 && d.to === 76));
   assert.equal(pol.bars.changedLines, 80);
   assert.equal(pol.bars.changedLinesShell, 50);
   assert.equal(pol.aspiration, 75);

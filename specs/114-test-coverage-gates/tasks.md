@@ -86,12 +86,13 @@ description: "Task list for feature 114: Test Coverage Gates"
 
 ### Spikes (decide the plan's open mechanics first)
 
-- [ ] T005 **Spike S1: Nx configuration outputs and the cache** (research R3).
+- [X] T005 **Spike S1: Nx configuration outputs and the cache** (research R3).
   1. Add a throwaway `coverage` configuration to `packages/design-system/project.json` `test` that writes `coverage/design-system/unit/x.txt`, with `outputs: ["{workspaceRoot}/coverage/{projectName}/unit"]`.
   2. Run `pnpm nx run design-system:test:coverage` twice, deleting `coverage/` between the runs. Confirm the second run is a cache hit **and** restores `x.txt`.
   3. Then run plain `pnpm nx test design-system` and confirm it does **not** replay the coverage run.
   - Record the result here. If it fails, adopt R3's fallback (separate `outputs` per configuration, or `cache:false` under `coverage`) and note it in research.md R3.
   - **Done when**: the result and the chosen form are recorded, and the throwaway is reverted.
+  - **Result**: PASSED on Nx 24.1.0: `nx run design-system:test:coverage` twice with `coverage/` deleted between → second run `[local cache]` and `x.txt` restored byte-identical; plain `nx test design-system` then ran fresh (15 suites, 144 tests), not replaying the coverage entry. Form chosen: target-level `outputs: ["{workspaceRoot}/coverage/{projectName}/<tier>"]` + a `coverage` configuration overriding `command`. Throwaway reverted.
 - [ ] T006 **Spike S2: BFF container coverage** (research R4). This is the riskiest item, so it is done before building anything on it.
   1. Locally, build `mcm-bff` with the Dockerfile change from T027 (`EXPORT_SOURCE_MAPS=true`).
   2. Run the container with `NODE_V8_COVERAGE=/coverage` and a host-mounted directory, using the `docker create` + `docker cp` + `docker start` pattern from memory, because scratch bind mounts arrive empty.
@@ -105,7 +106,7 @@ description: "Task list for feature 114: Test Coverage Gates"
 
 ### Shared libraries (TDD)
 
-- [ ] T008 [P] Test the LCOV library in `scripts/__tests__/coverage-lcov.test.mjs`. Cases:
+- [X] T008 [P] Test the LCOV library in `scripts/__tests__/coverage-lcov.test.mjs`. Cases:
   - parse `SF`/`DA`/`LF`/`LH`/`end_of_record`;
   - make absolute and project-relative `SF` repository-relative given a project root;
   - per-line union of two reports, where a line is covered if any report hit it (FR-002);
@@ -114,18 +115,22 @@ description: "Task list for feature 114: Test Coverage Gates"
   - a malformed file raises a named error, never returns an empty report.
   - **Scenarios covered**: US1-AC3, US3-AC3
   - **Verify RED**: `node --test scripts/__tests__/coverage-lcov.test.mjs` → expected: fails with `Cannot find module '../lib/coverage/lcov.mjs'`
-- [ ] T009 Implement `scripts/lib/coverage/lcov.mjs` (built-ins only: `parse`, `normalize`, `union`, `filter`, `dropRustTestModules`, `serialize`) (prerequisite: T008 verified RED).
+  - **Result**: RED: `ERR_MODULE_NOT_FOUND … scripts/lib/coverage/lcov.mjs`.
+- [X] T009 Implement `scripts/lib/coverage/lcov.mjs` (built-ins only: `parse`, `normalize`, `union`, `filter`, `dropRustTestModules`, `serialize`) (prerequisite: T008 verified RED).
   - **Verify GREEN**: `node --test scripts/__tests__/coverage-lcov.test.mjs` → expected: `# fail 0`, `# skipped 0`
-- [ ] T010 [P] Implement `scripts/coverage-diff.mjs` (`<a.info> <b.info>`: exit 0 when the DA sets are identical, otherwise exit 1 with the first 20 differences). Add its test `scripts/__tests__/coverage-diff.test.mjs` first, RED (`ENOENT`) then GREEN. It is used by T006 (Spike S2) and T050, so it is built here in Phase 2.
+  - **Result**: GREEN: `tests 11, pass 11, fail 0, skipped 0`.
+- [X] T010 [P] Implement `scripts/coverage-diff.mjs` (`<a.info> <b.info>`: exit 0 when the DA sets are identical, otherwise exit 1 with the first 20 differences). Add its test `scripts/__tests__/coverage-diff.test.mjs` first, RED (`ENOENT`) then GREEN. It is used by T006 (Spike S2) and T050, so it is built here in Phase 2.
   - **Verify GREEN**: `node --test scripts/__tests__/coverage-diff.test.mjs` → expected: `# fail 0`
-- [ ] T011 [P] Test the policy library in `scripts/__tests__/coverage-policy.test.mjs` against data-model.md **Coverage policy** (`bars.changedLines`, `bars.changedLinesShell`, `raiseDueMargin`, `aspiration`, `projects`, `decisions`), **Project** (`root`, `measured`, `exclude`, `shell`, `tiers`, `floor`, `floors.nonShell`, `floors.shell`, `touchedBy`) and **Policy decision** (`date`, `by`, `project`, `field`, `from`, `to`, `reason`). Cases:
+  - **Result**: RED `tests 5, fail 5` (ENOENT); GREEN `tests 5, pass 5, fail 0`.
+- [X] T011 [P] Test the policy library in `scripts/__tests__/coverage-policy.test.mjs` against data-model.md **Coverage policy** (`bars.changedLines`, `bars.changedLinesShell`, `raiseDueMargin`, `aspiration`, `projects`, `decisions`), **Project** (`root`, `measured`, `exclude`, `shell`, `tiers`, `floor`, `floors.nonShell`, `floors.shell`, `touchedBy`) and **Policy decision** (`date`, `by`, `project`, `field`, `from`, `to`, `reason`). Cases:
   - a valid policy loads;
   - an unknown project, a missing project, both `floor` and `floors`, a floor outside 0–100, an unknown tier name or status, or a decision with an empty `reason` each fail with a message naming the field;
   - `isShell(file)` follows the project's `shell` globs;
   - `projectFor(file)` resolves by `root`, or by `touchedBy` for mc-service.
   - **Scenarios covered**: US1-AC5, US2-AC4
   - **Verify RED**: `node --test scripts/__tests__/coverage-policy.test.mjs` → expected: fails with `Cannot find module '../lib/coverage/policy.mjs'`
-- [ ] T012 Implement `scripts/lib/coverage/policy.mjs`. Create `scripts/coverage-policy.json` per [contracts/coverage-policy.md](contracts/coverage-policy.md):
+  - **Result**: RED: `ERR_MODULE_NOT_FOUND … scripts/lib/coverage/policy.mjs`.
+- [X] T012 Implement `scripts/lib/coverage/policy.mjs`. Create `scripts/coverage-policy.json` per [contracts/coverage-policy.md](contracts/coverage-policy.md):
   - all seven projects;
   - tiers per data-model.md "Initial tier statuses";
   - shell globs per research R8;
@@ -134,7 +139,8 @@ description: "Task list for feature 114: Test Coverage Gates"
   Fields per data-model.md **Coverage policy** (`bars.changedLines`, `bars.changedLinesShell`, `raiseDueMargin`, `aspiration`, `projects`, `decisions`) and **Project** (`root`, `measured`, `exclude`, `shell`, `tiers`, `floor`, `floors.nonShell`, `floors.shell`, `touchedBy`). Its `//` header states, for the engineer reading a failure: the two bars, what a floor is, how a `raise due` is applied at close-out (FR-017), that lowering a floor or changing a tier needs a `decisions[]` entry (FR-018, FR-004), and that 75% is an aspiration, not a gate (FR-026).
   (prerequisite: T011 verified RED)
   - **Verify GREEN**: `node --test scripts/__tests__/coverage-policy.test.mjs` → expected: `# fail 0`; and `node -e "JSON.parse(require('fs').readFileSync('scripts/coverage-policy.json'))"` exits 0
-- [ ] T013 [P] Test the collection wrapper in `scripts/__tests__/coverage-run.test.mjs`. `node scripts/coverage-run.mjs --project <p> --tier <t> --tool <name> [--jest-json <file>] -- <command…>`:
+  - **Result**: GREEN: `tests 12, pass 12, fail 0`. `.gitignore` gains `!scripts/coverage-policy.json` (its `coverage*.json` rule would have hidden the file; `git check-ignore -v` now shows the negation). design-system floor recorded as 76 with an `initial-floor` decision (see T015).
+- [X] T013 [P] Test the collection wrapper in `scripts/__tests__/coverage-run.test.mjs`. `node scripts/coverage-run.mjs --project <p> --tier <t> --tool <name> [--jest-json <file>] -- <command…>`:
   - runs the command with inherited stdio and **exits with its exit code**;
   - rewrites `coverage/<p>/<t>/lcov.info` to repository-relative, filtered paths (T009, T012);
   - writes `coverage/<p>/<t>/manifest.json` per data-model.md **Coverage result** (`project`, `tier`, `outcome`, `suites`, `tool`, `source`, `flaky`), with `outcome` = `passed`/`failed` from the exit code;
@@ -144,25 +150,28 @@ description: "Task list for feature 114: Test Coverage Gates"
   - Uses fixture commands (`node -e …`) that write a small LCOV.
   - **Scenarios covered**: US3-AC2, US3-AC3
   - **Verify RED**: `node --test scripts/__tests__/coverage-run.test.mjs` → expected: fails with `Cannot find module` / `ENOENT scripts/coverage-run.mjs`
-- [ ] T014 Implement `scripts/coverage-run.mjs`, writing the manifest fields of data-model.md **Coverage result** (`project`, `tier`, `outcome`, `suites`, `tool`, `source`, `flaky`; no `sha`) (prerequisite: T013 verified RED).
+  - **Result**: RED: `tests 7, pass 0, fail 7`.
+- [X] T014 Implement `scripts/coverage-run.mjs`, writing the manifest fields of data-model.md **Coverage result** (`project`, `tier`, `outcome`, `suites`, `tool`, `source`, `flaky`; no `sha`) (prerequisite: T013 verified RED).
   - **Verify GREEN**: `node --test scripts/__tests__/coverage-run.test.mjs` → expected: `# fail 0`
+  - **Result**: GREEN: `tests 7, pass 7, fail 0` (one fixture corrected: design-system measures `components/**`, not `src/`). The wrapper also expands a literal `{coverageDir}` in the command, so configs need no shell.
 
 ### Per-project collection (config; each task verifies its own LCOV)
 
 Each project's `coverage` configuration wraps its tier command in `node <root>/scripts/coverage-run.mjs --project <p> --tier <t> --tool <tool> -- …`. Its `outputs` is `{workspaceRoot}/coverage/{projectName}/<tier>`, in the form T005 chose. The tool's own excludes must equal the policy's `exclude`; T047 guards that.
 
-- [ ] T015 [P] **design-system**: `packages/design-system/project.json` `test` gets a `coverage` configuration (Jest `--coverage --coverageProvider=v8 --coverageReporters=lcovonly --coverageDirectory=<root>/coverage/design-system/unit --json --outputFile=…`). `packages/design-system/jest.config.js` gets `collectCoverageFrom` matching the policy.
+- [X] T015 [P] **design-system**: `packages/design-system/project.json` `test` gets a `coverage` configuration (Jest `--coverage --coverageProvider=babel --coverageReporters=lcovonly --coverageDirectory=<root>/coverage/design-system/unit --json --outputFile=…`). `packages/design-system/jest.config.js` gets `collectCoverageFrom` matching the policy.
   - **Done when**: `pnpm nx run design-system:test:coverage --output-style=static` passes and `coverage/design-system/unit/lcov.info` has only `SF:packages/design-system/…` non-test paths, and the manifest says `outcome: passed`.
+  - **Result**: `nx run design-system:test:coverage` → 15 suites / 144 tests passed; LCOV 44 files under `packages/design-system/`; manifest `passed`, `suites {total 15, runtimeErrors 0}`. **Provider revised to Istanbul (`--coverageProvider=babel`)**: V8 counted 178 comment, 117 blank and 80 import/type lines (TypeScript `interface` bodies) as uncovered (77.5%, meaningless); research R2 updated. Istanbul: 357/469 = **76.12%**. The 2026-12-07 evidence doc gives 357/399 = 89.5%, measured without `collectCoverageFrom`, i.e. leaving out the 70 lines of files no test loads. Floor set to 76 with a decision; FR-012 annotated in spec.md.
 - [ ] T016 [P] **mcm-app unit** (R2, R13):
   - in `frontend/mcm-app/package.json` `jest`: add `'^@/(.*)$': '<rootDir>/src/$1'` to `moduleNameMapper`; remove `coverageThreshold`; set `collectCoverageFrom` to the policy's measured minus exclude; remove the `test:coverage` npm script;
-  - in `frontend/mcm-app/project.json`: a `test` `coverage` configuration (V8 provider, LCOV, `--json --outputFile` for the suite count).
+  - in `frontend/mcm-app/project.json`: a `test` `coverage` configuration (Istanbul provider, LCOV, `--json --outputFile` for the suite count).
   - **Done when**:
     - `pnpm nx run mcm-app:test:coverage --output-style=static -- --maxWorkers=1` passes;
-    - `zod-jitless` passes under coverage;
+    - `zod-jitless` passes under coverage (it counts only zod's probe, feature 089);
     - the manifest's `suites.total` equals plain `nx test mcm-app`'s suite count, with `runtimeErrors: 0`;
     - running `npx jest --listTests` from the repository root with `--rootDir frontend/mcm-app` resolves `@/` with no "Cannot find module '@/…'".
 - [ ] T017 [P] **mcm-app integration, in-process half**: `frontend/mcm-app/jest.integration.config.js` gets the same `collectCoverageFrom`. `frontend/mcm-app/project.json` `test:integration` gets a `coverage` configuration writing tier `integration` (`source: in-process`).
-  - **Done when**: `pnpm nx show project mcm-app --json | node -e "const t=JSON.parse(require('fs').readFileSync(0)).targets['test:integration'];process.exit(/coverageProvider=v8/.test(JSON.stringify(t.configurations?.coverage))?0:1)"` exits 0. It needs the live stack, so CI (T033) is where it runs.
+  - **Done when**: `pnpm nx show project mcm-app --json | node -e "const t=JSON.parse(require('fs').readFileSync(0)).targets['test:integration'];process.exit(/coverageProvider=babel/.test(JSON.stringify(t.configurations?.coverage))?0:1)"` exits 0. It needs the live stack, so CI (T033) is where it runs.
 - [ ] T018 [P] **movie-mcp**: in `mcp-servers/movie-mcp/pyproject.toml`, `[tool.coverage.run] source=["src"]`, `relative_files=true`, `omit=["tests/*"]`. In `mcp-servers/movie-mcp/project.json`, `coverage` configurations on `test` (tier `unit`) and `test:integration` (tier `integration`): `uv run pytest … --cov --cov-report=lcov:<root>/coverage/movie-mcp/<tier>/lcov.info`.
   - **Done when**: `pnpm nx run movie-mcp:test:coverage --output-style=static` passes with an LCOV of `SF:mcp-servers/movie-mcp/src/…` only.
 - [ ] T019 [P] **spreadsheet-mcp**: same as T018 in `mcp-servers/spreadsheet-mcp/{pyproject.toml,project.json}`.

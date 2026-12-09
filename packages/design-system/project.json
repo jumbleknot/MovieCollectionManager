@@ -4,7 +4,12 @@
   "projectType": "library",
   "root": "packages/design-system",
   "sourceRoot": "packages/design-system",
-  "tags": ["scope:design-system", "type:lib", "platform:web", "platform:mobile"],
+  "tags": [
+    "scope:design-system",
+    "type:lib",
+    "platform:web",
+    "platform:mobile"
+  ],
   "targets": {
     "test": {
       "executor": "nx:run-commands",
@@ -13,7 +18,18 @@
         "cwd": "{projectRoot}"
       },
       "cache": true,
-      "inputs": ["default", "^default"]
+      "inputs": [
+        "default",
+        "^default"
+      ],
+      "outputs": [
+        "{workspaceRoot}/coverage/{projectName}/unit"
+      ],
+      "configurations": {
+        "coverage": {
+          "command": "node ../../scripts/coverage-run.mjs --project design-system --tier unit --tool jest-istanbul -- jest --watchAll=false --coverage --coverageProvider=babel --coverageReporters=lcovonly --coverageDirectory={coverageDir} --json --outputFile={coverageDir}/jest-results.json"
+        }
+      }
     },
     "lint": {
       "executor": "nx:run-commands",
@@ -22,7 +38,11 @@
         "cwd": "{projectRoot}"
       },
       "cache": true,
-      "inputs": ["default", "{workspaceRoot}/.prettierrc.json", "{workspaceRoot}/.prettierignore"]
+      "inputs": [
+        "default",
+        "{workspaceRoot}/.prettierrc.json",
+        "{workspaceRoot}/.prettierignore"
+      ]
     }
   }
 }
