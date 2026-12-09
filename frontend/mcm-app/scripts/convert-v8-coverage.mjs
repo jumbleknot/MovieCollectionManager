@@ -14,7 +14,7 @@
 // Output keeps only the policy's measured files minus its exclusions (scripts/coverage-policy.json),
 // with repository-relative SF paths, ready for coverage-run.mjs's manifest and the gate's union.
 // A V8 directory with no coverage files exits 1 (`no V8 coverage in <dir>`): never an empty success.
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -51,6 +51,35 @@ export function toRepoPath(source) {
   }
   s = s.replace(/^(\.\/|\/)+/, '');
   return s.startsWith('src/') ? `${PROJECT_ROOT}/${s}` : null;
+}
+
+/**
+ * A staged copy of dist/ whose maps carry `sourcesContent`. Metro's export maps name sources
+ * workspace-absolute (`/src/bff-server/keycloak.ts`) without their text, and MCR needs the text to
+ * count lines; the text comes from this checkout, which is the commit the image was built from.
+ */
+function stageDist(distDir) {
+  const staged = mkdtempSync(join(tmpdir(), 'mcm-dist-staged-'));
+  cpSync(distDir, staged, { recursive: true });
+  const walk = (dir) => {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      const p = join(dir, e.name);
+      if (e.isDirectory()) walk(p);
+      else if (e.name.endsWith('.map')) {
+        const map = JSON.parse(readFileSync(p, 'utf8'));
+        if (!Array.isArray(map.sources)) continue;
+        map.sourcesContent = map.sources.map((src, i) => {
+          if (typeof map.sourcesContent?.[i] === 'string') return map.sourcesContent[i];
+          const repoPath = toRepoPath(src);
+          const abs = repoPath && join(REPO_ROOT, repoPath);
+          return abs && existsSync(abs) ? readFileSync(abs, 'utf8') : null;
+        });
+        writeFileSync(p, JSON.stringify(map));
+      }
+    }
+  };
+  walk(staged);
+  return staged;
 }
 
 /** Copy the raw V8 files, rewriting the container's dist URLs to the host copy MCR can read. */
@@ -97,8 +126,9 @@ async function main() {
   });
   for (const k of ['v8', 'dist', 'out']) if (!values[k]) fail(`--${k} is required`);
 
-  const staged = stageV8(values.v8, values.dist, values['container-dist']);
-  const clientDir = resolve(values.dist, 'client');
+  const dist = stageDist(values.dist);
+  const staged = stageV8(values.v8, dist, values['container-dist']);
+  const clientDir = resolve(dist, 'client');
   const { default: MCR } = await import('monocart-coverage-reports');
   const work = mkdtempSync(join(tmpdir(), 'mcm-v8-mcr-'));
   try {
@@ -140,6 +170,7 @@ async function main() {
   } finally {
     rmSync(work, { recursive: true, force: true });
     rmSync(staged, { recursive: true, force: true });
+    rmSync(dist, { recursive: true, force: true });
   }
 }
 

@@ -158,7 +158,7 @@ export function plan(argv, { binaries, env = process.env }) {
   const targeted = passthrough.length > 0;
 
   const cargoArgs = coverage
-    ? ['llvm-cov', '--no-report', '--manifest-path', MANIFEST]
+    ? ['llvm-cov', '--no-report', '--remap-path-prefix', '--manifest-path', MANIFEST]
     : ['test', '--manifest-path', MANIFEST];
   // Run the integration binaries explicitly so the parsed `test result:` lines are integration-only
   // (`--tests` would also run the crate's inline unit tests, which have their own `test:unit` target).
@@ -211,6 +211,8 @@ export function plan(argv, { binaries, env = process.env }) {
         `${dir}/lcov.info`,
         '--ignore-filename-regex',
         '/tests/',
+        // Workspace-relative paths: in the rust container the repository is mounted at /work.
+        '--remap-path-prefix',
       ],
       parse: false,
     });

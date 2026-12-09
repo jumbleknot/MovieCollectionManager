@@ -55,7 +55,12 @@ function fixture() {
     project: 'mcm-app',
     tier: 'integration-container',
     source: 'container',
-    files: { 'frontend/mcm-app/src/bff-server/a.ts': { 1: 0, 2: 0, 3: 3, 4: 1 } },
+    // Line 9 (an import V8 maps but Istanbul does not count) and c.ts (no in-process line set) must
+    // NOT enter the denominator: the container half only marks lines the in-process tiers measure.
+    files: {
+      'frontend/mcm-app/src/bff-server/a.ts': { 1: 0, 2: 0, 3: 3, 4: 1, 9: 1 },
+      'frontend/mcm-app/src/bff-server/c.ts': { 1: 1 },
+    },
   });
   // movie-mcp: unit 2/4, integration 1/4 (overlapping line 1) → gated 2/4… plus line 3 from integration.
   result(root, 'coverage-affected', {

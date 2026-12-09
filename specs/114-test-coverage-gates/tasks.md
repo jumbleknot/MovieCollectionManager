@@ -93,7 +93,7 @@ description: "Task list for feature 114: Test Coverage Gates"
   - Record the result here. If it fails, adopt R3's fallback (separate `outputs` per configuration, or `cache:false` under `coverage`) and note it in research.md R3.
   - **Done when**: the result and the chosen form are recorded, and the throwaway is reverted.
   - **Result**: PASSED on Nx 24.1.0: `nx run design-system:test:coverage` twice with `coverage/` deleted between → second run `[local cache]` and `x.txt` restored byte-identical; plain `nx test design-system` then ran fresh (15 suites, 144 tests), not replaying the coverage entry. Form chosen: target-level `outputs: ["{workspaceRoot}/coverage/{projectName}/<tier>"]` + a `coverage` configuration overriding `command`. Throwaway reverted.
-- [ ] T006 **Spike S2: BFF container coverage** (research R4). This is the riskiest item, so it is done before building anything on it.
+- [X] T006 **Spike S2: BFF container coverage** (research R4). This is the riskiest item, so it is done before building anything on it.
   1. Locally, build `mcm-bff` with the Dockerfile change from T027 (`EXPORT_SOURCE_MAPS=true`).
   2. Run the container with `NODE_V8_COVERAGE=/coverage` and a host-mounted directory, using the `docker create` + `docker cp` + `docker start` pattern from memory, because scratch bind mounts arrive empty.
   3. Hit one BFF route (for example `GET /bff-api/health` or an auth route) and send `docker kill -s USR2`.
@@ -101,6 +101,7 @@ description: "Task list for feature 114: Test Coverage Gates"
   5. Repeat on the same image and compare with `node scripts/coverage-diff.mjs` (T010) to test FR-003.
   - Record the outcome here. If the mapping is unreliable, apply R4's fallback: the in-process half only, plus a `decisions[]` entry in T049 making the container half informational.
   - **Done when**: the outcome and its evidence are recorded. Stop the container and `docker rmi` the image.
+  - **Result** (2026-12-09): **mapping reliable; the container half stays gated.** `mcm-bff:cov-spike` built with `EXPORT_SOURCE_MAPS=true`; run with `NODE_V8_COVERAGE=/tmp/v8-coverage` (an in-container directory collected by `docker cp`, not a bind mount; see T029); `/bff-api/auth/init` and `/login` requested from inside the container; `docker kill -s USR2` wrote `coverage-1-…json` and the container kept running. Two findings fixed in T028: Metro's maps name sources workspace-absolute (`/src/bff-server/keycloak.ts`) with **no `sourcesContent`**, so the converter fills it from this checkout in a staged copy of `dist/`. Result: 7 files, all `frontend/mcm-app/src/…`; spot-check `init+api.ts` DA 12, 17, 20, 23, 55 = import, `BASE_URL`, `return withRequestContext`, `async function _get`, `return Response.json`, all correct. A second fresh container with the same requests: `coverage-diff.mjs` → `DA sets identical` (FR-003). **Line-semantics risk confirmed**: V8/MCR lists a sparse line set that includes imports Istanbul does not count, so the gate lets a container result only MARK lines an in-process result already measures (`results.mjs`, pinned in `coverage-gate.test.mjs`). Container removed, image `docker rmi`'d.
 - [ ] T007 **Spike S3: cross-job artifact download on act_runner** (research R7). It is verified on the PR's first CI run, when T036 runs. If `actions/download-artifact@v3` fails, switch T036 to the generic-package hand-off used by `ci-failure-digest.mjs` and note it in research R7.
   - **Done when**: the run id and the outcome are recorded here.
 
@@ -203,35 +204,43 @@ Each project's `coverage` configuration wraps its tier command in `node <root>/s
 
 ### BFF container half (research R4)
 
-- [ ] T025 [P] Test the coverage flush handler in `frontend/mcm-app/tests/unit/bff-server-coverage-flush.test.ts`. Model it on `bff-server-adapter.test.ts`, which spawns `node server.js` with `NODE_PATH`:
+- [X] T025 [P] Test the coverage flush handler in `frontend/mcm-app/tests/unit/bff-server-coverage-flush.test.ts`. Model it on `bff-server-adapter.test.ts`, which spawns `node server.js` with `NODE_PATH`:
   - with `NODE_V8_COVERAGE=<tmp>` set, sending `SIGUSR2` writes a new `coverage-*.json` into `<tmp>` and the process **keeps serving** (a second request still answers);
   - without `NODE_V8_COVERAGE`, `process.listenerCount('SIGUSR2')` reported by the child is `0`.
   - **Scenarios covered**: US3-AC1 (mcm-app integration counted), FR-005
   - **Verify RED**: `cd frontend/mcm-app && npx jest tests/unit/bff-server-coverage-flush.test.ts --maxWorkers=1` → expected: 1 failing, `no coverage file written after SIGUSR2`
-- [ ] T026 Implement the handler in `frontend/mcm-app/server.js`: `if (process.env.NODE_V8_COVERAGE) process.on('SIGUSR2', () => require('node:v8').takeCoverage())`, with a comment on why it is inert in production (prerequisite: T025 verified RED).
+  - **Result**: RED as expected, `1 failed, 1 passed`, `no coverage file written after SIGUSR2` (the default SIGUSR2 action terminated the server).
+- [X] T026 Implement the handler in `frontend/mcm-app/server.js`: `if (process.env.NODE_V8_COVERAGE) process.on('SIGUSR2', () => require('node:v8').takeCoverage())`, with a comment on why it is inert in production (prerequisite: T025 verified RED).
   - **Verify GREEN**: same command → expected: `Tests: 2 passed`; then `npx jest tests/unit/bff-server-adapter.test.ts tests/unit/bff-server-trust-proxy.test.ts --maxWorkers=1` still passes
-- [ ] T027 [P] `frontend/mcm-app/Dockerfile`: add `ARG EXPORT_SOURCE_MAPS=false`; the builder's `npx expo export --platform web` adds `--source-maps` only when it is `true`. `frontend/mcm-app/project.json` `docker-build` forwards `--build-arg EXPORT_SOURCE_MAPS=${EXPORT_SOURCE_MAPS:-false}`.
+  - **Result**: GREEN, 3 suites / 25 tests (flush test + adapter + trust-proxy). `openwiki/gotchas/expo-router-and-transport-traps.md` (resource `server.js`) refreshed and recorded in the same PR (V17).
+- [X] T027 [P] `frontend/mcm-app/Dockerfile`: add `ARG EXPORT_SOURCE_MAPS=false`; the builder's `npx expo export --platform web` adds `--source-maps` only when it is `true`. `frontend/mcm-app/project.json` `docker-build` forwards `--build-arg EXPORT_SOURCE_MAPS=${EXPORT_SOURCE_MAPS:-false}`.
   - **Done when**: a default build's `/app/runtime/dist` has **no** `*.map` (`docker run --rm --entrypoint sh <img> -c 'find /app/runtime/dist -name "*.map" | wc -l'` prints `0`), and the `true` build has server and client maps. Verified within T006. `docker rmi` both images.
-- [ ] T028 [P] `frontend/mcm-app/scripts/convert-v8-coverage.mjs` (MCR): `--v8 <dir> --dist <dir> --out <lcov> [--browser <dir>]`.
+  - **Result**: ARG + forwarding added. **Premise corrected**: a default build is NOT map-free: `mcm-bff:latest` from main already ships 38 server function `*.map` (Expo writes them unconditionally). `EXPORT_SOURCE_MAPS=true` adds the client maps (40 in total). The production image is therefore unchanged by this feature (FR-005), which is what matters. Spike image removed.
+- [X] T028 [P] `frontend/mcm-app/scripts/convert-v8-coverage.mjs` (MCR): `--v8 <dir> --dist <dir> --out <lcov> [--browser <dir>]`.
   - It maps raw V8 coverage through the bundle's source maps, then rewrites sources to `frontend/mcm-app/src/…`, keeps only the policy's `measured` minus `exclude`, and writes LCOV.
   - A V8 directory with no coverage files exits 1 with `no V8 coverage in <dir>`. It is never an empty success.
   - **Done when**: it produces the mapped LCOV in T006, and `node frontend/mcm-app/scripts/convert-v8-coverage.mjs --v8 /nonexistent …` exits 1 with that message.
-- [ ] T029 `infrastructure-as-code/docker/bff/`: a CI-only compose override (the file `app-e2e` already layers for the dev BFF, or a new `compose.coverage.yaml` it adds with `-f`). It sets `NODE_V8_COVERAGE=/coverage` on `bff-nonsecure` and mounts a job-private host directory there.
+  - **Result**: `--v8 /nonexistent` → `no V8 coverage in /nonexistent`, exit 1. Produces the mapped LCOV in T006 (after filling `sourcesContent`).
+- [X] T029 `infrastructure-as-code/docker/bff/`: a CI-only compose override (the file `app-e2e` already layers for the dev BFF, or a new `compose.coverage.yaml` it adds with `-f`). It sets `NODE_V8_COVERAGE=/coverage` on `bff-nonsecure` and mounts a job-private host directory there.
   - **Done when**: `docker compose … config` with the override shows the env var and the mount, and without it shows neither.
+  - **Result**: `infrastructure-as-code/docker/bff/compose.coverage.yaml` sets `NODE_V8_COVERAGE=/tmp/v8-coverage`; **no mount** (deviation): the image runs as non-root `mcm`, and memory/R4 show bind mounts are unreliable from a containerised runner, so the directory is collected with `docker cp` after SIGUSR2. `docker compose … -f compose.coverage.yaml config` shows the variable on `mcm-bff-service-nonsecure` (merging into the included service); without it: 0 occurrences.
 
 ### CI wiring (report-only)
 
-- [ ] T030 `.forgejo/workflows/app-ci.yml` job `affected`: split the nx step into
+- [X] T030 `.forgejo/workflows/app-ci.yml` job `affected`: split the nx step into
   - `nx affected --target=lint,typecheck,bundle-budget …`, unchanged otherwise;
   - `nx affected --target=test,test:golden --configuration=coverage --base=origin/main --head=HEAD --exclude=mc-service` with `LLM_CASSETTE_MODE: replay` (R6).
   Then add an `actions/upload-artifact@v3` step, `if: always()`, name `coverage-affected`, path `coverage/`, `if-no-files-found: ignore`. The gate decides what is missing, not the upload.
   - Keep the `--json --outputFile` report that `feature-outcomes.config.json` reads (`mcm-outcomes-nx-affected.json`) and its exact step name, or update the config and its guard together.
   - **Done when**: `node --test scripts/__tests__/feature-outcomes-config.guard.test.mjs scripts/__tests__/app-ci-*.guard.test.mjs` passes.
-- [ ] T031 `app-ci.yml` job `mc-service-checks`: the unit step runs `pnpm nx run mc-service:test:unit:coverage`. Install cargo-llvm-cov, pinned version and sha256, plus `llvm-tools-preview` before it. Upload `coverage-mc-service-checks` (`if: always()`).
+  - **Result**: kept ONE step under its existing name (the outcomes config references it) running two nx invocations, both always run, the step fails if either did. Upload `coverage-affected`, `retention-days: 7`. Guards: feature-outcomes-config, app-ci-*, upload-artifact-retention pass.
+- [X] T031 `app-ci.yml` job `mc-service-checks`: the unit step runs `pnpm nx run mc-service:test:unit:coverage`. Install cargo-llvm-cov, pinned version and sha256, plus `llvm-tools-preview` before it. Upload `coverage-mc-service-checks` (`if: always()`).
   - **Done when**: `node --test scripts/__tests__/mc-service-lint-all-targets.guard.test.mjs scripts/__tests__/feature-outcomes-config.guard.test.mjs` passes, and the job's step names match the outcomes config.
-- [ ] T032 `app-ci.yml` jobs `mc-service-checks-integration` and `app-e2e` (mc-service step): inside the `rust:1-bookworm` container, install `llvm-tools-preview` and the pinned cargo-llvm-cov, then run the guard with `--coverage` through `coverage-run.mjs`. Upload `coverage-mc-service-checks-integration` and include `coverage/mc-service/integration` in `coverage-app-e2e`.
+  - **Result**: `scripts/ci-install-cargo-llvm-cov.sh` pins **v0.9.2** (19 days old; v0.9.3/0.9.4 are inside the 3-day supply-chain cooldown or days old) with the sha256 GitHub publishes for the musl asset, then `rustup component add llvm-tools-preview` for rust-toolchain.toml's channel. Step ids unchanged (`mc-service-unit`). Live verification: the first CI run.
+- [X] T032 `app-ci.yml` jobs `mc-service-checks-integration` and `app-e2e` (mc-service step): inside the `rust:1-bookworm` container, install `llvm-tools-preview` and the pinned cargo-llvm-cov, then run the guard with `--coverage` through `coverage-run.mjs`. Upload `coverage-mc-service-checks-integration` and include `coverage/mc-service/integration` in `coverage-app-e2e`.
   - **Done when**: the YAML parses (`node -e "require('yaml').parse(require('fs').readFileSync('.forgejo/workflows/app-ci.yml','utf8'))"`), and `node --test scripts/__tests__/app-ci-*.guard.test.mjs` passes.
-- [ ] T033 `app-ci.yml` job `app-e2e`:
+  - **Result**: the docker run is wrapped by `coverage-run.mjs` ON THE HOST (Debian's Node 18 in the rust container lacks `path.matchesGlob`); inside, the installer then `guard --coverage`, with a trap that hands `/work/coverage` back to the workspace owner. Both copies changed identically (the lint-all-targets guard's equality). The guard passes `--remap-path-prefix` so SF paths are workspace-relative (the container sees `/work`). `app-e2e-bff-coverage` recorded on the step backstop.
+- [X] T033 `app-ci.yml` job `app-e2e`:
   - the MCP integration steps call `:test:integration:coverage`;
   - the BFF integration step calls `mcm-app:test:integration:coverage`;
   - the image build passes `EXPORT_SOURCE_MAPS=true`;
@@ -240,18 +249,22 @@ Each project's `coverage` configuration wraps its tier command in `node <root>/s
   - `coverage-app-e2e` is uploaded with `if: always()`.
   - Keep every existing `--junitxml`/`--json` report flag and step name that `feature-outcomes.config.json` reads.
   - **Done when**: `node --test scripts/__tests__/app-e2e-env.guard.test.mjs scripts/__tests__/feature-outcomes-config.guard.test.mjs scripts/__tests__/app-ci-*.guard.test.mjs` passes.
-- [ ] T034 Test the gate's report mode in `scripts/__tests__/coverage-gate.test.mjs` (fixtures under `scripts/__tests__/fixtures/coverage/`).
+  - **Result**: all six bullets done; report flags and step names kept. Guards pass (app-e2e-env, feature-outcomes-config, app-ci-*). `argv-mutating-default.guard` now records `coverage-run.mjs` (it had been failing since T013).
+- [X] T034 Test the gate's report mode in `scripts/__tests__/coverage-gate.test.mjs` (fixtures under `scripts/__tests__/fixtures/coverage/`).
   - `--report-only` prints each measured project's gated figure (shell/non-shell for mcm-app) and each tier's contribution, and always exits 0.
   - An unknown flag exits 2.
   - **Scenarios covered**: US3-AC1
   - **Verify RED**: `node --test scripts/__tests__/coverage-gate.test.mjs` → expected: fails with `ENOENT scripts/coverage-gate.mjs`
-- [ ] T035 Implement `scripts/coverage-gate.mjs` (CLI, argument validation, result loading, per-project union through T009, figures) and `scripts/lib/coverage/report.mjs` (text rendering) (prerequisite: T034 verified RED).
+  - **Result**: RED, `Cannot find module …/scripts/coverage-gate.mjs` (4 tests). Fixtures are generated into a temp dir: the repo ignores `lcov.info` and `coverage/`.
+- [X] T035 Implement `scripts/coverage-gate.mjs` (CLI, argument validation, result loading, per-project union through T009, figures) and `scripts/lib/coverage/report.mjs` (text rendering) (prerequisite: T034 verified RED).
   - **Verify GREEN**: `node --test scripts/__tests__/coverage-gate.test.mjs` → expected: `# fail 0`
-- [ ] T036 `app-ci.yml`: new job `coverage`.
+  - **Result**: GREEN `# pass 4`, including the container-half rule from T006. Real local results print all seven projects (mcm-app 66.2%, non-shell 67.5%, shell 11.0%; design-system 76.1%; movie-assistant 92.5%; movie-mcp 48.7%; spreadsheet 60.4%; web-api 64.1%; mc-service not measured locally).
+- [X] T036 `app-ci.yml`: new job `coverage`.
   - `needs: [changes, affected, mc-service-checks, mc-service-checks-integration, app-e2e]`, `if: always()`, `runs-on: ubuntu-latest`, `timeout-minutes: 15`.
   - Steps: checkout with `fetch-depth: 0`; setup-node 26.14.0; `actions/download-artifact@v3` for all `coverage-*` (T007); `node scripts/coverage-gate.mjs --results <dir> --base origin/main --report-only` (T034); the failure-digest step.
   - `trigger-cd`'s `needs` is unchanged. The new context `app-ci / coverage` falls under the required `app-ci*` glob (FR-030).
   - **Done when**: the YAML parses, `node --test scripts/__tests__/app-ci-trigger-cd.guard.test.mjs` passes, and the job carries the standard `Publish failure digest` step (its own guard passes).
+  - **Result**: job added; `download-artifact` v3 pinned to `9bc31d5c…` (the v3 tag, as upload's `ff15f030…` is). `mcm-ci-failures`/`ci-failures` `keepNewest` raised 650 → 700 (25 runs × 27 bundle-publishing jobs), as `registry-retention.test.mjs` requires. All 2847 script tests pass bar one known timing flake (`cc-usage-hook` Stop < 1 s under load).
 - [ ] T037 **Open the PR as WIP** (from a real branch: `git push origin HEAD:114-test-coverage-gates`, then `node scripts/forge-pr.mjs open`), titled `feat(ci): test coverage gates (item #1207) [Partial Feature]`. Its first CI run:
   - proves T007 (artifact download);
   - proves every project's LCOV is produced in CI;

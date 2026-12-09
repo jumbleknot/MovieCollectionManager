@@ -38,6 +38,7 @@ test('--coverage runs the binaries under cargo llvm-cov --no-report, still seria
   assert.deepEqual(run.args, [
     'llvm-cov',
     '--no-report',
+    '--remap-path-prefix',
     '--manifest-path',
     MANIFEST,
     '--test',
@@ -65,6 +66,9 @@ test('--coverage then writes one LCOV report into the coverage-run directory', (
       'coverage/mc-service/integration/lcov.info',
       '--ignore-filename-regex',
       '/tests/',
+      // Workspace-relative SF paths: the guard runs in a container that mounts the repo at /work,
+      // so absolute paths would not lie inside the host checkout coverage-run.mjs normalizes against.
+      '--remap-path-prefix',
     ],
     parse: false,
   });
