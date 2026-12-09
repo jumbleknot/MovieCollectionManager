@@ -284,7 +284,7 @@ Each project's `coverage` configuration wraps its tier command in `node <root>/s
 
 ### Tests for User Story 1 ⚠️
 
-- [ ] T038 [P] [US1] Test changed-line extraction in `scripts/__tests__/coverage-diff-lines.test.mjs`. It covers `scripts/lib/coverage/diff.mjs` over a temporary git repository built in the test:
+- [X] T038 [P] [US1] Test changed-line extraction in `scripts/__tests__/coverage-diff-lines.test.mjs`. It covers `scripts/lib/coverage/diff.mjs` over a temporary git repository built in the test:
   - added and modified lines are reported per file;
   - a pure rename reports no lines (`--find-renames`);
   - a deletion-only change reports none;
@@ -292,7 +292,8 @@ Each project's `coverage` configuration wraps its tier command in `node <root>/s
   - JS/TS blank and comment-only lines (`//`, `/* … */`, ` * …`) are dropped.
   - **Scenarios covered**: US1-AC7, the edge cases for renames and moves
   - **Verify RED**: `node --test scripts/__tests__/coverage-diff-lines.test.mjs` → expected: fails with `Cannot find module '../lib/coverage/diff.mjs'`
-- [ ] T039 [P] [US1] Extend `scripts/__tests__/coverage-gate.test.mjs` with changed-lines cases. Each uses a fixture LCOV and a diff file through `--diff-file` (a test seam):
+  - **Result**: RED, `Cannot find module '…/scripts/lib/coverage/diff.mjs'`. 5 cases over a real temp git repo, including a main-only commit after the branch point (proves the merge-base).
+- [X] T039 [P] [US1] Extend `scripts/__tests__/coverage-gate.test.mjs` with changed-lines cases. Each uses a fixture LCOV and a diff file through `--diff-file` (a test seam):
   - 80% covered passes (US1-AC1);
   - 3 of 5 fails with the contract message listing each uncovered `file:line` (US1-AC2, SC-008);
   - a line hit only by tier `integration` counts (US1-AC3);
@@ -305,13 +306,16 @@ Each project's `coverage` configuration wraps its tier command in `node <root>/s
   - a changed in-scope file absent from every LCOV fails "not measured" (R7).
   - **Scenarios covered**: US1-AC1 to US1-AC7
   - **Verify RED**: `node --test --test-name-pattern "changed lines" scripts/__tests__/coverage-gate.test.mjs` → expected: ≥10 failing (the gate has no changed-lines logic yet). Node's flags go **before** the path.
+  - **Result**: RED, `node --test --test-name-pattern "changed lines" …` → `# fail 10`. One regex aligned to the contract, which labels every verdict `(non-shell)`/`(shell)`.
 
 ### Implementation for User Story 1
 
-- [ ] T040 [US1] Implement `scripts/lib/coverage/diff.mjs` (`git diff --unified=0 --find-renames --diff-filter=AMR <merge-base>...HEAD`, hunk parsing, JS/TS comment filter) (prerequisite: T038 verified RED).
+- [X] T040 [US1] Implement `scripts/lib/coverage/diff.mjs` (`git diff --unified=0 --find-renames --diff-filter=AMR <merge-base>...HEAD`, hunk parsing, JS/TS comment filter) (prerequisite: T038 verified RED).
   - **Verify GREEN**: `node --test scripts/__tests__/coverage-diff-lines.test.mjs` → expected: `# fail 0`
-- [ ] T041 [US1] Implement the changed-lines gate in `scripts/coverage-gate.mjs` and `scripts/lib/coverage/classify.mjs` (FR-006 to FR-009), using `bars.changedLines` and `bars.changedLinesShell` from data-model.md **Coverage policy**. Add `--diff-file` (test only) and enforcement on by default, `--report-only` off (prerequisite: T039 verified RED).
+  - **Result**: GREEN `# pass 5`. `parseDiff` is exported for the `--diff-file` seam; block-comment state is carried across added lines within a hunk.
+- [X] T041 [US1] Implement the changed-lines gate in `scripts/coverage-gate.mjs` and `scripts/lib/coverage/classify.mjs` (FR-006 to FR-009), using `bars.changedLines` and `bars.changedLinesShell` from data-model.md **Coverage policy**. Add `--diff-file` (test only) and enforcement on by default, `--report-only` off (prerequisite: T039 verified RED).
   - **Verify GREEN**: `node --test scripts/__tests__/coverage-gate.test.mjs` → expected: `# fail 0`
+  - **Result**: GREEN `# pass 14` (4 report-mode + 10 changed-lines). A touched project with a missing or failed gated tier also fails (the integrity rule US3 extends). Shell bar applies wherever the policy lists shell globs (mcm-app, mc-service `src/main.rs`); the shell/non-shell FLOOR split stays mcm-app's only.
 - [ ] T042 [US1] `app-ci.yml` `coverage` job: drop `--report-only`, so the changed-lines gate enforces. The floor gate stays off until T049 records floors: `--floors=report` until then. Remove that flag in T049.
   - **Done when**: `node --test scripts/__tests__/coverage-gate.test.mjs` passes, and the PR's next run shows a changed-lines verdict per touched project.
 
