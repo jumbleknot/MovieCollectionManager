@@ -416,12 +416,12 @@
       "customType": "regex",
       "description": [
         "Feature 114 — cargo-llvm-cov, the tool that measures mc-service's unit and integration coverage",
-        "(scripts/ci-install-cargo-llvm-cov.sh, the ONE installer). Pinned with the sha256 GitHub publishes",
+        "(scripts/ci-install-cargo-llvm-cov.sh in CI; `cargo-llvm-cov@X` in the toolchain image). Pinned with the sha256 GitHub publishes",
         "for the musl release asset. As with cargo-audit and rustup, only CARGO_LLVM_COV_VERSION moves:",
         "the bump PR stays red until CARGO_LLVM_COV_SHA256 and CARGO_LLVM_COV_SHA256_FOR are copied by hand."
       ],
-      "managerFilePatterns": ["/^scripts/ci-install-cargo-llvm-cov\\.sh$/"],
-      "matchStrings": ["CARGO_LLVM_COV_VERSION=(?<currentValue>[\\d.]+)"],
+      "managerFilePatterns": ["/^scripts/ci-install-cargo-llvm-cov\\.sh$/", "/^\\.devcontainer/toolchain\\.Dockerfile$/"],
+      "matchStrings": ["CARGO_LLVM_COV_VERSION=(?<currentValue>[\\d.]+)", "cargo-llvm-cov@(?<currentValue>[\\d.]+)"],
       "depNameTemplate": "taiki-e/cargo-llvm-cov",
       "datasourceTemplate": "github-releases",
       "extractVersionTemplate": "^v(?<version>.+)$"

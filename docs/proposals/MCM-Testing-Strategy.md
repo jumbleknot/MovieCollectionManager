@@ -32,7 +32,9 @@ the MCP servers), and the shared infrastructure.
    isolation; only E2E proves the real path through every layer. A backend-only change still runs
    the consuming client's E2E. **Rebuild + redeploy the changed service/container first**, or the
    run validates stale code (§6.6).
-5. **Coverage floors:** `mc-service` ≥70% line (tarpaulin); `mcm-app` unit ≥70% line (Jest).
+5. **Coverage:** the required `app-ci / coverage` check, against `scripts/coverage-policy.json` (feature 114):
+   80% of changed lines (50% for shell files) run by the project's gated tiers, and per-project floors that
+   ratchet. Informational tiers carry no target.
 6. **Stable selectors + independent state.** E2E uses `data-testid`/ARIA roles, never fragile CSS;
    every test resets its own state (§7).
 7. **RTK active.** All AI-assisted sessions run with RTK (Rust Token Killer) compressing command
@@ -70,8 +72,8 @@ tests** and **golden model-decision tests** — because its inputs are an advers
   cursor pagination, collation uniqueness (E11000 → typed domain errors).
   - `pnpm nx test:integration mc-service` (requires `--profile app` + `--profile keycloak`)
 - **Lint:** `pnpm nx lint mc-service` (cargo clippy).
-- **Coverage ≥70%:** `cargo tarpaulin --manifest-path backend/mc-service/Cargo.toml --ignore-tests
-  --out Lcov`.
+- **Coverage:** `cargo-llvm-cov`, unit and integration together (`pnpm nx run mc-service:test:unit:coverage`;
+  the integration tier through `scripts/mc-service-integration-guard.mjs --coverage`), judged by `app-ci / coverage`.
 - **Auth is layer-not-handler** — `KeycloakAuthLayer` enforces RBAC on the protected sub-router, so
   tests don't re-assert auth per handler; DAC is asserted in the application-layer integration tests.
 
@@ -80,7 +82,7 @@ tests** and **golden model-decision tests** — because its inputs are an advers
 ### 4.1 Unit (Jest / jest-expo)
 
 - `*.test.tsx` colocated in `src/` (≈81 files); hooks, components, BFF server modules, generative-UI
-  components, the dock. **≥70% line coverage enforced.** Run: `pnpm nx test mcm-app` · single:
+  components, the dock. Coverage judged by `app-ci / coverage` (unit and integration tiers together). Run: `pnpm nx test mcm-app` · single:
   `pnpm nx test mcm-app -- --testNamePattern "name"`.
 - React Native Web renders `testID` → `data-testid` (the E2E locator attribute).
 - Type-check (no Nx target): `cd frontend/mcm-app && pnpm exec tsc --noEmit`.
@@ -308,8 +310,8 @@ suite. **Never weaken an assertion to match broken behavior.**
 
 - [ ] `pnpm nx test mc-service` — Rust unit
 - [ ] `pnpm nx test:integration mc-service` — Rust integration (live replica-set Mongo)
-- [ ] `pnpm nx test mc-service` coverage ≥70% (`cargo tarpaulin …`)
-- [ ] `pnpm nx lint mcm-app` / `pnpm nx test mcm-app` (≥70%) / `pnpm exec tsc --noEmit`
+- [ ] `app-ci / coverage` passes (changed-lines and floor gates)
+- [ ] `pnpm nx lint mcm-app` / `pnpm nx test mcm-app` / `pnpm exec tsc --noEmit`
 - [ ] `pnpm nx test:integration mcm-app` — BFF integration (live Keycloak + Redis + mc-service)
 - [ ] `pnpm nx e2e mcm-app` — web E2E (REQUIRED for **every** feature, backend included)
 - [ ] `pnpm nx e2e:mobile mcm-app` — mobile E2E

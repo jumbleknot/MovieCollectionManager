@@ -1,11 +1,11 @@
 ---
 type: Decision
 title: The governing constitution
-description: The repository's ratified, versioned constitution — currently v2.12.0, ratified 2026-03-08 and last amended 2026-11-22 (dependency pinning restated as lockfile-pinned installs with exact lockstep sets, and a sanctioned exception letting repository CI/ops scripts run directly with node), after the session rules of 2026-11-17 and the mandatory doc-impact sweep of 2026-11-15 (feature 101) — the core principles every spec and plan must comply with, the amendment process and its same-pull-request rule, the per-feature Constitution Check gate, and the bundle-budget gate that enforces its sole accepted exception.
+description: The repository's ratified, versioned constitution — currently v2.13.0, ratified 2026-03-08 and last amended 2026-12-09 (the flat coverage minimum replaced by one Code Coverage Policy describing the required coverage check), after dependency pinning restated as lockfile-pinned installs (2026-11-22), the session rules of 2026-11-17 and the mandatory doc-impact sweep of 2026-11-15 (feature 101) — the core principles every spec and plan must comply with, the amendment process and its same-pull-request rule, the per-feature Constitution Check gate, and the bundle-budget gate that enforces its sole accepted exception.
 resource: .specify/memory/constitution.md
-resource-sha256: 5289120df4b9372e4b640c3e4fe8612270b1abda6c6fd0be6bbcb55a71b49974
+resource-sha256: f083bb92c4b7e76b4e70cb230151e4e1d751b7a61abd4e8702241db270c76dfd
 tags: [governance, security, tdd, constitution]
-timestamp: 2026-11-22T16:50:43.254Z
+timestamp: 2026-12-09T03:48:33.451Z
 ---
 
 # The governing constitution
@@ -18,9 +18,11 @@ of the file) and has been amended more than twenty times as the system matured, 
 ratification through incremental clarifications like the client auth model rewrite and the Tamagui
 design-system mandate.
 
-The file currently reads **v2.12.0**: its footer says `**Version**: 2.12.0 | **Ratified**: 2026-03-08
-| **Last Amended**: 2026-11-22`, and the version-history entry carrying the `[CURRENT]` marker is the
-one dated 2026-11-22. That marker is the authoritative "latest amendment" signal — check it rather
+The file currently reads **v2.13.0**: its footer says `**Version**: 2.13.0 | **Ratified**: 2026-03-08
+| **Last Amended**: 2026-12-09`, and the version-history entry carrying the `[CURRENT]` marker is the
+one dated 2026-12-09. That amendment replaced the three quality standards' unmeasured "Minimum 70%"
+with a shared **Code Coverage Policy**: what the required `app-ci / coverage` check enforces, set in
+`scripts/coverage-policy.json`, with informational figures carrying no target. That marker is the authoritative "latest amendment" signal — check it rather
 than inferring the version from any summary, this page included.
 
 Amendments follow the file's own **Governance** section: a proposal documenting rationale, impact on

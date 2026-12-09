@@ -3,10 +3,10 @@ type: Runbook
 title: Developer environment setup (host toolchain)
 description: How to provision a host development machine for MovieCollectionManager — the toolchain versions the repository pins (Node 26 and its floor, pnpm at the `packageManager` version, Rust, Python/uv, Android SDK) and the companion tools (RTK output compressor, OpenWiki) — as an alternative to the devcontainer, including how the OpenWiki generator's version is held in step across the toolchain image, CI and a host install.
 resource: docs/runbooks/dev-environment-setup.md
-resource-sha256: 9b4dce469509e0787ebf0fbab333dad5cebec1b4d93c010dad084c7000b083fd
+resource-sha256: 678f4973761bd91173d14a13a5a19fb30684dee321d072481447c31ccc90153a
 tags: [setup, toolchain, host, runbook, openwiki]
 generated: { by: "openwiki/0.7.1", at: "2026-11-03T01:23:06.490Z" }
-timestamp: 2026-11-25T17:47:41.029Z
+timestamp: 2026-12-09T03:48:33.636Z
 ---
 
 # Developer environment setup (host toolchain)

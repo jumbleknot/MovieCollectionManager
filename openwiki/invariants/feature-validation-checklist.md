@@ -1,7 +1,7 @@
 ---
 type: Convention
 title: Final validation checklist
-description: The full sequence of checks every feature must pass before it is marked complete — including the web E2E regression required even for backend-only mc-service changes, and the 70 percent line-coverage thresholds enforced for both mcm-app (Jest) and mc-service (tarpaulin).
+description: The full sequence of checks every feature must pass before it is marked complete — including the web E2E regression required even for backend-only mc-service changes, and the required coverage check (changed-lines and per-project floor gates, set in scripts/coverage-policy.json).
 tags: [testing, ci, checklist, coverage, e2e]
 timestamp: 2026-07-30T13:00:00+00:00
 ---
@@ -20,7 +20,8 @@ Run all of the following before marking any feature complete. **The web E2E regr
       (`pnpm nx test mc-service` runs both: it delegates to these two targets)
 - [ ] `pnpm nx lint mcm-app` — no lint errors
 - [ ] `pnpm nx typecheck mcm-app` — `tsc --noEmit` clean (also run in CI by app-ci's `affected` job)
-- [ ] `pnpm nx test mcm-app` — unit tests pass (≥70% line coverage)
+- [ ] `pnpm nx test mcm-app` — unit tests pass
+- [ ] `app-ci / coverage` passes — changed-lines and floor gates (below)
 - [ ] `pnpm nx test:integration mcm-app` — integration tests pass
 - [ ] `pnpm nx e2e mcm-app` — web E2E passes (single login via global setup).
       **A full local suite IS a valid gate again as of feature 054** — `dev-realm`'s
@@ -43,20 +44,24 @@ Run all of the following before marking any feature complete. **The web E2E regr
 - [ ] `node scripts/wiki-refresh.mjs --stale` — refresh every derived wiki page it lists in this PR (`--diff`, edit, `--record`; an empty list is valid), then `pnpm nx okf-lint infrastructure-as-code` and `pnpm nx okf-governance infrastructure-as-code` pass
 - [ ] `rtk gain` — >80% token compression confirmed (run last; measures the runs above)
 
-## Coverage thresholds
+## Coverage
 
-Both client-facing and service-side test tiers enforce the same ≥70% line-coverage bar, measured by
-different tools per stack:
+Coverage is a required check, `app-ci / coverage` (feature 114), judged against
+`scripts/coverage-policy.json` — the one place its bars, floors and tier statuses are set:
 
-- **mcm-app**: `pnpm nx test mcm-app` (Jest) enforces ≥70% line coverage as part of the unit-test run
-  itself — coverage is not a separate opt-in step.
-- **mc-service**: measured separately with `cargo tarpaulin` (SC-011):
+- **Changed lines**: in each project a PR touches, at least 80% of the executable lines it adds or
+  changes must be run by that project's **gated** tiers (50% for shell files — route/layout files and
+  entry points). A failure lists the uncovered lines.
+- **Floors**: each project's gated figure (its gated tiers together; a line counts when any ran it) may
+  not fall below its floor. A floor that is 2 points or more below the figure is reported `raise due`
+  and raised at feature close-out; lowering one needs a recorded decision.
+- **Scope by tier**: unit, integration and golden (replay) tiers are gated. The live-model integration
+  tier and the blocking web E2E tier are **informational** — measured and shown, carrying no target.
+  Model-decision E2E, mobile flows and guard tests are not measured.
 
-  ```bash
-  cargo tarpaulin --manifest-path backend/mc-service/Cargo.toml --ignore-tests --out Lcov
-  ```
-
-  `cargo-tarpaulin` is a dev dependency in `backend/mc-service/Cargo.toml`, not a standalone install.
+Each tier writes its LCOV through the project's Nx `coverage` configuration
+(`pnpm nx run <project>:<target>:coverage`); mc-service uses `cargo-llvm-cov`, and its gated figure
+combines unit and integration, so the low unit-only number is expected.
 
 ## Gotchas
 

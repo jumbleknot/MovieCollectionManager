@@ -443,41 +443,54 @@ Each project's `coverage` configuration wraps its tier command in `node <root>/s
 
 **Independent Test**: the quickstart §7 search returns no current-practice hit.
 
-- [ ] T058 [P] [US4] Test that no current-practice document states the retired rule. In `scripts/__tests__/coverage-docs.guard.test.mjs`, for the files named by FR-042 and T001, assert:
+- [X] T058 [P] [US4] Test that no current-practice document states the retired rule. In `scripts/__tests__/coverage-docs.guard.test.mjs`, for the files named by FR-042 and T001, assert:
   - no "≥70%" or "Minimum 70%" coverage wording;
   - no `cargo tarpaulin`;
   - `openwiki/invariants/testing-tiers.md` names a guard tier (FR-043);
   - the constitution and testing-tiers mention that informational figures carry no target (FR-044).
   - **Scenarios covered**: US4-AC1 to US4-AC3
   - **Verify RED**: `node --test scripts/__tests__/coverage-docs.guard.test.mjs` → expected: ≥8 failing (one per stale file)
-- [ ] T059 [US4] (prerequisite: T058 verified RED) Edit each document per the tasks below, then:
+  - **Result**: RED: 16 failing across all 10 files (≥8). The sweep missed `docs/MCM-Learnings.md:141,237,542`: each restated the 70% minimum (as a constitution summary or as 'not a CI gate'), so they were corrected too. The regex never matches a bare '70%'.
+- [X] T059 [US4] (prerequisite: T058 verified RED) Edit each document per the tasks below, then:
   - **Verify GREEN**: `node --test scripts/__tests__/coverage-docs.guard.test.mjs` → expected: `# fail 0`
+  - **Result**: GREEN: `coverage-docs.guard.test.mjs` 16/16.
 - [ ] T060 [US4] **Constitution v2.13.0** (research R14), in `.specify/memory/constitution.md`:
   - replace lines 286, 405 and 513 with one shared reference to the enforced policy: the changed-lines gate 80% / 50% shell, per-project floors and the ratchet, scope by tier, the 75% aspiration, and informational figures carrying no target;
   - add a VERSION HISTORY entry;
   - bump the footer to `2.13.0`, last amended 2026-12-09.
   - **Operator approval required** under Governance §2: ask before marking this done.
   - **Done when**: the operator approves, and `node scripts/check-speckit-overrides.mjs` and `pnpm nx okf-governance infrastructure-as-code` pass.
-- [ ] T061 [P] [US4] `README.md:226,230`: tarpaulin → cargo-llvm-cov in the toolchain list; the coverage bullet states the two gates and links the policy file.
+  - **Status**: DRAFTED in this PR (v2.13.0, shared 'Code Coverage Policy' section; history entry; footer), both checks pass. **Awaiting operator approval**; not ticked.
+- [X] T061 [P] [US4] `README.md:226,230`: tarpaulin → cargo-llvm-cov in the toolchain list; the coverage bullet states the two gates and links the policy file.
   - **Done when**: T058's README case passes.
-- [ ] T062 [P] [US4] `docs/runbooks/dev-environment-setup.md:76,259-270`: replace the tarpaulin note and the "Coverage gates" table with the per-project `…:coverage` commands (quickstart §2) and a pointer to `scripts/coverage-policy.json`. Keep the "unit-only mc-service coverage is low by design" explanation, now framed as the gated figure combining unit and integration.
+  - **Result**: Done: toolchain list names cargo-llvm-cov; the coverage bullet states both gates and links the policy.
+- [X] T062 [P] [US4] `docs/runbooks/dev-environment-setup.md:76,259-270`: replace the tarpaulin note and the "Coverage gates" table with the per-project `…:coverage` commands (quickstart §2) and a pointer to `scripts/coverage-policy.json`. Keep the "unit-only mc-service coverage is low by design" explanation, now framed as the gated figure combining unit and integration.
   - **Done when**: T058's case passes.
-- [ ] T063 [P] [US4] `docs/templates/feature-test-tasks-template.md:129,148`: the checklist line becomes "`app-ci / coverage` passes (changed-lines and floor gates)", and the backend bullet drops tarpaulin. The T048 floor-raise item is kept.
+  - **Result**: Done: the tarpaulin note → cargo-llvm-cov; the 'Coverage gates' table → a 'Coverage' section with the `…:coverage` commands and the gate command; unit-only explanation kept, now framed as the combined gated figure.
+- [X] T063 [P] [US4] `docs/templates/feature-test-tasks-template.md:129,148`: the checklist line becomes "`app-ci / coverage` passes (changed-lines and floor gates)", and the backend bullet drops tarpaulin. The T048 floor-raise item is kept.
   - **Done when**: T058's case passes and `node scripts/check-speckit-overrides.mjs` exits 0.
-- [ ] T064 [P] [US4] `docs/MCM-Learnings.md:524`: rewrite as the learning, "a stated threshold nothing ran let coverage fall to 65–66% unnoticed; feature 114 made it a required gate", with a link to the spec.
+  - **Result**: Done: checklist line is '`app-ci / coverage` passes (changed-lines and floor gates…)'; backend bullet drops tarpaulin; the T048 item kept. check-speckit-overrides exit 0.
+- [X] T064 [P] [US4] `docs/MCM-Learnings.md:524`: rewrite as the learning, "a stated threshold nothing ran let coverage fall to 65–66% unnoticed; feature 114 made it a required gate", with a link to the spec.
   - **Done when**: T058's case passes.
-- [ ] T065 [P] [US4] `openwiki/invariants/feature-validation-checklist.md` (canonical page; front matter `description`, `:23`, `:46-59`) and its index line `openwiki/invariants/index.md:4`: the coverage section describes the two gates, scope by tier and the policy file.
+  - **Result**: Done: rewritten as the learning, linked to the spec.
+- [X] T065 [P] [US4] `openwiki/invariants/feature-validation-checklist.md` (canonical page; front matter `description`, `:23`, `:46-59`) and its index line `openwiki/invariants/index.md:4`: the coverage section describes the two gates, scope by tier and the policy file.
   - **Done when**: `pnpm nx okf-lint infrastructure-as-code` passes and T058's cases pass.
-- [ ] T066 [P] [US4] `openwiki/invariants/testing-tiers.md:17`: drop "≥70% line coverage enforced"; add a guard-tier row (`scripts/__tests__`, node:test, run by guardrails `naming`, not measured for coverage) (FR-043); add a short "Coverage by tier" section with the spec's table and "informational figures carry no target" (FR-044).
+  - **Result**: Done: description, checklist line, and a 'Coverage' section (two gates, scope by tier, policy file); index line matches. okf-lint and okf-governance pass.
+- [X] T066 [P] [US4] `openwiki/invariants/testing-tiers.md:17`: drop "≥70% line coverage enforced"; add a guard-tier row (`scripts/__tests__`, node:test, run by guardrails `naming`, not measured for coverage) (FR-043); add a short "Coverage by tier" section with the spec's table and "informational figures carry no target" (FR-044).
   - **Done when**: `pnpm nx okf-lint infrastructure-as-code` passes and T058's cases pass.
-- [ ] T067 [P] [US4] `openwiki/projects/mc-service.md:248-251`: tarpaulin → cargo-llvm-cov; the floor is the policy's, over unit and integration together. Its `resource` (`docs/MCM-Architecture.md`) is unchanged, so no fingerprint re-record is needed. Run `node scripts/wiki-refresh.mjs --stale` to confirm.
+  - **Result**: Done: '≥70% enforced' dropped; **Guard** row added; 'Coverage by tier' section with the spec's table and 'informational figures carry no target'.
+- [X] T067 [P] [US4] `openwiki/projects/mc-service.md:248-251`: tarpaulin → cargo-llvm-cov; the floor is the policy's, over unit and integration together. Its `resource` (`docs/MCM-Architecture.md`) is unchanged, so no fingerprint re-record is needed. Run `node scripts/wiki-refresh.mjs --stale` to confirm.
   - **Done when**: `--stale` prints nothing for this page.
-- [ ] T068 [P] [US4] `docs/proposals/MCM-Testing-Strategy.md:35,73,83,311` (spec FR-042, "the testing strategy"): restate the coverage floors as the enforced policy.
+  - **Result**: Done: tarpaulin → cargo-llvm-cov, floor from the policy over unit + integration. `--stale` printed nothing for the page.
+- [X] T068 [P] [US4] `docs/proposals/MCM-Testing-Strategy.md:35,73,83,311` (spec FR-042, "the testing strategy"): restate the coverage floors as the enforced policy.
   - **Done when**: T058's case passes.
-- [ ] T069 [P] [US4] `.devcontainer/toolchain.Dockerfile:275`: install the pinned cargo-llvm-cov release binary instead of cargo-tarpaulin, and add `llvm-tools-preview` to the rustup components. **Operator, after merge**: rebuild the toolchain image.
+  - **Result**: Done: lines 35, 73, 83, 311 and 312 restated as the enforced policy.
+- [X] T069 [P] [US4] `.devcontainer/toolchain.Dockerfile:275`: install the pinned cargo-llvm-cov release binary instead of cargo-tarpaulin, and add `llvm-tools-preview` to the rustup components. **Operator, after merge**: rebuild the toolchain image.
   - **Done when**: `grep -c tarpaulin .devcontainer/toolchain.Dockerfile` prints `0` and `node --test scripts/__tests__/*devcontainer*.test.mjs` passes, if such tests exist.
-- [ ] T070 [P] [US4] `docs/runbooks/doc-drift.md`, section "The quarterly drift audit (layer 3)", which is the `resource` of `openwiki/runbooks/doc-drift.md`: add "review the 50% shell bar against the coverage check's history" (research R8).
+  - **Result**: Done: `cargo-llvm-cov@0.9.2` replaces cargo-tarpaulin in the `cargo install` layer; `llvm-tools-preview` added to the rustup components; the Renovate manager now also matches the Dockerfile. `grep -c tarpaulin` → 0; devcontainer, toolchain, pin and Renovate tests 308/308. **Operator, after merge**: rebuild the toolchain image.
+- [X] T070 [P] [US4] `docs/runbooks/doc-drift.md`, section "The quarterly drift audit (layer 3)", which is the `resource` of `openwiki/runbooks/doc-drift.md`: add "review the 50% shell bar against the coverage check's history" (research R8).
   - **Done when**: the item is present and `node scripts/wiki-refresh.mjs --stale` prints nothing after refreshing `openwiki/runbooks/doc-drift.md` (`--diff`, edit only what it invalidates, `--record`).
+  - **Result**: Done: procedure step 10 reviews the 50% shell bar; the wiki page was refreshed (one sentence) and recorded, along with constitution (v2.13.0 text), repository and dev-environment-setup (fingerprint-only). `--stale` prints nothing.
 
 **Checkpoint**: US4 complete.
 
