@@ -39,7 +39,7 @@ description: "Task list for feature 114: Test Coverage Gates"
 
 ## Phase 1: Setup (Shared Infrastructure)
 
-- [ ] T001 **Doc-impact sweep** (constitution "Documentation").
+- [X] T001 **Doc-impact sweep** (constitution "Documentation").
   - **Identifiers this feature removes or changes the meaning of**:
     - `tarpaulin` / `cargo-tarpaulin` (removed);
     - the flat `70%` coverage rule (replaced);
@@ -63,16 +63,20 @@ description: "Task list for feature 114: Test Coverage Gates"
     - `docs/proposals/MCM-Testing-Strategy.md:35,73,83,311` sits under `docs/proposals/`, which the sweep excludes, but spec FR-042 names "the testing strategy" → T068.
     - Non-markdown: `backend/mc-service/Cargo.toml:72` → T004; `.devcontainer/toolchain.Dockerfile:275` → T069.
   - **Done when**: every hit above has a task or a reason. Re-searched at T077.
-- [ ] T002 **Record the test baseline** (feature 108, FR-027). Before the first code task, run `node scripts/backlog.mjs record-tests --spec specs/114-test-coverage-gates --point baseline` and record here the count and the commit it prints. When the issue is not an open proposal, nothing is posted and that is not a failure. On a non-zero exit (3 credential, 4 authorisation, 5 transport), record the counts and the exit code here, say so, and continue.
-- [ ] T003 **Worktree install, safely** (memory: worktree symlink relink trap).
+  - **Result**: sweep run at generation (above); re-search at T077.
+- [X] T002 **Record the test baseline** (feature 108, FR-027). Before the first code task, run `node scripts/backlog.mjs record-tests --spec specs/114-test-coverage-gates --point baseline` and record here the count and the commit it prints. When the issue is not an open proposal, nothing is posted and that is not a failure. On a non-zero exit (3 credential, 4 authorisation, 5 transport), record the counts and the exit code here, say so, and continue.
+  - **Result**: `test declarations at 36e6a3e: 6572 (nodeTest 2605, jest 2138, playwright 213, pytest 1210, rust 348, maestro 47, rego 9, shell 2)`; posted on proposal #1207; exit 0.
+- [X] T003 **Worktree install, safely** (memory: worktree symlink relink trap).
   1. First check that `find /workspaces/mcm/frontend/mcm-app/node_modules /workspaces/mcm/node_modules /workspaces/mcm/packages -path '*/node_modules/.pnpm' -prune -o -maxdepth 4 -type l -lname '*worktrees*' -print` prints nothing.
   2. Then run `CI=true pnpm install --frozen-lockfile` in the worktree.
   - **Done when**: `pnpm nx show projects` lists the seven projects, and the same `find` still prints nothing.
-- [ ] T004 [P] **Dependencies** (research R2):
+  - **Result**: main showed 0 worktree links before and after; `CI=true pnpm install --frozen-lockfile` 7m28s; `nx show projects` lists the seven plus infrastructure-as-code (which has no `test` target).
+- [X] T004 [P] **Dependencies** (research R2):
   - add `pytest-cov` to the `dev` dependency group of `agents/movie-assistant/pyproject.toml`, `mcp-servers/movie-mcp/pyproject.toml`, `mcp-servers/spreadsheet-mcp/pyproject.toml` and `mcp-servers/web-api-mcp/pyproject.toml`, and re-lock each with the pinned uv (`uv lock` in each project);
   - add `monocart-coverage-reports` to `frontend/mcm-app/package.json` devDependencies (`pnpm --filter mcm-app add -D`);
   - remove `cargo-tarpaulin` from `backend/mc-service/Cargo.toml` `[dev-dependencies]` and update `Cargo.lock` (`cargo update -p mc-service --offline` or `cargo tree` to refresh).
   - **Done when**: `git diff --stat` shows only those manifests and lockfiles, `uv lock --check` passes in each of the four projects, and `cargo metadata --manifest-path backend/mc-service/Cargo.toml --format-version 1 | grep -c tarpaulin` prints `0`.
+  - **Result**: pytest-cov 7.1.0 (coverage 7.18.0) locked in four uv.lock with the pinned uv 0.13.12; monocart-coverage-reports ^3.3.1 (no new build script: `pnpm ignored-builds` unchanged); cargo-tarpaulin removed, Cargo.lock −673 lines, `cargo metadata … | grep -c tarpaulin` = 0. Local Rust runs use `RUSTUP_TOOLCHAIN=1.100.0`: the pinned 1.100.1 and the `llvm-tools-preview` component cannot be fetched here (`static.rust-lang.org`: DNS failure, `curl 000`), so llvm-cov runs are verified in CI. Trap found: `.gitignore` has `coverage*.json` and `lcov.info`, which would ignore `scripts/coverage-policy.json` and LCOV fixtures; T012 adds a negation, fixtures use `.lcov`.
 
 ---
 
