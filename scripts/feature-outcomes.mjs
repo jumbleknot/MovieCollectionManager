@@ -30,6 +30,7 @@ import { forgeEndpoint } from './ci-status.mjs';
 import { forgeRequester } from './feature-merged.mjs';
 import { locateProposal, tokenFallback } from './lib/feature-locator.mjs';
 import { isMain } from './lib/is-main.mjs';
+import * as coverageVerdict from './lib/test-results/coverage-verdict.mjs';
 import { convertReport, tally } from './lib/test-results/index.mjs';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -66,6 +67,7 @@ export function createFeatureOutcomes({ request, git, log, tokens, repoPath, con
         if (labels.includes('status/bot-managed')) { log(`${WHO}: item #${loc.number} is bot-managed; nothing to post`); return 0; }
 
         const rows = [];
+        const coverage = [];
         const reasons = [];
         for (const t of targets) {
           const label = `| ${t.target} | ${tierCell(t.tier)} |`;
@@ -76,6 +78,14 @@ export function createFeatureOutcomes({ request, git, log, tokens, repoPath, con
             const why = e?.code === 'ENOENT' ? `no report: its step "${t.step}" did not run, or wrote nothing` : `the report cannot be opened: ${String(e?.message ?? e).slice(0, 120)}`;
             rows.push(`${label} not run |`);
             reasons.push(`${t.target}${t.tier ? ` (${t.tier})` : ''}: not run (${why})`);
+            continue;
+          }
+          if (t.runner === 'coverage') {
+            try {
+              coverage.push(...coverageVerdict.table(coverageVerdict.convert(text)));
+            } catch (e) {
+              reasons.push(`${t.target}: unknown (the verdict cannot be read: ${String(e?.message ?? e).split('\n')[0].slice(0, 160)})`);
+            }
             continue;
           }
           try {
@@ -93,9 +103,10 @@ export function createFeatureOutcomes({ request, git, log, tokens, repoPath, con
         const body = [
           `Suite outcomes from \`${workflow} / ${jobId}\` at ${short(sha)} (from this job's own run; no test was re-run):`,
           '',
-          '| Target | Tier | Passed | Failed | Skipped | Todo | Flaky |',
-          '| --- | --- | ---: | ---: | ---: | ---: | ---: |',
-          ...rows,
+          ...(rows.length
+            ? ['| Target | Tier | Passed | Failed | Skipped | Todo | Flaky |', '| --- | --- | ---: | ---: | ---: | ---: | ---: |', ...rows]
+            : []),
+          ...(coverage.length ? [...(rows.length ? [''] : []), ...coverage] : []),
           ...(reasons.length ? ['', ...reasons] : []),
           '',
           marker,

@@ -316,8 +316,9 @@ Each project's `coverage` configuration wraps its tier command in `node <root>/s
 - [X] T041 [US1] Implement the changed-lines gate in `scripts/coverage-gate.mjs` and `scripts/lib/coverage/classify.mjs` (FR-006 to FR-009), using `bars.changedLines` and `bars.changedLinesShell` from data-model.md **Coverage policy**. Add `--diff-file` (test only) and enforcement on by default, `--report-only` off (prerequisite: T039 verified RED).
   - **Verify GREEN**: `node --test scripts/__tests__/coverage-gate.test.mjs` → expected: `# fail 0`
   - **Result**: GREEN `# pass 14` (4 report-mode + 10 changed-lines). A touched project with a missing or failed gated tier also fails (the integrity rule US3 extends). Shell bar applies wherever the policy lists shell globs (mcm-app, mc-service `src/main.rs`); the shell/non-shell FLOOR split stays mcm-app's only.
-- [ ] T042 [US1] `app-ci.yml` `coverage` job: drop `--report-only`, so the changed-lines gate enforces. The floor gate stays off until T049 records floors: `--floors=report` until then. Remove that flag in T049.
+- [X] T042 [US1] `app-ci.yml` `coverage` job: drop `--report-only`, so the changed-lines gate enforces. The floor gate stays off until T049 records floors: `--floors=report` until then. Remove that flag in T049.
   - **Done when**: `node --test scripts/__tests__/coverage-gate.test.mjs` passes, and the PR's next run shows a changed-lines verdict per touched project.
+  - **Result**: Done: the `Coverage check` step runs `--floors=report` (no `--report-only`) on PRs; `coverage-gate.test.mjs` 40/40. The per-project changed-lines verdict is read on the next PR run (see T037).
 
 **Checkpoint**: US1 enforced on the PR.
 
@@ -397,7 +398,7 @@ Each project's `coverage` configuration wraps its tier command in `node <root>/s
 
 ### Tests for User Story 3 ⚠️
 
-- [ ] T051 [P] [US3] Extend `scripts/__tests__/coverage-gate.test.mjs` with integrity cases. The manifest fields come from data-model.md **Coverage result** (`outcome`, `suites`):
+- [X] T051 [P] [US3] Extend `scripts/__tests__/coverage-gate.test.mjs` with integrity cases. The manifest fields come from data-model.md **Coverage result** (`outcome`, `suites`):
   - a touched project missing one gated tier's manifest fails `no coverage result from tier <t>` (US3-AC2, FR-027);
   - an unreadable LCOV fails the same way;
   - `outcome: failed` fails `tests failed in tier <t>` (edge case);
@@ -406,7 +407,8 @@ Each project's `coverage` configuration wraps its tier command in `node <root>/s
   - every gated tier present → per-tier contribution rows (US3-AC1, FR-032).
   - **Scenarios covered**: US3-AC1, US3-AC2, US3-AC3
   - **Verify RED**: `node --test --test-name-pattern "integrity" scripts/__tests__/coverage-gate.test.mjs` → expected: ≥6 failing
-- [ ] T052 [P] [US3] Test the PR comment and publication in `scripts/__tests__/coverage-gate-publish.test.mjs`. Use an injected `request` (the pattern in `scripts/__tests__/feature-outcomes.test.mjs`):
+  - **Result**: RED: 1 of 6 failing — the runtime-error rule (a manifest saying `passed` with `suites.runtimeErrors > 0`). The other five already held from US1's integrity work, recorded rather than broken to manufacture a RED.
+- [X] T052 [P] [US3] Test the PR comment and publication in `scripts/__tests__/coverage-gate-publish.test.mjs`. Use an injected `request` (the pattern in `scripts/__tests__/feature-outcomes.test.mjs`):
   - `--comment` creates one comment ending `<!-- mcm-coverage -->`, and a second run edits it in place;
   - the text is redacted through `ci-digest-redact.mjs`;
   - uncovered lines are capped at 50 per project, with a count of the rest;
@@ -415,23 +417,29 @@ Each project's `coverage` configuration wraps its tier command in `node <root>/s
   - `--from-merge --sha <s>` locates the merged PR via `lib/feature-locator.mjs` and downloads its head's verdict.
   - **Scenarios covered**: US3-AC1, US3-AC5, FR-032, FR-033
   - **Verify RED**: `node --test scripts/__tests__/coverage-gate-publish.test.mjs` → expected: fails (`--comment` is an unknown flag, exit 2)
-- [ ] T053 [P] [US3] Extend `scripts/__tests__/feature-outcomes.test.mjs` with a `coverage` runner case. It reads `coverage-verdict.json` and posts a row per project (gated figure, floor, result). A missing verdict gives `not run` with the reason, never 0. Extend `scripts/__tests__/feature-outcomes-config.guard.test.mjs` to expect job `app-ci/coverage`.
+  - **Result**: RED: `ERR_MODULE_NOT_FOUND` for `lib/coverage/publish.mjs`, and the flags were unknown. Adds a 409 → DELETE → PUT case (a re-run of one commit) and the not-a-merge / never-published skips.
+- [X] T053 [P] [US3] Extend `scripts/__tests__/feature-outcomes.test.mjs` with a `coverage` runner case. It reads `coverage-verdict.json` and posts a row per project (gated figure, floor, result). A missing verdict gives `not run` with the reason, never 0. Extend `scripts/__tests__/feature-outcomes-config.guard.test.mjs` to expect job `app-ci/coverage`.
   - **Scenarios covered**: US3-AC5
   - **Verify RED**: `node --test scripts/__tests__/feature-outcomes.test.mjs scripts/__tests__/feature-outcomes-config.guard.test.mjs` → expected: the new cases fail (`unknown runner coverage`, `job app-ci/coverage not configured`)
+  - **Result**: RED: the coverage-table case and four config-guard cases failed; 'missing verdict is not run' already held through the generic missing-report path.
 
 ### Implementation for User Story 3
 
-- [ ] T054 [US3] Implement the integrity rules in `scripts/coverage-gate.mjs` (prerequisite: T051 verified RED).
+- [X] T054 [US3] Implement the integrity rules in `scripts/coverage-gate.mjs` (prerequisite: T051 verified RED).
   - **Verify GREEN**: `node --test scripts/__tests__/coverage-gate.test.mjs` → expected: `# fail 0`
-- [ ] T055 [US3] Implement `--comment`, `--publish` and `--from-merge` in `scripts/coverage-gate.mjs`, writing `coverage-verdict.json` with the fields of data-model.md **Coverage verdict** (`sha`, `base`, `result`, `projects[]`, `policyErrors[]`), reusing `forgeRequester`, `tokenFallback` and `redactForPublication` (prerequisite: T052 verified RED).
+  - **Result**: GREEN: `loadResults` maps `passed` + `suites.runtimeErrors > 0` to `errored`; coverage-gate 40/40.
+- [X] T055 [US3] Implement `--comment`, `--publish` and `--from-merge` in `scripts/coverage-gate.mjs`, writing `coverage-verdict.json` with the fields of data-model.md **Coverage verdict** (`sha`, `base`, `result`, `projects[]`, `policyErrors[]`), reusing `forgeRequester`, `tokenFallback` and `redactForPublication` (prerequisite: T052 verified RED).
   - **Verify GREEN**: `node --test scripts/__tests__/coverage-gate-publish.test.mjs` → expected: `# fail 0`
-- [ ] T056 [US3] Add the `coverage` runner in `scripts/lib/test-results/` and `scripts/feature-outcomes.mjs`, and job `app-ci/coverage` in `scripts/feature-outcomes.config.json` (prerequisite: T053 verified RED).
+  - **Result**: GREEN: `scripts/lib/coverage/publish.mjs` (commentBody, upsertComment, publishVerdict, mergedVerdict, rawRequester) and the CLI flags `--comment --pr`, `--publish`, `--sha`, `--from-merge`; reporting failures are one warning line each. 12/12 plus coverage-gate 40/40.
+- [X] T056 [US3] Add the `coverage` runner in `scripts/lib/test-results/` and `scripts/feature-outcomes.mjs`, and job `app-ci/coverage` in `scripts/feature-outcomes.config.json` (prerequisite: T053 verified RED).
   - **Verify GREEN**: `node --test scripts/__tests__/feature-outcomes.test.mjs scripts/__tests__/feature-outcomes-config.guard.test.mjs` → expected: `# fail 0`
-- [ ] T057 [US3] Wire it in `app-ci.yml`'s `coverage` job:
+  - **Result**: GREEN: `scripts/lib/test-results/coverage-verdict.mjs` and its branch in `feature-outcomes.mjs` (its own table; no empty test-count table); config job `app-ci/coverage`. 20/20 plus the config guard. Import graph checked without node_modules (the coverage job has no install).
+- [X] T057 [US3] Wire it in `app-ci.yml`'s `coverage` job:
   - on `pull_request`: `--comment --publish` with `CI_DIGEST_TOKEN` and `GITHUB_TOKEN`;
   - on a push to `main`: `--from-merge --sha "$GITHUB_SHA" --out "${{ runner.temp }}"`, then the standard "Post the suite outcomes" step for `app-ci/coverage`.
   In `.forgejo/workflows/registry-retention.yml`, retain `mcm-coverage` like `mcm-ci-failures`.
   - **Done when**: `node --test scripts/__tests__/feature-outcomes-config.guard.test.mjs scripts/__tests__/app-ci-*.guard.test.mjs` passes, and the YAML parses.
+  - **Result**: Done: the `Coverage check` step judges, comments and publishes on PRs (PR number and head SHA through env); runs `--from-merge` on pushes to main; the outcomes step sits before the digest. Retention: `mcm-coverage` keepNewest 200 / keepDays 45 in `infrastructure-as-code/forgejo/registry-retention.yaml` (the config the workflow reads; unlisted packages are never deleted). Guards pass (feature-outcomes-config, coverage-policy, registry-retention).
 
 **Checkpoint**: US1–US3 complete; every figure is visible on the PR.
 

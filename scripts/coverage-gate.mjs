@@ -8,6 +8,7 @@
 // scripts/coverage-run.mjs and downloaded from each job's coverage artifact), unions each project's
 // gated tiers and prints the figures. Exit 0 = pass, 1 = a gate or integrity failure, 2 = usage.
 // An unrecognised argument is a usage error, never ignored (AGENTS.md instrument rule).
+import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -27,11 +28,14 @@ import {
 } from './lib/coverage/policy.mjs';
 import { changedLinesLines, floorLines, informationalLines, projectLine, reportOnly } from './lib/coverage/report.mjs';
 import { allFigures, loadResults } from './lib/coverage/results.mjs';
+import { VERDICT_FILE, commentBody, mergedVerdict, publishVerdict, rawRequester, upsertComment } from './lib/coverage/publish.mjs';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const USAGE =
   'usage: node scripts/coverage-gate.mjs --results <dir> --base <ref> [--head <ref>] [--policy <file>] ' +
-  '[--out <dir>] [--report-only] [--floors=enforce|report] [--diff-file <file>] [--base-policy-file <file>]';
+  '[--out <dir>] [--report-only] [--floors=enforce|report] [--comment --pr <n>] [--publish] [--sha <head sha>] ' +
+  '[--diff-file <file>] [--base-policy-file <file>]\n' +
+  '       node scripts/coverage-gate.mjs --from-merge --sha <merge sha> --out <dir>';
 
 function usage(message) {
   console.error(`coverage-gate: ${message}\n${USAGE}`);
@@ -49,6 +53,11 @@ function parse(argv) {
         policy: { type: 'string', default: join(REPO_ROOT, 'scripts', 'coverage-policy.json') },
         out: { type: 'string' },
         'report-only': { type: 'boolean', default: false },
+        comment: { type: 'boolean', default: false },
+        publish: { type: 'boolean', default: false },
+        pr: { type: 'string' },
+        sha: { type: 'string' },
+        'from-merge': { type: 'boolean', default: false },
         floors: { type: 'string', default: 'enforce' },
         // Test seam only: a saved `git diff --unified=0` instead of diffing --base…--head.
         'diff-file': { type: 'string' },
@@ -63,8 +72,87 @@ function parse(argv) {
   }
 }
 
-function main() {
+/** The forge, wired from the origin remote and the run's tokens (run token first, then CI_DIGEST_TOKEN). */
+async function forge() {
+  const { forgeEndpoint } = await import('./ci-status.mjs');
+  const { forgeRequester } = await import('./feature-merged.mjs');
+  const { tokenFallback } = await import('./lib/feature-locator.mjs');
+  const { base, owner, repo } = forgeEndpoint();
+  const env = process.env;
+  const secrets = [env.GITHUB_TOKEN, env.CI_DIGEST_TOKEN].filter(Boolean);
+  const tokens = [
+    ['GITHUB_TOKEN', env.GITHUB_TOKEN],
+    ['CI_DIGEST_TOKEN', env.CI_DIGEST_TOKEN],
+  ];
+  return {
+    owner,
+    repo,
+    repoPath: `/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`,
+    call: tokenFallback(forgeRequester(base, secrets), tokens).call,
+    raw: tokenFallback(rawRequester(base.replace(/\/api\/v1$/, '/api/packages'), secrets), tokens).call,
+    scrub: (t) => secrets.reduce((x, k) => x.split(k).join('***'), String(t)),
+  };
+}
+
+const warn = (what, e, scrub = String) =>
+  console.log(`coverage-gate: warning: ${what} failed, the verdict stands: ${scrub(String(e?.message ?? e)).slice(0, 300)}`);
+
+/** Push to main: fetch the merged PR head's verdict for the outcomes step. Always exits 0. */
+async function fromMerge(values) {
+  if (!values.sha) usage('--from-merge needs --sha');
+  if (!values.out) usage('--from-merge needs --out');
+  let f;
+  try {
+    f = await forge();
+    const git = (args) => execFileSync('git', args, { cwd: REPO_ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+    const r = await mergedVerdict({ ...f, git, sha: values.sha });
+    if (r.skip) {
+      console.log(`coverage-gate: ${r.skip}`);
+      return 0;
+    }
+    mkdirSync(values.out, { recursive: true });
+    writeFileSync(join(values.out, VERDICT_FILE), r.text);
+    console.log(`coverage-gate: fetched the verdict of PR #${r.pr} head ${r.head.slice(0, 12)} into ${join(values.out, VERDICT_FILE)}`);
+  } catch (e) {
+    warn('fetching the merged verdict', e, f?.scrub);
+  }
+  return 0;
+}
+
+/** --comment / --publish: reporting only. Each failure is one warning line. */
+async function report(values, verdict, pol) {
+  if (!values.comment && !values.publish) return;
+  let f;
+  try {
+    f = await forge();
+  } catch (e) {
+    if (values.comment) warn('the PR comment', e);
+    if (values.publish) warn('publishing the verdict', e);
+    return;
+  }
+  if (values.comment) {
+    try {
+      const how = await upsertComment({ ...f, pr: values.pr, body: commentBody(verdict, { aspiration: pol.aspiration }) });
+      console.log(`coverage-gate: PR #${values.pr} comment ${how}`);
+    } catch (e) {
+      warn('the PR comment', e, f.scrub);
+    }
+  }
+  if (values.publish) {
+    try {
+      if (!verdict.sha) throw new Error('no --sha and no GITHUB_SHA: nothing to key the package by');
+      const path = await publishVerdict({ ...f, sha: verdict.sha, text: `${JSON.stringify(verdict, null, 2)}\n` });
+      console.log(`coverage-gate: verdict published at packages${path}`);
+    } catch (e) {
+      warn('publishing the verdict', e, f.scrub);
+    }
+  }
+}
+
+async function main() {
   const values = parse(process.argv.slice(2));
+  if (values['from-merge']) process.exit(await fromMerge(values));
+  if (values.comment && !values.pr) usage('--comment needs --pr');
   if (!values.results) usage('--results is required');
   if (!values.base) usage('--base is required');
   if (!['enforce', 'report'].includes(values.floors)) usage('--floors must be enforce or report');
@@ -96,8 +184,9 @@ function main() {
   console.log(lines.join('\n'));
   if (values.out) {
     mkdirSync(values.out, { recursive: true });
-    writeFileSync(join(values.out, 'coverage-verdict.json'), `${JSON.stringify(verdict, null, 2)}\n`);
+    writeFileSync(join(values.out, VERDICT_FILE), `${JSON.stringify(verdict, null, 2)}\n`);
   }
+  await report(values, verdict, pol);
   process.exit(failed ? 1 : 0);
 }
 
@@ -220,7 +309,7 @@ function enforce(values, pol, figures) {
     failed,
     lines: out,
     verdict: {
-      sha: process.env.GITHUB_SHA ?? null,
+      sha: values.sha ?? process.env.GITHUB_SHA ?? null,
       base: values.base,
       result: failed ? 'fail' : 'pass',
       projects,
@@ -229,4 +318,4 @@ function enforce(values, pol, figures) {
   };
 }
 
-main();
+await main();

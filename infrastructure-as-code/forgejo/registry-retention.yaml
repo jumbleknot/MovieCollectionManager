@@ -40,5 +40,9 @@ packages:
   # no earlier than cutover + 30 days (docs/runbooks/ci-diagnostics.md, "Evidence package name").
   - { name: mcm-ci-failures, type: generic, keepNewest: 700, keepDays: 45 }
   - { name: ci-failures, type: generic, keepNewest: 700, keepDays: 45 }
+  # Feature 114: the coverage check's verdict per PR head commit (coverage-gate.mjs --publish), read
+  # back by the merge's --from-merge to post outcomes on the proposal. Needed only from a PR's last push
+  # to its merge, so 45 days or the newest 200 covers a long-open PR with room to spare.
+  - { name: mcm-coverage, type: generic, keepNewest: 200, keepDays: 45 }
   # Release APKs are not rebuildable.
   - { name: mcm-app-android, type: generic, keepAll: true }

@@ -45,7 +45,10 @@ export function loadResults(dir) {
         continue;
       }
     }
-    out.push({ ...m, policyTier: policyTier(m.tier), report, path });
+    // R13: a Jest suite that failed to LOAD is not a passing tier, whatever the outcome says — its
+    // files simply vanish from the report. coverage-run.mjs records it; the gate holds it regardless.
+    const outcome = m.outcome === 'passed' && m.suites?.runtimeErrors > 0 ? 'errored' : m.outcome;
+    out.push({ ...m, outcome, policyTier: policyTier(m.tier), report, path });
   }
   return out;
 }

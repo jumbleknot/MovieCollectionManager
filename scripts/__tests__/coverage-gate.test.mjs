@@ -542,3 +542,57 @@ test('informational: the verdict file labels these rows informational (FR-041)',
   assert.equal(ma.informational[0].tier, 'integration-live');
   assert.equal(ma.informational[0].state, 'measured');
 });
+
+// ── US3: integrity (T051) — a missing or broken result is a failure, never a smaller figure ──────────
+
+test('integrity: a touched project missing one gated tier fails naming the project and tier (US3-AC2)', () => {
+  const root = tmp();
+  result(root, 'coverage-affected', { project: 'movie-mcp', tier: 'unit', files: { [PY]: hits(10, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) } });
+  const r = gate(root, { [PY]: [1] });
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /movie-mcp[^\n]*no coverage result from tier integration/);
+});
+
+test('integrity: an unreadable LCOV fails the same way', () => {
+  const root = tmp();
+  movieMcp(root, { unit: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], integration: [1] });
+  writeFileSync(join(root, 'coverage-app-e2e', 'movie-mcp', 'integration', 'lcov.info'), 'DA:not-a-record\n');
+  const r = gate(root, { [PY]: [1] });
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /movie-mcp[^\n]*(no coverage result from tier integration|unreadable LCOV)/);
+});
+
+test('integrity: outcome failed fails "tests failed in tier <t>"', () => {
+  const root = tmp();
+  movieMcp(root, { unit: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], integration: [1] });
+  result(root, 'coverage-app-e2e', { project: 'movie-mcp', tier: 'integration', outcome: 'failed', files: { [PY]: hits(10, [1]) } });
+  const r = gate(root, { [PY]: [1] });
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /movie-mcp[^\n]*tests failed in tier integration/);
+});
+
+test('integrity: runtime-error suites count as errored even when the manifest says passed (R13)', () => {
+  const root = tmp();
+  movieMcp(root, { unit: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], integration: [1] });
+  const m = join(root, 'coverage-affected', 'movie-mcp', 'unit', 'manifest.json');
+  writeFileSync(m, JSON.stringify({ project: 'movie-mcp', tier: 'unit', outcome: 'passed', tool: 'fixture', source: 'in-process', suites: { total: 5, runtimeErrors: 2 } }));
+  const r = gate(root, { [PY]: [1] });
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /movie-mcp[^\n]*tests errored in tier unit/);
+});
+
+test('integrity: a missing informational tier does not fail (FR-038)', () => {
+  const root = tmp();
+  movieMcp(root, { unit: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], integration: [1] });
+  const r = gate(root, { [PY]: [1] });
+  assert.equal(r.status, 0, r.stdout);
+});
+
+test('integrity: every gated tier present → a per-tier contribution row (US3-AC1, FR-032)', () => {
+  const root = tmp();
+  movieMcp(root, { unit: [1, 2, 3, 4, 5, 6, 7, 8], integration: [1, 9] });
+  const r = gate(root, { [PY]: [1] });
+  assert.equal(r.status, 0, r.stdout);
+  assert.match(r.stdout, /movie-mcp[^\n]*unit 80(\.0)?%/);
+  assert.match(r.stdout, /movie-mcp[^\n]*integration 20(\.0)?%/);
+});

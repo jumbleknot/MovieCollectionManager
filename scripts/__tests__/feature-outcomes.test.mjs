@@ -32,6 +32,9 @@ const CONFIG = {
     'app-ci/affected': {
       targets: [{ target: 'nx-affected', runner: 'jest', report: 'affected.json', step: 'Affected', onMain: 'not-run' }],
     },
+    'app-ci/coverage': {
+      targets: [{ target: 'coverage', runner: 'coverage', report: 'coverage-verdict.json', step: 'Coverage check' }],
+    },
   },
 };
 
@@ -189,4 +192,42 @@ test('parseArgs: --job, --reports and --sha are required, in both forms', () => 
   assert.deepEqual(parseArgs(['--job', 'guardrails/naming', '--reports=/tmp/r', '--sha', MERGE]), { job: 'guardrails/naming', reports: '/tmp/r', sha: MERGE });
   assert.throws(() => parseArgs(['--job', 'x']), /--reports/);
   assert.throws(() => parseArgs(['--nope']), /unknown argument/);
+});
+
+// Feature 114 (T053): the coverage job posts its verdict, fetched from the merged PR's head, as rows per project.
+describe('the coverage runner (feature 114)', () => {
+  const VERDICT = JSON.stringify({
+    sha: 'h3ad',
+    result: 'pass',
+    projects: [
+      { name: 'movie-mcp', judged: 'both', gated: { all: 61.5, byTier: { unit: 50 } }, floors: { floor: 60 }, failures: [], informational: [] },
+      {
+        name: 'mcm-app', judged: 'floor-only', gated: { all: 70, nonShell: 72, shell: 40, byTier: {} }, floors: { nonShell: 66, shell: 30 }, failures: [],
+        informational: [{ label: 'informational', tier: 'e2e-web-gate', state: 'measured', figure: { nonShell: 40 }, combined: { nonShell: 75 }, flaky: 0 }],
+      },
+      { name: 'mc-service', judged: 'both', gated: { all: 55, byTier: {} }, floors: { floor: 60 }, failures: [{ gate: 'floor', message: 'x' }], informational: [] },
+    ],
+    policyErrors: [],
+  });
+
+  test('a row per project: gated figure, floor, result; informational rows labelled informational', async () => {
+    const w = world({ files: { '/r/coverage-verdict.json': VERDICT } });
+    assert.equal(await w.post('app-ci/coverage'), 0);
+    const body = w.state.comments.at(-1).body;
+    assert.match(body, /\| Project \| Gated \| Floor \| Result \|/);
+    assert.match(body, /\| movie-mcp \| 61\.5% \| 60% \| pass \|/);
+    assert.match(body, /\| mcm-app \| 72% \/ shell 40% \| 66% \/ shell 30% \| pass \|/);
+    assert.match(body, /\| mc-service \| 55% \| 60% \| fail \|/);
+    assert.match(body, /informational[^\n]*mcm-app[^\n]*e2e-web-gate[^\n]*40%[^\n]*combined[^\n]*75%/i);
+    assert.doesNotMatch(body, /\| Passed \|/, 'no empty test-count table');
+    assert.ok(body.endsWith(marker('app-ci/coverage')));
+  });
+
+  test('a missing verdict is "not run" with the reason, never 0', async () => {
+    const w = world({ files: {} });
+    await w.post('app-ci/coverage');
+    const body = w.state.comments.at(-1).body;
+    assert.match(body, /coverage: not run \(no report/);
+    assert.doesNotMatch(body, /\b0%/);
+  });
 });
