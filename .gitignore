@@ -475,6 +475,9 @@ build/
 *.log
 *.log.*
 coverage/
+# Feature 114: `coverage/` above is the OUTPUT directory; this is source (the coverage gate's libraries).
+# A first push shipped without it and every coverage step failed `Cannot find module`.
+!scripts/lib/coverage/
 
 # ...EXCEPT captured generator evidence, which is primary research material, not build output.
 # The feature-044 handoff commit stated these logs were "preserved under generator-evidence/" and
