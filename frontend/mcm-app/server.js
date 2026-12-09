@@ -23,6 +23,15 @@ if (!globalThis.__ExpoImportMetaRegistry) {
   globalThis.__ExpoImportMetaRegistry = { url: pathToFileURL(__filename).href };
 }
 
+// Feature 114 (research R4): the CI dev BFF runs with NODE_V8_COVERAGE set, and V8 writes that
+// directory only at a clean exit, which a stopped container never reaches. SIGUSR2 flushes it on
+// demand (`v8.takeCoverage()` writes a file and resets the counters) and the server keeps serving.
+// Inert in production: NODE_V8_COVERAGE is never set there, so no handler is registered and
+// SIGUSR2 keeps Node's default behaviour. Pinned by tests/unit/bff-server-coverage-flush.test.ts.
+if (process.env.NODE_V8_COVERAGE) {
+  process.on('SIGUSR2', () => require('node:v8').takeCoverage());
+}
+
 const app = express();
 const PORT = parseInt(process.env.PORT ?? '3000', 10);
 const DIST_CLIENT = path.join(__dirname, 'dist', 'client');

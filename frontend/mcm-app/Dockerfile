@@ -50,8 +50,18 @@ ENV EXPO_PUBLIC_BFF_BASE_URL=$EXPO_PUBLIC_BFF_BASE_URL
 ARG EXPO_PUBLIC_KEYCLOAK_URL=""
 ENV EXPO_PUBLIC_KEYCLOAK_URL=$EXPO_PUBLIC_KEYCLOAK_URL
 
+# Feature 114 (research R4): CI's coverage build passes EXPORT_SOURCE_MAPS=true so V8 coverage taken
+# from the running BFF (and the browser) can be mapped back to src/. Default false: the production
+# image ships no *.map, exactly as before. The bundle check below reads only *.js, so maps never
+# reach it.
+ARG EXPORT_SOURCE_MAPS=false
+
 # Generate the Expo Router server bundle into dist/
-RUN npx expo export --platform web
+RUN if [ "$EXPORT_SOURCE_MAPS" = "true" ]; then \
+      npx expo export --platform web --source-maps; \
+    else \
+      npx expo export --platform web; \
+    fi
 
 # Gate on what the bundle reaches for at RUNTIME by bare specifier (item #249). The deps stage below
 # prunes the shipped dependency tree to the closure of what `node server.js` can actually load, and

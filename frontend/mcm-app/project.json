@@ -101,7 +101,7 @@
     "build": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "docker build --build-arg EXPO_PUBLIC_KEYCLOAK_URL -t mcm-bff:latest -f frontend/mcm-app/Dockerfile .",
+        "command": "docker build --build-arg EXPO_PUBLIC_KEYCLOAK_URL --build-arg EXPORT_SOURCE_MAPS=${EXPORT_SOURCE_MAPS:-false} -t mcm-bff:latest -f frontend/mcm-app/Dockerfile .",
         "cwd": "{workspaceRoot}"
       },
       "cache": false
@@ -170,7 +170,7 @@
     "docker-build": {
       "executor": "nx:run-commands",
       "options": {
-        "command": "docker build --build-arg EXPO_PUBLIC_KEYCLOAK_URL -t mcm-bff:latest -f frontend/mcm-app/Dockerfile .",
+        "command": "docker build --build-arg EXPO_PUBLIC_KEYCLOAK_URL --build-arg EXPORT_SOURCE_MAPS=${EXPORT_SOURCE_MAPS:-false} -t mcm-bff:latest -f frontend/mcm-app/Dockerfile .",
         "cwd": "{workspaceRoot}"
       }
     },
