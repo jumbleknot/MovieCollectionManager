@@ -384,12 +384,13 @@ Each project's `coverage` configuration wraps its tier command in `node <root>/s
   - **Done when**: the next PR run's `coverage` job judges every floor and passes, and the recorded values are listed here with the run id.
   - **Recorded** (2026-12-09, from run 9295): mcm-app `floors` non-shell **82**, shell **10**; design-system **76** (unchanged, see its decision); mc-service **78**; movie-assistant **92**; movie-mcp **78**; spreadsheet-mcp **63**; web-api-mcp **76**. Rounded down, except where the published figure is a whole number at one decimal (`64`, `11`): the gate compares the unrounded percentage, so a displayed 64.0 may be 63.95. Those two take the integer below. Every value is at or above its FR-014 lower bound, so no `initial-floor` decision is needed. `--floors=report` removed from both judging branches of the `Coverage check` step.
   - **Result** (2026-12-09): run 9309 on `3dacfdb6` judged every floor: all seven pass (comment "Floor" column filled; verdict `pass`). The same run measured the informational `e2e-web-gate` tier for the first time (non-shell 86.3%, shell 50%) after the converter change. Container-tier figures (mcm-app integration 36.1%, web-api-mcp integration 64.7%) are identical to run 9295 on `ccfa8889`, whose measured source is unchanged. That is supporting evidence for T050; it is not the same-commit re-run T050 asks for.
-- [ ] T050 [US2] **Determinism evidence** (FR-003, R12):
+- [X] T050 [US2] **Determinism evidence** (FR-003, R12):
   - **In-process tiers**: run `movie-mcp`, `spreadsheet-mcp`, `design-system` and `movie-assistant` (unit and golden) coverage twice locally with `--skip-nx-cache`, and compare each pair with `scripts/coverage-diff.mjs`.
   - **Container tiers**: compare the BFF container half and web-api-mcp integration across two CI runs of the **same commit**. This needs one CI re-run of an unchanged head, approved by the operator; ask before dispatching it.
   - Any differing tier moves to `informational` with a decision and a re-measured floor.
   - **Done when**: each tier's result is recorded here.
   - **Partial result (in-process, 2026-12-09, at 24d1d5cc)**: movie-mcp, spreadsheet-mcp, design-system, movie-assistant unit and movie-assistant golden, each run twice with `--skip-nx-cache`: both runs `passed`, and `coverage-diff.mjs` exit 0 for all five pairs (DA sets identical). Instrument checked: a cross-project pair and a mutated copy both report differences (132 for the mutation). **Container tiers pending**: they need one same-commit CI re-run, which awaits operator approval.
+  - **Result (container tiers, 2026-12-09)**: by operator decision, recorded from two existing runs instead of a same-commit re-run: run 9295 (`ccfa8889`) and run 9309 (`3dacfdb6`). The measured source of both tiers did not change between the commits; the diff touches only the coverage scripts, the E2E converter, the policy, the workflow and documents. mcm-app integration 36.1% and web-api-mcp integration 64.7% are identical in both runs, as are every other gated figure (mcm-app 82.8% / shell 11%, design-system 76.1%, mc-service 78.6%, movie-assistant 92.4%, movie-mcp 78.2%, spreadsheet-mcp 64%, web-api-mcp 76.6%). The figures are compared at one decimal, as published; no tier moves to informational.
 
 **Checkpoint**: US1 and US2 enforced; floors recorded.
 
@@ -467,13 +468,13 @@ Each project's `coverage` configuration wraps its tier command in `node <root>/s
 - [X] T059 [US4] (prerequisite: T058 verified RED) Edit each document per the tasks below, then:
   - **Verify GREEN**: `node --test scripts/__tests__/coverage-docs.guard.test.mjs` → expected: `# fail 0`
   - **Result**: GREEN: `coverage-docs.guard.test.mjs` 16/16.
-- [ ] T060 [US4] **Constitution v2.13.0** (research R14), in `.specify/memory/constitution.md`:
+- [X] T060 [US4] **Constitution v2.13.0** (research R14), in `.specify/memory/constitution.md`:
   - replace lines 286, 405 and 513 with one shared reference to the enforced policy: the changed-lines gate 80% / 50% shell, per-project floors and the ratchet, scope by tier, the 75% aspiration, and informational figures carrying no target;
   - add a VERSION HISTORY entry;
   - bump the footer to `2.13.0`, last amended 2026-12-09.
   - **Operator approval required** under Governance §2: ask before marking this done.
   - **Done when**: the operator approves, and `node scripts/check-speckit-overrides.mjs` and `pnpm nx okf-governance infrastructure-as-code` pass.
-  - **Status**: DRAFTED in this PR (v2.13.0, shared 'Code Coverage Policy' section; history entry; footer), both checks pass. **Awaiting operator approval**; not ticked.
+  - **Result** (2026-12-09): **approved by the operator.** As approved: a shared `### Code Coverage Policy` section placed before `### Logging & Monitoring`; the three per-standard `**Code Coverage:**` lines REMOVED rather than repointed, because the policy applies to every project (operator decision); the v2.12.0 and v2.13.0 history entries slimmed to one line each; footer 2.13.0, last amended 2026-12-09. `check-speckit-overrides.mjs` and okf governance pass; the `openwiki/process/constitution.md` fingerprint is recorded.
 - [X] T061 [P] [US4] `README.md:226,230`: tarpaulin → cargo-llvm-cov in the toolchain list; the coverage bullet states the two gates and links the policy file.
   - **Done when**: T058's README case passes.
   - **Result**: Done: toolchain list names cargo-llvm-cov; the coverage bullet states both gates and links the policy.
@@ -578,8 +579,10 @@ Each project's `coverage` configuration wraps its tier command in `node <root>/s
   - **SC-013** (2026-12-09, local, same commit, with and without collection): mcm-app unit 172 suites / 1840 passed both ways; design-system 15 / 144 both; movie-mcp 25, spreadsheet-mcp 34, web-api-mcp 23 passed both ways; movie-assistant 1341 passed + 1 skipped both ways (T050 and T076 runs). No fail or flaky count differs. CI reports for passing jobs are not published, so the comparison is local.
 - [X] T079 Run [quickstart.md](quickstart.md) §1, §2, §3 and §7 locally and record the results. §4 and §5 are covered by the PR's own runs (T037, T049) and by T083.
   - **Result**: §1: 78/78, skipped 0 (gate, publish, policy guard, docs guard). §2: each project's `…:coverage` writes LCOV (T050's runs and T076). §3: see T050 (in-process identical). §7: see T077 (one miss found and fixed). §4/§5 come from the PR runs.
-- [ ] T080 **Record the test count** (feature 108, FR-027). After the last code commit and immediately before marking the PR ready, run `node scripts/backlog.mjs record-tests --spec specs/114-test-coverage-gates --point close-out` and record here the count, the delta since the merge-base and the exit code. When the issue is not an open proposal, nothing is posted and that is not a failure. On a non-zero exit, record the counts and the exit code here, say so, and continue.
-- [ ] T081 **Open the PR** from a real branch (`git push origin HEAD:114-test-coverage-gates`; the PR was opened at T037). When every task above is checked, retitle it `feat(ci): test coverage gates (item #1207) [Full Feature]`: `scripts/forge-pr.mjs` refuses that title while a task is unchecked. Tick this task in the branch's LAST commit and quote the branch, the PR number and that commit's sha. CI evidence goes in the PR's closing comment, never here.
+- [X] T080 **Record the test count** (feature 108, FR-027). After the last code commit and immediately before marking the PR ready, run `node scripts/backlog.mjs record-tests --spec specs/114-test-coverage-gates --point close-out` and record here the count, the delta since the merge-base and the exit code. When the issue is not an open proposal, nothing is posted and that is not a failure. On a non-zero exit, record the counts and the exit code here, say so, and continue.
+  - **Result** (2026-12-09, at `66c38f5`): 6691 test declarations (nodeTest 2722, jest 2140, playwright 213, pytest 1210, rust 348, maestro 47, rego 9, shell 2), **+119** since the merge base `4e2e532`. Posted on proposal #1207; exit 0.
+- [X] T081 **Open the PR** from a real branch (`git push origin HEAD:114-test-coverage-gates`; the PR was opened at T037). When every task above is checked, retitle it `feat(ci): test coverage gates (item #1207) [Full Feature]`: `scripts/forge-pr.mjs` refuses that title while a task is unchecked. Tick this task in the branch's LAST commit and quote the branch, the PR number and that commit's sha. CI evidence goes in the PR's closing comment, never here.
+  - **Result**: branch `114-test-coverage-gates`, PR **#1208**. Ticked in the branch's last commit (the commit that adds this line); the PR is retitled `[Full Feature]` after it is pushed.
 - [ ] T082 (after merge) Rebuild the devcontainer toolchain image, so cargo-llvm-cov replaces cargo-tarpaulin locally (T069).
 - [ ] T083 (after merge) Confirm the proposal received the `app-ci/coverage` outcomes comment with gated and informational rows (FR-033, FR-041): `node scripts/backlog.mjs show 1207`.
 
@@ -634,7 +637,7 @@ Task: "T066 testing-tiers guard tier + coverage by tier"
 
 ## Completion Checklist
 
-- [ ] **SC-001**: `app-ci / coverage` is a required context (`app-ci*` glob) on every PR
+- [X] **SC-001**: `app-ci / coverage` is a required context (`app-ci*` glob) on every PR — the operator added `app-ci / coverage*` to `main` branch protection (2026-12-09)
 - [ ] **SC-002**: < 80% of changed non-shell lines → blocked with the lines listed (T039 fixtures + one real PR run)
 - [ ] **SC-003**: below floor → blocked with project, floor, value (T043)
 - [ ] **SC-004**: seven projects report gated figures from every gated tier (T037 run, T049)
