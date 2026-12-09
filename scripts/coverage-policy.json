@@ -1,0 +1,80 @@
+{
+  "//": [
+    "Coverage policy (feature 114, specs/114-test-coverage-gates). The ONLY place the coverage floors, the changed-lines bars, the shell files and each tier's status are set: the required check app-ci / coverage reads this file and nothing else (FR-025).",
+    "Changed lines: in each project a PR touches, at least bars.changedLines % of the executable lines it adds or modifies must be run by the project's GATED tiers; bars.changedLinesShell % for shell files (wiring only: route/layout files, entry points). A failure lists the uncovered lines.",
+    "Floors: a project's gated figure (its gated tiers together; a line counts when any of them ran it) may not fall below its floor. mcm-app has a non-shell and a shell floor. A null floor fails the check.",
+    "Raising a floor: when the check reports 'raise due' (gated figure >= floor + raiseDueMargin), raise that floor to the reported value, rounded down, when the feature closes out (FR-017).",
+    "Lowering a floor or changing a tier's status needs a decisions[] entry in the same PR (date, by, project, field, from, to, reason), or the check fails (FR-004, FR-018). decisions[] is append-only.",
+    "aspiration (75 %) is where every project's gated figure should head. It is reported, never enforced (FR-026). Informational tiers are measured and shown, and carry no floor, bar or target.",
+    "exclude must agree with each tool's own configuration (Jest collectCoverageFrom, [tool.coverage.run] omit, llvm-cov --ignore-filename-regex): scripts/__tests__/coverage-policy.guard.test.mjs holds them equal."
+  ],
+  "bars": { "changedLines": 80, "changedLinesShell": 50 },
+  "raiseDueMargin": 2,
+  "aspiration": 75,
+  "projects": {
+    "mcm-app": {
+      "root": "frontend/mcm-app",
+      "measured": ["src/**/*.{ts,tsx}"],
+      "exclude": [
+        "src/**/*.d.ts",
+        "src/**/__mocks__/**",
+        "src/**/*.test.{ts,tsx}",
+        "src/**/*.spec.{ts,tsx}",
+        "src/**/unit-tests/**"
+      ],
+      "shell": ["src/app/**/*.tsx", "src/assistant-polyfills*.ts"],
+      "tiers": { "unit": "gated", "integration": "gated", "e2e-web-gate": "informational" },
+      "floors": { "nonShell": null, "shell": null }
+    },
+    "design-system": {
+      "root": "packages/design-system",
+      "measured": ["components/**/*.{ts,tsx}", "theme/**/*.{ts,tsx}", "tokens/**/*.{ts,tsx}", "fonts/**/*.{ts,tsx}", "index.ts", "tamagui.config.ts"],
+      "exclude": ["**/*.d.ts", "**/*.test.{ts,tsx}"],
+      "shell": [],
+      "tiers": { "unit": "gated" },
+      "floor": 89
+    },
+    "mc-service": {
+      "root": "backend/mc-service",
+      "measured": ["src/**/*.rs"],
+      "exclude": [],
+      "shell": ["src/main.rs"],
+      "touchedBy": ["Cargo.lock", "**/Cargo.toml", "rust-toolchain.toml"],
+      "tiers": { "unit": "gated", "integration": "gated" },
+      "floor": null
+    },
+    "movie-assistant": {
+      "root": "agents/movie-assistant",
+      "measured": ["src/**/*.py"],
+      "exclude": [],
+      "shell": [],
+      "tiers": { "unit": "gated", "golden": "gated", "integration-live": "informational" },
+      "floor": null
+    },
+    "movie-mcp": {
+      "root": "mcp-servers/movie-mcp",
+      "measured": ["src/**/*.py"],
+      "exclude": [],
+      "shell": [],
+      "tiers": { "unit": "gated", "integration": "gated" },
+      "floor": null
+    },
+    "spreadsheet-mcp": {
+      "root": "mcp-servers/spreadsheet-mcp",
+      "measured": ["src/**/*.py"],
+      "exclude": [],
+      "shell": [],
+      "tiers": { "unit": "gated", "integration": "gated" },
+      "floor": null
+    },
+    "web-api-mcp": {
+      "root": "mcp-servers/web-api-mcp",
+      "measured": ["src/**/*.py"],
+      "exclude": [],
+      "shell": [],
+      "tiers": { "unit": "gated", "integration": "gated" },
+      "floor": null
+    }
+  },
+  "decisions": []
+}

@@ -193,6 +193,8 @@ _TeamCity*
 coverage*.json
 coverage*.xml
 coverage*.info
+# Feature 114: the coverage policy is committed config, not tool output (coverage*.json above would hide it).
+!scripts/coverage-policy.json
 
 # cargo-tarpaulin / Rust coverage output
 lcov.info
