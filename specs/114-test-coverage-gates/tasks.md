@@ -385,6 +385,7 @@ Each project's `coverage` configuration wraps its tier command in `node <root>/s
   - **Container tiers**: compare the BFF container half and web-api-mcp integration across two CI runs of the **same commit**. This needs one CI re-run of an unchanged head, approved by the operator; ask before dispatching it.
   - Any differing tier moves to `informational` with a decision and a re-measured floor.
   - **Done when**: each tier's result is recorded here.
+  - **Partial result (in-process, 2026-12-09, at 24d1d5cc)**: movie-mcp, spreadsheet-mcp, design-system, movie-assistant unit and movie-assistant golden, each run twice with `--skip-nx-cache`: both runs `passed`, and `coverage-diff.mjs` exit 0 for all five pairs (DA sets identical). Instrument checked: a cross-project pair and a mutated copy both report differences (132 for the mutation). **Container tiers pending**: they need one same-commit CI re-run, which awaits operator approval.
 
 **Checkpoint**: US1 and US2 enforced; floors recorded.
 
