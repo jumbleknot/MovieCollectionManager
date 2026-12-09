@@ -179,6 +179,7 @@ test('(#500) every argv-dispatching script that can mutate has a RECORDED verdic
     'check-speckit-overrides.mjs': 'rejects-already',   // partitionArgs (argv-contract.mjs) rejects, exit 2; default is a read-only scan, --record writes only on request, its only rmSync clears --selftest's temp fixtures (101)
     'check-pnpm-version.mjs': 'rejects-already',        // partitionArgs (argv-contract.mjs) rejects, exit 2; a read-only check whose only rmSync removes its own empty probe dir (#1025)
     'sast-scan.mjs': 'rejects-already',                 // parseArgs throws `Unknown argument`, exit 2; default is a read-only scan, its only rmSync removes the private pip-audit cache dir it mkdtemp'd (platformdirs 4.14.8)
+    'coverage-run.mjs': 'rejects-already',              // parseArgs strict: an unknown flag exits 2 before the command runs; its rmSync clears only its own coverage/<project>/<tier>/{lcov.info,manifest.json} (114)
 
     // FIXED in item #504, and the deferral's premise turned out to be wrong. FR-009's exit-0 rule
     // governs the DIGEST path, not argument-driven paths — `--selftest` has always hard-exited 1 on

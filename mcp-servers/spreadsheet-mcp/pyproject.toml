@@ -16,6 +16,7 @@ dependencies = [
 dev = [
     "pytest>=8.3,<10",
     "pytest-asyncio>=0.24,<2",
+    "pytest-cov>=7,<8",
     "ruff>=0.6,<1",
     "mypy>=1.11,<3",
 ]
@@ -47,6 +48,13 @@ ignore_missing_imports = true
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]
+
+[tool.coverage.run]
+# Feature 114: `--cov` measures src/ only, with paths relative to this project root (coverage-run.mjs
+# rewrites them repository-relative). Configured by the Nx `coverage` configuration, never by default.
+source = ["src"]
+relative_files = true
+omit = ["tests/*"]
 
 [build-system]
 requires = ["hatchling"]

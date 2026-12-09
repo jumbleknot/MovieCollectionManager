@@ -126,11 +126,13 @@ Before marking `[NNN]-[feature-name]` complete, verify all success criteria from
 - [ ] **SC-002**: [Success criterion text]
 - [ ] Platform parity table complete — no ❌ gaps remain
 - [ ] All test tasks used the TDD checkpoint format (Verify RED confirmed before implementation)
-- [ ] `pnpm nx test [project]` — unit tests pass (≥70% line coverage)
+- [ ] `pnpm nx test [project]` — unit tests pass
+- [ ] `app-ci / coverage` passes (changed-lines and floor gates, `scripts/coverage-policy.json`)
 - [ ] `pnpm nx test:integration [project]` — integration tests pass
 - [ ] `pnpm nx lint [project]` — no lint errors
 - [ ] `pnpm nx e2e [project]` — web E2E passes
 - [ ] `pnpm nx e2e:mobile [project]` — mobile E2E passes (mobile flows require a logged-out start between runs)
+- [ ] **Coverage floors raised** (FR-017 of feature 114): for each `raise due` the coverage check reports on the final PR run, raise that project's floor in `scripts/coverage-policy.json` to the reported value
 - [ ] `rtk gain` — >80% token compression confirmed (run last; measures the runs above)
 ```
 
@@ -145,7 +147,7 @@ This template is shaped for a **frontend app** (web + mobile clients). Adapt per
   - `pnpm nx test [project]` — unit tests pass
   - `pnpm nx test:integration [project]` — integration tests pass (DB/contract)
   - `pnpm nx lint [project]` — no lint errors
-  - coverage tool meets the threshold (e.g., `cargo tarpaulin … --out Lcov` ≥70%)
+  - `app-ci / coverage` passes (the gated figure combines unit and integration; `pnpm nx run [project]:test:unit:coverage` measures locally)
   - **`pnpm nx e2e [frontend-app]` — full-stack E2E regression of the consuming client(s) (REQUIRED even for backend-only features).** A backend change is exercised by clients through the API surface; the E2E suite is the only check that proves the real user path still works end-to-end. **First rebuild + redeploy the changed service** (`pnpm nx build [service]`, then recreate its container) — a stale deployment makes the E2E validate old code. Run against the deployed (not in-memory) service using whatever target the consuming app provides for a containerized backend (e.g., MCM repo: `E2E_BFF_TARGET=dev-container pnpm nx e2e mcm-app`).
 - **AI agent layer** (e.g., a LangGraph agent + MCP servers, Python via `@nxlv/python`): keep the TDD checkpoint format. Checklist = unit + integration + lint + the agent-specific gates:
   - `pnpm nx test [agent]` — unit tests pass (Python/`pytest`); **include the SC-004 token-leak scan** here (no auth token in state/logs/traces — an AST scan over the agent + MCP source; runnable in isolation via a `leak_scan` marker).

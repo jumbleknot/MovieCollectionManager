@@ -20,6 +20,7 @@ variable, so an omission does not produce an error — it produces a silent skip
 | **`E2E_AGENT_PRODUCTION`** | yes, `'1'` | **ADD, pass-through** | Un-gates every `agent-*.spec.ts`. Absent today → all skip |
 | **`E2E_REQUIRE_AGENT_STACK`** | — | **ADD, literal `1`** | Turns a missed stack into a loud failure instead of a skip |
 | **`KEYCLOAK_SERVICE_CLIENT_SECRET`** | **ADD** from `secrets.KEYCLOAK_SERVICE_CLIENT_SECRET` | **ADD, pass-through** | Un-gates `admin-card.spec.ts` and `admin-registration.spec.ts`. Absent from *both* today → both skip |
+| `E2E_COVERAGE_DIR` | step-level `env:` on the **gate** step only, `/mcm-reports/e2e-coverage` | gate tier only, pass-through | Feature 114 (FR-040): turns on `tests/e2e/web/fixtures/coverage.ts`, which records chromium JS coverage for the informational `e2e-web-gate` figure. **Never** forwarded to the model tier, whose results must not move a coverage figure. Not a gate: absent, the fixture is a no-op and no test changes |
 
 ## Deliberately not forwarded
 

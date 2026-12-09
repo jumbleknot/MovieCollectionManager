@@ -223,11 +223,11 @@ The AI-assisted workflow relies on a standard set of tooling (all pre-provisione
 
 ### Cargo utilities
 
-Supply-chain and code-quality helpers used across the workflow: `cargo-audit`, `cargo-deny`, `cargo-outdated`, `cargo-machete`, `cargo-semver-checks`, `cargo-geiger`, `cargo-expand`, `cargo-bloat`, `cargo-mutants` (plus `cargo-tarpaulin` as a dev dependency for coverage).
+Supply-chain and code-quality helpers used across the workflow: `cargo-audit`, `cargo-deny`, `cargo-outdated`, `cargo-machete`, `cargo-semver-checks`, `cargo-geiger`, `cargo-expand`, `cargo-bloat`, `cargo-mutants`, and `cargo-llvm-cov` for coverage.
 
 ## Testing & Quality
 
-- ≥70% line coverage enforced on new code (Jest / tarpaulin)
+- **Coverage is a required check, `app-ci / coverage`**, judged against [`scripts/coverage-policy.json`](scripts/coverage-policy.json): at least 80% of the lines a PR adds or changes in a project (50% for shell files — routes, layouts, entry points) must be run by that project's gated tiers, and no project's gated figure may fall below its floor, which ratchets up as coverage rises. Informational tiers (live-model, web E2E) are measured and shown but carry no target.
 - Unit, integration (real dependencies — no mocks), and E2E suites repeated across web and mobile clients
 - **The agent E2E suite is split by tier.** Tests tagged `@gate` block a merge; tests tagged `@model-decision` — whose assertions turn on what the model chose to do — run non-blocking on `main` and on dispatch, publishing their own counts. The selection is `E2E_TIER` in `playwright.config.ts` (deliberately in the config, not a CLI flag), and a separate guard — `scripts/__tests__/agent-test-classification.test.mjs` — fails on any agent test carrying neither tag, so an unclassified test is a failure rather than a silent default and nothing leaves the gate without a tier that runs it.
 - CI gates on every push/PR: secret scan, naming conventions, SAST + dependency SCA, and DAST (when the app or its scan config changes) — plus a twice-weekly (Tue/Fri) third-party image CVE sweep whose risk-allowlist entries can carry expiry dates and are re-triaged on schedule.

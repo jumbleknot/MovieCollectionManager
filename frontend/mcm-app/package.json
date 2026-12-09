@@ -8,7 +8,6 @@
     "ios": "expo run:ios",
     "web": "expo start --web",
     "test": "jest --watchAll=false",
-    "test:coverage": "jest --coverage --watchAll=false",
     "test:integration": "jest --testPathPattern=tests/integration --watchAll=false",
     "test:e2e:mobile": "maestro test tests/e2e/mobile/",
     "test:e2e:web": "npx nx e2e",
@@ -82,6 +81,7 @@
     "eslint-config-expo": "~58.0.4",
     "jest": "~30.5.2",
     "jest-expo": "~58.0.14",
+    "monocart-coverage-reports": "^3.3.1",
     "test-renderer": "~1.3.1",
     "typescript": "~6.0.3"
   },
@@ -107,19 +107,18 @@
       "/tests/integration/"
     ],
     "moduleNameMapper": {
+      "^@/(.*)$": "<rootDir>/src/$1",
       "^expo-router/server$": "<rootDir>/__mocks__/expo-router-server.js",
       "^@react-native-picker/picker$": "<rootDir>/__mocks__/@react-native-picker/picker.js"
     },
     "collectCoverageFrom": [
       "src/**/*.{ts,tsx}",
       "!src/**/*.d.ts",
-      "!src/**/__mocks__/**"
-    ],
-    "coverageThreshold": {
-      "global": {
-        "lines": 70
-      }
-    }
+      "!src/**/__mocks__/**",
+      "!src/**/*.test.{ts,tsx}",
+      "!src/**/*.spec.{ts,tsx}",
+      "!src/**/unit-tests/**"
+    ]
   },
   "overrides": {
     "react-dom": "19.3.0",

@@ -133,6 +133,16 @@
           "step": "Run agent E2E flows on emulator"
         }
       ]
+    },
+    "app-ci/coverage": {
+      "targets": [
+        {
+          "target": "coverage",
+          "runner": "coverage",
+          "report": "coverage-verdict.json",
+          "step": "Coverage check"
+        }
+      ]
     }
   }
 }

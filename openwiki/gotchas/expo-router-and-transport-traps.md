@@ -3,10 +3,10 @@ type: Gotcha
 title: Expo Router server export and agent-transport traps
 description: Four related runtime traps in the Expo/React Native app's server-side hosting and agent transport — the exported server bundle's missing import.meta.url registry, the express 5 catch-all and static-serving behaviours in server.js, the absolute-URL rewrite plus TRUSTED_PROXY-gated trust proxy that let the expo-server adapter see the public scheme behind the TLS-terminating proxy, and the CopilotKit React Native streaming-fetch path that bypasses the axios token-refresh interceptor — plus the Jest environment override that silently broke both hosting suites.
 resource: frontend/mcm-app/server.js
-resource-sha256: 2bc1424cbe11397589453f8ca867aabb16f164839154875cc578511db7ce67ab
+resource-sha256: 7fd91b0d3828eb7a9b4b357c60720fe09ba8f5a4f988e8924e1817ec28bf1382
 tags: [expo-router, react-native, copilotkit, express, transport, jest, frontend]
 generated: { by: "openwiki/0.7.1", at: "2026-10-25T18:33:06.357Z" }
-timestamp: 2026-11-10T03:13:41.909Z
+timestamp: 2026-12-09T03:22:45.584Z
 ---
 
 # Expo Router server export and agent-transport traps
@@ -119,6 +119,14 @@ reads like a stylistic choice rather than a compatibility fix.
   other test would catch it either: `tests/e2e/web/font-fallback.spec.ts` aborts every font request
   on purpose and asserts the app still renders on the system fallback, so it passes whether or not
   the real fonts are servable.
+
+- **A SIGUSR2 handler exists only when `NODE_V8_COVERAGE` is set** (feature 114). CI's dev BFF runs
+  with that variable so the integration tier can count lines it drives through the container, and
+  V8 writes coverage only at a clean exit, which a stopped container never reaches — so `server.js`
+  flushes on SIGUSR2 with `v8.takeCoverage()` and keeps serving. In production nothing registers
+  it, and Node's default for SIGUSR2 is to terminate: never send that signal to a production BFF.
+  Pinned by `tests/unit/bff-server-coverage-flush.test.ts`, which boots the real `server.js` both
+  ways.
 
 - **The same suite is also the pin for the header middleware**, which is the one place those three
   response classes are proven equal: two `app.use` layers above the static mount and the catch-all

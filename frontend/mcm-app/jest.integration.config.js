@@ -32,6 +32,16 @@ module.exports = {
     '^expo/virtual/env$': '<rootDir>/tests/integration/setup/expo-env-stub.js',
     '^@/(.*)$': '<rootDir>/src/$1',
   },
+  // Feature 114 (T017): the same measured set as the unit tier (package.json jest.collectCoverageFrom,
+  // scripts/coverage-policy.json), so the two tiers union cleanly. Used only by `test:integration -c coverage`.
+  collectCoverageFrom: [
+    'src/**/*.{ts,tsx}',
+    '!src/**/*.d.ts',
+    '!src/**/__mocks__/**',
+    '!src/**/*.test.{ts,tsx}',
+    '!src/**/*.spec.{ts,tsx}',
+    '!src/**/unit-tests/**',
+  ],
   testTimeout: 30000,
   // Integration tests share real external state (Redis db 1, the running BFF,
   // Keycloak). Run serially so per-file `flushdb`/teardown in one file cannot wipe

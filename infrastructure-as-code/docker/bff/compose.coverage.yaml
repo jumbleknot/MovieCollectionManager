@@ -1,0 +1,17 @@
+# Feature 114 (T029, research R4): CI-only overlay that turns on V8 coverage in the dev BFF, so
+# mcm-app's integration tier counts the lines the integration and web-gate suites drive through the
+# running container. Layered by app-e2e with a second `-f`; never used by any other stack.
+#
+#   docker compose -p mcm -f infrastructure-as-code/docker/stacks/mcm.compose.yaml \
+#     -f infrastructure-as-code/docker/bff/compose.coverage.yaml --profile app --profile bff-nonsecure up -d --wait
+#
+# The directory lives INSIDE the container and is collected with `docker cp` after
+# `docker kill -s USR2` (server.js flushes on SIGUSR2), not bind-mounted: the image runs as the
+# non-root `mcm` user, which cannot create a root-level mount point's contents reliably, and a
+# bind-mounted host directory is not guaranteed to be visible from a containerised runner. Node
+# creates the directory on first flush. The image must be built with EXPORT_SOURCE_MAPS=true for
+# the collected coverage to map back to src/ (frontend/mcm-app/scripts/convert-v8-coverage.mjs).
+services:
+  mcm-bff-service-nonsecure:
+    environment:
+      NODE_V8_COVERAGE: /tmp/v8-coverage

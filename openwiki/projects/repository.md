@@ -3,10 +3,10 @@ type: Reference
 title: MovieCollectionManager repository — structure and working conventions
 description: The MCM monorepo itself — its directory layout, the polyglot tech stack re-derived from the declaring manifests rather than from the README's tech-stack table, the toolchain and lint conventions features 081 and 087 moved (Expo SDK 58 with Jest 30, ESLint 10 flat config, the single exact Tamagui 3 pin, pnpm/Nx exact pins, the Gradle 9.4.1 bake, the still-held babel / TypeScript / async-storage / JDK majors), the two supported dev environments (the dev container on a Docker Sandbox microVM as the default, the native host toolchain as the alternative kept for the Android emulator), the four mandatory pre-work gates with a pointer to the other gate classes, and the load-bearing sandbox gotchas — the `sbx` v0.51.0 pin and its upgrade ritual, `sbx run`'s false dockerd failure, the memory bounds, and why egress enforcement lives outside the VM.
 resource: README.md
-resource-sha256: d33a04e090aee96c2ae0b510f67bff30ab413c881deb8157c1be0a08c9c70bab
+resource-sha256: d400b10af1d7ef74880577956406e6ac366645a5dd436c77ab1b6273bd55a108
 tags: [monorepo, devcontainer, docker-sandbox, nx, sdd, onboarding, eslint, tamagui, dependencies, expo, react-native, jest]
 generated: { by: "openwiki/0.7.1", at: "2026-11-07T19:55:04.696Z" }
-timestamp: 2026-11-17T11:56:34.180Z
+timestamp: 2026-12-09T03:48:33.545Z
 ---
 
 # MovieCollectionManager repository — structure and working conventions

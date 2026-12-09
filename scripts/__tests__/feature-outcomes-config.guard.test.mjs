@@ -23,15 +23,16 @@ const CONFIG = JSON.parse(readFileSync(join(ROOT, 'scripts', 'feature-outcomes.c
 const IN_SCOPE = [
   'guardrails/naming', 'guardrails/agent-gates',
   'app-ci/affected', 'app-ci/mc-service-checks', 'app-ci/mc-service-checks-integration', 'app-ci/dev-usage-integration', 'app-ci/app-e2e',
+  'app-ci/coverage',
 ];
 // Test steps deliberately not reported (contracts/outcomes.md "Out of scope"), by exact step name.
 const OUT_OF_SCOPE = new Set([
   'Full mobile suite results',
   'Run full mobile suite on emulator (non-agent flows, opt-in)',
 ]);
-const RUNNERS = new Set(['node-test', 'jest', 'pytest', 'cargo', 'playwright', 'maestro', 'shell']);
+const RUNNERS = new Set(['node-test', 'jest', 'pytest', 'cargo', 'playwright', 'maestro', 'shell', 'coverage']);
 // A step whose command runs tests. Gate `--selftest`s, lints and installs are not test steps.
-const TEST_COMMAND = /node --test|\bnx (?:run [^ ]+:)?test(?::[a-z-]+)?\b|\bnx affected\b[^\n]*\btest\b|\bnx e2e\b|\bnx dev-usage-integration\b|\.test\.sh\b|\bpytest\b|cargo (?:test|nextest)|playwright test|run-playwright-in-image\.sh|maestro test|ci-mobile-(?:agent|full)-flows\.sh|mc-service-integration-guard\.mjs|run-integration\.mjs/;
+const TEST_COMMAND = /node --test|\bnx (?:run [^ ]+:)?test(?::[a-z-]+)?\b|\bnx affected\b[^\n]*\btest\b|\bnx e2e\b|\bnx dev-usage-integration\b|\.test\.sh\b|\bpytest\b|cargo (?:test|nextest)|playwright test|run-playwright-in-image\.sh|maestro test|ci-mobile-(?:agent|full)-flows\.sh|mc-service-integration-guard\.mjs|run-integration\.mjs|coverage-gate\.mjs/;
 
 const workflows = new Map();
 const jobOf = (id) => {

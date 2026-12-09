@@ -27,7 +27,8 @@ VERSION HISTORY:
 - v2.9.0: Node.js baseline advanced — 24 → 26 (`node:26.13.1-alpine3.23` for the BFF image; the same major in every CI `setup-node` and in the Playwright E2E image, enforced as one value by `scripts/check-toolchain-consistency.mjs`). Node 26 no longer bundles corepack, so pnpm is installed at exactly the `packageManager` version by `scripts/install-pnpm.sh`. No principle redefined — stack guidance only. Item #992. (2026-11-14)
 - v2.10.0: Documentation — the **doc-impact sweep** made mandatory: every feature searches the documents that state current procedure for each identifier it renames, removes or changes, when its tasks are generated and again at close-out, recording the terms and results in `tasks.md`. Carried structurally by the project's Spec Kit tasks-template override and guarded by `scripts/check-speckit-overrides.mjs`. Adds an obligation; no principle redefined. Feature 101, item #1021. (2026-11-15)
 - v2.11.0: Session Management — Session Lifetime, Token Sealing and Token Renewal rules added; Client Auth Model gains native sign-in; auth-flow diagrams corrected to server-held tokens. No principle redefined. (2026-11-17)
-- v2.12.0: Dependency Security — "dependency versions must be pinned" restated as the policy the repo enforces: installs pinned by each ecosystem's committed lockfile; lockstep packages (`nx`/`@nx/*` and `@playwright/test`, gated by `scripts/check-toolchain-consistency.mjs`; the Tamagui set, gated by its lockstep guard) exact in every `package.json`; other dependencies MAY use `^` so a lockfile refresh can pick up in-range security fixes (PR #695 and the three-Nx-versions incident; `docs/runbooks/renovate.md`). Monorepo Build Tool — **sanctioned exception** recorded for repository CI/ops scripts under `scripts/` and their `scripts/__tests__`, which MAY run directly with `node` in CI (~60 s Nx project-graph cost vs ~0.09 s direct; `openwiki/invariants/nx-task-runner.md`, specs/061 Complexity Tracking); every product test/lint/build/e2e/deploy still goes through Nx. Codifies existing, gate-enforced practice; scopes a rule rather than reversing it; no principle redefined. (2026-11-22) [CURRENT]
+- v2.12.0: Dependency Security — pinning means lockfile-pinned installs; lockstep packages exact, others MAY use `^`. Monorepo Build Tool — `scripts/` CI/ops scripts MAY run with plain `node` (sanctioned exception). (2026-11-22)
+- v2.13.0: Code Coverage — the unmeasured seventy-percent minimum in three quality standards replaced by one Code Coverage Policy, enforced by `app-ci / coverage` (feature 114). (2026-12-09) [CURRENT]
 -->
 
 # Constitution for Full Stack Development in this Monorepo
@@ -126,6 +127,16 @@ Conditional Access (CA) policies — including network location checks, device c
 **Test Type Integrity (NON-NEGOTIABLE):** A test's classification must match what it actually exercises. Unit tests test a single function or class in isolation — external dependencies (HTTP clients, databases, caches, identity providers) MAY be mocked. Integration tests verify the contract between a component and its real external dependencies — those dependencies MUST NOT be mocked or substituted with in-memory fakes. A test that mocks the dependency it is supposed to integrate with is a unit test, regardless of which directory it lives in or what it is called. E2E tests drive the full application stack through a real UI or API surface — no mocking of any kind is permitted. The AI Assistant must never use HTTP client mocking libraries (e.g., `axios-mock-adapter`, `nock`, `msw` in server mode), in-memory database substitutes, or `jest.mock()` / `mockall` for external service clients in any file under a `tests/integration/` directory. Violations are integration tests in name only and provide false confidence.
 
 **Sanctioned exception — the agent golden tier:** Tests carrying the `golden` pytest marker are **model-decision** tests, not integration tests, and MAY substitute the LLM dimension via the record/replay cassette seam (e.g., `agents/{{orchestration-name}}/src/eval/cassette.py`). They reside physically under `tests/integration/` only because the runner selects by marker (`pytest tests/integration -m golden`); the live-key integration run excludes them with `-m "not golden"`, so the two selectors are complementary and neither tier is diluted. This is the **only** sanctioned substitution anywhere in the repository, and it covers the **LLM dimension only** — every other collaborator (MongoDB, Keycloak, Redis, MCP servers, mc-service, TMDB) stays real in every tier. Cassettes are keyed on `sha256(model_id + normalized prompt)` so a prompt or model change produces a loud miss, never a stale pass; a cassette miss MUST fail the run and MUST NOT be converted to a skip. Extending this exception to any other dependency requires a further constitution amendment.
+
+### Code Coverage Policy
+
+The one coverage rule for every project, enforced by the required `app-ci / coverage` check and set only in `scripts/coverage-policy.json` (feature 114):
+
+- **Changed lines:** in each project a PR touches, at least 80% of the executable lines it adds or changes MUST be run by that project's gated tiers; 50% for shell files (route/layout files, entry points).
+- **Floors and the ratchet:** each project's gated figure (its gated tiers together) MUST NOT fall below its floor. A floor is raised at feature close-out when the check reports `raise due`; lowering a floor or changing a tier's status requires a recorded decision in the policy file.
+- **Scope by tier:** unit, integration and golden (replay) tiers are gated; the live-model integration tier and the blocking web E2E tier are informational; model-decision E2E, mobile flows and guard tests are not measured.
+- **Aspiration:** 75% for every project's gated figure — reported, never enforced.
+- **Informational figures carry no target:** they are measured and shown, and never fail a PR.
 
 ### Logging & Monitoring
 
@@ -283,7 +294,6 @@ Deviations from this stack require constitution amendment with documented justif
 
 ### Backend Service Quality Standards
 
-- **Code Coverage:** Minimum 70% for new features (measured via coverage tools)
 - **Linting:** All code must pass `cargo clippy` with no warnings
 - **Formatting:** `cargo fmt` enforced in CI/CD
 - **Documentation:** README updated for user-facing changes
@@ -402,7 +412,6 @@ Deviations from this stack require constitution amendment with documented justif
 - **Reliable Teardown:** All E2E write tests must perform teardown in a `afterEach` post-test hook using direct BFF API calls, not UI interactions. API teardown must silently swallow 404s (record already deleted). A cleanup script must exist to delete all test-prefixed data on demand, for recovery after crashed runs.
 - **Test Run Protocol:** The AI Assistant must follow a tiered test execution order: (1) isolated failing test first, (2) affected user-story suite second, (3) full suite only at final validation. Running the full suite after every change is prohibited when a narrower target is available.
 - **Integration Test Real-Dependency Requirement:** Integration tests for BFF modules and API routes MUST run against real instances of all external dependencies (identity provider, session cache, downstream services). Tests that verify state in an external dependency — session TTL, user creation, rate-limit counters — MUST assert against the real dependency directly (e.g., via a direct cache client), not infer correctness from the HTTP response alone. Test data and accounts created during integration test runs MUST be deleted in `afterAll` hooks. Leaked test state in shared infrastructure is a defect. Integration tests MUST use an isolated namespace (key prefix, database index, or dedicated test schema) to avoid colliding with the running development environment.
-- **Code Coverage:** Minimum 70% for new features (measured via coverage tools)
 - **Linting:** All code must pass ESLint with no warnings
 - **Formatting:** Prettier enforced in CI/CD
 - **Documentation:** README updated for user-facing changes
@@ -510,7 +519,6 @@ Deviations from this stack require constitution amendment with documented justif
 - **Test-Driven Development:** TDD and Test Type Integrity (Core Principles) apply in full. Integration tests for agent tools and MCP servers must run against real MCP servers and real Backend Services — mocking the dependency under integration is prohibited.
 - **Test Framework:** `pytest`, executed through Nx targets.
 - **Agent Behaviour Evaluation:** The LangFuse golden-pair regression suite is mandatory and must gate deployment.
-- **Code Coverage:** Minimum 70% for new features.
 - **Linting & Type Checking:** All code must pass `ruff` with no warnings and a static type checker (`mypy` or `pyright`) with no errors.
 - **Formatting:** `ruff format` (or Black) enforced in CI/CD.
 - **Documentation:** README updated for user-facing changes; tool schemas and agent allowlists kept current.
@@ -1038,4 +1046,4 @@ All pull requests and code reviews MUST verify compliance with active principles
 
 Development guidance and implementation examples are maintained in [docs/runbooks/dev-environment-setup.md](docs/runbooks/dev-environment-setup.md) (separate from constitution).
 
-**Version**: 2.12.0 | **Ratified**: 2026-03-08 | **Last Amended**: 2026-11-22
+**Version**: 2.13.0 | **Ratified**: 2026-03-08 | **Last Amended**: 2026-12-09

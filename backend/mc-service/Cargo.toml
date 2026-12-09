@@ -69,7 +69,6 @@ openssl = { version = "0.10", features = ["vendored"] }
 # Mocking for unit tests
 mockall = "0.15"
 tokio-test = "0.4"
-cargo-tarpaulin = "0.37"
 # Integration test helpers
 tower = { version = "0.5", features = ["util"] }
 http-body-util = "0.1"

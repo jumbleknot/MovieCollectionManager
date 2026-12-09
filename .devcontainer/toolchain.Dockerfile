@@ -252,7 +252,7 @@ RUN mkdir -p \
 # PATH via a symlink into CARGO_HOME/bin so `rust-analyzer --version` resolves directly.
 RUN curl -fsSL https://sh.rustup.rs \
       | sh -s -- -y --profile minimal --default-toolchain 1.100.1 \
-    && rustup component add rustfmt clippy rust-analyzer \
+    && rustup component add rustfmt clippy rust-analyzer llvm-tools-preview \
     && rustc --version && cargo --version \
     && ln -sf "$(rustup which rust-analyzer)" "${CARGO_HOME}/bin/rust-analyzer" \
     && rust-analyzer --version
@@ -260,8 +260,8 @@ RUN curl -fsSL https://sh.rustup.rs \
 # --- US1 (T011): cargo utilities the repo's quality/security gates invoke [coder] ---------
 # The SLOWEST layer (compiles from crates.io source) — placed after the stable toolchain so it
 # caches, and before the fast uv layer so a uv change never reinvalidates it. `--locked` uses each
-# crate's published Cargo.lock for reproducibility. Set covers features 033/034/035 + tarpaulin
-# coverage (constitution). This is the bulk of the SC-011 one-time build cost.
+# crate's published Cargo.lock for reproducibility. Set covers features 033/034/035 + cargo-llvm-cov
+# coverage (feature 114; same version as scripts/ci-install-cargo-llvm-cov.sh, one Renovate manager). This is the bulk of the SC-011 one-time build cost.
 RUN cargo install --locked \
       cargo-audit@0.23.0 \
       cargo-deny \
@@ -272,7 +272,7 @@ RUN cargo install --locked \
       cargo-expand \
       cargo-bloat \
       cargo-mutants \
-      cargo-tarpaulin
+      cargo-llvm-cov@0.9.2
 
 # --- US1 (T012): uv (astral) + Specify CLI (SDD toolchain) [coder] ------------------------
 # uv installs to ~/.local/bin (already on PATH). Specify (GitHub Spec Kit) via `uv tool install`

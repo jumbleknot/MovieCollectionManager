@@ -75,9 +75,13 @@ written.
    column by hand or edit an earlier one. Update a ledger line's status (Part 2) only if a
    lesson changed, and rewrite Part 1 only where this audit proved it wrong. The document's own
    "How to update this document" section has the rules for each part.
-10. **Check SM-3**: would a `describes:` link have caught any of the drift, on a feature whose sweep
+10. **Review the coverage check's 50% shell bar** (feature 114, research R8) against the
+    `app-ci / coverage` history since the last audit: how often shell files failed it, and whether
+    those failures were real gaps or wiring nothing could test. Change the bar in
+    `scripts/coverage-policy.json` only with a recorded decision there.
+11. **Check SM-3**: would a `describes:` link have caught any of the drift, on a feature whose sweep
     ran? If so, layer 1 is not enough. File layer 2 as a `status/needs-spec` item.
-11. **File the next audit, then close this one.** Use `node scripts/backlog.mjs create`, title
+12. **File the next audit, then close this one.** Use `node scripts/backlog.mjs create`, title
     `Drift audit YYYY-MM (quarterly, layer 3 of doc-drift prevention)` about three months on, with
     labels `type/chore` and `priority/p2`, and this procedure as its acceptance criteria. Then
     close the current item.

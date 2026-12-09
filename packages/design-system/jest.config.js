@@ -21,6 +21,16 @@ module.exports = {
   // package instead, so a new test directory cannot be invisible to the runner again.
   testMatch: ['<rootDir>/**/*.test.{ts,tsx}'],
   testPathIgnorePatterns: ['/node_modules/'],
+  // Feature 114: what `nx run design-system:test:coverage` measures. Must equal the project's `measured` minus
+  // `exclude` in scripts/coverage-policy.json (coverage-policy.guard.test.mjs holds them equal). Listing files here
+  // also reports a file no test loads, at 0%, instead of leaving it out of the figure.
+  collectCoverageFrom: [
+    '{components,theme,tokens,fonts}/**/*.{ts,tsx}',
+    'index.ts',
+    'tamagui.config.ts',
+    '!**/*.d.ts',
+    '!**/*.test.{ts,tsx}',
+  ],
   transformIgnorePatterns: [
     'node_modules/\\.pnpm/(?!((jest-)?react-native|@react-native(-community)?|expo(nent)?|@expo(nent)?|@expo-google-fonts|react-navigation|@react-navigation|@unimodules|unimodules|sentry-expo|native-base|react-native-svg|react-native-safe-area-context|@tamagui|tamagui|@react-native-async-storage|uuid)[^/]*/node_modules)',
     'node_modules/(?!(\\.pnpm|(jest-)?react-native|@react-native(-community)?|expo(nent)?|@expo(nent)?|@expo-google-fonts|react-navigation|@react-navigation|@unimodules|unimodules|sentry-expo|native-base|react-native-svg|react-native-safe-area-context|@tamagui|tamagui|@react-native-async-storage|uuid))',

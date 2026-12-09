@@ -28,8 +28,9 @@ packages:
   # rebuild) or 21 days is what keeps a developer's pin alive. Refresh the pin from the newest run.
   - { name: mcm-devcontainer, type: container, keepNewest: 4, keepDays: 21 }
   # Evidence bundles. ci-failure-digest.mjs ALREADY prunes these at its RETENTION_DAYS (30) on every
-  # publish, so this rule is the floor `ci-status durations` needs, not the deleter: 25 runs × 25
-  # bundle-publishing jobs = 625, rounded up to 650 (item #954 added `mc-service-checks-integration`).
+  # publish, so this rule is the floor `ci-status durations` needs, not the deleter: 25 runs × 27
+  # bundle-publishing jobs = 675, rounded up to 700 (item #954 added `mc-service-checks-integration`;
+  # feature 114 added app-ci's `coverage`).
   # The script refuses anything below the product, so a new job that publishes a bundle fails the
   # config until this is raised.
   # Feature 106: the digest writes the REPO-SCOPED `mcm-ci-failures` (BELAY, under the same owner, writes
@@ -37,7 +38,11 @@ packages:
   # `ci-failures` is no longer written; it drains through the digest's 30-day prune, which keepNewest here
   # does not block. Both are held to the same floor. Drop the legacy entry once `ci-failures` lists empty,
   # no earlier than cutover + 30 days (docs/runbooks/ci-diagnostics.md, "Evidence package name").
-  - { name: mcm-ci-failures, type: generic, keepNewest: 650, keepDays: 45 }
-  - { name: ci-failures, type: generic, keepNewest: 650, keepDays: 45 }
+  - { name: mcm-ci-failures, type: generic, keepNewest: 700, keepDays: 45 }
+  - { name: ci-failures, type: generic, keepNewest: 700, keepDays: 45 }
+  # Feature 114: the coverage check's verdict per PR head commit (coverage-gate.mjs --publish), read
+  # back by the merge's --from-merge to post outcomes on the proposal. Needed only from a PR's last push
+  # to its merge, so 45 days or the newest 200 covers a long-open PR with room to spare.
+  - { name: mcm-coverage, type: generic, keepNewest: 200, keepDays: 45 }
   # Release APKs are not rebuildable.
   - { name: mcm-app-android, type: generic, keepAll: true }

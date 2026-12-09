@@ -14,14 +14,33 @@ project-specific meaning:
 
 | Tier | mc-service | mcm-app | Agent Gateway |
 |---|---|---|---|
-| **Unit** | inline `#[cfg(test)]` modules, bottom of the tested file | Jest, ≥70% line coverage enforced | `pytest tests/unit` |
+| **Unit** | inline `#[cfg(test)]` modules, bottom of the tested file | Jest | `pytest tests/unit` |
 | **Integration** | `tests/integration/`, requires MongoDB | requires Keycloak + Redis running | `pytest tests/integration`, requires live stack |
 | **Golden** | — | — | `pytest tests/integration -m golden` — cassette-recorded LLM behavior |
 | **E2E** | exercised indirectly via mcm-app E2E | Playwright (web) + Maestro (mobile) | mobile agent flows via Maestro |
+| **Guard** | `scripts/__tests__/*.guard.test.mjs` and the other repository-script tests (node:test), run by guardrails `naming` — they hold workflows, policies and docs to what they claim; not measured for coverage | | |
 
 All tiers run through Nx (`pnpm nx test <project>`, `pnpm nx test:integration <project>`) — see
 [Nx as the task runner](./nx-task-runner.md) for why direct tool invocation is
 discouraged.
+
+## Coverage by tier
+
+Coverage is the required `app-ci / coverage` check against `scripts/coverage-policy.json`
+(feature 114). Which tiers count:
+
+| Tier | Projects | Coverage |
+|---|---|---|
+| Unit | all seven | gated — counts toward the changed-lines bar and the floor |
+| Integration | mc-service, mcm-app (BFF), the three MCP servers | gated |
+| Golden (replay) | movie-assistant | gated |
+| Integration, live model | movie-assistant | informational |
+| E2E, blocking web tier | mcm-app | informational |
+| E2E model-decision tier, mobile flows | mcm-app | not measured |
+| Guard | repository scripts and policies | not measured |
+
+Informational figures carry no target: they are shown beside the gated figure and never fail a PR,
+because a live model or a browser run would otherwise make coverage move with model drift.
 
 ## The golden tier is a MARKER, not a directory
 

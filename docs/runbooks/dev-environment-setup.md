@@ -73,7 +73,8 @@ Install [Docker Desktop](https://docs.docker.com/get-started/get-docker/) and ma
    cargo install cargo-audit cargo-deny cargo-outdated cargo-machete cargo-semver-checks cargo-geiger cargo-expand cargo-bloat cargo-mutants
    ```
 
-   (`cargo-tarpaulin` is a dev dependency of `backend/mc-service` for coverage — no global install needed.)
+   Coverage uses `cargo-llvm-cov` (CI installs a pinned release with `scripts/ci-install-cargo-llvm-cov.sh`; locally,
+   `cargo install cargo-llvm-cov --locked` and `rustup component add llvm-tools-preview`).
 4. Install the Rust Claude Code plugins from a Claude Code session:
 
    ```text
@@ -256,19 +257,30 @@ layers import inner, never the reverse. Full layer reference:
 Unit tests live **inline** in the same source file (`#[cfg(test)] mod tests { ... }`);
 integration tests live in `backend/mc-service/tests/integration/`.
 
-### Coverage gates
+### Coverage
 
-| Project | Tool | Threshold | Command |
-|---------|------|-----------|---------|
-| mcm-app | Jest | 70% lines | `pnpm nx test mcm-app --coverage` |
-| mc-service | cargo-tarpaulin | 70% lines (unit + integration) | `cargo tarpaulin --manifest-path backend/mc-service/Cargo.toml --ignore-tests --out Lcov` |
-| mcm-app | ESLint | zero errors | `pnpm nx lint mcm-app` |
-| mc-service | clippy | zero warnings | `pnpm nx lint mc-service` |
+Coverage is judged by the required `app-ci / coverage` check against
+[`scripts/coverage-policy.json`](../../scripts/coverage-policy.json), the one place its bars, floors and
+tier statuses are set: 80% of the lines a PR changes in a project (50% for shell files) must be run by
+the project's gated tiers, and each project's gated figure must stay at or above its floor. Informational
+tiers are measured and shown but carry no target. Each tier writes `coverage/<project>/<tier>/lcov.info`
+through its Nx `coverage` configuration:
+
+```bash
+pnpm nx run design-system:test:coverage --output-style=static
+pnpm nx run mcm-app:test:coverage --output-style=static -- --maxWorkers=1
+pnpm nx run movie-mcp:test:coverage --output-style=static          # likewise spreadsheet-mcp, web-api-mcp
+pnpm nx run mc-service:test:unit:coverage --output-style=static
+LLM_CASSETTE_MODE=replay pnpm nx run movie-assistant:test:golden:coverage --output-style=static
+node scripts/coverage-gate.mjs --results coverage --base origin/main   # the check itself, over what you measured
+```
+
+Lint is separate: `pnpm nx lint mcm-app` (zero errors), `pnpm nx lint mc-service` (clippy, zero warnings).
 
 > **mc-service unit-test coverage alone is ~29%** — by design. Clean Architecture pushes the
-> MongoDB adapter and Axum API layers behind integration tests, so the **full** suite (unit +
-> integration with MongoDB up) is what clears the 70% threshold. Don't read the unit-only number
-> as a regression.
+> MongoDB adapter and Axum API layers behind integration tests, so mc-service's gated figure combines
+> unit **and** integration (a line counts when either ran it). Don't read the unit-only number as a
+> regression.
 
 ## See also
 

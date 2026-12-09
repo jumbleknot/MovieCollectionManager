@@ -24,7 +24,13 @@
         "cwd": "{workspaceRoot}"
       },
       "cache": true,
-      "inputs": ["default"]
+      "inputs": ["default"],
+      "outputs": ["{workspaceRoot}/coverage/{projectName}/unit"],
+      "configurations": {
+        "coverage": {
+          "command": "node scripts/coverage-run.mjs --project mc-service --tier unit --tool cargo-llvm-cov -- cargo llvm-cov --manifest-path backend/mc-service/Cargo.toml -p mc-service --lib --lcov --output-path {coverageDir}/lcov.info --ignore-filename-regex /tests/"
+        }
+      }
     },
     "test:integration": {
       "executor": "nx:run-commands",
@@ -32,7 +38,13 @@
         "command": "node scripts/mc-service-integration-guard.mjs",
         "cwd": "{workspaceRoot}"
       },
-      "cache": false
+      "cache": false,
+      "outputs": ["{workspaceRoot}/coverage/{projectName}/integration"],
+      "configurations": {
+        "coverage": {
+          "command": "node scripts/coverage-run.mjs --project mc-service --tier integration --tool cargo-llvm-cov -- node scripts/mc-service-integration-guard.mjs --coverage"
+        }
+      }
     },
     "lint": {
       "executor": "nx:run-commands",

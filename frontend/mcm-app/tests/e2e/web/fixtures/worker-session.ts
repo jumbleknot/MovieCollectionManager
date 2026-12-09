@@ -31,7 +31,10 @@
 // The three specs that deliberately do NOT import this object (see the warning below) therefore get
 // no capture. Accepted: they run unauthenticated by design, and the collapse manifests in the
 // agent/dock specs.
-import { test as base, expect } from './client-evidence';
+import { expect } from './client-evidence';
+// Feature 114: the browser-coverage fixture sits between client-evidence and this file; it is inert
+// unless E2E_COVERAGE_DIR is set on the gate tier (fixtures/coverage.ts).
+import { test as base } from './coverage';
 import { authFileForWorker } from '../setup/auth-files';
 
 export const test = base.extend<Record<string, never>, { workerStorageState: string }>({
