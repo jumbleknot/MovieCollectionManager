@@ -361,7 +361,7 @@ Each project's `coverage` configuration wraps its tier command in `node <root>/s
 - [X] T046 [US2] Implement the merge-base policy comparison in `scripts/lib/coverage/policy.mjs`: `git show <merge-base>:scripts/coverage-policy.json`, where absent means bootstrap (FR-004, FR-014, FR-018) (prerequisite: T044 verified RED).
   - **Verify GREEN**: `node --test scripts/__tests__/coverage-gate.test.mjs scripts/__tests__/coverage-policy.test.mjs` → expected: `# fail 0`
   - **Result**: GREEN `# pass 68` across the six coverage suites. `compareWithBase` + `policyAtMergeBase` in policy.mjs; `INITIAL_FLOOR_LOWER_BOUNDS` carries FR-012/FR-014's values (design-system's 76 < 89 is covered by its existing `initial-floor` decision).
-- [ ] T047 [P] [US2] Test and implement the policy guard `scripts/__tests__/coverage-policy.guard.test.mjs`, following [contracts/coverage-policy.md](contracts/coverage-policy.md) "Guards" 1–5:
+- [X] T047 [P] [US2] Test and implement the policy guard `scripts/__tests__/coverage-policy.guard.test.mjs`, following [contracts/coverage-policy.md](contracts/coverage-policy.md) "Guards" 1–5:
   - roots are Nx project roots and matched by `changes.app` (FR-021);
   - each gated or informational tier has a producing `:coverage` step and an artifact upload in `app-ci.yml`, and each not-measured tier has none;
   - `exclude` agrees with the Jest `collectCoverageFrom`, coverage.py `omit` and llvm-cov `--ignore-filename-regex`;
@@ -369,8 +369,10 @@ Each project's `coverage` configuration wraps its tier command in `node <root>/s
   - `decisions[]` is append-only.
   - **Mutation RED**: temporarily remove `'packages/**'` from `changes.app`, and separately set movie-mcp `tiers.integration` to `not-measured`. Each time, `node --test scripts/__tests__/coverage-policy.guard.test.mjs` → expected: 1 failing, naming the project. Revert.
   - **Verify GREEN**: same command on the real tree → expected: `# fail 0`
-- [ ] T048 [US2] Add the close-out floor-raise step (FR-017) to the Completion Checklist in `docs/templates/feature-test-tasks-template.md`: "For each `raise due` the coverage check reports on the final PR run, raise that project's floor in `scripts/coverage-policy.json` to the reported value." If `scripts/check-speckit-overrides.mjs` pins the checklist text, update its expectation at the cause.
+  - **Result**: GREEN, 10/10 on the real tree. Mutation RED, each 1 failing naming the project: `packages/**` removed from changes.app → design-system; movie-mcp `tiers.integration` = not-measured → movie-mcp (produced in app-e2e); also the upload renamed → mc-service. Guard 2 found a REAL gap on first write: `mc-service-checks-integration` measured integration coverage and uploaded nothing — fixed with a `coverage-mc-service-checks-integration` upload. The coverage machinery (policy, gate, run, lib, llvm-cov installer) added to `changes.app`. Guard 5 compares with origin/main's merge-base when present; the coverage job enforces it on every PR either way.
+- [X] T048 [US2] Add the close-out floor-raise step (FR-017) to the Completion Checklist in `docs/templates/feature-test-tasks-template.md`: "For each `raise due` the coverage check reports on the final PR run, raise that project's floor in `scripts/coverage-policy.json` to the reported value." If `scripts/check-speckit-overrides.mjs` pins the checklist text, update its expectation at the cause.
   - **Done when**: `node scripts/check-speckit-overrides.mjs` exits 0.
+  - **Result**: Done: `node scripts/check-speckit-overrides.mjs` exit 0 (the checklist is not pinned). The `≥70% line coverage` wording on the unit line now points at the `app-ci / coverage` check.
 - [ ] T049 [US2] **Record the initial floors** (FR-012 to FR-014, research R11) in `scripts/coverage-policy.json` from T037's CI measurement, rounded down:
   - design-system stays 89;
   - mcm-app gets `floors.nonShell` and `floors.shell`;
@@ -489,7 +491,7 @@ Each project's `coverage` configuration wraps its tier command in `node <root>/s
 
 ### Tests for User Story 5 ⚠️
 
-- [ ] T071 [P] [US5] Extend `scripts/__tests__/coverage-gate.test.mjs` with informational cases. The fields come from data-model.md **Coverage result** (`flaky`) and the derived "Informational figure" and "combined":
+- [X] T071 [P] [US5] Extend `scripts/__tests__/coverage-gate.test.mjs` with informational cases. The fields come from data-model.md **Coverage result** (`flaky`) and the derived "Informational figure" and "combined":
   - an informational tier at 1% does not change the verdict (US5-AC3, FR-038, SC-012);
   - its informational and combined figures are rendered under "Informational (no gate, no target)" (US5-AC1, US5-AC2, FR-036);
   - mcm-app's split into shell and non-shell (US5-AC5, FR-037);
@@ -498,25 +500,30 @@ Each project's `coverage` configuration wraps its tier command in `node <root>/s
   - the published verdict labels these rows informational (US5-AC6, FR-041).
   - **Scenarios covered**: US5-AC1 to US5-AC6
   - **Verify RED**: `node --test --test-name-pattern "informational" scripts/__tests__/coverage-gate.test.mjs` → expected: ≥6 failing
-- [ ] T072 [P] [US5] Extend `scripts/__tests__/app-e2e-env.guard.test.mjs`. `E2E_COVERAGE_DIR` must be forwarded (`-e E2E_COVERAGE_DIR`) to the **gate-tier** Playwright `docker run`, and must **not** be forwarded to the model tier (FR-040). Update `specs/051-ci-diagnostics-closure/contracts/e2e-env-forwarding.md`'s list in the same change.
+  - **Result**: RED as expected, then GREEN with T073: `coverage-gate.test.mjs` 34/34.
+- [X] T072 [P] [US5] Extend `scripts/__tests__/app-e2e-env.guard.test.mjs`. `E2E_COVERAGE_DIR` must be forwarded (`-e E2E_COVERAGE_DIR`) to the **gate-tier** Playwright `docker run`, and must **not** be forwarded to the model tier (FR-040). Update `specs/051-ci-diagnostics-closure/contracts/e2e-env-forwarding.md`'s list in the same change.
   - **Scenarios covered**: US5-AC1, FR-040
   - **Verify RED**: `node --test scripts/__tests__/app-e2e-env.guard.test.mjs` → expected: 1 failing, `E2E_COVERAGE_DIR not forwarded to the gate tier`
+  - **Result**: RED as expected (`E2E_COVERAGE_DIR not forwarded to the gate tier`), GREEN after T075 (16/16 with feature-outcomes-config). Contract updated.
 
 ### Implementation for User Story 5
 
-- [ ] T073 [US5] Implement the informational and combined figures in `scripts/coverage-gate.mjs` and `scripts/lib/coverage/report.mjs` (prerequisite: T071 verified RED).
+- [X] T073 [US5] Implement the informational and combined figures in `scripts/coverage-gate.mjs` and `scripts/lib/coverage/report.mjs` (prerequisite: T071 verified RED).
   - **Verify GREEN**: `node --test scripts/__tests__/coverage-gate.test.mjs` → expected: `# fail 0`
-- [ ] T074 [US5] Collect browser coverage in the gate tier only.
+  - **Result**: GREEN: coverage-gate 34/34; informational lines carry tier, state and the flaky split.
+- [X] T074 [US5] Collect browser coverage in the gate tier only.
   - Add `frontend/mcm-app/tests/e2e/web/fixtures/coverage.ts`: a `page` fixture extension that runs `page.coverage.startJSCoverage({resetOnNavigation:false})` / `stopJSCoverage()` and writes the raw entries to `$E2E_COVERAGE_DIR/browser/<testId>.json`.
   - It is active only when `E2E_COVERAGE_DIR` is set **and** `E2E_TIER === 'gate'` **and** the browser is Chromium.
   - Compose it into the fixture chain the specs already import (`fixtures/worker-session.ts`), so no spec file changes.
   - **Done when**: with the variable unset, `cd frontend/mcm-app && npx playwright test --list --workers=1` lists the same test count as before.
-- [ ] T075 [US5] `app-e2e` steps (prerequisite: T072 verified RED):
+  - **Result**: Done: `playwright test --list` 198 tests in 30 files with and without `E2E_COVERAGE_DIR`; `mcm-app:typecheck` passes.
+- [X] T075 [US5] `app-e2e` steps (prerequisite: T072 verified RED):
   - the gate-tier `docker run` forwards `-e E2E_COVERAGE_DIR`, pointed at a workspace path;
   - after the gate tier and **before** the model tier, a `continue-on-error: true`, `if: always()` step sends the second `SIGUSR2` and converts server and browser V8 with T028 (`--browser`) into `coverage/mcm-app/e2e-web-gate/` through `coverage-run.mjs --tier e2e-web-gate`;
   - the agent live-integration step calls `movie-assistant:test:integration:coverage` (tier `integration-live`, with `-m "not golden"` as today);
   - both are included in `coverage-app-e2e`.
   - **Verify GREEN**: `node --test scripts/__tests__/app-e2e-env.guard.test.mjs scripts/__tests__/coverage-policy.guard.test.mjs scripts/__tests__/feature-outcomes-config.guard.test.mjs` → expected: `# fail 0`
+  - **Result**: Done: gate step env `E2E_COVERAGE_DIR=/mcm-reports/e2e-coverage`, forwarded bare; new step `app-e2e-e2e-coverage` (second SIGUSR2, keeps only files new since the integration flush, converts server + browser into `coverage/mcm-app/e2e-web-gate`), before the `coverage-app-e2e` upload; backstop row added. Verified in CI only.
 
 **Checkpoint**: all five stories complete.
 

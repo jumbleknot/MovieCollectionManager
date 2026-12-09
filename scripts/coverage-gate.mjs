@@ -8,7 +8,7 @@
 // scripts/coverage-run.mjs and downloaded from each job's coverage artifact), unions each project's
 // gated tiers and prints the figures. Exit 0 = pass, 1 = a gate or integrity failure, 2 = usage.
 // An unrecognised argument is a usage error, never ignored (AGENTS.md instrument rule).
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -25,7 +25,7 @@ import {
   policyAtMergeBase,
   projectFor,
 } from './lib/coverage/policy.mjs';
-import { changedLinesLines, floorLines, projectLine, reportOnly } from './lib/coverage/report.mjs';
+import { changedLinesLines, floorLines, informationalLines, projectLine, reportOnly } from './lib/coverage/report.mjs';
 import { allFigures, loadResults } from './lib/coverage/results.mjs';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -92,7 +92,20 @@ function main() {
     console.log(reportOnly(figures));
     process.exit(0);
   }
-  // ── Enforcement: the projects this PR touches (files under their root, or touchedBy) ──────────
+  const { failed, lines, verdict } = enforce(values, pol, figures);
+  console.log(lines.join('\n'));
+  if (values.out) {
+    mkdirSync(values.out, { recursive: true });
+    writeFileSync(join(values.out, 'coverage-verdict.json'), `${JSON.stringify(verdict, null, 2)}\n`);
+  }
+  process.exit(failed ? 1 : 0);
+}
+
+const pctOf = (f) => (f && f.lines ? Math.round(f.pct * 10) / 10 : null);
+
+/** Judge the PR; returns the log lines and the verdict record (data-model "Coverage verdict"). */
+function enforce(values, pol, figures) {
+  // The projects this PR touches: files under their root, or matching their touchedBy.
   const changes = values['diff-file']
     ? parseDiff(readFileSync(values['diff-file'], 'utf8'))
     : changedLines({ base: values.base, head: values.head, cwd: REPO_ROOT });
@@ -104,6 +117,7 @@ function main() {
 
   let failed = false;
   const out = [];
+  const policyErrors = [];
 
   // Policy changes against the merge-base (FR-004, FR-014, FR-018) and decisions[] append-only.
   let basePolicy;
@@ -115,51 +129,104 @@ function main() {
       basePolicy = policyAtMergeBase({ base: values.base, head: values.head, cwd: REPO_ROOT });
     }
   } catch (e) {
-    out.push(`FAIL policy: the policy at the merge-base does not load: ${e.message}`);
-    failed = true;
+    policyErrors.push(`the policy at the merge-base does not load: ${e.message}`);
   }
-  if (basePolicy !== undefined) {
-    for (const p of compareWithBase(basePolicy, pol)) {
-      out.push(`FAIL policy: ${p}`);
-      failed = true;
-    }
-  }
+  if (basePolicy !== undefined) policyErrors.push(...compareWithBase(basePolicy, pol));
+  for (const p of policyErrors) out.push(`FAIL policy: ${p}`);
+  if (policyErrors.length) failed = true;
 
+  const projects = [];
   for (const fig of figures) {
+    const isTouched = touched.has(fig.name);
+    const complete = fig.gated.lines > 0 && fig.problems.length === 0;
+    const rec = {
+      name: fig.name,
+      judged: isTouched ? 'both' : complete ? 'floor-only' : 'not-affected',
+      gated: {
+        all: pctOf(fig.gated),
+        nonShell: pctOf(fig.nonShell),
+        shell: pctOf(fig.shell),
+        byTier: Object.fromEntries(fig.tiers.map((t) => [t.tier, t.pct === null ? null : Math.round(t.pct * 10) / 10])),
+      },
+      floors: floorsOf(pol, fig.name),
+      failures: [],
+      informational: (fig.informational ?? []).map((i) => ({
+        label: 'informational',
+        tier: i.tier,
+        state: i.state,
+        ...(i.state === 'measured'
+          ? {
+              figure: Object.fromEntries(Object.entries(i.figure).map(([k, v]) => [k, pctOf(v)])),
+              combined: Object.fromEntries(Object.entries(i.combined).map(([k, v]) => [k, pctOf(v)])),
+              flaky: i.flaky,
+            }
+          : { reason: i.reason }),
+      })),
+    };
+    const fail = (gate, message) => {
+      out.push(`FAIL ${message}`);
+      rec.failures.push({ gate, message });
+      failed = true;
+    };
     out.push(projectLine(fig));
+
     // Floors (US2): every project whose gated tiers ALL reported is judged, touched or not. An
     // untouched project with a partial result (mc-service-checks runs its unit tier on every PR, the
     // integration tier only on Rust changes) is not: its partial figure is not its gated figure.
-    const complete = fig.gated.lines > 0 && fig.problems.length === 0;
     if (complete) {
-      const floors = floorLines(fig, floorsOf(pol, fig.name), {
+      const floors = floorLines(fig, rec.floors, {
         shellSplit: hasShellFloor(pol, fig.name),
         margin: pol.raiseDueMargin,
         aspiration: pol.aspiration,
         enforce: values.floors === 'enforce',
       });
-      out.push(...floors.lines);
-      if (floors.failed) failed = true;
-    } else if (fig.gated.lines > 0 && !touched.has(fig.name)) {
+      for (const l of floors.lines) {
+        if (l.startsWith('FAIL ')) fail('floor', l.slice(5));
+        else out.push(l);
+        if (l.startsWith('NOTE ') && l.includes('raise due')) (rec.raiseDue ??= []).push(l.slice(5));
+      }
+    } else if (fig.gated.lines > 0 && !isTouched) {
       out.push(`NOTE ${fig.name}: floor not judged — untouched, and its results are incomplete (${fig.problems.map((p) => p.text).join('; ')}).`);
     }
-    if (!touched.has(fig.name)) continue;
-    // A touched project is judged only on complete, passing results (integrity; US3 extends this).
-    for (const p of fig.problems) {
-      out.push(`FAIL ${fig.name}: ${p.text}. The check never passes on a missing or failed result.`);
-      failed = true;
+
+    if (isTouched) {
+      // A touched project is judged only on complete, passing results (integrity).
+      for (const p of fig.problems) fail('integrity', `${fig.name}: ${p.text}. The check never passes on a missing or failed result.`);
+      const v = judgeChangedLines(pol, fig.name, fig.report, changes);
+      for (const p of v.problems) fail('integrity', `${fig.name}: ${p}`);
+      for (const l of changedLinesLines(fig.name, v)) {
+        out.push(l);
+        if (l.startsWith('FAIL ')) {
+          rec.failures.push({ gate: 'changed-lines', message: l.slice(5) });
+          failed = true;
+        }
+      }
+      rec.changedLines = Object.fromEntries(
+        v.verdicts.map((x) => [x.kind === 'shell' ? 'shell' : 'nonShell', { covered: x.covered, total: x.total, bar: x.bar, pass: x.pass }]),
+      );
+      rec.changedLines.uncovered = v.verdicts.flatMap((x) =>
+        x.uncovered.map((u) => {
+          const at = u.lastIndexOf(':');
+          return { file: u.slice(0, at), line: Number(u.slice(at + 1)) };
+        }),
+      );
     }
-    const verdict = judgeChangedLines(pol, fig.name, fig.report, changes);
-    for (const p of verdict.problems) {
-      out.push(`FAIL ${fig.name}: ${p}`);
-      failed = true;
-    }
-    for (const line of changedLinesLines(fig.name, verdict)) out.push(line);
-    if (verdict.verdicts.some((v) => !v.pass)) failed = true;
+    projects.push(rec);
   }
   if (touched.size === 0) out.push('No measured project is touched by this change: nothing to judge.');
-  console.log(out.join('\n'));
-  process.exit(failed ? 1 : 0);
+  out.push(...informationalLines(figures));
+  out.push(failed ? 'RESULT fail' : 'RESULT pass');
+  return {
+    failed,
+    lines: out,
+    verdict: {
+      sha: process.env.GITHUB_SHA ?? null,
+      base: values.base,
+      result: failed ? 'fail' : 'pass',
+      projects,
+      policyErrors,
+    },
+  };
 }
 
 main();

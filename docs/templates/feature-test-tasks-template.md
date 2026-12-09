@@ -126,11 +126,12 @@ Before marking `[NNN]-[feature-name]` complete, verify all success criteria from
 - [ ] **SC-002**: [Success criterion text]
 - [ ] Platform parity table complete — no ❌ gaps remain
 - [ ] All test tasks used the TDD checkpoint format (Verify RED confirmed before implementation)
-- [ ] `pnpm nx test [project]` — unit tests pass (≥70% line coverage)
+- [ ] `pnpm nx test [project]` — unit tests pass (coverage is judged by the required `app-ci / coverage` check against `scripts/coverage-policy.json`, not a number here)
 - [ ] `pnpm nx test:integration [project]` — integration tests pass
 - [ ] `pnpm nx lint [project]` — no lint errors
 - [ ] `pnpm nx e2e [project]` — web E2E passes
 - [ ] `pnpm nx e2e:mobile [project]` — mobile E2E passes (mobile flows require a logged-out start between runs)
+- [ ] **Coverage floors raised** (FR-017 of feature 114): for each `raise due` the coverage check reports on the final PR run, raise that project's floor in `scripts/coverage-policy.json` to the reported value
 - [ ] `rtk gain` — >80% token compression confirmed (run last; measures the runs above)
 ```
 

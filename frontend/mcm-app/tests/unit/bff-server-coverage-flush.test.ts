@@ -77,7 +77,8 @@ async function boot(extraEnv: Record<string, string>): Promise<Server> {
   return server;
 }
 
-const listeners = (s: Server): number => Number(/SIGUSR2-listeners=(\d+)/.exec(s.output())?.[1] ?? NaN);
+const listeners = (s: Server): number =>
+  Number(/SIGUSR2-listeners=(\d+)/.exec(s.output())?.[1] ?? NaN);
 
 beforeAll(() => {
   dir = mkdtempSync(join(tmpdir(), 'mcm-bff-coverage-'));

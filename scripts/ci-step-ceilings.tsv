@@ -40,6 +40,7 @@ mcp-integration-web-api	300	n=40 max=4s x3=12s -> floor 300s; runs 3503..3103
 # ON THE BACKSTOP — seen in the sample, but too few observations to calibrate from:
 # app-e2e-tag-scan-images	-	new in spec 084 US3; NO observations yet.
 # app-e2e-bff-coverage	-	new in feature 114; NO observations yet. SIGUSR2 + two docker cp + one MCR conversion; continue-on-error, the backstop bounds it.
+# app-e2e-e2e-coverage	-	new in feature 114; NO observations yet. SIGUSR2 + docker cp + one MCR conversion (server + browser); continue-on-error, the backstop bounds it.
 # app-image-scan-decide	-	new in spec 084 US3; NO observations yet.
 # app-image-scan-install-js-dependencies	-	new in spec 084 US3; NO observations yet.
 # app-image-scan-install-trivy	-	new in spec 084 US3; NO observations yet.

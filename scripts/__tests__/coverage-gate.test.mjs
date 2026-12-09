@@ -453,3 +453,92 @@ test('policy: at bootstrap a floor below its FR-014 lower bound needs an initial
   const r2 = run('--results', root, '--base', 'HEAD', '--diff-file', diff, '--policy', ok, '--base-policy-file', missing);
   assert.equal(r2.status, 0, r2.stdout);
 });
+
+// ── US5: informational and combined figures (T071) ───────────────────────────────────────────────
+
+const MA = 'agents/movie-assistant/src/graph.py';
+
+/** movie-assistant: gated unit + golden, plus (optionally) the informational live-integration tier. */
+function movieAssistant(root, { unit, golden = [], live, liveManifest = {} }) {
+  result(root, 'coverage-affected', { project: 'movie-assistant', tier: 'unit', files: { [MA]: hits(10, unit) } });
+  result(root, 'coverage-affected', { project: 'movie-assistant', tier: 'golden', files: { [MA]: hits(10, golden) } });
+  if (live) {
+    const dir = join(root, 'coverage-app-e2e', 'movie-assistant', 'integration-live');
+    result(root, 'coverage-app-e2e', { project: 'movie-assistant', tier: 'integration-live', files: { [MA]: hits(10, live) } });
+    if (Object.keys(liveManifest).length) {
+      const m = JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8'));
+      writeFileSync(join(dir, 'manifest.json'), JSON.stringify({ ...m, ...liveManifest }));
+    }
+  }
+}
+
+function informational(root, changes = {}, extra = []) {
+  const pol = policyFile(root, (p) => {
+    p.projects['movie-assistant'].floor = 50;
+    p.projects['mcm-app'].floors = { nonShell: 10, shell: 10 };
+  });
+  return judge(root, pol, { changes, extra });
+}
+
+test('informational: a tier at 1% does not change the verdict (FR-038, SC-012)', () => {
+  const root = tmp();
+  movieAssistant(root, { unit: [1, 2, 3, 4, 5, 6, 7, 8], live: [1] }); // live 10% (1 line), gated 80%
+  const r = informational(root, { [MA]: [1, 2, 3, 4, 5] });
+  assert.equal(r.status, 0, r.stdout);
+});
+
+test('informational: figures render under "Informational (no gate, no target)" with combined', () => {
+  const root = tmp();
+  movieAssistant(root, { unit: [1, 2, 3, 4, 5, 6], live: [7, 8] });
+  const r = informational(root);
+  assert.match(r.stdout, /^Informational \(no gate, no target\)$/m);
+  assert.match(r.stdout, /^movie-assistant integration-live: informational 20(\.0)?% \(2\/10\), combined 80(\.0)?% \(8\/10\)$/m);
+});
+
+test('informational: mcm-app’s informational figures are split into shell and non-shell', () => {
+  const root = tmp();
+  mcmApp(root, { [SHELL]: hits(10, [1]), [LOGIC]: hits(10, [1, 2]) });
+  result(root, 'coverage-app-e2e', {
+    project: 'mcm-app',
+    tier: 'e2e-web-gate',
+    source: 'container',
+    files: { [SHELL]: hits(10, [1, 2, 3]), [LOGIC]: hits(10, [3]) },
+  });
+  const r = informational(root);
+  assert.match(
+    r.stdout,
+    /^mcm-app e2e-web-gate: informational non-shell 10(\.0)?% \(1\/10\), shell 30(\.0)?% \(3\/10\); combined non-shell 30(\.0)?% \(3\/10\), shell 30(\.0)?% \(3\/10\)$/m,
+  );
+});
+
+test('informational: an absent tier is "not measured: <reason>", never 0% (FR-039)', () => {
+  const root = tmp();
+  movieAssistant(root, { unit: [1, 2, 3, 4, 5, 6] });
+  const r = informational(root);
+  assert.equal(r.status, 0, r.stdout);
+  assert.match(r.stdout, /^movie-assistant integration-live: not measured: no result from tier integration-live$/m);
+  assert.doesNotMatch(r.stdout, /integration-live: informational 0/);
+});
+
+test('informational: a run with failures or flaky tests says so beside the figure', () => {
+  const root = tmp();
+  movieAssistant(root, { unit: [1, 2, 3, 4, 5, 6], live: [7], liveManifest: { outcome: 'failed', flaky: 2 } });
+  const r = informational(root);
+  assert.equal(r.status, 0, r.stdout);
+  assert.match(r.stdout, /^movie-assistant integration-live: informational .* \(run had 2 failures\/flaky\)$/m);
+});
+
+test('informational: the verdict file labels these rows informational (FR-041)', () => {
+  const root = tmp();
+  movieAssistant(root, { unit: [1, 2, 3, 4, 5, 6], live: [7, 8] });
+  const out = join(root, 'out');
+  const r = informational(root, {}, ['--out', out]);
+  assert.equal(r.status, 0, r.stdout);
+  const verdict = JSON.parse(readFileSync(join(out, 'coverage-verdict.json'), 'utf8'));
+  assert.equal(verdict.result, 'pass');
+  const ma = verdict.projects.find((p) => p.name === 'movie-assistant');
+  assert.equal(ma.informational.length, 1);
+  assert.equal(ma.informational[0].label, 'informational');
+  assert.equal(ma.informational[0].tier, 'integration-live');
+  assert.equal(ma.informational[0].state, 'measured');
+});

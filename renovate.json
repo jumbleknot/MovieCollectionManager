@@ -415,6 +415,20 @@
     {
       "customType": "regex",
       "description": [
+        "Feature 114 — cargo-llvm-cov, the tool that measures mc-service's unit and integration coverage",
+        "(scripts/ci-install-cargo-llvm-cov.sh, the ONE installer). Pinned with the sha256 GitHub publishes",
+        "for the musl release asset. As with cargo-audit and rustup, only CARGO_LLVM_COV_VERSION moves:",
+        "the bump PR stays red until CARGO_LLVM_COV_SHA256 and CARGO_LLVM_COV_SHA256_FOR are copied by hand."
+      ],
+      "managerFilePatterns": ["/^scripts/ci-install-cargo-llvm-cov\\.sh$/"],
+      "matchStrings": ["CARGO_LLVM_COV_VERSION=(?<currentValue>[\\d.]+)"],
+      "depNameTemplate": "taiki-e/cargo-llvm-cov",
+      "datasourceTemplate": "github-releases",
+      "extractVersionTemplate": "^v(?<version>.+)$"
+    },
+    {
+      "customType": "regex",
+      "description": [
         "Item #307 — uv, and THE DECISION ABOUT ITS SINGLE SOURCE OF TRUTH, which item #308 consumes.",
         "uv had three install shapes and none was pinned: two `curl astral.sh/uv/install.sh | sh` in",
         "guardrails, one in the devcontainer image (a MOVING script piped to sh — byte-for-byte the",

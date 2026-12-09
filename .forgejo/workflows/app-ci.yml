@@ -187,6 +187,13 @@ jobs:
               - 'scripts/mc-service-integration-guard.mjs'  # a gate that runs INSIDE app-e2e
               - 'scripts/cd/scan-app-image.sh'         # spec 084 US3: app-image-scan runs it on app-e2e's images
               - 'scripts/ci-install-trivy.sh'          # installs the scanner app-image-scan runs
+              # Feature 114: the coverage check's own machinery. A change to how a figure is measured or
+              # judged must re-measure it, or the required `coverage` check judges stale tooling.
+              - 'scripts/coverage-policy.json'
+              - 'scripts/coverage-gate.mjs'
+              - 'scripts/coverage-run.mjs'
+              - 'scripts/lib/coverage/**'
+              - 'scripts/ci-install-cargo-llvm-cov.sh'
               # Feature 058 / item #186. A lockfile bump changes transitive deps, and 057's FR-013 says
               # the E2E tier is the only one that sees a bad floor (`nx test` passes over it). The `push:`
               # filter above already said so; this one did not, and app-e2e reported `skipped` on PR #185
@@ -639,6 +646,14 @@ jobs:
             -e CARGO_TARGET_DIR=/tmp/mc-int-target \
             rust:1-bookworm \
             bash -c "set -e; trap 'chown -R \$(stat -c %u:%g /work) /work/coverage 2>/dev/null || true' EXIT; apt-get update -qq && apt-get install -y -qq --no-install-recommends nodejs >/dev/null; node --version; bash scripts/ci-install-cargo-llvm-cov.sh; node scripts/mc-service-integration-guard.mjs --coverage"
+      - name: Upload coverage results
+        if: always()
+        uses: actions/upload-artifact@ff15f0306b3f739f7b6fd43fb5d26cd321bd4de5 # v3
+        with:
+          name: coverage-mc-service-checks-integration
+          path: coverage/
+          retention-days: 7   # a same-run hand-off to the coverage job; the verdict is published separately
+          if-no-files-found: ignore
       - name: Tear down Keycloak + Mongo (always)
         if: ${{ always() }}
         run: |
@@ -1519,7 +1534,12 @@ jobs:
       #
       # Secrets use the pass-through form `-e NAME`, never `-e NAME=$NAME` — the latter expands the
       # value into argv, where it reaches process listings and step logs.
+      # E2E_COVERAGE_DIR (feature 114, FR-040) turns on tests/e2e/web/fixtures/coverage.ts: the GATE
+      # tier alone records chromium JS coverage into the mounted runner temp. Never the model tier —
+      # a figure must not move with model drift.
       - name: Web E2E (Playwright container; host network → dev BFF) — GATE tier, blocking
+        env:
+          E2E_COVERAGE_DIR: /mcm-reports/e2e-coverage
         run: |
           bash scripts/ci-log-step.sh web-e2e \
             docker run --rm --network host \
@@ -1527,6 +1547,7 @@ jobs:
             -v "${{ runner.temp }}":/mcm-reports \
             -e E2E_JSON_REPORT=/mcm-reports/mcm-outcomes-web-e2e-gate.json \
             -e E2E_TIER=gate \
+            -e E2E_COVERAGE_DIR \
             -e E2E_BFF_TARGET=dev-container \
             -e E2E_TEST_USER -e E2E_TEST_PASSWORD -e CI=1 \
             -e E2E_AGENT_PROVIDER=anthropic -e ANTHROPIC_API_KEY -e TMDB_API_KEY \
@@ -1542,6 +1563,30 @@ jobs:
             -e EXPECTED_NODE_MAJOR=26 \
             mcr.microsoft.com/playwright:v1.65.1-noble \
             sh /work/scripts/run-playwright-in-image.sh
+
+      # Feature 114 (US5, informational): the gate tier's coverage — the dev BFF's server half (a
+      # SECOND SIGUSR2; the first, after the integration suite, reset the counters, so the new files
+      # hold the gate tier alone) and the browser half the fixture wrote. Never gated: it reports as
+      # `informational` in the coverage job.
+      - name: Collect the web E2E gate tier's coverage (informational)
+        if: always()
+        continue-on-error: true
+        run: |
+          bash scripts/ci-log-step.sh app-e2e-e2e-coverage bash -e /dev/stdin <<'CI_LOG_STEP'
+          BFF=mcm-bff-service-nonsecure
+          docker kill -s USR2 "$BFF"
+          sleep 2
+          rm -rf "$RUNNER_TEMP/bff-v8-all" "$RUNNER_TEMP/bff-v8-e2e"
+          docker cp "$BFF:/tmp/v8-coverage" "$RUNNER_TEMP/bff-v8-all"
+          mkdir -p "$RUNNER_TEMP/bff-v8-e2e"
+          for f in "$RUNNER_TEMP"/bff-v8-all/*.json; do
+            [ -e "$RUNNER_TEMP/bff-v8/$(basename "$f")" ] || cp "$f" "$RUNNER_TEMP/bff-v8-e2e/"
+          done
+          [ -d "$RUNNER_TEMP/bff-dist" ] || docker cp "$BFF:/app/runtime/dist" "$RUNNER_TEMP/bff-dist"
+          node scripts/coverage-run.mjs --project mcm-app --tier e2e-web-gate --tool monocart-v8 --source container -- \
+            node frontend/mcm-app/scripts/convert-v8-coverage.mjs --v8 "$RUNNER_TEMP/bff-v8-e2e" --dist "$RUNNER_TEMP/bff-dist" \
+              --browser "$RUNNER_TEMP/e2e-coverage/browser" --out '{coverageDir}/lcov.info'
+          CI_LOG_STEP
 
       # Feature 073 note on the lines above. The ENDPOINTS are non-secret hostnames and are
       # passed as literals; the CREDENTIALS use the bare `-e NAME` pass-through form, which

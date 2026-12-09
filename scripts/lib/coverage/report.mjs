@@ -21,6 +21,7 @@ export function reportOnly(figures) {
   return [
     'coverage (report only: figures are printed, nothing is gated yet)',
     ...figures.map(projectLine),
+    ...informationalLines(figures),
   ].join('\n');
 }
 
@@ -81,4 +82,25 @@ export function floorLines(fig, floors, { shellSplit, margin, aspiration, enforc
     }
   }
   return { lines, failed };
+}
+
+const fig2 = (f) => (f.all ? figure(f.all) : `non-shell ${figure(f.nonShell)}, shell ${figure(f.shell)}`);
+
+/** "Informational (no gate, no target)" rows (FR-036 to FR-039); [] when no project has such a tier. */
+export function informationalLines(figures) {
+  const rows = [];
+  for (const fig of figures) {
+    for (const inf of fig.informational ?? []) {
+      if (inf.state !== 'measured') {
+        rows.push(`${fig.name} ${inf.tier}: not measured: ${inf.reason}`);
+        continue;
+      }
+      const sep = inf.figure.all ? ', ' : '; ';
+      let row = `${fig.name} ${inf.tier}: informational ${fig2(inf.figure)}${sep}combined ${fig2(inf.combined)}`;
+      if (inf.flaky > 0) row += ` (run had ${inf.flaky} failures/flaky)`;
+      else if (inf.outcome !== 'passed') row += ' (run had failures)';
+      rows.push(row);
+    }
+  }
+  return rows.length ? ['Informational (no gate, no target)', ...rows] : [];
 }

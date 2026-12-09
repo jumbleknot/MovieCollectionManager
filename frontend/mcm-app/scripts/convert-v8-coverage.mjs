@@ -14,7 +14,16 @@
 // Output keeps only the policy's measured files minus its exclusions (scripts/coverage-policy.json),
 // with repository-relative SF paths, ready for coverage-run.mjs's manifest and the gate's union.
 // A V8 directory with no coverage files exits 1 (`no V8 coverage in <dir>`): never an empty success.
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -40,7 +49,9 @@ function fail(message) {
  * as /app/standalone/src/…, src/…, or (Metro's project-relative form) ./src/….
  */
 export function toRepoPath(source) {
-  let s = String(source).replace(/^webpack:\/\/|^file:\/\//, '').replace(/\\/g, '/');
+  let s = String(source)
+    .replace(/^webpack:\/\/|^file:\/\//, '')
+    .replace(/\\/g, '/');
   if (s.includes('/node_modules/') || s.startsWith('node_modules/')) return null;
   for (const marker of [`${PROJECT_ROOT}/`, '/app/standalone/']) {
     const at = s.lastIndexOf(marker);
@@ -84,7 +95,9 @@ function stageDist(distDir) {
 
 /** Copy the raw V8 files, rewriting the container's dist URLs to the host copy MCR can read. */
 function stageV8(v8Dir, distDir, containerDist) {
-  const files = existsSync(v8Dir) ? readdirSync(v8Dir).filter((f) => /^coverage-.*\.json$/.test(f)) : [];
+  const files = existsSync(v8Dir)
+    ? readdirSync(v8Dir).filter((f) => /^coverage-.*\.json$/.test(f))
+    : [];
   if (files.length === 0) fail(`no V8 coverage in ${v8Dir}`);
   const from = pathToFileURL(containerDist).href.replace(/\/?$/, '/');
   const to = pathToFileURL(resolve(distDir)).href.replace(/\/?$/, '/');
@@ -107,7 +120,8 @@ function browserEntries(browserDir) {
   for (const f of readdirSync(browserDir).filter((n) => n.endsWith('.json'))) {
     const data = JSON.parse(readFileSync(join(browserDir, f), 'utf8'));
     for (const e of Array.isArray(data) ? data : (data.result ?? [])) {
-      if (typeof e?.url === 'string' && /^https?:\/\//.test(e.url) && typeof e.source === 'string') out.push(e);
+      if (typeof e?.url === 'string' && /^https?:\/\//.test(e.url) && typeof e.source === 'string')
+        out.push(e);
     }
   }
   return out;
@@ -159,10 +173,17 @@ async function main() {
 
     const lcovPath = join(work, 'lcov.info');
     const text = existsSync(lcovPath) ? readFileSync(lcovPath, 'utf8') : '';
-    if (!text.trim()) fail('the source maps mapped no app source (was the image built with EXPORT_SOURCE_MAPS=true?)');
+    if (!text.trim())
+      fail(
+        'the source maps mapped no app source (was the image built with EXPORT_SOURCE_MAPS=true?)',
+      );
     const p = loadPolicy(join(REPO_ROOT, 'scripts', 'coverage-policy.json')).projects[PROJECT];
     // MCR wrote the sourcePath()-mapped, repository-relative names; filter() applies the policy.
-    const report = filter(parse(text), { root: p.root, measured: p.measured, exclude: p.exclude ?? [] });
+    const report = filter(parse(text), {
+      root: p.root,
+      measured: p.measured,
+      exclude: p.exclude ?? [],
+    });
     if (report.size === 0) fail('no measured mcm-app file in the mapped coverage');
     mkdirSync(dirname(resolve(values.out)), { recursive: true });
     writeFileSync(values.out, serialize(report));

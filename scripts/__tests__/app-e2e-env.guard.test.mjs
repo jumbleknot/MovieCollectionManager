@@ -185,3 +185,34 @@ test('the result gate runs even when the web E2E failed, and reads that step\'s 
       'counts, or read the sibling `dast` job that shares this runner\'s $HOME (item #180).',
   );
 });
+
+// ── Feature 114 (T072, FR-040): browser coverage from the GATE tier only ─────────────────────────
+//
+// E2E_COVERAGE_DIR turns on the coverage fixture (tests/e2e/web/fixtures/coverage.ts). The gate tier
+// is mcm-app's informational `e2e-web-gate` figure; the model tier is non-deterministic by design
+// and is never measured, so forwarding the variable there would measure exactly what FR-040 excludes.
+
+/** Every Playwright `docker run` in app-ci.yml, each joined onto one line. */
+function allPlaywrightDockerRuns() {
+  const lines = APP_CI.split(/\r?\n/);
+  const runs = [];
+  lines.forEach((l, image) => {
+    if (!l.includes('mcr.microsoft.com/playwright')) return;
+    let start = image;
+    while (start >= 0 && !/docker run\b/.test(lines[start])) start -= 1;
+    const collected = [lines[start]];
+    for (let i = start; lines[i]?.trimEnd().endsWith('\\'); i += 1) collected.push(lines[i + 1] ?? '');
+    runs.push(collected.join(' ').replace(/\\\s+/g, ' ').replace(/\s+/g, ' '));
+  });
+  return runs;
+}
+
+test('E2E_COVERAGE_DIR is forwarded to the gate-tier Playwright run, and not to the model tier', () => {
+  const runs = allPlaywrightDockerRuns();
+  const gate = runs.filter((r) => /-e E2E_TIER=gate\b/.test(r));
+  const model = runs.filter((r) => /-e E2E_TIER=model/.test(r));
+  assert.equal(gate.length, 1, 'expected exactly one gate-tier Playwright run');
+  assert.ok(model.length >= 1, 'expected a model-tier Playwright run');
+  assert.match(gate[0], /-e E2E_COVERAGE_DIR(?![\w])/, 'E2E_COVERAGE_DIR not forwarded to the gate tier');
+  for (const m of model) assert.doesNotMatch(m, /E2E_COVERAGE_DIR/, 'E2E_COVERAGE_DIR forwarded to the model tier');
+});

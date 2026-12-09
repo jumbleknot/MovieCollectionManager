@@ -120,7 +120,48 @@ export function projectFigures(pol, name, results) {
     for (const [file, lines] of r) for (const [ln, h] of lines) if (h > 0 && gatedReport.get(file)?.has(ln)) hit += 1;
     fig.tiers.push({ tier: t, hit, pct: gated.lines ? (100 * hit) / gated.lines : null });
   }
+  // Informational tiers (US5, FR-036 to FR-039): reported beside the gated figure, never judged.
+  // A container (V8) result is held to the gated line set, like the container half above.
+  const split = (report) =>
+    hasShellFloor(pol, name)
+      ? {
+          nonShell: withPct(summarize(report, (f) => !isShell(pol, name, f))),
+          shell: withPct(summarize(report, (f) => isShell(pol, name, f))),
+        }
+      : { all: withPct(summarize(report)) };
+  fig.informational = [];
+  for (const t of TIERS.filter((x) => p.tiers?.[x] === 'informational')) {
+    const rs = mine.filter((r) => r.policyTier === t);
+    const withReport = rs.filter((r) => r.report);
+    if (withReport.length === 0) {
+      const reason = rs.find((r) => r.reason)?.reason ?? (rs.length ? `tier ${t} wrote no LCOV` : `no result from tier ${t}`);
+      fig.informational.push({ tier: t, state: 'not-measured', reason });
+      continue;
+    }
+    let rep = union(...withReport.map((r) => keep(r.report)));
+    if (withReport.some((r) => r.source === 'container')) {
+      const out = new Map();
+      for (const [file, lines] of rep) {
+        const known = gatedReport.get(file);
+        if (!known) continue;
+        const kept = new Map([...lines].filter(([ln]) => known.has(ln)));
+        if (kept.size) out.set(file, kept);
+      }
+      rep = out;
+    }
+    const failures = withReport.reduce((n, r) => n + (r.flaky ?? 0), 0);
+    fig.informational.push({
+      tier: t,
+      state: 'measured',
+      figure: split(rep),
+      combined: split(union(gatedReport, rep)),
+      outcome: withReport.every((r) => r.outcome === 'passed') ? 'passed' : 'failed',
+      flaky: failures,
+    });
+  }
   return fig;
 }
+
+const withPct = (s) => ({ ...s, pct: pct(s) });
 
 export const allFigures = (pol, results) => PROJECTS.map((name) => projectFigures(pol, name, results));
