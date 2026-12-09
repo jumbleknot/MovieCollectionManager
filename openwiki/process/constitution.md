@@ -3,9 +3,9 @@ type: Decision
 title: The governing constitution
 description: The repository's ratified, versioned constitution — currently v2.13.0, ratified 2026-03-08 and last amended 2026-12-09 (the flat coverage minimum replaced by one Code Coverage Policy describing the required coverage check), after dependency pinning restated as lockfile-pinned installs (2026-11-22), the session rules of 2026-11-17 and the mandatory doc-impact sweep of 2026-11-15 (feature 101) — the core principles every spec and plan must comply with, the amendment process and its same-pull-request rule, the per-feature Constitution Check gate, and the bundle-budget gate that enforces its sole accepted exception.
 resource: .specify/memory/constitution.md
-resource-sha256: f083bb92c4b7e76b4e70cb230151e4e1d751b7a61abd4e8702241db270c76dfd
+resource-sha256: 2fe3c998e0a1172d32fb72ac8fab923ba4cefb8217177ef6ef62362f8fa6846e
 tags: [governance, security, tdd, constitution]
-timestamp: 2026-12-09T03:48:33.451Z
+timestamp: 2026-12-09T12:04:06.010Z
 ---
 
 # The governing constitution
