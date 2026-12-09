@@ -7,7 +7,7 @@
 #
 # Asserts, from INSIDE the dev container, that every tool the team workflow needs resolves on PATH
 # and prints a version — Rust + the cargo-utility set the repo's quality/security gates invoke
-# (033/034/035 + tarpaulin coverage), the Python/uv + Specify + pwsh SDD toolchain, Node/pnpm/Nx, gh,
+# (033/034/035 + cargo-llvm-cov coverage), the Python/uv + Specify + pwsh SDD toolchain, Node/pnpm/Nx, gh,
 # and the baked Android SDK + emulator that make mobile E2E runnable in-container.
 #
 # RED-first: run against the 037 baseline image (Node+pnpm only) this FAILS immediately — rustc,
@@ -79,7 +79,7 @@ check_cargo_sub() {
   fi
 }
 for t in cargo-audit cargo-deny cargo-outdated cargo-machete cargo-semver-checks \
-         cargo-geiger cargo-expand cargo-bloat cargo-mutants cargo-tarpaulin; do
+         cargo-geiger cargo-expand cargo-bloat cargo-mutants cargo-llvm-cov; do
   check_cargo_sub "$t"
 done
 

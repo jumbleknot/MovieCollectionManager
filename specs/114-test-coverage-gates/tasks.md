@@ -553,17 +553,20 @@ Each project's `coverage` configuration wraps its tier command in `node <root>/s
 
 ## Phase 8: Polish & Cross-Cutting Concerns
 
-- [ ] T076 **Whole-suite regression for touched tiers** (AGENTS.md: run the tiers the diff touches):
+- [X] T076 **Whole-suite regression for touched tiers** (AGENTS.md: run the tiers the diff touches):
   - `node --test scripts/__tests__/*.test.mjs` (watch the skip count);
   - `pnpm nx run-many -t lint,test --projects=mcm-app,design-system,movie-assistant,movie-mcp,spreadsheet-mcp,web-api-mcp --output-style=static --parallel=1`;
   - `pnpm nx run mc-service:lint`;
   - `pnpm nx typecheck mcm-app`.
   - **Done when**: all pass. Record the counts here.
-- [ ] T077 **Close-out re-search**: re-run T001's searches for `tarpaulin`, `70%`, `coverageThreshold`, `test:coverage` and `--coverage`. Every remaining hit in a document that states current procedure is fixed, or justified here.
+  - **Result**: All pass (2026-12-09): scripts 2929/2929 (0 failing); lint for 6 projects; design-system 15 suites / 144 tests; movie-assistant 1341 passed, 1 skipped (pre-existing); movie-mcp 23, spreadsheet-mcp 25, web-api-mcp 34; mcm-app 172 suites / 1840 tests; mcm-app typecheck. mc-service `cargo fmt --check` and `clippy --all-targets -D warnings` clean, run on the installed 1.100.0 toolchain because the pinned 1.100.1 cannot be downloaded here (no DNS to static.rust-lang.org); mc-service unit 161/161.
+- [X] T077 **Close-out re-search**: re-run T001's searches for `tarpaulin`, `70%`, `coverageThreshold`, `test:coverage` and `--coverage`. Every remaining hit in a document that states current procedure is fixed, or justified here.
+  - **Result**: Re-searched: no `tarpaulin`, `coverageThreshold` or `--coverage` hit. `70%` remains only in `docs/MCM-Learnings.md:524` (the learning describes the retired rule) and `openwiki/process/constitution.md:23` (the amendment history); `test:coverage` only as the new Nx configuration in the dev-environment runbook. Quickstart §7's wider search caught `.devcontainer/verify/verify-toolchain-present.sh`, which checked for cargo-tarpaulin and would have failed on the rebuilt image: it now checks for cargo-llvm-cov.
 - [ ] T078 **SC-009 time budget**: compare this PR's final run with the most recent comparable PR run before it (`node scripts/ci-status.mjs`). Sum the duration deltas of `affected`, `mc-service-checks`, `mc-service-checks-integration`/`app-e2e`, plus the `coverage` job. Read existing runs only; no extra run.
   - **SC-013** from the same two runs: per measured tier, the pass, fail and flaky counts with collection equal those of the last comparable run on the same test files (read from the existing reports, not re-run).
   - **Done when**: the numbers are recorded here and are ≤ 5 min. If they are over, record it and open a backlog item with the measured breakdown.
-- [ ] T079 Run [quickstart.md](quickstart.md) §1, §2, §3 and §7 locally and record the results. §4 and §5 are covered by the PR's own runs (T037, T049) and by T083.
+- [X] T079 Run [quickstart.md](quickstart.md) §1, §2, §3 and §7 locally and record the results. §4 and §5 are covered by the PR's own runs (T037, T049) and by T083.
+  - **Result**: §1: 78/78, skipped 0 (gate, publish, policy guard, docs guard). §2: each project's `…:coverage` writes LCOV (T050's runs and T076). §3: see T050 (in-process identical). §7: see T077 (one miss found and fixed). §4/§5 come from the PR runs.
 - [ ] T080 **Record the test count** (feature 108, FR-027). After the last code commit and immediately before marking the PR ready, run `node scripts/backlog.mjs record-tests --spec specs/114-test-coverage-gates --point close-out` and record here the count, the delta since the merge-base and the exit code. When the issue is not an open proposal, nothing is posted and that is not a failure. On a non-zero exit, record the counts and the exit code here, say so, and continue.
 - [ ] T081 **Open the PR** from a real branch (`git push origin HEAD:114-test-coverage-gates`; the PR was opened at T037). When every task above is checked, retitle it `feat(ci): test coverage gates (item #1207) [Full Feature]`: `scripts/forge-pr.mjs` refuses that title while a task is unchecked. Tick this task in the branch's LAST commit and quote the branch, the PR number and that commit's sha. CI evidence goes in the PR's closing comment, never here.
 - [ ] T082 (after merge) Rebuild the devcontainer toolchain image, so cargo-llvm-cov replaces cargo-tarpaulin locally (T069).
