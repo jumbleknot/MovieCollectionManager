@@ -11,6 +11,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { dirname, join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { singleOutputFile } from '../coverage-run.mjs';
 
 const SCRIPT = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'coverage-run.mjs');
 
@@ -98,4 +99,16 @@ test('an unknown flag, an unknown project or tier, or no command is a usage erro
   assert.equal(run(['--project', 'nope', '--tier', 'unit', '--tool', 'x'], 'process.exit(0)').status, 2);
   assert.equal(run(['--project', 'movie-mcp', '--tier', 'e2e', '--tool', 'x'], 'process.exit(0)').status, 2);
   assert.equal(spawnSync(process.execPath, [SCRIPT, '--project', 'movie-mcp', '--tier', 'unit', '--tool', 'x'], { encoding: 'utf8' }).status, 2);
+});
+
+// Run 9290: the Nx coverage configuration writes `--outputFile={coverageDir}/jest-results.json`, and the
+// CI step appends its own `--outputFile=<runner.temp>/…`. Jest parsed the two as an ARRAY and crashed in
+// processResults AFTER all 425 tests passed. The last one (the caller's) wins; earlier ones are dropped.
+test('a repeated --outputFile is collapsed to the last one, in both spellings', () => {
+  assert.deepEqual(
+    singleOutputFile(['--json', '--outputFile=/a.json', '--ci', '--json', '--outputFile', '/b.json']),
+    ['--json', '--ci', '--json', '--outputFile', '/b.json'],
+  );
+  assert.deepEqual(singleOutputFile(['--outputFile', '/a.json', '--outputFile=/b.json']), ['--outputFile=/b.json']);
+  assert.deepEqual(singleOutputFile(['--json', '--outputFile=/only.json']), ['--json', '--outputFile=/only.json']);
 });

@@ -41,6 +41,29 @@ export function jestReportPath(args) {
   return found;
 }
 
+/**
+ * The arguments with every `--outputFile` but the LAST removed (either spelling). The Nx coverage
+ * configuration names one and a CI step appends its own; Jest reads two as an array and crashes after
+ * the run (run 9290). The caller's, last, wins — and jestReportPath reads that same one.
+ */
+export function singleOutputFile(args) {
+  let last = -1;
+  args.forEach((a, i) => {
+    if (a.startsWith('--outputFile=') || (a === '--outputFile' && i + 1 < args.length)) last = i;
+  });
+  const out = [];
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (i !== last && a.startsWith('--outputFile=')) continue;
+    if (i !== last && a === '--outputFile' && i + 1 < args.length) {
+      i += 1;
+      continue;
+    }
+    out.push(a);
+  }
+  return out;
+}
+
 export function main(argv = process.argv.slice(2), { log = console, repoRoot = REPO_ROOT } = {}) {
   const sepAt = argv.indexOf('--');
   const own = sepAt === -1 ? argv : argv.slice(0, sepAt);
@@ -78,7 +101,7 @@ export function main(argv = process.argv.slice(2), { log = console, repoRoot = R
   rmSync(join(dir, 'lcov.info'), { force: true });
   rmSync(join(dir, 'manifest.json'), { force: true });
   mkdirSync(dir, { recursive: true });
-  const args = command.slice(1).map((a) => a.replaceAll('{coverageDir}', dir));
+  const args = singleOutputFile(command.slice(1).map((a) => a.replaceAll('{coverageDir}', dir)));
   const child = spawnSync(command[0], args, { stdio: 'inherit', env: { ...process.env, COVERAGE_RUN_DIR: dir } });
   const exit = child.status ?? 1;
 
