@@ -84,8 +84,13 @@ export function commentBody(verdict, { cap = UNCOVERED_CAP, aspiration = 75 } = 
 
 /** Create the PR's coverage comment, or edit the one carrying MARKER. Returns 'created' | 'edited'. */
 export async function upsertComment({ call, repoPath, pr, body }) {
+  // Forgejo's issue-comments list ignores ?limit/?page and returns every comment each time, so a page
+  // that repeats the previous one's first id ends the scan (a paginating forge still pages normally).
+  let firstId;
   for (let page = 1; page <= 20; page++) {
     const batch = (await call(`${repoPath}/issues/${pr}/comments?limit=50&page=${page}`)) ?? [];
+    if (page > 1 && batch[0]?.id === firstId) break;
+    firstId = batch[0]?.id;
     const mine = batch.find((c) => String(c.body ?? '').includes(MARKER));
     if (mine) {
       await call(`${repoPath}/issues/comments/${mine.id}`, { method: 'PATCH', body: { body } });

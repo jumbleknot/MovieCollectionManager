@@ -22,7 +22,7 @@ The informational tiers are:
 - the web E2E **gate** tier in `app-e2e`, Playwright in a container against the BFF container `mcm-bff:latest` on `:8082`.
 
 Other facts the design depends on:
-- Branch protection requires the `app-ci*` glob ([ci-cd-pipeline](../../openwiki/projects/ci-cd-pipeline.md)), so a new job in `app-ci` is required with no protection change. A **skipped** required check settles to `success`, so the new job must never be skippable.
+- ~~Branch protection requires the `app-ci*` glob, so a new job in `app-ci` is required with no protection change.~~ **Corrected 2026-12-09 (T081)**: `main`'s protection lists one glob per job (`app-ci / changes*`, `app-ci / affected*`, `app-ci / mc-service-checks*`, `app-ci / app-e2e*`, `app-ci / app-image-scan*`, plus `guardrails*` and `infra-image-scan / infra-image-scan*`), so `app-ci / coverage` stays advisory until the operator adds `app-ci / coverage*` (SC-001). The `ci-status.mjs` fallback list is a subset of live protection by design and is extended only after that change. A **skipped** required check settles to `success`, so the new job must never be skippable: it runs `if: always()`.
 - Forgejo's act_runner supports `actions/upload-artifact@v3`, used in `app-ci.yml:1826`. It does not support v4 (`cd-deploy.yml:81`).
 - `nx affected` is remote-cache-backed. `test` is `cache: true` with **no `outputs`** (`nx.json:57-63`), so today a cache hit would restore no coverage file.
 - On a push to `main` the `affected` set is empty by design. `feature-outcomes.config.json` marks it `"onMain": "not-run"`.

@@ -54,6 +54,15 @@ test('a passing command that wrote no LCOV is errored and exits 1: never a passi
   assert.match(r.manifest.reason, /no LCOV/);
 });
 
+test('a command that dies before writing its LCOV: the reason carries its exit code and last stderr line', () => {
+  const r = run(['--project', 'movie-mcp', '--tier', 'unit', '--tool', 'coverage.py'],
+    "process.stderr.write('noise\\nconvert: ENOENT browser dir\\n');process.exit(4)");
+  assert.equal(r.status, 4);
+  assert.equal(r.manifest.outcome, 'failed');
+  assert.match(r.manifest.reason, /no LCOV .* \(exit 4: convert: ENOENT browser dir\)$/);
+  assert.match(r.stderr, /noise/, 'the command stderr still reaches the log');
+});
+
 test('an unreadable LCOV is errored', () => {
   const r = run(['--project', 'movie-mcp', '--tier', 'unit', '--tool', 'coverage.py'], writes('DA:1,1\n'));
   assert.equal(r.status, 1);

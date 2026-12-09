@@ -124,6 +124,15 @@ test('--comment creates one comment, and a second run edits it in place', async 
   assert.equal(f2.calls.at(-1).body.body, `new\n${MARKER}`);
 });
 
+test('upsertComment stops when the forge ignores ?page (Forgejo returns every comment on each page)', async () => {
+  const sixty = Array.from({ length: 60 }, (_, i) => ({ id: i + 1, body: 'unrelated' }));
+  const routes = { [`POST ${REPO}/issues/7/comments`]: {} };
+  for (let p = 1; p <= 20; p++) routes[`GET ${REPO}/issues/7/comments?limit=50&page=${p}`] = sixty;
+  const f = forge(routes);
+  assert.equal(await upsertComment({ call: f.call, repoPath: REPO, pr: 7, body: `x\n${MARKER}` }), 'created');
+  assert.equal(f.calls.filter((c) => c.key.startsWith('GET')).length, 2, 'a repeated page ends the scan');
+});
+
 test('--publish PUTs coverage-verdict.json under packages/<owner>/generic/mcm-coverage/<sha>/', async () => {
   const f = forge({ 'PUT /o/generic/mcm-coverage/abc1234def/coverage-verdict.json': '' });
   await publishVerdict({ raw: f.call, owner: 'o', repo: 'mcm', sha: 'abc1234def', text: '{"result":"pass"}' });

@@ -114,17 +114,23 @@ function stageV8(v8Dir, distDir, containerDist) {
   return staged;
 }
 
-/** Browser entries carry their own source; their maps live beside them in the host dist/client. */
-function browserEntries(browserDir) {
-  const out = [];
+/**
+ * Browser entries carry their own source; their maps live beside them in the host dist/client.
+ * One file's entries at a time: every test's file repeats the whole bundle's source, so reading the
+ * directory at once holds hundreds of copies in memory.
+ */
+function* browserFiles(browserDir) {
+  if (!existsSync(browserDir)) {
+    console.error(`convert-v8-coverage: no browser coverage at ${browserDir}; server half only`);
+    return;
+  }
   for (const f of readdirSync(browserDir).filter((n) => n.endsWith('.json'))) {
     const data = JSON.parse(readFileSync(join(browserDir, f), 'utf8'));
-    for (const e of Array.isArray(data) ? data : (data.result ?? [])) {
-      if (typeof e?.url === 'string' && /^https?:\/\//.test(e.url) && typeof e.source === 'string')
-        out.push(e);
-    }
+    yield (Array.isArray(data) ? data : (data.result ?? [])).filter(
+      (e) =>
+        typeof e?.url === 'string' && /^https?:\/\//.test(e.url) && typeof e.source === 'string',
+    );
   }
-  return out;
 }
 
 async function main() {
@@ -166,8 +172,8 @@ async function main() {
     });
     await mcr.addFromDir(staged);
     if (values.browser) {
-      const entries = browserEntries(values.browser);
-      if (entries.length) await mcr.add(entries);
+      for (const entries of browserFiles(values.browser))
+        if (entries.length) await mcr.add(entries);
     }
     await mcr.generate();
 

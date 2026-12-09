@@ -17,7 +17,7 @@
 // Exit code: the test command's own when it failed; 1 when it passed but left no usable LCOV (outcome `errored` —
 // never a passing manifest without data, FR-027); 2 for a usage error. Called by Nx `coverage` configurations, so
 // it lives under scripts/ and runs with node directly (constitution v2.12.0 exception).
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -64,7 +64,31 @@ export function singleOutputFile(args) {
   return out;
 }
 
-export function main(argv = process.argv.slice(2), { log = console, repoRoot = REPO_ROOT } = {}) {
+/**
+ * Run the tier's command with stdout inherited and stderr TEED: it still streams live to the log, and
+ * its last few KiB are kept so a command that dies before writing its LCOV can say why in the manifest
+ * (the PR comment is the only place a container tier's failure is readable).
+ */
+function runTee(cmd, args, env) {
+  return new Promise((done) => {
+    let tail = '';
+    let child;
+    try {
+      child = spawn(cmd, args, { stdio: ['inherit', 'inherit', 'pipe'], env });
+    } catch (error) {
+      done({ status: null, error, stderrTail: '' });
+      return;
+    }
+    child.stderr.on('data', (chunk) => {
+      process.stderr.write(chunk);
+      tail = (tail + chunk.toString('utf8')).slice(-4096);
+    });
+    child.on('error', (error) => done({ status: null, error, stderrTail: tail }));
+    child.on('close', (code, signal) => done({ status: code ?? (signal ? 128 : null), stderrTail: tail }));
+  });
+}
+
+export async function main(argv = process.argv.slice(2), { log = console, repoRoot = REPO_ROOT } = {}) {
   const sepAt = argv.indexOf('--');
   const own = sepAt === -1 ? argv : argv.slice(0, sepAt);
   const command = sepAt === -1 ? [] : argv.slice(sepAt + 1);
@@ -102,7 +126,7 @@ export function main(argv = process.argv.slice(2), { log = console, repoRoot = R
   rmSync(join(dir, 'manifest.json'), { force: true });
   mkdirSync(dir, { recursive: true });
   const args = singleOutputFile(command.slice(1).map((a) => a.replaceAll('{coverageDir}', dir)));
-  const child = spawnSync(command[0], args, { stdio: 'inherit', env: { ...process.env, COVERAGE_RUN_DIR: dir } });
+  const child = await runTee(command[0], args, { ...process.env, COVERAGE_RUN_DIR: dir });
   const exit = child.status ?? 1;
 
   const manifest = { project, tier, outcome: exit === 0 ? 'passed' : 'failed', tool, source };
@@ -126,7 +150,9 @@ export function main(argv = process.argv.slice(2), { log = console, repoRoot = R
 
   const lcovPath = join(dir, 'lcov.info');
   if (!existsSync(lcovPath)) {
-    fail(`no LCOV at ${lcovPath} after the test command`);
+    const last = child.stderrTail.split('\n').map((l) => l.trim()).filter(Boolean).at(-1);
+    const why = exit !== 0 ? ` (exit ${exit}${last ? `: ${last.slice(0, 300)}` : ''})` : '';
+    fail(`no LCOV at ${lcovPath} after the test command${why}`);
   } else {
     try {
       const pol = loadPolicy(join(repoRoot, 'scripts', 'coverage-policy.json'));
@@ -148,4 +174,4 @@ export function main(argv = process.argv.slice(2), { log = console, repoRoot = R
   return manifest.outcome === 'passed' ? 0 : 1;
 }
 
-if (isMain(import.meta.url)) process.exitCode = main();
+if (isMain(import.meta.url)) process.exitCode = await main();

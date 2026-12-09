@@ -98,8 +98,9 @@ flowchart LR
 - **`app-ci` runs on every PR with no path filter, by design — but the heavy `app-e2e` job is still
   path-gated.** A dorny/paths-filter `changes` job scopes `app-e2e` to paths that affect app runtime
   behavior; a docs/config-only PR still gets an `app-ci` status (satisfying branch protection) but
-  skips the ~23-minute E2E suite. This exists because branch protection requires the `app-ci*` glob,
-  and a path-filtered trigger left non-app PRs with *no* status at all — an unmergeable PR requiring
+  skips the ~23-minute E2E suite. This exists because branch protection required the `app-ci*` glob then (today it lists one
+  `app-ci / <job>*` glob per required job, so a NEW `app-ci` job is advisory until the operator adds
+  it; `node scripts/ci-status.mjs status` shows which), and a path-filtered trigger left non-app PRs with *no* status at all — an unmergeable PR requiring
   an admin override, hit repeatedly before the filter was removed from the PR trigger. **The `push:`
   (main) trigger lost its filter too, on 2026-08-31 (item #230)**, for the deploy-side version of the
   same problem: a config-only merge ran no `app-ci`, so it produced no `trigger-cd` and could not

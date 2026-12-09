@@ -24,7 +24,7 @@
       ],
       "shell": ["src/app/**/*.tsx", "src/assistant-polyfills*.ts"],
       "tiers": { "unit": "gated", "integration": "gated", "e2e-web-gate": "informational" },
-      "floors": { "nonShell": null, "shell": null }
+      "floors": { "nonShell": 82, "shell": 10 }
     },
     "design-system": {
       "root": "packages/design-system",
@@ -41,7 +41,7 @@
       "shell": ["src/main.rs"],
       "touchedBy": ["Cargo.lock", "**/Cargo.toml", "rust-toolchain.toml"],
       "tiers": { "unit": "gated", "integration": "gated" },
-      "floor": null
+      "floor": 78
     },
     "movie-assistant": {
       "root": "agents/movie-assistant",
@@ -49,7 +49,7 @@
       "exclude": [],
       "shell": [],
       "tiers": { "unit": "gated", "golden": "gated", "integration-live": "informational" },
-      "floor": null
+      "floor": 92
     },
     "movie-mcp": {
       "root": "mcp-servers/movie-mcp",
@@ -57,7 +57,7 @@
       "exclude": [],
       "shell": [],
       "tiers": { "unit": "gated", "integration": "gated" },
-      "floor": null
+      "floor": 78
     },
     "spreadsheet-mcp": {
       "root": "mcp-servers/spreadsheet-mcp",
@@ -65,7 +65,7 @@
       "exclude": [],
       "shell": [],
       "tiers": { "unit": "gated", "integration": "gated" },
-      "floor": null
+      "floor": 63
     },
     "web-api-mcp": {
       "root": "mcp-servers/web-api-mcp",
@@ -73,7 +73,7 @@
       "exclude": [],
       "shell": [],
       "tiers": { "unit": "gated", "integration": "gated" },
-      "floor": null
+      "floor": 76
     }
   },
   "decisions": [

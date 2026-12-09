@@ -2605,7 +2605,7 @@ jobs:
       # Feature 114 (contracts/coverage-check.md). On a PR: judge the change (exit 1 fails this check),
       # upsert the PR comment and publish the verdict as generic package mcm-coverage/<PR head sha>.
       # On a push to main: nothing is judged again — fetch the merged PR head's verdict for the
-      # outcomes step below. --floors=report until the bootstrap floors are recorded (research R11).
+      # outcomes step below. The floors are enforced: recorded from the bootstrap figures of PR #1208 at ccfa8889 (T049).
       # The PR values come in through env, never interpolated into the script.
       - name: Coverage check
         env:
@@ -2618,12 +2618,12 @@ jobs:
           bash scripts/ci-log-step.sh coverage-gate bash -e /dev/stdin <<'CI_LOG_STEP'
           OUT="$(dirname "$COVERAGE_VERDICT")"
           if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
-            node scripts/coverage-gate.mjs --results coverage-results --base origin/main --floors=report \
+            node scripts/coverage-gate.mjs --results coverage-results --base origin/main \
               --out "$OUT" --comment --pr "$PR_NUMBER" --publish --sha "$PR_HEAD_SHA"
           elif [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF" = refs/heads/main ]; then
             node scripts/coverage-gate.mjs --from-merge --sha "$GITHUB_SHA" --out "$OUT"
           else
-            node scripts/coverage-gate.mjs --results coverage-results --base origin/main --floors=report --out "$OUT"
+            node scripts/coverage-gate.mjs --results coverage-results --base origin/main --out "$OUT"
           fi
           CI_LOG_STEP
       # Feature 108 (contracts/outcomes.md), feature 114: on a push to main, post the merged PR's
