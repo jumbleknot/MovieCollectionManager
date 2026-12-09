@@ -127,6 +127,8 @@ The golden gate runs in **guardrails**. The coverage job cannot `needs:` a job i
 
 The precedent is movie-assistant's unit tests, which already run in both workflows. If a golden test fails in the app-ci run, the step fails too: it is the same test on the same commit, so it is not a new verdict source.
 
+**FR-005 reading**: the golden tier's selection (`-m golden`), its replay mode and its blocking gate in guardrails are unchanged. The app-ci run is an additional execution of the same selection, not a change to which tests the tier runs.
+
 **Rationale**: the gated figure (FR-002) needs golden lines in the same run as the check. The duplicate is seconds of replay and is measured for SC-009.
 
 **Alternatives**:

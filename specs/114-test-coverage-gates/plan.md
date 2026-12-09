@@ -90,7 +90,7 @@ Coverage is collected, in one format, from exactly the tiers the spec's scope ta
 | Secrets / redaction | ✅ | The PR comment and the published verdict go through `ci-digest-redact.mjs`. Verdicts contain paths, line numbers and percentages only. |
 | Dependency pinning | ✅ | New packages are locked by `pnpm-lock.yaml` and the four `uv.lock` files. The cargo-llvm-cov binary is pinned by version and checksum, and `uv` stays at its pinned version. |
 | Doc-impact sweep (v2.10.0) | ⏳ at `/speckit-tasks` | Terms: `70%`, `tarpaulin`, `coverageThreshold`, `--coverage`, `test:coverage`, "coverage floor", "line coverage". Starting hits are listed in research R14. Re-run at close-out. |
-| Constitution amendment | ⚠️ required, planned | The three "Code Coverage: Minimum 70%" lines are replaced. This is v2.13.0 MINOR, following the v2.12.0 precedent of restating a rule as the enforced policy (R14). It needs the Architect's approval under Governance §2 before merge. |
+| Constitution amendment | ✅ compatible; amendment planned | The feature is compatible with v2.12.0 as written: "Minimum 70% for new features" is met by the stricter 80% changed-lines bar, so the amendment does not block implementation. The three lines are replaced so the constitution states what is enforced (FR-042). This is v2.13.0 MINOR, following the v2.12.0 precedent of restating a rule as the enforced policy (R14). It needs the Architect's approval under Governance §2 before merge. |
 | Same-PR openwiki refresh | ⏳ at implementation | `testing-tiers.md`, `feature-validation-checklist.md` and `mc-service.md` change with their `resource` documents. Run `wiki-refresh` in the same PR (V17). |
 | PR titles | ⏳ | `[Partial Feature]` for each PR, and `[Full Feature]` for the one that completes tasks.md and closes item #1207. |
 
@@ -163,11 +163,7 @@ openwiki/invariants/{testing-tiers,feature-validation-checklist}.md, openwiki/pr
 
 **Structure Decision**: there is no new Nx project. The check follows the repository's pattern for CI gate scripts: `scripts/*.mjs` with `scripts/lib/<area>/` and `scripts/__tests__/`, run directly by node (the v2.12.0 exception). Each product project changes only its own test configuration.
 
-**Suggested PR batching** ([PR batching](../../openwiki/process/pull-request-batching.md); split only where a failure would be ambiguous):
-- **PR A** `[Partial Feature]`: spikes S1–S3, per-project collection, artifacts, and the `coverage` job in **report-only** mode. The job still fails on missing results, so it is never green by absence. Floors are `null`, so the floor gate is not yet applied.
-- **PR B** `[Full Feature]`: both gates enforced, floors recorded from PR A's measurement plus a re-measure on B, informational figures, the proposal posting, the constitution and documents.
-
-tasks.md may fold these together if the spikes pass cleanly.
+**PR batching** ([PR batching](../../openwiki/process/pull-request-batching.md); split only where a failure would be ambiguous): one PR, opened early as `[Partial Feature]` (tasks.md T037) so its own CI run produces the bootstrap measurement. Its `coverage` job moves from report-only to enforcing as tasks land. It is retitled `[Full Feature]` when every task is checked. If the BFF container work turns red for reasons unrelated to the gate, it moves to its own PR.
 
 ## Complexity Tracking
 

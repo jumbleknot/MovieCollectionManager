@@ -4,13 +4,17 @@
 
 ```text
 node scripts/coverage-gate.mjs --results <dir> --base <ref> [--head <ref>] [--policy scripts/coverage-policy.json]
-                               [--out <dir>] [--publish] [--comment]
+                               [--out <dir>] [--publish] [--comment] [--report-only] [--floors=enforce|report]
+                               [--diff-file <file>] [--base-policy-file <file>]   # last two: test seams only
 node scripts/coverage-gate.mjs --from-merge --sha <merge sha> --out <dir>    # push to main: fetch the merged PR head's verdict
 node scripts/coverage-diff.mjs <a/lcov.info> <b/lcov.info>                     # determinism probe (R12): exit 1 if DA sets differ
 ```
 
 - `--results`: the downloaded artifacts, `coverage/<project>/<tier>/{lcov.info,manifest.json}`.
 - `--base`: the merge-base is computed from it; the policy is also read at the merge-base (R8).
+- `--report-only`: print figures, always exit 0 (Phase 2 bring-up). `--floors=report`: judge changed lines but only report
+  floors (until the bootstrap floors are recorded, research R11). Both are removed from CI by the end of the feature.
+- `--diff-file` / `--base-policy-file`: replace `git diff` / `git show <merge-base>:…` with a file, for fixtures only.
 - Exit **0** = pass, **1** = any gate or integrity failure, **2** = usage error (unknown flag, missing argument) — an
   unrecognised argument is an error, never ignored (AGENTS.md instrument rule).
 - `--publish` writes `coverage-verdict.json` to generic package `mcm-coverage/<head sha>`; `--comment` upserts the PR comment.
@@ -24,7 +28,7 @@ FAIL mcm-app changed lines (non-shell): 3 of 5 covered (60%) — bar 80%. Uncove
   frontend/mcm-app/src/bff-server/rate-limiter.ts:42
   Add a unit or integration test that runs these lines.
 FAIL movie-mcp floor: gated 46.8% < floor 48% (unit 41.2%, integration 30.5%). Restore coverage, or lower the floor with a decisions[] entry in scripts/coverage-policy.json.
-FAIL mc-service: no coverage result from tier integration (artifact coverage-app-e2e has no mc-service/integration manifest). The check never passes on a missing result.
+FAIL mc-service: no coverage result from tier integration (no coverage/mc-service/integration/manifest.json in any downloaded artifact). The check never passes on a missing result.
 FAIL spreadsheet-mcp: no recorded floor in scripts/coverage-policy.json.
 FAIL mcm-app: tests failed in tier unit (manifest outcome=failed); no coverage verdict for a failing tier.
 FAIL web-api-mcp: changed file src/tools.py is not in any coverage result — the measurement pipeline is broken, not "nothing executable".
