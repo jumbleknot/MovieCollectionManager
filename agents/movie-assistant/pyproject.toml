@@ -99,6 +99,13 @@ markers = [
 # or retired, and re-adding the marker would re-open the escape hatch that let this suite rot while
 # it sat deselected. A failing live-integration test is a defect to fix, not one to deselect.
 
+[tool.coverage.run]
+# Feature 114: `--cov` measures src/ only, with paths relative to this project root (coverage-run.mjs
+# rewrites them repository-relative). Configured by the Nx `coverage` configuration, never by default.
+source = ["src"]
+relative_files = true
+omit = ["tests/*"]
+
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"

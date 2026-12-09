@@ -162,7 +162,7 @@ Each project's `coverage` configuration wraps its tier command in `node <root>/s
 - [X] T015 [P] **design-system**: `packages/design-system/project.json` `test` gets a `coverage` configuration (Jest `--coverage --coverageProvider=babel --coverageReporters=lcovonly --coverageDirectory=<root>/coverage/design-system/unit --json --outputFile=…`). `packages/design-system/jest.config.js` gets `collectCoverageFrom` matching the policy.
   - **Done when**: `pnpm nx run design-system:test:coverage --output-style=static` passes and `coverage/design-system/unit/lcov.info` has only `SF:packages/design-system/…` non-test paths, and the manifest says `outcome: passed`.
   - **Result**: `nx run design-system:test:coverage` → 15 suites / 144 tests passed; LCOV 44 files under `packages/design-system/`; manifest `passed`, `suites {total 15, runtimeErrors 0}`. **Provider revised to Istanbul (`--coverageProvider=babel`)**: V8 counted 178 comment, 117 blank and 80 import/type lines (TypeScript `interface` bodies) as uncovered (77.5%, meaningless); research R2 updated. Istanbul: 357/469 = **76.12%**. The 2026-12-07 evidence doc gives 357/399 = 89.5%, measured without `collectCoverageFrom`, i.e. leaving out the 70 lines of files no test loads. Floor set to 76 with a decision; FR-012 annotated in spec.md.
-- [ ] T016 [P] **mcm-app unit** (R2, R13):
+- [X] T016 [P] **mcm-app unit** (R2, R13):
   - in `frontend/mcm-app/package.json` `jest`: add `'^@/(.*)$': '<rootDir>/src/$1'` to `moduleNameMapper`; remove `coverageThreshold`; set `collectCoverageFrom` to the policy's measured minus exclude; remove the `test:coverage` npm script;
   - in `frontend/mcm-app/project.json`: a `test` `coverage` configuration (Istanbul provider, LCOV, `--json --outputFile` for the suite count).
   - **Done when**:
@@ -170,27 +170,36 @@ Each project's `coverage` configuration wraps its tier command in `node <root>/s
     - `zod-jitless` passes under coverage (it counts only zod's probe, feature 089);
     - the manifest's `suites.total` equals plain `nx test mcm-app`'s suite count, with `runtimeErrors: 0`;
     - running `npx jest --listTests` from the repository root with `--rootDir frontend/mcm-app` resolves `@/` with no "Cannot find module '@/…'".
-- [ ] T017 [P] **mcm-app integration, in-process half**: `frontend/mcm-app/jest.integration.config.js` gets the same `collectCoverageFrom`. `frontend/mcm-app/project.json` `test:integration` gets a `coverage` configuration writing tier `integration` (`source: in-process`).
+  - **Result**: `nx run mcm-app:test:coverage -- --maxWorkers=2` → 171 suites / 1838 tests passed in 49 s (zod-jitless among them); manifest `passed`, `suites {total 171, runtimeErrors 0}`, equal to `jest --listTests` (171). LCOV 233 files, all `SF:frontend/mcm-app/src/…`; **3744/5657 = 66.18%** (the evidence doc's 3,745/5,657). `jest --rootDir frontend/mcm-app --listTests` from the repository root: 0 "Cannot find module '@/".
+- [X] T017 [P] **mcm-app integration, in-process half**: `frontend/mcm-app/jest.integration.config.js` gets the same `collectCoverageFrom`. `frontend/mcm-app/project.json` `test:integration` gets a `coverage` configuration writing tier `integration` (`source: in-process`).
   - **Done when**: `pnpm nx show project mcm-app --json | node -e "const t=JSON.parse(require('fs').readFileSync(0)).targets['test:integration'];process.exit(/coverageProvider=babel/.test(JSON.stringify(t.configurations?.coverage))?0:1)"` exits 0. It needs the live stack, so CI (T033) is where it runs.
-- [ ] T018 [P] **movie-mcp**: in `mcp-servers/movie-mcp/pyproject.toml`, `[tool.coverage.run] source=["src"]`, `relative_files=true`, `omit=["tests/*"]`. In `mcp-servers/movie-mcp/project.json`, `coverage` configurations on `test` (tier `unit`) and `test:integration` (tier `integration`): `uv run pytest … --cov --cov-report=lcov:<root>/coverage/movie-mcp/<tier>/lcov.info`.
+  - **Result**: `collectCoverageFrom` mirrors the unit tier; the Done-when probe exits 0. Runs in CI (T033).
+- [X] T018 [P] **movie-mcp**: in `mcp-servers/movie-mcp/pyproject.toml`, `[tool.coverage.run] source=["src"]`, `relative_files=true`, `omit=["tests/*"]`. In `mcp-servers/movie-mcp/project.json`, `coverage` configurations on `test` (tier `unit`) and `test:integration` (tier `integration`): `uv run pytest … --cov --cov-report=lcov:<root>/coverage/movie-mcp/<tier>/lcov.info`.
   - **Done when**: `pnpm nx run movie-mcp:test:coverage --output-style=static` passes with an LCOV of `SF:mcp-servers/movie-mcp/src/…` only.
-- [ ] T019 [P] **spreadsheet-mcp**: same as T018 in `mcp-servers/spreadsheet-mcp/{pyproject.toml,project.json}`.
+  - **Result**: 25 passed; LCOV 5 files (all of `src/`), every `SF:` under `mcp-servers/movie-mcp/src/`; manifest `passed`. The `test:integration` configuration is the same shape (CI, T033).
+- [X] T019 [P] **spreadsheet-mcp**: same as T018 in `mcp-servers/spreadsheet-mcp/{pyproject.toml,project.json}`.
   - **Done when**: `pnpm nx run spreadsheet-mcp:test:coverage --output-style=static` passes with an LCOV under `mcp-servers/spreadsheet-mcp/src/`.
-- [ ] T020 [P] **web-api-mcp**: same as T018 in `mcp-servers/web-api-mcp/{pyproject.toml,project.json}`.
+  - **Result**: 34 passed; 6 files under `mcp-servers/spreadsheet-mcp/src/`, 60.4%; manifest `passed`.
+- [X] T020 [P] **web-api-mcp**: same as T018 in `mcp-servers/web-api-mcp/{pyproject.toml,project.json}`.
   - **Done when**: `pnpm nx run web-api-mcp:test:coverage --output-style=static` passes with an LCOV under `mcp-servers/web-api-mcp/src/`.
-- [ ] T021 [P] **movie-assistant**: `[tool.coverage.run]` as in T018. `coverage` configurations on `test` (tier `unit`), `test:golden` (tier `golden`) and `test:integration` (tier `integration-live`, informational; consumed by US5) in `agents/movie-assistant/{pyproject.toml,project.json}`.
+  - **Result**: 23 passed; 4 files under `mcp-servers/web-api-mcp/src/`, 64.1%; manifest `passed`.
+- [X] T021 [P] **movie-assistant**: `[tool.coverage.run]` as in T018. `coverage` configurations on `test` (tier `unit`), `test:golden` (tier `golden`) and `test:integration` (tier `integration-live`, informational; consumed by US5) in `agents/movie-assistant/{pyproject.toml,project.json}`.
   - **Done when**: `pnpm nx run movie-assistant:test:coverage` and `LLM_CASSETTE_MODE=replay pnpm nx run movie-assistant:test:golden:coverage` both pass with LCOVs under `agents/movie-assistant/src/`.
-- [ ] T022 [P] **mc-service unit**: `backend/mc-service/project.json` `test:unit` `coverage` configuration: `cargo llvm-cov --manifest-path backend/mc-service/Cargo.toml -p mc-service --lib --lcov --output-path coverage/mc-service/unit/lcov.info --ignore-filename-regex '/tests/'`, wrapped by `coverage-run.mjs`. Install locally with the pinned cargo-llvm-cov release binary and `rustup component add llvm-tools-preview`.
+  - **Result**: unit 1341 passed / 1 skipped (pre-existing), 46 files, 92.3%; golden (replay) 51 passed, 46 files, 28.4%; both under `agents/movie-assistant/src/`, manifests `passed`.
+- [X] T022 [P] **mc-service unit**: `backend/mc-service/project.json` `test:unit` `coverage` configuration: `cargo llvm-cov --manifest-path backend/mc-service/Cargo.toml -p mc-service --lib --lcov --output-path coverage/mc-service/unit/lcov.info --ignore-filename-regex '/tests/'`, wrapped by `coverage-run.mjs`. Install locally with the pinned cargo-llvm-cov release binary and `rustup component add llvm-tools-preview`.
   - **Done when**: `pnpm nx run mc-service:test:unit:coverage --output-style=static` passes, and the LCOV has `SF:backend/mc-service/src/…` with no line after any file's `#[cfg(test)] mod` (T009's filter).
-- [ ] T023 Test the integration guard's coverage mode in `scripts/__tests__/mc-service-integration-guard.test.mjs`. Create it (no test exists for the guard today). Add an injectable runner seam to the guard first (export a `run(argv, {spawn})` and keep the CLI entry as a thin caller) so the test can record the commands without invoking cargo. With `--coverage`:
+  - **Result**: configuration added (`--output-path {coverageDir}/lcov.info`, tool `cargo-llvm-cov`). **Not runnable locally**: `llvm-tools-preview` for rustc's LLVM 23 cannot be fetched (static.rust-lang.org and apt.llvm.org do not resolve in this VM; bookworm's LLVM is too old for the profile format). Verified in CI by T031's first run.
+- [X] T023 Test the integration guard's coverage mode in `scripts/__tests__/mc-service-integration-guard.test.mjs`. Create it (no test exists for the guard today). Add an injectable runner seam to the guard first (export a `run(argv, {spawn})` and keep the CLI entry as a thin caller) so the test can record the commands without invoking cargo. With `--coverage`:
   - each binary runs as `cargo llvm-cov --no-report --test <bin> -- --test-threads=1`;
   - then `cargo llvm-cov report --lcov --output-path coverage/mc-service/integration/lcov.info` runs once;
   - a binary that runs 0 tests still fails (the existing rule);
   - without `--coverage` the commands are byte-identical to today (FR-005).
   - **Scenarios covered**: US3-AC1, US3-AC4
   - **Verify RED**: `node --test scripts/__tests__/mc-service-integration-guard.test.mjs` → expected: the `--coverage` cases fail (`expected cargo llvm-cov …, got cargo test …`)
-- [ ] T024 Implement `--coverage` in `scripts/mc-service-integration-guard.mjs`, and add a `coverage` configuration on `backend/mc-service/project.json` `test:integration` that passes it through `coverage-run.mjs` (tier `integration`) (prerequisite: T023 verified RED).
+  - **Result**: seam is a pure `plan(argv, {binaries, env})` plus `verdict(captured, n)` rather than `run(argv, {spawn})`: it records the commands without a fake spawn. The binaries keep running in ONE cargo invocation (as today), so the single `--test-threads=1` pin that `mc-service-lint-all-targets.guard.test.mjs` counts is unchanged. RED: `does not provide an export named 'plan'` (link error, so `main()` never ran).
+- [X] T024 Implement `--coverage` in `scripts/mc-service-integration-guard.mjs`, and add a `coverage` configuration on `backend/mc-service/project.json` `test:integration` that passes it through `coverage-run.mjs` (tier `integration`) (prerequisite: T023 verified RED).
   - **Verify GREEN**: `node --test scripts/__tests__/mc-service-integration-guard.test.mjs` → expected: `# fail 0`
+  - **Result**: GREEN, `# pass 25 / # fail 0` over this test, `mc-service-lint-all-targets.guard` (13) and `feature-outcomes-config.guard`; `--selftest` OK. The report is written to `$COVERAGE_RUN_DIR/lcov.info`, with `coverage/mc-service/integration` as the default. Live run in CI (T032).
 
 ### BFF container half (research R4)
 

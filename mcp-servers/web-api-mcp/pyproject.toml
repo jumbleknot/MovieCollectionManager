@@ -43,6 +43,13 @@ strict = true
 asyncio_mode = "auto"
 testpaths = ["tests"]
 
+[tool.coverage.run]
+# Feature 114: `--cov` measures src/ only, with paths relative to this project root (coverage-run.mjs
+# rewrites them repository-relative). Configured by the Nx `coverage` configuration, never by default.
+source = ["src"]
+relative_files = true
+omit = ["tests/*"]
+
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"

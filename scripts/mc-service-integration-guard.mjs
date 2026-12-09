@@ -27,12 +27,15 @@
  * present we DELEGATE to cargo semantics and skip the executed-count assertion (a single-test dev
  * run legitimately executes a subset) but STILL forbid `#[ignore]`.
  *
+ * `--coverage` (feature 114) runs the same binaries under cargo-llvm-cov and writes one LCOV; see plan().
+ *
  * `--selftest` runs the parser against canned libtest output and exits 0 (used by the guardrails
  * self-check convention).
  */
 import { spawn } from 'node:child_process';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const MANIFEST = 'backend/mc-service/Cargo.toml';
 // The integration tests live under tests/integration/ (a subdir layout — the binary entry points
@@ -141,24 +144,22 @@ function selftest() {
   process.exit(0);
 }
 
-function main() {
-  const argv = process.argv.slice(2);
-  if (argv.includes('--selftest')) return selftest();
-
-  // A bare/undocumented `#[ignore]` is forbidden regardless of how the suite is invoked.
-  assertNoBareIgnore();
-
-  const binaries = integrationBinaries();
-  if (binaries.length === 0) {
-    console.error('[mc-service-integration-guard] FAIL: no integration test binaries under ' + TESTS_DIR);
-    process.exit(1);
-  }
-
+/**
+ * Feature 114: the cargo commands this run executes, decided purely from argv so a test can record
+ * them without invoking cargo. `--coverage` is the guard's OWN flag (never forwarded): the binaries
+ * run under `cargo llvm-cov --no-report` and one `cargo llvm-cov report --lcov` follows, written
+ * where coverage-run.mjs asked (COVERAGE_RUN_DIR). Without it the command is byte-identical to the
+ * pre-114 guard (FR-005). Either way the binaries run in ONE invocation with the ONE thread pin below.
+ */
+export function plan(argv, { binaries, env = process.env }) {
+  const coverage = argv.includes('--coverage');
   // Passthrough args (a `-- <extra>` from Nx). Their presence means a targeted dev run → delegate.
-  const passthrough = argv;
+  const passthrough = argv.filter((a) => a !== '--coverage');
   const targeted = passthrough.length > 0;
 
-  const cargoArgs = ['test', '--manifest-path', MANIFEST];
+  const cargoArgs = coverage
+    ? ['llvm-cov', '--no-report', '--manifest-path', MANIFEST]
+    : ['test', '--manifest-path', MANIFEST];
   // Run the integration binaries explicitly so the parsed `test result:` lines are integration-only
   // (`--tests` would also run the crate's inline unit tests, which have their own `test:unit` target).
   for (const b of binaries) cargoArgs.push('--test', b);
@@ -195,35 +196,78 @@ function main() {
   // `scripts/__tests__/mc-service-lint-all-targets.guard.test.mjs` pins both properties.
   cargoArgs.push('--', '--test-threads=1', ...passthrough);
 
-  console.log('[mc-service-integration-guard] cargo ' + cargoArgs.join(' '));
-  const child = spawn('cargo', cargoArgs, { shell: false });
+  const commands = [{ cmd: 'cargo', args: cargoArgs, parse: true }];
+  if (coverage) {
+    const dir = env.COVERAGE_RUN_DIR || 'coverage/mc-service/integration';
+    commands.push({
+      cmd: 'cargo',
+      args: [
+        'llvm-cov',
+        'report',
+        '--manifest-path',
+        MANIFEST,
+        '--lcov',
+        '--output-path',
+        `${dir}/lcov.info`,
+        '--ignore-filename-regex',
+        '/tests/',
+      ],
+      parse: false,
+    });
+  }
+  return { coverage, targeted, commands };
+}
 
-  let captured = '';
-  child.stdout.on('data', (d) => {
-    const s = d.toString();
-    captured += s;
-    process.stdout.write(s);
+/** The no-false-green rule: every binary printed a result line and each EXECUTED ≥1 test. */
+export function verdict(captured, binaryCount) {
+  const results = parseResults(captured);
+  const executed = results.reduce((n, r) => n + r.passed + r.failed, 0);
+  const anyZeroBinary = results.some((r) => r.passed + r.failed === 0);
+  return { ok: !(results.length < binaryCount || executed === 0 || anyZeroBinary), results, executed };
+}
+
+/** Run one command, echoing its output; resolves {code, captured}. */
+function exec({ cmd, args }) {
+  console.log(`[mc-service-integration-guard] ${cmd} ${args.join(' ')}`);
+  return new Promise((resolvePromise) => {
+    const child = spawn(cmd, args, { shell: false });
+    let captured = '';
+    child.stdout.on('data', (d) => {
+      const s = d.toString();
+      captured += s;
+      process.stdout.write(s);
+    });
+    child.stderr.on('data', (d) => process.stderr.write(d));
+    child.on('error', (err) => {
+      console.error(`[mc-service-integration-guard] failed to spawn ${cmd}: ` + err.message);
+      resolvePromise({ code: 1, captured });
+    });
+    child.on('close', (code) => resolvePromise({ code: code ?? 1, captured }));
   });
-  child.stderr.on('data', (d) => process.stderr.write(d));
+}
 
-  child.on('error', (err) => {
-    console.error('[mc-service-integration-guard] failed to spawn cargo: ' + err.message);
+async function main() {
+  const argv = process.argv.slice(2);
+  if (argv.includes('--selftest')) return selftest();
+
+  // A bare/undocumented `#[ignore]` is forbidden regardless of how the suite is invoked.
+  assertNoBareIgnore();
+
+  const binaries = integrationBinaries();
+  if (binaries.length === 0) {
+    console.error('[mc-service-integration-guard] FAIL: no integration test binaries under ' + TESTS_DIR);
     process.exit(1);
-  });
+  }
 
-  child.on('close', (code) => {
+  const { targeted, commands } = plan(argv, { binaries });
+  for (const command of commands) {
+    const { code, captured } = await exec(command);
     if (code !== 0) process.exit(code); // tests failed / panicked (e.g. Mongo down) — already red.
+    // A targeted single-test/dev run legitimately executes a subset — no count assertion.
+    if (!command.parse || targeted) continue;
 
-    if (targeted) {
-      // A targeted single-test/dev run legitimately executes a subset — no count assertion.
-      process.exit(0);
-    }
-
-    const results = parseResults(captured);
-    const executed = results.reduce((n, r) => n + r.passed + r.failed, 0);
-    const anyZeroBinary = results.some((r) => r.passed + r.failed === 0);
-
-    if (results.length < binaries.length || executed === 0 || anyZeroBinary) {
+    const { ok, results, executed } = verdict(captured, binaries.length);
+    if (!ok) {
       console.error(
         `\n[mc-service-integration-guard] FAIL (no-false-green): expected ${binaries.length} ` +
           `integration binaries to each EXECUTE ≥1 test, but saw ${results.length} result line(s) ` +
@@ -235,8 +279,9 @@ function main() {
     console.log(
       `[mc-service-integration-guard] OK: ${results.length} integration binaries executed ${executed} tests.`,
     );
-    process.exit(0);
-  });
+  }
+  process.exit(0);
 }
 
-main();
+// Run only as a CLI: the test imports plan()/verdict() without spawning cargo.
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) main();

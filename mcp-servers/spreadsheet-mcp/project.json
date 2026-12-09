@@ -14,11 +14,23 @@
     },
     "test": {
       "executor": "@nxlv/python:run-commands",
-      "options": { "command": "uv run pytest tests/unit", "cwd": "mcp-servers/spreadsheet-mcp" }
+      "options": { "command": "uv run pytest tests/unit", "cwd": "mcp-servers/spreadsheet-mcp" },
+      "outputs": ["{workspaceRoot}/coverage/{projectName}/unit"],
+      "configurations": {
+        "coverage": {
+          "command": "node ../../scripts/coverage-run.mjs --project spreadsheet-mcp --tier unit --tool pytest-cov -- uv run pytest tests/unit --cov --cov-report=lcov:{coverageDir}/lcov.info"
+        }
+      }
     },
     "test:integration": {
       "executor": "@nxlv/python:run-commands",
-      "options": { "command": "uv run pytest tests/integration", "cwd": "mcp-servers/spreadsheet-mcp" }
+      "options": { "command": "uv run pytest tests/integration", "cwd": "mcp-servers/spreadsheet-mcp" },
+      "outputs": ["{workspaceRoot}/coverage/{projectName}/integration"],
+      "configurations": {
+        "coverage": {
+          "command": "node ../../scripts/coverage-run.mjs --project spreadsheet-mcp --tier integration --tool pytest-cov -- uv run pytest tests/integration --cov --cov-report=lcov:{coverageDir}/lcov.info"
+        }
+      }
     },
     "build": {
       "executor": "@nxlv/python:run-commands",

@@ -24,6 +24,12 @@
       "options": {
         "command": "uv run pytest tests/unit",
         "cwd": "agents/movie-assistant"
+      },
+      "outputs": ["{workspaceRoot}/coverage/{projectName}/unit"],
+      "configurations": {
+        "coverage": {
+          "command": "node ../../scripts/coverage-run.mjs --project movie-assistant --tier unit --tool pytest-cov -- uv run pytest tests/unit --cov --cov-report=lcov:{coverageDir}/lcov.info"
+        }
       }
     },
     "test:integration": {
@@ -31,6 +37,12 @@
       "options": {
         "command": "uv run pytest tests/integration",
         "cwd": "agents/movie-assistant"
+      },
+      "outputs": ["{workspaceRoot}/coverage/{projectName}/integration-live"],
+      "configurations": {
+        "coverage": {
+          "command": "node ../../scripts/coverage-run.mjs --project movie-assistant --tier integration-live --tool pytest-cov -- uv run pytest tests/integration --cov --cov-report=lcov:{coverageDir}/lcov.info"
+        }
       }
     },
     "test:golden": {
@@ -38,6 +50,12 @@
       "options": {
         "command": "uv run pytest tests/integration -m golden",
         "cwd": "agents/movie-assistant"
+      },
+      "outputs": ["{workspaceRoot}/coverage/{projectName}/golden"],
+      "configurations": {
+        "coverage": {
+          "command": "node ../../scripts/coverage-run.mjs --project movie-assistant --tier golden --tool pytest-cov -- uv run pytest tests/integration -m golden --cov --cov-report=lcov:{coverageDir}/lcov.info"
+        }
       }
     },
     "test:golden-live": {

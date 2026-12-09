@@ -20,7 +20,15 @@
       "inputs": [
         "default",
         "^default"
-      ]
+      ],
+      "outputs": [
+        "{workspaceRoot}/coverage/{projectName}/unit"
+      ],
+      "configurations": {
+        "coverage": {
+          "command": "node ../../scripts/coverage-run.mjs --project mcm-app --tier unit --tool jest-istanbul -- jest --watchAll=false --coverage --coverageProvider=babel --coverageReporters=lcovonly --coverageDirectory={coverageDir} --json --outputFile={coverageDir}/jest-results.json"
+        }
+      }
     },
     "test:integration": {
       "executor": "nx:run-commands",
@@ -28,7 +36,15 @@
         "command": "jest --config jest.integration.config.js --watchAll=false",
         "cwd": "{projectRoot}"
       },
-      "cache": false
+      "cache": false,
+      "outputs": [
+        "{workspaceRoot}/coverage/{projectName}/integration"
+      ],
+      "configurations": {
+        "coverage": {
+          "command": "node ../../scripts/coverage-run.mjs --project mcm-app --tier integration --tool jest-istanbul -- jest --config jest.integration.config.js --watchAll=false --coverage --coverageProvider=babel --coverageReporters=lcovonly --coverageDirectory={coverageDir} --json --outputFile={coverageDir}/jest-results.json"
+        }
+      }
     },
     "lint": {
       "executor": "nx:run-commands",
