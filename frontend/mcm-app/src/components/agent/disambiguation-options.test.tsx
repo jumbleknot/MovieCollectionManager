@@ -34,7 +34,7 @@ beforeEach(() => {
   addMessage.mockClear();
   runAgent.mockClear();
   agentState.isRunning = false;
-  mockedUseAgent.mockReturnValue({ agent: agentState });
+  mockedUseAgent.mockReturnValue({ agent: agentState, isReady: true });
   mockedUseCopilotKit.mockReturnValue({ copilotkit: copilotkitState });
 });
 

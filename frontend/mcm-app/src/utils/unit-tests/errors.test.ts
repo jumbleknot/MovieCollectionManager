@@ -2,7 +2,12 @@
  * Unit tests for error message mapping (T-037)
  */
 
-import { getAuthErrorMessage, extractErrorCode, getErrorMessage } from '@/utils/errors';
+import {
+  getAuthErrorMessage,
+  extractErrorCode,
+  getErrorMessage,
+  problemMessage,
+} from '@/utils/errors';
 import { AuthErrorCode } from '@/types/errors';
 
 // ─── Error code map completeness ──────────────────────────────────────────────
@@ -86,6 +91,38 @@ describe('getErrorMessage', () => {
 
   it('returns fallback for plain error', () => {
     expect(getErrorMessage(new Error())).toBe('An unexpected error occurred. Please try again.');
+  });
+
+  // Item #523: an RFC 9457 refusal carries its reason; it must not collapse to the generic sentence.
+  const problem = (data: object) => ({ response: { data, status: 409 } });
+
+  it("returns a problem's detail, then its title", () => {
+    const body = { type: 'about:blank', title: 'Conflict', status: 409, detail: 'Already exists.' };
+    expect(getErrorMessage(problem(body))).toBe('Already exists.');
+    expect(getErrorMessage(problem({ ...body, detail: ' ' }))).toBe('Conflict');
+  });
+
+  it('prefers a recognised error code over a problem description', () => {
+    const body = { code: AuthErrorCode.WEAK_PASSWORD, status: 400, detail: 'raw upstream words' };
+    expect(getErrorMessage(problem(body))).toContain('12 characters');
+  });
+
+  it('uses the problem description when the code is not recognised', () => {
+    const body = { code: 'SOMETHING_ELSE', status: 400, detail: 'The reason.' };
+    expect(getErrorMessage(problem(body))).toBe('The reason.');
+  });
+});
+
+describe('problemMessage', () => {
+  it.each([
+    ['a plain error', new Error('x')],
+    ['null', null],
+    ['an HTML body', { response: { data: '<html>502</html>' } }],
+    ['a body that is not a problem', { response: { data: { detail: 'FastAPI says' } } }],
+    ['a problem with no words', { response: { data: { status: 500 } } }],
+    ['a non-string detail', { response: { data: { status: 422, detail: [{ loc: [] }] } } }],
+  ])('returns undefined for %s', (_name, error) => {
+    expect(problemMessage(error)).toBeUndefined();
   });
 });
 

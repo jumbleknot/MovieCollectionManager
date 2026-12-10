@@ -29,7 +29,7 @@ beforeEach(() => {
   addMessage.mockClear();
   runAgent.mockClear();
   getAgent.mockReset();
-  mockedUseAgent.mockReturnValue({ agent: { isRunning: false, addMessage } });
+  mockedUseAgent.mockReturnValue({ agent: { isRunning: false, addMessage }, isReady: true });
   mockedUseCopilotKit.mockReturnValue({ copilotkit: { runAgent, getAgent } });
 });
 
@@ -104,7 +104,7 @@ describe('SelectionOptions', () => {
 
     // Agent registers on a later render — the queued pick flushes.
     const lateAgent = { isRunning: false, addMessage };
-    mockedUseAgent.mockReturnValue({ agent: lateAgent });
+    mockedUseAgent.mockReturnValue({ agent: lateAgent, isReady: true });
     await rerender(<SelectionOptions options={options} />);
     expect(addMessage).toHaveBeenCalledWith(
       expect.objectContaining({ role: 'user', content: 'Avatar (2009)' }),

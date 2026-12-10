@@ -24,6 +24,8 @@ jest.mock('@/utils/api-client', () => ({
   },
 }));
 
+type UseCollections = ReturnType<typeof useCollections>;
+
 const mockedGet = jest.mocked(apiClient.get);
 const mockedPost = jest.mocked(apiClient.post);
 const mockedPatch = jest.mocked(apiClient.patch);
@@ -150,9 +152,7 @@ describe('useCollections', () => {
 
     it('sets error and does not add collection on POST failure', async () => {
       mockedGet.mockResolvedValueOnce({ data: [COLLECTION_1] } as never);
-      mockedPost.mockRejectedValueOnce({
-        response: { data: { title: 'Conflict', status: 409 } },
-      });
+      mockedPost.mockRejectedValueOnce(new Error('Network Error'));
 
       const { result } = await renderHook(() => useCollections());
       await act(async () => {});
@@ -163,6 +163,36 @@ describe('useCollections', () => {
 
       expect(result.current.collections).toHaveLength(1);
       expect(result.current.error).toBe('Failed to create collection');
+    });
+  });
+
+  // Item #523: the service says WHY it refused, and the member can act on it.
+  describe('a refusal that carries a reason', () => {
+    const refusal = {
+      response: { data: { type: 'about:blank', title: 'Conflict', status: 409, detail: 'The reason.' } },
+    };
+
+    it.each([
+      ['create', 'post', (r: UseCollections) => r.createCollection({ name: 'My Movies' })],
+      ['update', 'patch', (r: UseCollections) => r.updateCollection('col-1', { name: 'X' })],
+      ['set default', 'patch', (r: UseCollections) => r.setDefaultCollection('col-1')],
+      ['delete', 'delete', (r: UseCollections) => r.deleteCollection('col-1')],
+    ] as const)('%s shows it', async (_name, method, act_) => {
+      mockedGet.mockResolvedValueOnce({ data: [COLLECTION_1] } as never);
+      jest.mocked(apiClient[method]).mockRejectedValueOnce(refusal);
+      const { result } = await renderHook(() => useCollections());
+      await act(async () => {});
+      await act(async () => {
+        await act_(result.current);
+      });
+      expect(result.current.error).toBe('The reason.');
+    });
+
+    it('load shows it', async () => {
+      mockedGet.mockRejectedValueOnce(refusal);
+      const { result } = await renderHook(() => useCollections());
+      await act(async () => {});
+      expect(result.current.error).toBe('The reason.');
     });
   });
 

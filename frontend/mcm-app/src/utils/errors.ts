@@ -90,9 +90,27 @@ export function extractErrorCode(error: unknown): string | undefined {
 }
 
 /**
- * Get a user-facing message from any thrown error (Axios or local).
+ * The reason an RFC 9457 Problem Details response gives, or undefined when it is not one.
+ *
+ * Safe to show: mc-service and the BFF write every `detail` and `title` themselves, and mc-service's
+ * internal errors carry a fixed sentence. A body counts as a problem only when it has a `type` or a
+ * numeric `status`, so a third-party error that happens to have a `detail` key is not shown.
+ */
+export function problemMessage(error: unknown): string | undefined {
+  const data = (error as { response?: { data?: unknown } } | null | undefined)?.response?.data;
+  if (!data || typeof data !== 'object') return undefined;
+  const { type, status, detail, title } = data as Record<string, unknown>;
+  if (typeof type !== 'string' && typeof status !== 'number') return undefined;
+  // `detail` is the specific, actionable half; `title` is only the category.
+  return [detail, title].find((s): s is string => typeof s === 'string' && s.trim() !== '');
+}
+
+/**
+ * Get a user-facing message from any thrown error (Axios or local): the mapped message of a
+ * recognised error code, else the reason in a problem response, else the generic sentence.
  */
 export function getErrorMessage(error: unknown): string {
   const code = extractErrorCode(error);
-  return getAuthErrorMessage(code);
+  const mapped = code === undefined ? undefined : AUTH_ERROR_MESSAGES[code];
+  return mapped ?? problemMessage(error) ?? getAuthErrorMessage(code);
 }

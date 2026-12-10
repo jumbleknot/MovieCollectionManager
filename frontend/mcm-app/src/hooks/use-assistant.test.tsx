@@ -33,14 +33,21 @@ const mockAgentState = {
 const mockCopilotkit = {
   getAgent: jest.fn<typeof mockAgentState | undefined, [string]>(() => mockAgentState),
   runAgent: jest.fn(),
+  runtimeConnectionStatus: 'connected',
 };
 
 let mockRegistryHasAgent = true;
+// What `useAgent` hands back while the runtime is connecting: a placeholder private to that one hook
+// call, flagged `isReady: false`. Null = connected.
+let mockPlaceholder: { isRunning: boolean; addMessage: jest.Mock } | null = null;
 
 jest.mock('@copilotkit/react-native', () => ({
   CopilotKitProvider: ({ children }: { children: React.ReactNode }) => children,
   useCopilotKit: () => ({ copilotkit: mockCopilotkit }),
-  useAgent: () => ({ agent: mockRegistryHasAgent ? mockAgentState : null }),
+  useAgent: () =>
+    mockPlaceholder
+      ? { agent: mockPlaceholder, isReady: false }
+      : { agent: mockRegistryHasAgent ? mockAgentState : null, isReady: mockRegistryHasAgent },
 }));
 
 // eslint-disable-next-line import/first
@@ -71,6 +78,43 @@ beforeEach(() => {
   mockCopilotkit.runAgent.mockClear();
   mockCopilotkit.getAgent.mockClear();
   mockRegistryHasAgent = true;
+  mockPlaceholder = null;
+  mockCopilotkit.runtimeConnectionStatus = 'connected';
+});
+
+describe('useAssistantRun — a message sent while still connecting (item #943)', () => {
+  const connecting = () => {
+    mockPlaceholder = { isRunning: false, addMessage: jest.fn() };
+    mockCopilotkit.runtimeConnectionStatus = 'connecting';
+    mockCopilotkit.getAgent.mockReturnValueOnce(undefined);
+  };
+
+  it('is held, then sent once to the real agent — never to the placeholder', async () => {
+    connecting();
+    const placeholder = mockPlaceholder!;
+    const { result, rerender } = await renderHook(() => useAssistantRun());
+    await act(() => result.current.run('take me to the first one'));
+    expect(placeholder.addMessage).not.toHaveBeenCalled();
+    expect(mockCopilotkit.runAgent).not.toHaveBeenCalled();
+
+    mockPlaceholder = null;
+    mockCopilotkit.runtimeConnectionStatus = 'connected';
+    await rerender({});
+    await rerender({});
+
+    expect(sentMessages()).toEqual(['take me to the first one']);
+    expect(mockCopilotkit.runAgent).toHaveBeenCalledTimes(1);
+    expect(mockCopilotkit.runAgent).toHaveBeenCalledWith({ agent: mockAgentState });
+    expect(placeholder.addMessage).not.toHaveBeenCalled();
+  });
+
+  it('is still attempted when the connection has failed', async () => {
+    connecting();
+    mockCopilotkit.runtimeConnectionStatus = 'error';
+    const { result } = await renderHook(() => useAssistantRun());
+    await act(() => result.current.run('anyone there?'));
+    expect(mockPlaceholder!.addMessage).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('useAssistantRun — a follow-up typed mid-answer (US5)', () => {

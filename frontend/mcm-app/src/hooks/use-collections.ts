@@ -16,6 +16,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { apiClient } from '@/utils/api-client';
+import { problemMessage } from '@/utils/errors';
 import type {
   CollectionSummary,
   CreateCollectionRequest,
@@ -44,8 +45,8 @@ export function useCollections(): UseCollectionsReturn {
       const res = await apiClient.get('/bff-api/collections');
       setCollections(res.data as CollectionSummary[]);
       setError(null);
-    } catch {
-      setError('Failed to load collections');
+    } catch (err) {
+      setError(problemMessage(err) ?? 'Failed to load collections');
     } finally {
       setIsLoading(false);
     }
@@ -67,8 +68,8 @@ export function useCollections(): UseCollectionsReturn {
       const res = await apiClient.post('/bff-api/collections', req);
       const created = res.data as CollectionSummary;
       setCollections((prev) => [...prev, created]);
-    } catch {
-      setError('Failed to create collection');
+    } catch (err) {
+      setError(problemMessage(err) ?? 'Failed to create collection');
     }
   }, []);
 
@@ -79,8 +80,8 @@ export function useCollections(): UseCollectionsReturn {
         const res = await apiClient.patch(`/bff-api/collections/${id}`, req);
         const updated = res.data as CollectionSummary;
         setCollections((prev) => prev.map((c) => (c.collectionId === id ? updated : c)));
-      } catch {
-        setError('Failed to update collection');
+      } catch (err) {
+        setError(problemMessage(err) ?? 'Failed to update collection');
       }
     },
     [],
@@ -100,8 +101,8 @@ export function useCollections(): UseCollectionsReturn {
       setCollections((prev) =>
         prev.map((c) => (c.collectionId === id ? updated : { ...c, isDefault: false })),
       );
-    } catch {
-      setError('Failed to set default collection');
+    } catch (err) {
+      setError(problemMessage(err) ?? 'Failed to set default collection');
     }
   }, []);
 
@@ -110,8 +111,8 @@ export function useCollections(): UseCollectionsReturn {
     try {
       await apiClient.delete(`/bff-api/collections/${id}`);
       setCollections((prev) => prev.filter((c) => c.collectionId !== id));
-    } catch {
-      setError('Failed to delete collection');
+    } catch (err) {
+      setError(problemMessage(err) ?? 'Failed to delete collection');
     }
   }, []);
 

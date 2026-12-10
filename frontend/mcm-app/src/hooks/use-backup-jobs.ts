@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import { apiClient } from '@/utils/api-client';
-import { backupErrorMessage } from '@/hooks/backup-error-message';
+import { getErrorMessage } from '@/utils/errors';
 import type { BackupJob, BackupVersion, RunSummary, Schedule } from '@/types/backups';
 
 const BASE = '/bff-api/backups/jobs';
@@ -64,7 +64,7 @@ export function useBackupJobs(): UseBackupJobsReturn {
       setJobs(res.data);
       setError(null);
     } catch (err) {
-      setError(backupErrorMessage(err));
+      setError(getErrorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -81,7 +81,7 @@ export function useBackupJobs(): UseBackupJobsReturn {
         }
       })
       .catch((err) => {
-        if (active) setError(backupErrorMessage(err));
+        if (active) setError(getErrorMessage(err));
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -100,7 +100,7 @@ export function useBackupJobs(): UseBackupJobsReturn {
         if (refresh) await reload();
         return value;
       } catch (err) {
-        setError(backupErrorMessage(err));
+        setError(getErrorMessage(err));
         return null;
       } finally {
         setBusy(false);
