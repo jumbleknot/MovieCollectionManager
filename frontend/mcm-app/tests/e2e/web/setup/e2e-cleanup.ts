@@ -136,6 +136,20 @@ export async function cleanupOwnedCollections(request: APIRequestContext): Promi
   );
 }
 
+/**
+ * Delete the collections a backup RESTORE created (item #532).
+ *
+ * The server names them — `"<name> (backup <timestamp>)"` — so a test cannot claim them with
+ * `ownCollection`. Only a restore writes that suffix, and each worker has its own identity, so the
+ * suffix alone identifies them.
+ */
+export async function cleanupRestoredCollections(request: APIRequestContext): Promise<void> {
+  const restored = (await listCollections(request)).filter((c) => /\(backup .+\)$/.test(c.name));
+  await Promise.all(
+    restored.map((c) => request.delete(`/bff-api/collections/${c.collectionId}`).catch(() => {})),
+  );
+}
+
 /** Empty the MUTATION collection via the BFF (movies.spec teardown) — FR-014. */
 export async function resetMutationMovies(request: APIRequestContext): Promise<void> {
   const mutation = (await listCollections(request)).find(

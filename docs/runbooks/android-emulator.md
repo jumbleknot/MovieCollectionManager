@@ -420,6 +420,18 @@ same collection twice trips mc-service's `(title, year)` uniqueness, the write i
 `movieId` comes back, `navigate_to_movie` never fires — the approval card appears and the detail
 screen never arrives. It reads as a navigation bug and is not one.
 
+#### An agent flow never gates on the route the model chose (item #579)
+
+`selection-options` and `disambiguation-options` render only when the classifier routed the turn to a node that offers a
+choice. Mobile flows have no `@model-decision` tier, so the first turn waits on `_await-turn.yaml`, then on the choice
+with `optional: true`, and the rest runs in a `runFlow: when: visible`. A wait that code really does guarantee says so in
+a comment directly above it, starting `PROVABLE ROUTE:`.
+`scripts/__tests__/mobile-agent-branch-tolerance.guard.test.mjs` enforces both forms.
+
+**When one fails, read the view hierarchy, not the screenshot.** The hierarchy JSON names the elements that *were* on
+screen, so it shows which route was taken (item #579's case: `assistant-ui-action-navigate` present, no
+`selection-options`). The screenshot only shows that the expected one was missing.
+
 ### MANUAL_FLOWS (session-timeout)
 
 **MANUAL_FLOWS** (`session-timeout.yaml`, `session-timeout-absolute.yaml`) are excluded from the normal `e2e:mobile` run because they require Metro to be started with a special env var (`EXPO_PUBLIC_DEV_IDLE_TIMEOUT_OVERRIDE_MS`). Use the dedicated target:

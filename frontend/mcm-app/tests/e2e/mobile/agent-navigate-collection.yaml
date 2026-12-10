@@ -49,7 +49,7 @@ appId: com.grumpyrobot.mcmapp
 
 # The navigator offers a bare stage-anchored button per collection (kind `collection` → a PICK).
 #
-# This is NOT a model branch: `_resolve_collection` (nodes/navigator.py) returns a target only when
+# PROVABLE ROUTE: this is NOT a model branch: `_resolve_collection` (nodes/navigator.py) returns a target only when
 # EXACTLY ONE collection name appears in the text, and "take me to my E2E collection" contains
 # neither "e2e browse" nor "e2e mutation" — so the navigator provably cannot resolve it and must
 # offer. Once the turn has been answered, the buttons are already rendered or they never will be, so

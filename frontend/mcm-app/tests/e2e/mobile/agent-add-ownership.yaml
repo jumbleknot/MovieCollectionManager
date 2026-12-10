@@ -40,78 +40,22 @@ appId: com.grumpyrobot.mcmapp
 - tapOn:
     id: "assistant-dock-send"
 
-# ── 059 US2: the children's question is asked FIRST, before ownership ─────────────────────────
-# A turn is ADDED here rather than the ownership assertion loosened: the ordering is what US2
-# guarantees, and `assertVisible: ".*Do you own.*"` failing is exactly how CI caught the shift
-# (run 1822, three attempts, same assertion).
-#
-# Tapping by id is safe even though the ANSWERED children's control stays mounted with the same
-# testID (selection-options renders unconditionally). Maestro takes the first match in the
-# hierarchy, but every one of these buttons posts a VALUE ("yes"/"no") and the graph applies it to
-# whatever stage is currently pending — which is the same reason the `ripped` step below already
-# works with an earlier ownership control still in the transcript.
+# WAIT FOR THE TURN, NOT FOR A BRANCH (item #579; rule in _await-turn.yaml). Whether this first turn
+# reaches the node that offers a choice is the classifier's decision, so the rest of this scenario
+# runs only when it did. The web mirrors of these scenarios are `@model-decision` for the same reason.
+# A turn that is never answered still fails here.
+- runFlow: "_await-turn.yaml"
+# The QUESTION, not `selection-options`: a turn classified as a search renders that id too.
 - extendedWaitUntil:
     visible:
-      id: "selection-options"
-    timeout: 180000
-- assertVisible:
-    text: ".*children.*"
-# Nothing is written yet — this is the FIRST question, so the approval card is even further off.
-- assertNotVisible:
-    id: "approval-request"
-- scrollUntilVisible:
-    element:
-      id: "selection-option-control-1"
-    direction: UP
-    timeout: 20000
-- tapOn:
-    id: "selection-option-control-1"
-
-# ── The ownership question (Yes/No) follows it, still BEFORE the approval gate ────────────────
-# Waits on the QUESTION TEXT, not on `selection-options`: that id is already visible from the
-# children's question above, so waiting on it again would return instantly and assert against the
-# wrong turn.
-- extendedWaitUntil:
-    visible:
-      text: ".*Do you own.*"
-    timeout: 180000
-# Nothing is written yet — the approval card must NOT be up.
-- assertNotVisible:
-    id: "approval-request"
-
-# ── Answer "No" (not owned) ───────────────────────────────────────────────────────────────────
-# Ownership options are kind `ownership` → non-pickable ⇒ the `control` group: Yes=0, No=1. The dock
-# auto-scrolls to the bottom; scroll the button into view (direction UP) before tapping.
-- scrollUntilVisible:
-    element:
-      id: "selection-option-control-1"
-    direction: UP
-    timeout: 20000
-- tapOn:
-    id: "selection-option-control-1"
-
-# ── The add proposal is surfaced for approval; approve it ─────────────────────────────────────
-- extendedWaitUntil:
-    visible:
-      id: "approval-request"
-    timeout: 150000
-# REGEX, not the bare title: the card renders ONE text node per item, composed by itemLabel()
-# (approval-request.tsx) as `Add <title> (<year>)` → "Add Coherence (2013)". A bare
-# `assertVisible: "Coherence"` is a FULL match in Maestro (the semantics agent-disambiguation.yaml
-# relies on to skip the message bubble), so it never matches that node. The web mirror passes only
-# because Playwright's toContainText() is a substring check.
-- assertVisible:
-    text: ".*Coherence.*"
-- tapOn:
-    id: "approval-approve"
-
-# ── The assistant navigates to the newly-added movie's detail screen ──────────────────────────
-- extendedWaitUntil:
-    visible:
-      id: "movie-detail-title"
-    timeout: 90000
-- assertVisible:
-    text: ".*Coherence.*"
+      text: ".*children.*"
+    timeout: 30000
+    optional: true
+- runFlow:
+    when:
+      visible:
+        text: ".*children.*"
+    file: "_agent-add-ownership-not-owned.yaml"
 
 # ══════════════════════════════════════════════════════════════════════════════════════════════
 # 047 US4 (T084): the ownership follow-up chain — media formats → ripped → rip qualities.
@@ -155,121 +99,19 @@ appId: com.grumpyrobot.mcmapp
 - tapOn:
     id: "assistant-dock-send"
 
-# ── 059 US2: the children's question is asked FIRST, before ownership ─────────────────────────
-# A turn is ADDED here rather than the ownership assertion loosened: the ordering is what US2
-# guarantees, and `assertVisible: ".*Do you own.*"` failing is exactly how CI caught the shift
-# (run 1822, three attempts, same assertion).
-#
-# Tapping by id is safe even though the ANSWERED children's control stays mounted with the same
-# testID (selection-options renders unconditionally). Maestro takes the first match in the
-# hierarchy, but every one of these buttons posts a VALUE ("yes"/"no") and the graph applies it to
-# whatever stage is currently pending — which is the same reason the `ripped` step below already
-# works with an earlier ownership control still in the transcript.
+# WAIT FOR THE TURN, NOT FOR A BRANCH (item #579; rule in _await-turn.yaml). Whether this first turn
+# reaches the node that offers a choice is the classifier's decision, so the rest of this scenario
+# runs only when it did. The web mirrors of these scenarios are `@model-decision` for the same reason.
+# A turn that is never answered still fails here.
+- runFlow: "_await-turn.yaml"
+# The QUESTION, not `selection-options`: a turn classified as a search renders that id too.
 - extendedWaitUntil:
     visible:
-      id: "selection-options"
-    timeout: 180000
-- assertVisible:
-    text: ".*children.*"
-# Nothing is written yet — this is the FIRST question, so the approval card is even further off.
-- assertNotVisible:
-    id: "approval-request"
-- scrollUntilVisible:
-    element:
-      id: "selection-option-control-1"
-    direction: UP
-    timeout: 20000
-- tapOn:
-    id: "selection-option-control-1"
-
-# ── Ownership: answer YES this time (control group: Yes=0, No=1) ──────────────────────────────
-- extendedWaitUntil:
-    visible:
-      text: ".*Do you own.*"
-    timeout: 180000
-- scrollUntilVisible:
-    element:
-      id: "selection-option-control-0"
-    direction: UP
-    timeout: 20000
-- tapOn:
-    id: "selection-option-control-0"
-
-# ── US4-AC2/AC3: the media-format toggle list ─────────────────────────────────────────────────
-# Toggling is LOCAL — nothing is sent until confirm, so the approval card must not appear here.
-- extendedWaitUntil:
-    visible:
-      id: "multi-select-options"
-    timeout: 180000
-- assertVisible:
-    text: ".*Which formats.*"
-- assertNotVisible:
-    id: "approval-request"
-
-# Toggle DVD on by its LABEL, so a reordered option set fails loudly instead of picking silently.
-- scrollUntilVisible:
-    element:
-      text: "DVD"
-    direction: UP
-    timeout: 20000
-- tapOn:
-    text: "DVD"
-# The current selection is visible before confirming (FR-020a).
-- assertVisible:
-    id: "multi-select-summary"
-# Only ONE multi-select exists in the transcript at this point, so this is unambiguous. See the
-# ripped step below for why the flow must keep it that way.
-- tapOn:
-    id: "multi-select-confirm"
-
-# ── US4-AC4: ripped → NO → straight to the approval ───────────────────────────────────────────
-#
-# WHY THIS FLOW ANSWERS "NO" AND STOPS, rather than continuing into the rip-quality list.
-#
-# Saying yes here would put a SECOND multi-select in the transcript, and Maestro cannot tell the
-# two apart: both render `multi-select-confirm`, `tapOn` takes the FIRST match in the hierarchy
-# (the older, already-confirmed formats list), and that component ignores repeat taps — so the tap
-# logs COMPLETED while posting nothing, and the flow times out on an approval that was never
-# requested. Filtering on `enabled` does NOT help: the button is disabled through React state and
-# `accessibilityState`, which does not reach the Android view's own enabled flag, so both still
-# match. Measured across three CI runs 2026-08-03.
-#
-# The rip-quality list is the SAME universal component with different values, and the web spec
-# covers it fully (agent-add-ownership.spec.ts, US4-AC5/AC6). What this flow must prove on Android
-# — that the multi-select renders, toggles, shows its selection, and confirms — is already proven
-# by the media-format step above. See the platform parity table in tasks.md.
-#
-# To cover the rip-quality list here too, the multi-select needs a question-scoped testID (the
-# organizer already emits distinct tool ids, `add-owned-media` / `add-rip-quality`); until then a
-# second toggle list in one transcript is not addressable from Maestro.
-- extendedWaitUntil:
-    visible:
-      id: "selection-options"
-    timeout: 180000
-- assertVisible:
-    text: ".*ripped.*"
-# Control group: Yes=0, No=1 — answer No so the chain concludes here.
-- scrollUntilVisible:
-    element:
-      id: "selection-option-control-1"
-    direction: UP
-    timeout: 20000
-- tapOn:
-    id: "selection-option-control-1"
-
-# ── US4-AC6: one approval for the whole change, then the detail screen ────────────────────────
-- extendedWaitUntil:
-    visible:
-      id: "approval-request"
-    timeout: 150000
-- assertVisible:
-    text: ".*Coherence.*"
-- tapOn:
-    id: "approval-approve"
-
-- extendedWaitUntil:
-    visible:
-      id: "movie-detail-title"
-    timeout: 90000
-- assertVisible:
-    text: ".*Coherence.*"
+      text: ".*children.*"
+    timeout: 30000
+    optional: true
+- runFlow:
+    when:
+      visible:
+        text: ".*children.*"
+    file: "_agent-add-ownership-owned.yaml"

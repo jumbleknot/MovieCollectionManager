@@ -334,15 +334,15 @@ And the assistant *reads that state*. On PR #527 the restore E2E left collection
 several plausible matches and asked a disambiguation question instead of rendering a card. The flow
 failed three times, ~35 minutes each.
 
-**The ownership guard does not catch this, by construction.**
-`e2e-collection-ownership.guard.test.mjs` matches `request.post('/bff-api/collections'` — a spec that
-makes collections exist through *another route* (here `POST /bff-api/backups/restore`, which creates
-them server-side under names the test never posts) passes the guard while leaking every run. The same
-hole covers any future route with a side effect on the collection list — import, seed, restore.
+**The ownership guard did not catch this; since item #532 it does.** It matched only
+`request.post('/bff-api/collections'`, so a spec that made collections exist through another route (here a
+backup restore, which names them server-side) passed while leaking every run.
+`e2e-collection-ownership.guard.test.mjs` now holds a table of routes and the cleanup each needs, and pins the
+modules that create collections in mc-service, so a new one fails it until the table covers it. One route stays
+invisible to it: a collection the *assistant* creates from a chat message.
 
 **The rule**: a spec cleans up what it caused to exist, by whatever route, and cleans it by **name**
-in `afterEach` when the server chose the name. `backups.spec.ts` sweeps `/\(backup .+\)$/` and
-`/^Mutated e2e-/` alongside its own destinations and jobs. Do not reason from "the next run will
+in `afterEach` when the server chose the name (`cleanupRestoredCollections` for a restore). Do not reason from "the next run will
 sweep it" unless nothing runs between here and the next run — in this job, the model tier and
 the whole mobile tier do.
 

@@ -55,7 +55,7 @@ appId: com.grumpyrobot.mcmapp
 # Both routes satisfy US6-AC1 — the member ends on the named movie's detail screen — so THAT is what
 # this flow asserts now, per `_await-turn.yaml` and openwiki/invariants/testing-tiers.md. The mobile
 # suite has no tier split, and item #337 chose branch-tolerance as its equivalent rather than a
-# label; this flow simply was never migrated (`agent-search.yaml` still has not been — see the item).
+# label. `scripts/__tests__/mobile-agent-branch-tolerance.guard.test.mjs` now enforces it (item #579).
 #
 # The two routes, for whoever reads a future failure:
 #   search   → _run_owned resolves the single owned match to a result BUTTON (New Scope 1 — never
@@ -101,7 +101,7 @@ appId: com.grumpyrobot.mcmapp
 # Still `selection-option-pick-0` rather than the "Choose <label>" accessibility selector
 # agent-navigate-collection.yaml argues for: its index-instability case is about `_clarify` emitting
 # one button PER COLLECTION, which this scoped movie search does not do, and swapping the selector
-# would be an unverified second change in the same edit. Recorded as a follow-up instead.
+# buy nothing: one scoped match renders one pick, so index 0 is the only pick there is (item #579).
 - runFlow:
     when:
       visible:

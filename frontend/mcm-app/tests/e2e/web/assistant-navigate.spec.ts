@@ -100,6 +100,48 @@ test.describe('Assistant navigate / prefill (feature 012, US3 / T059)', () => {
     },
   );
 
+  // Item #943: a message sent before the assistant had connected was answered by the server and then
+  // lost in the browser. On a fast stack that window is milliseconds; holding the connection call
+  // open makes it certain.
+  test(
+    'navigate → a message sent while the assistant is still connecting is not lost',
+    { tag: '@gate' },
+    async ({ page, request }) => {
+      test.setTimeout(360_000);
+      const name = `t943-nav-${Date.now()}`;
+      const collectionId = await seedCollection(request, name);
+
+      let release = (): void => {};
+      const released = new Promise<void>((resolve) => (release = resolve));
+      let held = 0;
+      let runs = 0;
+      await page.route('**/bff-api/agent/run', async (route) => {
+        const method = (route.request().postDataJSON() as { method?: string } | null)?.method;
+        if (method === 'info') {
+          held += 1;
+          await released;
+        } else if (method === 'agent/run') {
+          runs += 1;
+        }
+        await route.continue();
+      });
+
+      await gotoHome(page);
+      await openDock(page);
+      await expect.poll(() => held).toBeGreaterThan(0);
+      await send(page, `take me to my ${name} collection`);
+      // The message is held, not sent to an agent the panel will never render.
+      await expect(page.locator('[data-testid="assistant-dock-input"]')).toHaveValue('');
+      expect(runs).toBe(0);
+      release();
+
+      await page.waitForURL(new RegExp(`/collections/${collectionId}(?:[/?#]|$)`), {
+        timeout: ACTION_TIMEOUT,
+      });
+      expect(runs).toBe(1);
+    },
+  );
+
   test(
     'prefill → the assistant opens the add-movie form on the named collection',
     { tag: '@gate' },
