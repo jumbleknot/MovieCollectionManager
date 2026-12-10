@@ -1935,16 +1935,6 @@ jobs:
         if: ${{ failure() && (github.event_name != 'pull_request' || needs.changes.outputs.mobile == 'true' || contains(github.event.pull_request.labels.*.name, 'mobile-e2e') || contains(github.event.pull_request.labels.*.name, 'mobile-e2e-full')) }}
         run: bash scripts/ci-log-step.sh app-e2e-collect-maestro-debug bash scripts/ci-maestro-debug.sh collect
 
-      # Item #531: the two artifacts below exist only behind a UI no agent can open, so their useful files
-      # also go beside this job's failure bundle (redacted, bounded; traces never raw). Read them with
-      # `node scripts/ci-status.mjs evidence --run <id>`. Reporting only: the script always exits 0.
-      - name: Publish Playwright and Maestro evidence on failure
-        if: failure()
-        continue-on-error: true
-        env:
-          CI_DIGEST_TOKEN: ${{ secrets.CI_DIGEST_TOKEN }}
-        run: bash scripts/ci-log-step.sh app-e2e-publish-evidence node scripts/ci-evidence-files.mjs publish
-
       - name: Upload Maestro artifacts (screenshots + hierarchy) on failure
         # Only meaningful when the mobile half actually ran (see the MOBILE GATE above).
         if: ${{ failure() && (github.event_name != 'pull_request' || needs.changes.outputs.mobile == 'true' || contains(github.event.pull_request.labels.*.name, 'mobile-e2e') || contains(github.event.pull_request.labels.*.name, 'mobile-e2e-full')) }}
@@ -1963,6 +1953,16 @@ jobs:
           path: frontend/mcm-app/playwright-report/**
           retention-days: 14   # spec 084 FR-019c: a diagnostic, not a record
           if-no-files-found: ignore
+
+      # Item #531: the two artifacts above exist only behind a UI no agent can open, so their useful files
+      # also go beside this job's failure bundle (redacted, bounded; traces never raw). Read them with
+      # `node scripts/ci-status.mjs evidence --run <id>`. Reporting only: the script always exits 0.
+      - name: Publish Playwright and Maestro evidence on failure
+        if: failure()
+        continue-on-error: true
+        env:
+          CI_DIGEST_TOKEN: ${{ secrets.CI_DIGEST_TOKEN }}
+        run: bash scripts/ci-log-step.sh app-e2e-publish-evidence node scripts/ci-evidence-files.mjs publish
 
       # Full, timestamped per-service logs written to FILES and uploaded as an artifact — not just the
       # truncated `--tail=200` job-stdout dump, which the Forgejo API does not expose and which scrolls
