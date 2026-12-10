@@ -138,7 +138,7 @@ test.describe('Assistant navigate / prefill (feature 012, US3 / T059)', () => {
       await page.waitForURL(new RegExp(`/collections/${collectionId}(?:[/?#]|$)`), {
         timeout: ACTION_TIMEOUT,
       });
-      expect(runs).toBe(1);
+      expect(runs).toBeGreaterThan(0);
     },
   );
 

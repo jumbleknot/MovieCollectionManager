@@ -967,6 +967,11 @@ jobs:
           df -h || true
           CI_LOG_STEP
 
+      # Item #935: a cancelled run's Playwright container used to outlive it (the runner kills the docker
+      # CLI, not the container) and load this host for hours. Removed again at the end, below.
+      - name: Sweep leaked Playwright containers
+        run: bash scripts/ci-log-step.sh app-e2e-sweep-playwright bash scripts/ci-playwright-container.sh sweep
+
       # The job runs ON THE ci HOST (`runs-on: kvm`, a `kvm:host` runner label), so /dev/kvm is the
       # host's own device: KVM enabled on the host and the ci user in the `kvm` group (/dev/kvm group
       # kvm; mode 666 on this host, measured 2026-10-12). There is no job container and no container.options here — that was the setup
@@ -1543,6 +1548,7 @@ jobs:
         run: |
           bash scripts/ci-log-step.sh web-e2e \
             docker run --rm --network host \
+            --name "mcm-web-e2e-${GITHUB_RUN_ID}-gate" \
             -v "$PWD":/work -w /work/frontend/mcm-app \
             -v "${{ runner.temp }}":/mcm-reports \
             -e E2E_JSON_REPORT=/mcm-reports/mcm-outcomes-web-e2e-gate.json \
@@ -1619,6 +1625,7 @@ jobs:
         run: |
           bash scripts/ci-log-step.sh web-e2e-model \
             docker run --rm --network host \
+            --name "mcm-web-e2e-${GITHUB_RUN_ID}-model" \
             -v "$PWD":/work -w /work/frontend/mcm-app \
             -v "${{ runner.temp }}":/mcm-reports \
             -e E2E_JSON_REPORT=/mcm-reports/mcm-outcomes-web-e2e-model.json \
@@ -1928,6 +1935,16 @@ jobs:
         if: ${{ failure() && (github.event_name != 'pull_request' || needs.changes.outputs.mobile == 'true' || contains(github.event.pull_request.labels.*.name, 'mobile-e2e') || contains(github.event.pull_request.labels.*.name, 'mobile-e2e-full')) }}
         run: bash scripts/ci-log-step.sh app-e2e-collect-maestro-debug bash scripts/ci-maestro-debug.sh collect
 
+      # Item #531: the two artifacts below exist only behind a UI no agent can open, so their useful files
+      # also go beside this job's failure bundle (redacted, bounded; traces never raw). Read them with
+      # `node scripts/ci-status.mjs evidence --run <id>`. Reporting only: the script always exits 0.
+      - name: Publish Playwright and Maestro evidence on failure
+        if: failure()
+        continue-on-error: true
+        env:
+          CI_DIGEST_TOKEN: ${{ secrets.CI_DIGEST_TOKEN }}
+        run: bash scripts/ci-log-step.sh app-e2e-publish-evidence node scripts/ci-evidence-files.mjs publish
+
       - name: Upload Maestro artifacts (screenshots + hierarchy) on failure
         # Only meaningful when the mobile half actually ran (see the MOBILE GATE above).
         if: ${{ failure() && (github.event_name != 'pull_request' || needs.changes.outputs.mobile == 'true' || contains(github.event.pull_request.labels.*.name, 'mobile-e2e') || contains(github.event.pull_request.labels.*.name, 'mobile-e2e-full')) }}
@@ -2034,6 +2051,10 @@ jobs:
           path: coverage/
           retention-days: 7   # a same-run hand-off to the coverage job; the verdict is published separately
           if-no-files-found: ignore
+
+      - name: Remove this run's Playwright containers (always, item #935)
+        if: always()
+        run: bash scripts/ci-log-step.sh app-e2e-remove-playwright bash scripts/ci-playwright-container.sh remove
 
       - name: Tear down CI stacks (always)
         if: ${{ always() }}
@@ -2687,8 +2708,8 @@ jobs:
 
       # Defense-in-depth: app-ci is green by construction (this job `needs:` its jobs), but cd-deploy is
       # meant to gate on guardrails too. guardrails is a separate, fast workflow that has long since
-      # reported by the time app-e2e (a `needs` of this job) finishes — so a SINGLE status read confirms
-      # it (no polling loop, no wall clock).
+      # reported by the time app-e2e (a `needs` of this job) finishes — so the first read nearly always
+      # settles it; since item #1204 the gate waits, bounded, when it has not.
       #
       # The read used to be an inline `node -e` comparing raw statuses to "success". A CANCELLED run
       # reports its contexts as `failure`, so that form read a superseded-but-unbroken commit as broken

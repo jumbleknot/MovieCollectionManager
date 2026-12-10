@@ -169,7 +169,9 @@ describe('useCollections', () => {
   // Item #523: the service says WHY it refused, and the member can act on it.
   describe('a refusal that carries a reason', () => {
     const refusal = {
-      response: { data: { type: 'about:blank', title: 'Conflict', status: 409, detail: 'The reason.' } },
+      response: {
+        data: { type: 'about:blank', title: 'Conflict', status: 409, detail: 'The reason.' },
+      },
     };
 
     it.each([

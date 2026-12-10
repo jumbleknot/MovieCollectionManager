@@ -30,6 +30,7 @@ import { tmpdir } from 'node:os';
 
 import { redactForPublication } from './ci-digest-redact.mjs';
 import { bundleVersion, bundlePackageFor, bundlePackagesFor, DURATIONS_FILE } from './ci-failure-digest.mjs';
+import { INDEX_FILE } from './ci-evidence-files.mjs';
 import { gunzipSync } from 'node:zlib';
 
 /** Endpoint-family → the token scope it requires. Used to turn a bare 401/403 into a remedy. */
@@ -862,6 +863,7 @@ export function parseTargetArgs(argv) {
     else if (flag === '--branch') target.branch = valueOf(flag, i++);
     else if (flag === '--job') target.job = valueOf(flag, i++);
     else if (flag === '--run') target.run = valueOf(flag, i++);
+    else if (flag === '--file') target.file = valueOf(flag, i++);
     else if (flag === '--full') target.full = true;
     // `durations --propose` emits the ceilings table instead of the human-readable distribution
     // (item #338). Writing it is deliberately the caller's job: a command that rewrote a committed
@@ -2272,6 +2274,48 @@ export async function cmdWatch(target, conn, { timeoutSeconds, intervalSeconds, 
 }
 
 /** Thin smoke check. The authoritative suite is scripts/__tests__/ci-status.test.mjs. */
+/** GET one file of a bundle version, or null when it does not exist. */
+async function getVersionFile(conn, version, file) {
+  const url = `${conn.base.replace(/\/api\/v1$/, '/api/packages')}/${conn.owner}/generic/${bundlePackageFor(conn.repo)}/${version}/${file}`;
+  const res = await fetchWithTimeout(url, { headers: { Authorization: `token ${conn.token}` } });
+  if (res.status === 404) return null;
+  if (res.status === 401 || res.status === 403) throw new CiStatusError(describeAuthFailure(res.status, url));
+  if (!res.ok) throw new CiStatusError(`Forge returned ${res.status} fetching ${version}/${file}`);
+  const body = Buffer.from(await res.arrayBuffer());
+  if (body.length > MAX_DOWNLOAD_BYTES) throw new CiStatusError(`${file} is ${body.length} bytes, over the ${MAX_DOWNLOAD_BYTES} cap — refusing`);
+  return body;
+}
+
+/** List a run's published Playwright/Maestro files, or download one to disk (item #531). */
+export async function cmdEvidence(target, conn) {
+  if (!/^\d+$/.test(target.run ?? '')) throw new CiStatusError('evidence needs --run <id>');
+  const job = target.job ?? 'app-e2e';
+  const version = bundleVersion(target.run, job);
+  const raw = await getVersionFile(conn, version, INDEX_FILE);
+  if (!raw) {
+    emit(`no evidence files for ${version}: the job passed, failed before its tests left any, or the run predates item #531.`);
+    return EXIT.OK;
+  }
+  const { files = [], skipped = [] } = JSON.parse(raw.toString('utf8'));
+  if (target.file === undefined) {
+    files.forEach((f, i) => emit(`${String(i + 1).padStart(3)}  ${String(Math.ceil(f.bytes / 1024)).padStart(5)} KB  ${f.path}`));
+    if (skipped.length) emit(`not published (${skipped.length}):`);
+    for (const s of skipped) emit(`     ${s.path} — ${s.reason}`);
+    return EXIT.OK;
+  }
+  const f = /^\d+$/.test(target.file) ? files[Number(target.file) - 1] : undefined;
+  if (!f) throw new CiStatusError(`--file takes a number from 1 to ${files.length}, got ${JSON.stringify(target.file)}`);
+  // The index is data: only a name of the shape the publisher writes goes into a URL.
+  if (!/^evidence-[A-Za-z0-9._-]+$/.test(f.upload ?? '')) throw new CiStatusError(`refusing evidence name ${JSON.stringify(f.upload)}`);
+  const body = await getVersionFile(conn, version, f.upload);
+  if (!body) throw new CiStatusError(`${f.path} is listed but missing from ${version}`);
+  const dest = safeBundleEntryPath(resolve(CACHE_DIR, version), f.path);
+  mkdirSync(dirname(dest), { recursive: true });
+  writeFileSync(dest, body);
+  emit(dest);
+  return EXIT.OK;
+}
+
 function selftest() {
   const failures = [];
   const cancelled = { status: 'failure', description: 'Has been cancelled', context: 'app-ci / app-e2e (pull_request)' };
@@ -2323,9 +2367,14 @@ const USAGE = `Usage:
   node scripts/ci-status.mjs status [--sha <full-sha> | --pr <n> | --branch <name> | --run <id>] [--event push|pull_request]
   node scripts/ci-status.mjs watch  [--sha … | --pr … | --branch … | --run <id>] [--timeout <seconds>] [--required-only]
   node scripts/ci-status.mjs failure [--sha … | --pr … | --branch … | --run <id>] [--job <name>] [--full]
+  node scripts/ci-status.mjs evidence --run <id> [--job <name>] [--file <number>]
   node scripts/ci-status.mjs durations [--job <name>] [--runs <n>] [--propose]
   node scripts/ci-status.mjs queue --from <ISO UTC> --to <ISO UTC>
   node scripts/ci-status.mjs --selftest
+
+\`evidence\` lists a failed run's Playwright and Maestro files (screenshots, trace timelines, view
+hierarchies; job app-e2e unless --job says otherwise). --file downloads one of them, by its number in
+that list, and prints where it was saved (item #531).
 
 \`queue\` reports how long each job waited for the runner (runnable → picked up), for the jobs picked
 up in the window, per job and event (item #925).
@@ -2366,6 +2415,7 @@ async function main(argv) {
   // whose per-step ceiling this exists to calibrate — over the last 25 published runs.
   if (command === 'durations') return cmdDurations(target, conn);
   if (command === 'queue') return cmdQueue(target, conn);
+  if (command === 'evidence') return cmdEvidence(target, conn);
   console.error(`Unknown command: ${command}\n\n${USAGE}`);
   return EXIT.USAGE;
 }

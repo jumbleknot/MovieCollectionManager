@@ -94,3 +94,6 @@ mcp-integration-web-api	300	n=40 max=4s x3=12s -> floor 300s; runs 3503..3103
 # maestro-full-results	-	new with the full mobile suite; prints the per-flow results table (a cat).
 # affected-expo-doctor	-	new in feature 087 (R15); runs in the `affected` job, not app-e2e, and NO observations
 #   yet. Non-blocking (continue-on-error). Bounded by `timeout 300` on its own command.
+# app-e2e-sweep-playwright	-	new in item #935; NO observations yet. A few docker calls; the backstop bounds it.
+# app-e2e-remove-playwright	-	new in item #935; NO observations yet. A few docker calls; the backstop bounds it.
+# app-e2e-publish-evidence	-	new in item #531; NO observations yet. Up to 25 MB of uploads; the backstop bounds it.

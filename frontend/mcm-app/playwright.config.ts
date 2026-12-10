@@ -78,6 +78,9 @@ export default defineConfig({
   globalTeardown: './tests/e2e/web/setup/global-teardown.ts',
   timeout: 90000, // 90 s: ~15-20 s login (popup + BFF + collections) + 60-70 s test body
   expect: { timeout: 10000 },
+  // The model tier runs after the gate in the same checkout, and Playwright empties its outputDir at
+  // start: sharing one would delete a failed gate's traces before CI publishes them (item #531).
+  outputDir: TIER === 'model' ? 'test-results/model' : 'test-results',
   fullyParallel: false,
   forbidOnly: !!process.env['CI'],
   // Bounded by the machine and the login rate limit — see MAX_E2E_WORKERS above.
