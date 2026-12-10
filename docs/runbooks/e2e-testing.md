@@ -350,7 +350,7 @@ the whole mobile tier do.
 different tier and a different language* from the one that caused it, so every local signal points
 away from the cause: the diff touches no render path, and the Maestro log shows a well-formed
 assistant turn. It was settled in seconds by the **screenshot** in the `maestro-debug` artifact, which
-an agent in the dev container cannot currently fetch (item #531). When a mobile agent flow fails and
+an agent could not fetch at the time (`ci-status.mjs evidence` does now, item #531). When a mobile agent flow fails and
 the diff looks unrelated, **suspect shared data before layout**, and list the test account's
 collections first.
 

@@ -3,9 +3,9 @@ type: Runbook
 title: Android emulator & APK builds (mobile E2E)
 description: The decision rule for where each mobile E2E flow runs — agent flows in the always-on agent half of CI's app-e2e job on the kvm host runner, non-agent flows for a native-layer change in the opt-in full suite on a second phone-sized AVD, everything else on a local or dev-container emulator — plus the Metro-less standalone release APK with its in-bundle localhost guard and explicit Gradle heap, the launch check that must pass before any flow and the app-ci / android-launch commit status that reports it, the per-service address split between Metro and Keycloak/BFF, why the job is a host job, the dev-container emulator that can emulate but not build, the Windows CMAKE_OBJECT_PATH_MAX wall, the job and per-step ceilings, the in-script device-evidence capture with its per-run maestro-debug staging, and the emulator-state traps that mimic app bugs.
 resource: docs/runbooks/android-emulator.md
-resource-sha256: 3c09855998a37c07205c2eb088e86976ea6a06d8ab9039c5199151e764608ffd
+resource-sha256: 2503884be638767913c3ffbc9eeee1fbdbbbbf3ad470cb20a7aed2a244a00759
 tags: [android, mobile, emulator, apk, ci, runbook]
-timestamp: 2026-11-27T23:29:35.352Z
+timestamp: 2026-12-10T11:27:36.585Z
 ---
 
 # Android emulator & APK builds (mobile E2E)
@@ -472,7 +472,7 @@ through `adb reverse`.
   there is one implementation rather than two that could drift. It must happen there for two reasons: the
   `android-emulator-runner` action terminates the emulator before the job's collect-logs step runs, so
   logcat is unobtainable afterwards, and the uploaded `maestro-debug` artifact is unreachable through
-  this forge's API. The failure-time `Collect container logs + health on failure` step folds the
+  this forge's API (its redacted files are readable with `ci-status.mjs evidence`, item #531). The failure-time `Collect container logs + health on failure` step folds the
   directory into `container-logs/` as `_mobile-diagnostics` (underscore-prefixed so the digest ranks it
   above ordinary container logs) **before** it copies `container-logs/` to `$HOME/mcm-ci-last-failure`,
   so the device evidence also lands in the durable on-host bundle that survives the `always()` teardown.
@@ -493,6 +493,12 @@ through `adb reverse`.
   non-ephemeral `kvm` runner those files are the post-mortem channel for a session that cannot read
   workflow logs or artifacts through this forge's API; the trap re-returns the original exit code and
   never fails the run itself.
+- **An agent flow never gates on the route the model chose (item #579).** `selection-options` and
+  `disambiguation-options` appear only when the classifier picked a node that offers a choice, so the
+  first turn waits on `_await-turn.yaml`, then on the choice with `optional: true`, with the rest in a
+  `runFlow: when: visible`; a wait code really guarantees carries a `PROVABLE ROUTE:` comment.
+  `scripts/__tests__/mobile-agent-branch-tolerance.guard.test.mjs` enforces it. When one fails, read the
+  view-hierarchy JSON rather than the screenshot: it names what *was* on screen, so it shows the route.
 - **The uploaded `maestro-debug` artifact carries only *this* run's Maestro output, because the job's
   home directory is persistent.** `app-e2e` runs on the ci host (`runs-on: kvm`), so `~/.maestro/tests`
   is the ci user's home and Maestro prunes it only at ~14 days; the upload step used to take that

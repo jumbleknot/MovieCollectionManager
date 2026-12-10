@@ -169,3 +169,25 @@ Measured on `origin/main` at 211aa928 (2026-11-10) unless stated otherwise.
 - **Naming**: the proposal's `wiki-refresh --stamp` is `--record` here (contracts/wiki-refresh-cli.md).
   "Stamp" already names the page's `generated.at`/`timestamp` date (`openwiki-stamp.mjs`), so the command
   that writes the source fingerprint is named for what it records.
+
+## R10 — Score after four weeks (item #987, 2026-12-10)
+
+Window: the switch-over merge `f96224d4` (2026-11-11) to `65e13572`: 224 first-parent commits on `main`, of which 162
+merges, 58 CD promotes and 4 direct operator commits. 72 of the merges are Renovate's.
+
+| Criterion | Result | Evidence |
+|---|---|---|
+| **SC-001** spend | **Met.** One `wiki-maintain` run, an operator dispatch (2026-11-14, one page, 598 s, PR #1017); none by schedule or push | The forge's run list. Its cost was not kept outside the job log; at the last measured ~$1.44 per landed page it is about **$1.44 in four weeks**, against ~$148 at the old ~$37 a week |
+| **SC-003** stale merges | **0 of 162** | Each commit's tree checked out and its own `check-openwiki-okf.mjs` run: exit 0 on all 224 |
+| **SC-004** bot-caused failures | **0 of 130** (58 CD + 72 Renovate) | The same replay. Structural: G14 refuses a page whose `resource` a bot rewrites, and passes today, so no such page exists |
+
+Replay note: the script needs the `yaml` package, so in a bare checkout it exits 1 on every commit with **no** V17
+finding. A run where everything fails and nothing is named is the instrument, not the result.
+
+**Quality of `--record` without an edit.** 166 refreshes: 127 edited the page, 39 recorded a new fingerprint only. The
+14 with a source change that was more than a wording, link or version fix were read against the page as it stood. **None
+left the page saying something its source no longer says.** The largest (`f040c459`, the sign-in and request sequences in
+`docs/MCM-Architecture.md`, three pages) corrected a source that had gone stale behind pages that were already right;
+`361cf234` replaced the coverage section, which its page does not summarise.
+
+**Decision**: no change to the `wiki-refresh` skill or to review. ADR-0004 stands.
