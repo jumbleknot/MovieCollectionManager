@@ -192,7 +192,7 @@ describe('AssistantDock generative UI', () => {
 describe('AssistantDock import progress (047 US3 / FR-014a)', () => {
   function mockAgentWithState(state: Record<string, unknown>) {
     mockedUseAgent.mockReturnValue({
-    isReady: true,
+      isReady: true,
       agent: {
         isRunning: true,
         addMessage: jest.fn(),
