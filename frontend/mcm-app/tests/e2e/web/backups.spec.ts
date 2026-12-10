@@ -18,6 +18,11 @@ import { test, expect } from './fixtures/worker-session';
 import { type APIRequestContext, type Page } from '@playwright/test';
 
 import { E2E_BASE_URL as BASE } from './setup/target';
+import {
+  cleanupOwnedCollections,
+  cleanupRestoredCollections,
+  ownCollection,
+} from './setup/e2e-cleanup';
 
 const S3_ENDPOINT =
   process.env['BACKUP_TEST_S3_INTERNAL_ENDPOINT'] ?? 'http://mcm-bff-backup-rustfs:9000';
@@ -274,9 +279,8 @@ async function clearBackupState(request: APIRequestContext): Promise<void> {
  * a card that never had a title. A test that mutates shared state and does not restore it does
  * not fail itself; it fails something else, later, somewhere that looks unrelated.
  *
- * Matched by NAME because the restore is driven through the UI, so the created ids are not
- * visible to the test. Both patterns are ones only this file produces: `(backup <timestamp>)` is
- * the restore writer's own suffix, and `Mutated e2e-` is this file's mutation fixture.
+ * The restore's collections are named by the server, so `cleanupRestoredCollections` finds them by
+ * the suffix only the restore writer adds; the `Mutated …` one is claimed where it is created.
  */
 function registerCleanup(): void {
   test.beforeEach(async ({ request }) => {
@@ -285,15 +289,8 @@ function registerCleanup(): void {
 
   test.afterEach(async ({ request }) => {
     await clearBackupState(request);
-    const res = await request.get(`${BASE}/bff-api/collections`);
-    const list = await res.json();
-    for (const c of Array.isArray(list) ? list : (list.items ?? [])) {
-      const id = c.collectionId ?? c.id;
-      if (!id) continue;
-      if (/\(backup .+\)$/.test(c.name) || /^Mutated e2e-/.test(c.name)) {
-        await request.delete(`${BASE}/bff-api/collections/${id}`);
-      }
-    }
+    await cleanupRestoredCollections(request);
+    await cleanupOwnedCollections(request);
   });
 }
 
@@ -507,9 +504,9 @@ test.describe('Backup destinations (feature 073)', () => {
       const before = await (await request.get(`${BASE}/bff-api/collections`)).json();
       const beforeCount = (Array.isArray(before) ? before : (before.items ?? [])).length;
 
-      const added = await request.post(`${BASE}/bff-api/collections`, {
-        data: { name: `Mutated ${label}`.slice(0, 50) },
-      });
+      const mutated = `Mutated ${label}`.slice(0, 50);
+      ownCollection(mutated);
+      const added = await request.post(`${BASE}/bff-api/collections`, { data: { name: mutated } });
       expect(added.ok()).toBeTruthy();
 
       await page.reload();

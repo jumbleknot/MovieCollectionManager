@@ -3,10 +3,10 @@ type: Runbook
 title: CI self-serve diagnostics
 description: How scripts/ci-status.mjs answers "is this commit mergeable" and "why did it fail" from a curated in-repo digest because the forge exposes no log, artifact or per-run-jobs endpoint and refuses actions/upload-artifact v4 or later — the four entry points and exit codes 0-4 including the item 823 exit 4 for a mergeable commit whose dispatched deploy failed, the derived check states and the skip-cause annotation model, exit 3 as runner starvation rather than failure, the advisory-versus-required divergence and the pipe-throws-the-exit-code trap, the dispatched-deploy resolver that reads runs because the deploy posts no commit status, the required app-ci / app-image-scan job that scans the six app images on the PR through the deploy gate's own scanner (spec 084 US3) with its exit 10 scanner-error versus exit 11 blocking-finding split, the one pinned Trivy installer all three scanning workflows share, and the labelled container holds that stop another run's prune deleting the scan tags, the event-versus-trigger_event split (including which run posted a check) and the measured quirks of GET /actions/runs including a queued run's epoch started, the bundle-named-after-the-job rule, the live-fetched required-check set, the read/write token split and the degraded fallback when the write token is empty, the container-registry credential trap where docker manifest inspect answers no such manifest when the CLI is unauthenticated, the AGit detached-head rule, the merge-verification traps, the item 879 branch reaper that deletes a merged branch heading no open PR on every push to main, on a daily 02:30 UTC cron and on dispatch, and the spec 084 US5 registry-retention posture — what the registry keeps, why children are kept by reference rather than by age, the two keys that gate a delete, and the generic packages that prune themselves at publish time.
 resource: docs/runbooks/ci-diagnostics.md
-resource-sha256: 30876858932aab77f01c134eefa783b8cb914bddcc73dffefca93a2ddf846add
+resource-sha256: 14290202fa03194110077502f7fd2bd98fae53fe75630ea7d487408a5bc705f5
 tags: [ci, forgejo, diagnostics, deploy, tooling, runbook]
 generated: { by: "openwiki/0.7.1", at: "2026-11-07T19:55:04.696Z" }
-timestamp: 2026-12-06T21:51:46.661Z
+timestamp: 2026-12-10T11:27:36.679Z
 ---
 
 # CI self-serve diagnostics
@@ -560,6 +560,11 @@ covers is the other end of `app-image-scan`: what the registry is allowed to **f
   The separator-less form is deliberate — branch protection requires `infra-image-scan /
   infra-image-scan*`, and a context with no ` / ` cannot match it, which is the only reason posting
   them is safe. **List the package registry before believing a bundle is absent.**
+- **A failed `app-e2e`'s screenshots, traces and view hierarchies are readable: `ci-status.mjs evidence --run <id>`
+  (item #531).** It lists, and with `--file <n>` downloads, files published beside the run's bundle: at most 40, 2 MB
+  each, 25 MB in all, pruned with it. A raw Playwright trace is never published (it holds cookies and typed
+  passwords); an allow-listed `trace-timeline.jsonl` stands in for it. Not covered: green runs, other jobs, and a run
+  that died before the publish step.
 - **"No digest" and "no digest under my filter" are different claims.** A job that dies *before* the
   digest step runs — runner crash, malformed workflow YAML, a fault in the digest step itself —
   publishes nothing, and `failure` says so rather than reporting "no failure"; that class is a known,

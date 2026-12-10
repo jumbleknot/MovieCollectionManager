@@ -90,21 +90,79 @@ test('ownership matching is exact-or-suffixed, never a loose substring', () => {
   );
 });
 
-test('every spec that creates a collection also claims it', () => {
-  // Creating without claiming leaks (safe, but it is residue). These are the two ways a spec can
-  // put a collection on screen: its own POST, and asking the ASSISTANT to create one by name.
-  const CREATES = /request\.post\((['"])\/bff-api\/collections\1/;
-  const offenders = [];
-  for (const { name, text } of specFiles()) {
-    if (!CREATES.test(text)) continue;
-    if (!/\bownCollection\s*\(/.test(text)) offenders.push(name);
-  }
+// ── Every ROUTE by which a web spec can make a collection exist, and the cleanup each needs ─────
+//
+// Item #532: this used to match `request.post('/bff-api/collections'` alone, so a spec that created
+// collections through another route leaked on every run and passed. The restore E2E did, and the
+// residue broke a mobile agent flow three tiers later (PR #527).
+//
+// NOT detectable here: a collection the ASSISTANT creates because a chat message asked for one. That
+// is covered by the rule that a spec driving the dock claims the names it mentions.
+const CLAIMED = [/\bownCollection\s*\(|\bcreateOwnedCollection\s*\(/, /\bcleanupOwnedCollections\s*\(/];
+const ROUTES = [
+  {
+    route: 'POST /bff-api/collections',
+    // Any quote style, and any prefix (`${BASE}/bff-api/collections`), over line breaks.
+    creates: /\.post\(\s*['"`][^'"`]*\/bff-api\/collections['"`]/,
+    needs: CLAIMED,
+  },
+  { route: 'the collection form', creates: /collection-form-submit-button/, needs: CLAIMED },
+  {
+    route: 'a backup restore (the server picks the name)',
+    creates: /backup-version-restore-|\/restore['"`]/,
+    needs: [/\bcleanupRestoredCollections\s*\(/],
+  },
+];
+
+/** The routes `text` uses without the cleanup they need. */
+const unclaimedRoutes = (text) =>
+  ROUTES.filter((r) => r.creates.test(text) && !r.needs.every((n) => n.test(text))).map((r) => r.route);
+
+test('every spec that creates a collection, by any route, also cleans it up', () => {
+  const offenders = specFiles().flatMap(({ name, text }) =>
+    unclaimedRoutes(text).map((route) => `${name}: ${route}`),
+  );
   assert.deepEqual(
     offenders,
     [],
-    `these specs create a collection but never call ownCollection(), so their teardown deletes ` +
-      `nothing and the collection is left on the shared user's home screen: ${offenders.join(', ')}`,
+    'these specs make collections exist and never remove them, so they stay on the shared account ' +
+      'for the rest of the job — see the cleanup helpers in setup/e2e-cleanup.ts',
   );
+});
+
+test('the route check catches what used to pass', () => {
+  const own = "ownCollection('x'); afterEach(() => cleanupOwnedCollections(r));";
+  const post = 'await request.post(`${BASE}/bff-api/collections`, {';
+  assert.equal(unclaimedRoutes(post).length, 1, 'a template-literal URL');
+  assert.equal(unclaimedRoutes("request.post(\n  '/bff-api/collections',").length, 1, 'a wrapped call');
+  assert.equal(unclaimedRoutes(`${post} ownCollection('x')`).length, 1, 'claimed but never cleaned up');
+  assert.deepEqual(unclaimedRoutes(post + own), []);
+  // The restore's own collections are not covered by claiming a name: the server chose it.
+  const restore = `page.locator('[data-testid^="backup-version-restore-"]').click();`;
+  assert.equal(unclaimedRoutes(restore + own).length, 1);
+  assert.deepEqual(unclaimedRoutes(`${restore} await cleanupRestoredCollections(request)`), []);
+  // Reading, or posting beneath one collection, creates none.
+  assert.deepEqual(unclaimedRoutes("request.get('/bff-api/collections')"), []);
+  assert.deepEqual(unclaimedRoutes('request.post(`/bff-api/collections/${id}/movies`)'), []);
+});
+
+test('no NEW code creates collections without this guard learning about it', () => {
+  // The modules that create a collection in mc-service. A new one is a new route a spec can leak
+  // through: add a row to ROUTES if a spec can reach it, then add the module here.
+  const roots = ['frontend/mcm-app/src', 'mcp-servers', 'agents'];
+  const CREATES = /\.post\(\s*f?['"`][^'"`]*(?:\/api\/v1|\{_API\})\/collections['"`]/;
+  const skip = /(^|\/)(node_modules|\.venv|tests|__tests__|__mocks__|unit-tests|dist)(\/|$)/;
+  const found = roots.flatMap((root) =>
+    readdirSync(join(REPO_ROOT, root), { recursive: true })
+      .map((f) => `${root}/${f.split('\\').join('/')}`)
+      .filter((f) => /\.(ts|tsx|py)$/.test(f) && !skip.test(f) && !/\.test\.tsx?$/.test(f))
+      .filter((f) => CREATES.test(readFileSync(join(REPO_ROOT, f), 'utf8'))),
+  );
+  assert.deepEqual(found.sort(), [
+    'frontend/mcm-app/src/app/bff-api/collections/index+api.ts',
+    'frontend/mcm-app/src/bff-server/backup-restore-writer.ts',
+    'mcp-servers/movie-mcp/src/tools.py',
+  ]);
 });
 
 test('a spec that tears down at all has something it could own', () => {

@@ -146,10 +146,8 @@ labels:
   collection I own, at the time each run happens" rather than "the ones I own today", and the form
   says so because the second reading is the one a user assumes; `keepLast` is bounded to 1–365 and
   the job's submit button stays disabled until a label, a destination and a valid retention count
-  are all present. Backups errors are surfaced through `src/hooks/backup-error-message.ts`, which
-  reads the RFC 9457 Problem Details `detail` (the specific, actionable half), falls back to `title`,
-  and only then to the shared `getErrorMessage` — scoped to backups rather than widening that shared
-  function, whose auth messages are code-mapped and separately tested.
+  are all present. Backups errors go through the shared `getErrorMessage` (`src/utils/errors.ts`): a
+  recognised error code's mapped message, else the RFC 9457 `detail`, else `title`, else a generic sentence.
 
   Turning a schedule **off** must send `schedule: null`, never `undefined`: JSON drops an absent
   field, and the route reads a PATCH without `schedule` as "leave it alone", which is how the switch

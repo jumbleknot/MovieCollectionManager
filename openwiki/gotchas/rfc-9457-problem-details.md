@@ -5,7 +5,7 @@ description: mc-service maps every DomainError to an application/problem+json RF
 resource: backend/mc-service/src/api/middleware/error_handler.rs
 resource-sha256: 4ddd02a7830f6788da3da0ebede5a5ae50a8c1ba6c5aec64bf155e1a57a97fa4
 tags: [mc-service, rust, axum, error-handling, api, rfc-9457, bff]
-timestamp: 2026-11-10T03:37:28.036Z
+timestamp: 2026-12-10T11:27:36.000Z
 ---
 
 # mc-service errors are RFC 9457 Problem Details, never a stack trace
@@ -225,18 +225,16 @@ understands only one of them. The auth and admin routes (`auth/login`, `auth/ref
 `AuthError` and unexpected-error branches — no `type`, no `title`, no `detail`. (`auth/register` is
 the clearest case: every branch funnels through its local `extractError()` into
 `Response.json({ error, code }, …)`, and it re-maps the code to a user-facing sentence in
-`getUserMessage()` rather than exposing anything upstream.) The generic `getErrorMessage()` in
-`src/utils/errors.ts` is built for exactly that vocabulary: it reads a `code` member and maps it
-through `AUTH_ERROR_MESSAGES`, so a problem-shaped refusal (`title`/`detail` with no `code`) collapses
-to "An unexpected error occurred. Please try again." Several call sites therefore read the problem
-members directly instead of going through it — `extractErrorMessage()` in `src/hooks/use-movies.ts`
-(`detail`, then `title`, then `message`), `backupErrorMessage()` in
-`src/hooks/backup-error-message.ts` (`detail` then `title`, falling back to `getErrorMessage`), the
-upload catch in `src/hooks/use-spreadsheet-import.ts` (`detail`), `failureReason()` in
+`getUserMessage()` rather than exposing anything upstream.) Since item #523 the generic
+`getErrorMessage()` in `src/utils/errors.ts` reads both vocabularies: a recognised `code` maps through
+`AUTH_ERROR_MESSAGES` and always wins, otherwise `problemMessage()` gives the problem's `detail`, else its
+`title`, and only then "An unexpected error occurred. Please try again." `problemMessage()` accepts a body
+only when it has a string `type` or a numeric `status`, and `src/hooks/use-collections.ts` calls it
+directly to keep its own fallback sentences. A few call sites still read the members themselves:
+`extractErrorMessage()` in `src/hooks/use-movies.ts` (`detail`, then `title`, then `message`), the upload
+catch in `src/hooks/use-spreadsheet-import.ts` (`detail`), `failureReason()` in
 `src/bff-server/backup-restore-writer.ts` (`title`, then `mc-service answered HTTP {status}`), and
-`test()` in `src/hooks/use-assistant-config.tsx` (`title`) — and `backupErrorMessage`'s comment
-records that the general gap was left for its own item rather than widened inside the auth error
-mapper.
+`test()` in `src/hooks/use-assistant-config.tsx` (`title`).
 
 See [mc-service](../projects/mc-service.md) for the Clean Architecture layering that produces
 `DomainError` in the application/domain layers before this API-layer handler ever sees it, and

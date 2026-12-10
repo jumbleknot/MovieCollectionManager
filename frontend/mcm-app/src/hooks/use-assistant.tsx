@@ -52,7 +52,13 @@ const RUNTIME_URL = `${BFF_BASE_URL}/bff-api/agent/run`;
  */
 export function useAssistantRun(): { run: (content: string) => void; isRunning: boolean } {
   const { copilotkit } = useCopilotKit();
-  const { agent } = useAgent({ agentId: ASSISTANT_AGENT_ID });
+  const { agent: hookAgent, isReady } = useAgent({ agentId: ASSISTANT_AGENT_ID });
+  // While the runtime is connecting, `useAgent` returns a PLACEHOLDER that is private to this one
+  // hook call. A message sent on it is answered, but the panel renders a different agent object, so
+  // the reply and any navigation are lost (item #943). Treat it as unavailable: `run` then queues,
+  // and the flush effect sends once the shared agent arrives. After a failed connection no shared
+  // agent is coming, so the placeholder is used rather than holding the message for ever.
+  const agent = isReady || copilotkit.runtimeConnectionStatus === 'error' ? hookAgent : null;
   const pendingRef = useRef<string[]>([]);
 
   const resolveAgent = useCallback(

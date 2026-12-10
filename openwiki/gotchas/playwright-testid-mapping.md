@@ -3,9 +3,9 @@ type: Gotcha
 title: Playwright testID mapping — React Native Web renders testID as data-testid
 description: React Native Web renders the RN testID prop as a data-testid DOM attribute, and playwright.config.ts sets testIdAttribute to data-testid so Playwright locators can target it — a mismatch here breaks every getByTestId-style selector across the web E2E suite.
 resource: frontend/mcm-app/playwright.config.ts
-resource-sha256: 4f2b48899583adbe48c4beffa83187aee401911cec95b7a06e19cbb18d0fb776
+resource-sha256: fed6ec8bda707da3240796a019ce9c9d2aadbbc42c2c48da2dd5320d8639a822
 tags: [playwright, react-native-web, e2e, frontend]
-timestamp: 2026-11-29T23:42:53.803Z
+timestamp: 2026-12-10T11:27:36.539Z
 ---
 
 # Playwright testID mapping — React Native Web renders testID as data-testid

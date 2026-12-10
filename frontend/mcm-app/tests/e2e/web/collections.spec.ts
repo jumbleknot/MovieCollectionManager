@@ -168,8 +168,11 @@ test.describe('Collection create', () => {
     await page.fill('[data-testid="collection-form-name-input"]', name);
     await page.click('[data-testid="collection-form-submit-button"]');
 
-    // Error banner should surface the 409 from mc-service
-    await expect(page.getByTestId('home-screen-error')).toBeVisible({ timeout: 10000 });
+    // The banner gives mc-service's reason, not a generic failure (item #523).
+    await expect(page.getByTestId('home-screen-error')).toContainText(
+      'A collection with this name already exists',
+      { timeout: 10000 },
+    );
   });
 });
 

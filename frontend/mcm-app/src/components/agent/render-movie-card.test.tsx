@@ -38,7 +38,7 @@ beforeEach(() => {
   addMessage.mockClear();
   runAgent.mockClear();
   agentState.isRunning = false;
-  (copilot.useAgent as unknown as jest.Mock).mockReturnValue({ agent: agentState });
+  (copilot.useAgent as unknown as jest.Mock).mockReturnValue({ agent: agentState, isReady: true });
   (copilot.useCopilotKit as unknown as jest.Mock).mockReturnValue({ copilotkit: copilotkitState });
 });
 

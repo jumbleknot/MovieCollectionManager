@@ -1347,6 +1347,34 @@ reuse the merged branch — that is the trap in the section above, and the two c
 
 ---
 
+## Screenshots, traces and view hierarchies from a failed app-e2e (item #531)
+
+The `maestro-debug` and `playwright-report` artifacts exist only behind the forge's web interface. Their useful files are
+also published one by one, beside the run's failure bundle:
+
+```bash
+node scripts/ci-status.mjs evidence --run <id>            # list what was published, numbered
+node scripts/ci-status.mjs evidence --run <id> --file 3   # download one; prints the path it was saved to
+```
+
+`<id>` is the run id the digest comment's bundle reference starts with (`<id>--app-e2e`). What you get:
+
+- **Playwright**: the failure screenshots, `error-context.md` (the page as text), and `trace-timeline.jsonl` for a test
+  that was retried: each action, its selector and error, console messages, and each request's method, path and status.
+- **Maestro**: this run's view-hierarchy JSON, command logs and screenshots, across all attempts.
+
+Limits: 40 files, 2 MB each, 25 MB in all, most useful first; whatever is left out is listed with its reason. The
+bundle's 30-day prune removes them with it.
+
+**Not covered.** A green run, a job other than `app-e2e`, a run that died before the publish step, and the raw
+`trace.zip`.
+
+**Security posture.** No new access: the files sit in the same private package as the bundle, under the same
+credential, and nothing reaches the build host. A raw trace holds session cookies, request bodies and typed passwords,
+so it is never uploaded: `scripts/ci-evidence-files.mjs` builds the timeline from an allow-list of fields. Text files
+lose every secret the job holds, by exact value, then go through the fail-closed redactor. Screenshots are not
+redacted; they show the throwaway E2E account's screens, and password fields render masked.
+
 ## When there is no digest
 
 If a job dies **before** the digest step runs — runner crash, malformed workflow YAML, or a fault in
