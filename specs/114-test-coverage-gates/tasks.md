@@ -583,8 +583,10 @@ Each project's `coverage` configuration wraps its tier command in `node <root>/s
   - **Result** (2026-12-09, at `66c38f5`): 6691 test declarations (nodeTest 2722, jest 2140, playwright 213, pytest 1210, rust 348, maestro 47, rego 9, shell 2), **+119** since the merge base `4e2e532`. Posted on proposal #1207; exit 0.
 - [X] T081 **Open the PR** from a real branch (`git push origin HEAD:114-test-coverage-gates`; the PR was opened at T037). When every task above is checked, retitle it `feat(ci): test coverage gates (item #1207) [Full Feature]`: `scripts/forge-pr.mjs` refuses that title while a task is unchecked. Tick this task in the branch's LAST commit and quote the branch, the PR number and that commit's sha. CI evidence goes in the PR's closing comment, never here.
   - **Result**: branch `114-test-coverage-gates`, PR **#1208**. Ticked in the branch's last commit (the commit that adds this line); the PR is retitled `[Full Feature]` after it is pushed.
-- [ ] T082 (after merge) Rebuild the devcontainer toolchain image, so cargo-llvm-cov replaces cargo-tarpaulin locally (T069).
-- [ ] T083 (after merge) Confirm the proposal received the `app-ci/coverage` outcomes comment with gated and informational rows (FR-033, FR-041): `node scripts/backlog.mjs show 1207`.
+- [X] T082 (after merge) Rebuild the devcontainer toolchain image, so cargo-llvm-cov replaces cargo-tarpaulin locally (T069).
+  - **Result**: re-pinned to `sha256:0d520671…` (built from merge commit 361cf234) and the container recreated; `verify-toolchain-present.sh` PASS inside it: rustc 1.100.1, cargo-llvm-cov 0.9.2, uv 0.13.12, no cargo-tarpaulin in the image.
+- [X] T083 (after merge) Confirm the proposal received the `app-ci/coverage` outcomes comment with gated and informational rows (FR-033, FR-041): `node scripts/backlog.mjs show 1207`.
+  - **Result**: Done: the `app-ci/coverage` comment for 361cf234 is on #1207, with gated figures and floors for all seven projects (all pass) and the two informational rows (mcm-app e2e-web-gate, movie-assistant integration-live), each with its combined figure.
 
 ---
 
