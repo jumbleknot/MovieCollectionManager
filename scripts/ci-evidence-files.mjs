@@ -65,9 +65,12 @@ export function readZip(buf, wanted) {
 }
 
 const bareUrl = (url) => String(url).split(/[?#]/)[0];
+// An API request's log, and any error quoting it, prints every header: cookies and tokens included.
+// eslint-disable-next-line no-control-regex
+const dropHeaders = (s) => String(s ?? '').replace(/\x1b\[[0-9;]*m/g, '').replace(/^\s*(?:-\s*)?[a-z][a-z0-9-]*: .*$/gm, '');
 // Playwright spells the typed value out in step titles and call logs: fill("secret"), Fill "secret".
 const dropTyped = (s) =>
-  String(s ?? '')
+  dropHeaders(s)
     .replace(/\b(fill|type|press|pressSequentially|setInputFiles)\((["'`])(?:\\.|(?!\2).)*\2/gi, '$1($2…$2')
     .replace(/\b(Fill|Type|Press)\s+(["'`])(?:\\.|(?!\2).)*\2/g, '$1 $2…$2')
     .replace(/(https?:\/\/[^\s"'?#]+)[?#][^\s"']*/g, '$1');
@@ -87,7 +90,10 @@ export function timelineRecord(e) {
     const error = e.error?.message ?? e.error?.error?.message;
     return { t: e.endTime, end: e.callId, ...(error ? { error: dropTyped(error) } : {}) };
   }
-  if (e.type === 'log') return { t: e.time, log: dropTyped(e.message) };
+  if (e.type === 'log') {
+    const log = dropTyped(e.message);
+    return log.trim() ? { t: e.time, log } : null;
+  }
   if (e.type === 'error') return { error: dropTyped(e.message) };
   if (e.type === 'console') return { t: e.time, console: e.messageType, text: dropTyped(e.text) };
   if (e.type === 'resource-snapshot') {
@@ -129,7 +135,8 @@ export function safeText(text, env = process.env) {
   }
   s = s
     .replace(/("inputTextCommand"\s*:\s*\{\s*"text"\s*:\s*)"(?:\\.|[^"\\])*"/g, '$1"…"')
-    .replace(/\b(Input(?:ting)? text)\b.*/gi, '$1 …');
+    .replace(/\b(Input(?:ting)? text)\b.*/gi, '$1 …')
+    .replace(/\b((?:set-)?cookie|authorization):\s.*/gi, '$1: <redacted>');
   return redactExcerpt(s);
 }
 

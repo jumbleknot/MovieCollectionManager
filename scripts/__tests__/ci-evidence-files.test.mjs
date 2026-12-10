@@ -56,6 +56,9 @@ const TRACE = zip({
     { type: 'stdout', text: SECRET },
   ),
   '0-trace.trace': jsonl(
+    // An API request's log prints its headers, one per line — measured on a real 1.65 trace.
+    { type: 'log', callId: 'c9', time: 3, message: `  cookie: KEYCLOAK_IDENTITY=${SECRET}` },
+    { type: 'after', callId: 'c9', endTime: 3, error: { message: `apiRequestContext.get: failed\nCall log:\n\u001b[2m  - → GET http://localhost/x\u001b[22m\n\u001b[2m    - x-tick-secret: ${SECRET}\u001b[22m` } },
     { type: 'context-options', options: { storageState: SECRET } },
     { type: 'before', callId: 'c1', startTime: 2, class: 'Frame', method: 'fill', params: { selector: '[data-testid="pw"]', value: SECRET } },
     { type: 'log', callId: 'c1', time: 3, message: `fill("${SECRET}")` },
@@ -88,6 +91,7 @@ test('a trace becomes a timeline that keeps what happened and drops what was typ
 
 test('text loses known secret values and typed input, and is withheld if a credential remains', () => {
   const env = { E2E_TEST_PASSWORD: 'correct-horse-battery', E2E_TEST_USER: 'someone-visible' };
+  assert.ok(!safeText('Call log:\n  - Set-Cookie: KEYCLOAK_IDENTITY=abc; Path=/', {}).text.includes('abc'));
   const maestro = '{"inputTextCommand":{"text":"a \\"quoted\\" secret"}} tapped someone-visible';
   const { text } = safeText(`pw is correct-horse-battery\n${maestro}\n12:00 Input text s3cr3t thing`, env);
   for (const leak of ['correct-horse', 'quoted', 's3cr3t']) assert.ok(!text.includes(leak), text);
