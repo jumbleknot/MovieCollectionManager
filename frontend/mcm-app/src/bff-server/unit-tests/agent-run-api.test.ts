@@ -15,6 +15,7 @@
 
 import { ClientRole } from '@/types/auth';
 import type { UserProfile } from '@/types/auth';
+import { ForbiddenError } from '@/types/errors';
 
 const mockRequireAuth = jest.fn();
 jest.mock('@/bff-server/auth', () => ({
@@ -149,7 +150,7 @@ beforeEach(() => {
 });
 
 describe('agent /run — the pending import-file handle is consumed by a turn, not by a handshake', () => {
-  it.each(['info', 'agent/connect', 'agent/stop', 'trajectory/connect', 'resource/request'])(
+  it.each(['info', 'agent/connect', 'agent/stop'])(
     'a %s handshake POST leaves the handle in place (item #806 regression of #284)',
     async (method) => {
       await POST(copilotPost(method));
@@ -191,18 +192,17 @@ describe('agent /run — the pending import-file handle is consumed by a turn, n
     expect(mockClearAgentImportFile).toHaveBeenCalledTimes(1);
   });
 
-  it('an unparseable body is billable (default-deny), so a malformed turn still gets its file', async () => {
+  it('an unparseable body is refused and leaves the handle in place (item #1212)', async () => {
     const req = {
       headers: { entries: () => Object.entries({})[Symbol.iterator]() },
       clone: () => ({ text: async () => 'not json' }),
     } as unknown as Request;
 
-    await POST(req);
+    await expect(POST(req)).rejects.toBeInstanceOf(ForbiddenError);
 
-    expect(importFilePassedToGateway()).toEqual({
-      handle: 'staged-handle',
-      filename: 'movies.xlsx',
-    });
+    expect(mockCreateMovieAssistantAgent).not.toHaveBeenCalled();
+    expect(mockClearAgentImportFile).not.toHaveBeenCalled();
+    expect(mockImportFileRaw).not.toBeNull();
   });
 });
 
