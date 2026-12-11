@@ -43,6 +43,7 @@ import {
   recordEstimatedTurnCost,
   isBillableAgentRun,
 } from '@/bff-server/agent-rate-limiter';
+import { enforceAllowedAgentMethod } from '@/bff-server/agent-method-allowlist';
 import { enforceAgentThreadOwnership } from '@/bff-server/agent-thread-owner';
 import { extractApprovalDecision, extractThreadId } from '@/bff-server/agent-resume';
 import { resolveForRun } from '@/bff-server/agent-config-service';
@@ -145,8 +146,11 @@ async function gated(req: Request, enforceLimits: boolean): Promise<Response> {
       try {
         bodyText = await req.clone().text();
       } catch {
-        /* unreadable body → treated as a billable run (default-deny); undefined threadId */
+        /* unreadable body → names no method → refused below */
       }
+      // Only the methods the app uses go further (spec 116, item #1212).
+      enforceAllowedAgentMethod(bodyText);
+
       // Only a model run (`agent/run`, `agent/suggest`) is billable. The CopilotKit handshakes
       // (`info` = the runtime-info fetch the dock issues on OPEN, `agent/connect`, `agent/stop`, …;
       // item #806) run no model and cost nothing — cost-gating them would lock a user who is over the ceiling

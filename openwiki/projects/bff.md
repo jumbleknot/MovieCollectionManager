@@ -128,7 +128,9 @@ and RBAC only — it is a handshake read, so neither the cost gate nor the rate 
 ```mermaid
 flowchart TD
     A["POST /bff-api/agent/run"] --> B["requireAuth then requireMcUser"]
-    B --> C{"isBillableAgentRun envelope method"}
+    B --> B2{"method on the allowlist"}
+    B2 -->|"no"| B3["403 FORBIDDEN, runtime never called"]
+    B2 -->|"yes"| C{"isBillableAgentRun envelope method"}
     C -->|"handshake read"| H["rate limit and thread ownership only"]
     C -->|"billable"| D["resolveForRun user config"]
     D -->|"not runnable"| E["200 assistant_not_configured, no gateway call"]
@@ -146,14 +148,19 @@ flowchart TD
 cross-user thread guard apply to every POST — and a refused subject-token mint becomes the route's own
 response before the gateway is reached.*
 
-The ordering is the contract, and four rules carry it:
+The ordering is the contract, and five rules carry it:
 
+- **Only the methods the app uses get past the route.** `info`, `agent/connect`, `agent/run` and
+  `agent/stop` are accepted; any other `method`, and a body naming none, is a 403 before the runtime.
+  The runtime serves more: `resource/request` carries a thread path the ownership guard cannot see,
+  and let one member read another's conversation (item #1212). CopilotKit's `identifyUser` is not a
+  substitute: the wrapper used here drops it unless `intelligence` is configured.
 - **Billability is decided by default-deny on the single-endpoint envelope's `method`.** The client
   runs CopilotKit with `useSingleEndpoint`, so every POST is a `{ method, params?, body? }` envelope
   and the runtime dispatches on that same `method`. Only `info` (the runtime-info fetch the dock
-  issues on open), `agent/connect`, `agent/stop`, `trajectory/connect`, `resource/request` and
-  `inspector/metadata` are non-billable; `agent/run`, `agent/suggest` and any missing, unknown,
-  non-string or unparseable `method` are billable, so the cost ceiling cannot be dodged by
+  issues on open), `agent/connect` and `agent/stop` are non-billable among the accepted methods;
+  the classifier still treats `agent/run`, `agent/suggest` and any missing, unknown,
+  non-string or unparseable `method` as billable, so the cost ceiling cannot be dodged by
   relabelling a run. (It keyed on a GraphQL `operationName` until item #806; the client stopped
   sending one, which made every handshake billable and let a handshake eat the single-use import
   handle again.) The ceiling and the per-turn accrual apply only
