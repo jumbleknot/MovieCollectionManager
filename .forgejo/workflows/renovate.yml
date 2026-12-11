@@ -147,7 +147,7 @@ jobs:
       # first two. The failure mode generalises: any Renovate channel whose lockfile needs a binary
       # this runner lacks goes silently missing, so a new manager means a new toolchain here.
       - name: Set up uv (for pep621 / uv.lock maintenance)
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           # uv's VERSION, item #307. The action is digest-pinned; without this input the uv it
           # installs is whatever is newest at run time — and uv is the generator for the uv.lock
