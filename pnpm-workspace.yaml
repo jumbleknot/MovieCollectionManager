@@ -85,7 +85,7 @@ overrides:
   form-data@<4.0.6: '>=4.0.6'
   # Capped at 4: uncapped, the weekly lockfile refresh took hono 5.0.0, which drops the
   # `hono/vercel` export that @copilotkit/runtime imports, and the app no longer builds (PR #1217).
-  hono@<4.12.25: '^4.12.25'
+  hono@<4.12.25: '>=4.12.25 <5'
   # RAISED 2026-10-24 from `undici@<6.27.0: '>=6.27.0 <7'`: GHSA-xjj6-f33q-929c (DoS on excessive
   # content-encodings) affects 6.23.0-6.29.0, fixed in 6.29.1. Key and value move together.
   undici@<6.29.1: '>=6.29.1 <7'

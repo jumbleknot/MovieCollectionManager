@@ -186,7 +186,7 @@ overrides:
   postcss: '>=8.5.18'
   '@expo/dom-webview': ^58.0.2
   form-data@<4.0.6: '>=4.0.6'
-  hono@<4.12.25: ^4.12.25
+  hono@<4.12.25: '>=4.12.25 <5'
   undici@<6.29.1: '>=6.29.1 <7'
   undici@>=7.0.0 <7.29.1: '>=7.29.1 <8'
   brace-expansion@<5.0.9: '>=5.0.9'
@@ -1975,7 +1975,7 @@ packages:
     resolution: {integrity: sha512-Fy9R7PACOzHU9LDpfnuzVyuVYevKQRcEG2mZhmfc+DRdmayEd3RVfa2XOt2IgGcPNgA77Yk63KBszepcMFK5Ng==}
     engines: {node: '>=18.14.1'}
     peerDependencies:
-      hono: ^4.12.25
+      hono: '>=4.12.25 <5'
 
   '@humanfs/core@0.19.2':
     resolution: {integrity: sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA==}
