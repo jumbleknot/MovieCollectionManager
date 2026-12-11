@@ -284,3 +284,31 @@
 # day this entry was approved, so pnpm audit no longer reports it and the entry matched nothing. The
 # lockfiles still hold picomatch 2.3.2 and 4.0.7: this was a withdrawal, not a fix. The entry is
 # deleted rather than left to expire on 2026-12-18. If the advisory is reinstated, this gate blocks again.
+
+# ── orjson, four High advisories with NO patched release (item #1214) ──────────────────────────────────
+# Operator-approved 2026-12-11. 3.13.0 is both the newest release and the one we lock, and older
+# versions are affected too. Delete these entries when a patched release is locked.
+- scanner: "pip-audit"
+  id: "PYSEC-2026-4403"
+  locationPattern: "^agents/movie-assistant:orjson@3\\.13\\.0$"
+  justification: "CVE-2026-111182, key hash collision in loads(). No patched release exists (measured 2026-12-11). Transitive only: our code never imports orjson; langsmith uses it for LangSmith tracing and langgraph-sdk for remote LangGraph servers, and no configuration or code for either was found in this repository. Read from source, not observed on the running gateway. Tracked in item #1214."
+  addedBy: "claude (operator-approved, steve)"
+  expiry: "2027-01-01"
+- scanner: "pip-audit"
+  id: "PYSEC-2026-4404"
+  locationPattern: "^agents/movie-assistant:orjson@3\\.13\\.0$"
+  justification: "CVE-2026-111186, heap overflow in dumps(). No patched release exists (measured 2026-12-11). Transitive only: our code never imports orjson; langsmith uses it for LangSmith tracing and langgraph-sdk for remote LangGraph servers, and no configuration or code for either was found in this repository. Read from source, not observed on the running gateway. Tracked in item #1214."
+  addedBy: "claude (operator-approved, steve)"
+  expiry: "2027-01-01"
+- scanner: "pip-audit"
+  id: "PYSEC-2026-4405"
+  locationPattern: "^agents/movie-assistant:orjson@3\\.13\\.0$"
+  justification: "CVE-2026-111189, use-after-free in loads(). No patched release exists (measured 2026-12-11). Transitive only: our code never imports orjson; langsmith uses it for LangSmith tracing and langgraph-sdk for remote LangGraph servers, and no configuration or code for either was found in this repository. Read from source, not observed on the running gateway. Tracked in item #1214."
+  addedBy: "claude (operator-approved, steve)"
+  expiry: "2027-01-01"
+- scanner: "pip-audit"
+  id: "PYSEC-2026-4406"
+  locationPattern: "^agents/movie-assistant:orjson@3\\.13\\.0$"
+  justification: "CVE-2026-120506, heap overflow in dumps(). No patched release exists (measured 2026-12-11). Transitive only: our code never imports orjson; langsmith uses it for LangSmith tracing and langgraph-sdk for remote LangGraph servers, and no configuration or code for either was found in this repository. Read from source, not observed on the running gateway. Tracked in item #1214."
+  addedBy: "claude (operator-approved, steve)"
+  expiry: "2027-01-01"
