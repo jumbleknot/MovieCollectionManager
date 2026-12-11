@@ -13,7 +13,7 @@ WORKDIR /app
 # @mcm/design-system (packages/*) is a workspace dependency of mcm-app — its
 # manifest must be present or pnpm install --frozen-lockfile fails with
 # ERR_PNPM_WORKSPACE_PKG_NOT_FOUND (feature 015).
-COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
+COPY package.json pnpm-workspace.yaml pnpm-lock.yaml .pnpmfile.cjs ./
 COPY frontend/mcm-app/package.json ./frontend/mcm-app/
 COPY packages/design-system/package.json ./packages/design-system/
 
@@ -102,7 +102,7 @@ WORKDIR /app
 # The design-system source is copied in full (not just its manifest) because
 # pnpm deploy --prod materializes @mcm/design-system into the standalone
 # node_modules (feature 015).
-COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
+COPY package.json pnpm-workspace.yaml pnpm-lock.yaml .pnpmfile.cjs ./
 COPY frontend/mcm-app/package.json ./frontend/mcm-app/
 # Same provisioning as the builder stage (see there).
 COPY scripts/install-pnpm.sh /build-scripts/install-pnpm.sh

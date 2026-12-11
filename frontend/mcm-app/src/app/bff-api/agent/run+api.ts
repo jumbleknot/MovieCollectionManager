@@ -229,7 +229,7 @@ async function gated(req: Request, enforceLimits: boolean): Promise<Response> {
       //
       // Since feature 066 both sides are one `@ag-ui/client` — `@copilotkit/runtime` depends on
       // exactly the version this app pins (0.0.59 at 1.70.1; 1.0.2 at 1.79.1, feature 081 US7, and
-      // still 1.0.2 at 1.87.1, item #1015, where the lockfile holds that single version) — so there
+      // still 1.0.2 at 1.87.1; 1.0.5 at 1.91.0, kept to one copy by .pnpmfile.cjs) — so there
       // is one `AbstractAgent` type and the cast has nothing left to bridge. Verified by removing
       // it: `tsc --noEmit` is clean.
       //

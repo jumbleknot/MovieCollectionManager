@@ -130,7 +130,7 @@ test('@ag-ui/client uses the zod 4 copy of @ag-ui/core, so the browser has one p
   assert.deepEqual(
     copies.filter((copy) => !copy.includes('(zod@4')),
     [],
-    'see the @ag-ui overrides in pnpm-workspace.yaml',
+    'see .pnpmfile.cjs',
   );
 });
 

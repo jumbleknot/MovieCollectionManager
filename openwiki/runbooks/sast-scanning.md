@@ -367,13 +367,10 @@ that job), not by flipping the whole tier.
   names. `scripts/check-override-consistency.mjs` enforces `key's exclusive upper bound == value's
   inclusive lower bound` on every pull request, scoped to keys carrying an `@<range>` suffix. A key
   with no range half is a **plain pin** — out of scope, not a violation: `react-dom`, `postcss`,
-  `@expo/dom-webview`, and, added 2026-11-06 by feature 089, `'@ag-ui/client>zod': ^4.4.3` and
-  `'@ag-ui/proto>zod': ^4.4.3`. The parser splits on the LAST `@`, so that `pkg>dep` pair carries no
-  `@<range>` suffix and is treated exactly like a plain pin — which is right, because those two
-  entries are **not security floors**. They are the map's one non-advisory use: they force
-  `@ag-ui/client` and `@ag-ui/proto`, which declare `zod ^3.25.76` outside the app's own `^4.4.3`
-  range, onto the app's copy, so the assistant chunk carries one zod 4 engine instead of a second one
-  whose `new Function("")` availability probe the strict `script-src` blocks and reports. The override
+  and `@expo/dom-webview`. Feature 089's `@ag-ui/client>zod` and `@ag-ui/proto>zod` pair left this map
+  for `.pnpmfile.cjs` when AG-UI 1.0.5 made zod a peer, which an override cannot move; it was never a
+  security floor. It keeps both on the app's own zod, so the assistant chunk carries one zod 4 engine instead of a second one
+  whose `new Function("")` availability probe the strict `script-src` blocks and reports. The hook
   is only half of that fix, though: the app's own zod 4 engine runs the same probe, so the assistant
   chunk's **first** import is `@/utils/zod-jitless` — on web `src/utils/zod-jitless.web.ts` sets zod's
   `jitless` config before any schema is built, and the native module is deliberately empty because
