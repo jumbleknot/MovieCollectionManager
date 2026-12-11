@@ -107,7 +107,7 @@ jobs:
       # would leave pnpm under the container's Node 22. (It was `corepack enable` until item #992:
       # Node 26 bundles no corepack.) `renovate-workflow.guard.test.mjs` asserts both the pin and this
       # ordering; `check-toolchain-consistency.mjs` validates the version against `engines.node`.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 26.14.0
       # Renovate runs the manifest bump AND regenerates the lockfile ("artifacts" step) as child

@@ -130,7 +130,7 @@ services:
       retries: 3
 
   mcm-bff-store-mongo:
-    image: mongodb/mongodb-community-server:9.0-ubi9@sha256:3d40c6fa895ff42616070872e3223e156f5108452633c98ba84db99465dd95d1
+    image: mongodb/mongodb-community-server:9.0-ubi9@sha256:13d091562e9a19ac696af8a8f8c6bc22a73ea86268f344935e557f9c07d0b127
     container_name: mcm-bff-store-mongo
     restart: always
     # feature 026 (Workstream A): SCRAM auth on the standalone BFF store. Standalone (no --replSet) → NO
