@@ -175,7 +175,7 @@ jobs:
       - name: Verify pnpm matches packageManager
         run: bash scripts/ci-log-step.sh build-deploy-check-pnpm-version node scripts/check-pnpm-version.mjs
       - name: Set up uv
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           # uv's VERSION, item #307. The action is digest-pinned; without this input the uv it
           # installs is whatever is newest at run time — and uv is the generator for the uv.lock
