@@ -540,10 +540,9 @@ assert `accessibilityState` (RN folds `aria-*` into it); the web DOM is proven b
   line.** The assistant chunk used to carry **two** zod 4 engines — each probes once — because
   `@ag-ui/client` and `@ag-ui/proto` declared `zod ^3.25.76` and so tied `@ag-ui/core`'s peer to a
   second engine, even though `@ag-ui/client` and `@ag-ui/core` import only `zod/v4` and
-  `@ag-ui/proto` imports no zod at all. The `@ag-ui/client>zod` and `@ag-ui/proto>zod` overrides in
-  `pnpm-workspace.yaml` leave **one** engine — they sit outside `@ag-ui/client`'s declared range, so
-  recheck them when AG-UI is upgraded, keeping the value equal to the app's own zod range so the two
-  stay one copy — and `src/utils/zod-jitless.web.ts` sets `config({ jitless: true })` before any
+  `@ag-ui/proto` imports no zod at all. The `readPackage` hook in `.pnpmfile.cjs` leaves **one**
+  engine: AG-UI 1.0.5 made zod a peer, which an override cannot move, so the hook turns it back into a
+  dependency on the app's own zod range. Keep the two ranges equal so they stay one copy — and `src/utils/zod-jitless.web.ts` sets `config({ jitless: true })` before any
   schema is built. Import order *is* the mechanism: zod reads the setting when the first object schema
   is built, so `src/components/agent/assistant-panel.tsx` imports that module first. That file is the
   deferred chunk's root and the only place the assistant packages are reachable — it is reached

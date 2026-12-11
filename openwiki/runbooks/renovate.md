@@ -3,10 +3,10 @@ type: Runbook
 title: Renovate dependency bot
 description: Operating the Renovate dependency bot — the security, lockfile-refresh, docker-base-image, docker-digest-pin and routine channels with their Friday-window versus 12-hourly security-cron cadences and the prPriority ranking (5/3/2/0, and -1 for the OpenWiki generator's lock refresh) that allocates the six in-window PR slots, the CVE sweep's Friday-and-Tuesday slots ordered strictly ahead of the window, the one-runner Friday cron ladder, the PR budget that binds before the schedule and blocks branch creation too, the dispatch-and-verify procedure with the renovate/mode status, the Dependency Dashboard tick reference, the version holds and approval gates (including the item 912 upload-artifact ceiling and the item 913 java-jdk regex hold), the pinned toolchains and the answered python re-lock question, the floating-tag cooldown treadmill, the uv lockfile cooldown (cargo an accepted residual), the silent failure modes (pinDigest collisions, timestamp-pending registries, unmatched files, rules with no extractor), the accepted residuals, and the two-place config validator that is deliberately not path-gated, and the version-pin guard that fails any pin no manager captures and no reasoned exclusion excuses.
 resource: docs/runbooks/renovate.md
-resource-sha256: bfc76eda79b12e3597a1335785ed6582ddebf04aeaff2a76df5f2fa82ab2a965
+resource-sha256: bf1e28fa1362c729fcea815b3da5052640ece22be6cee9369725dd5f22157163
 tags: [renovate, ci, dependencies, runbook]
 generated: { by: "openwiki/0.7.1", at: "2026-11-07T19:55:04.696Z" }
-timestamp: 2026-12-05T02:37:10.262Z
+timestamp: 2026-12-11T11:51:01.524Z
 ---
 
 # Renovate dependency bot
@@ -411,6 +411,11 @@ a ceiling blocks only the version move and leaves the dep in its group. What a h
 | `actions/upload-artifact` | `<4` (item #912) | this forge's runner refuses v4+ before it uploads anything (`GHESNotSupportedError`), measured on both runner labels — the fourth measurement of the same fact |
 | `java-jdk` (from `actions/setup-java`) | `/^17\./` (item #913) | an Android toolchain decision: the JDK must match the Expo SDK's Gradle/AGP template, and SDK 58's React Native gradle plugin still builds with `jvmToolchain(17)` (re-checked 2026-11-07) |
 | `@copilotkit/*` (minor + major) and 0.x Cargo minors | `dependencyDashboardApproval` | a breaking upgrade cannot be made green by config, so without approval it arrives red every week and crowds out routine work; **patch stays routine** so a security patch is never gated behind a human tick |
+
+**The pnpm hook needs `allowScripts`.** Renovate passes `--ignore-pnpmfile` unless its global `allowScripts`
+is on, and CI then rejects its lockfiles (`ERR_PNPM_LOCKFILE_CONFIG_MISMATCH`), so the Run Renovate step sets
+`RENOVATE_ALLOW_SCRIPTS: 'true'`. Package install scripts stay off through `ignoreScripts`, which defaults to true and
+must stay so. Item #1223 removes the hook and the setting together.
 
 **A hold can be discharged, and a discharged hold is replaced rather than deleted.** Five ceilings have
 now gone this way — vault (`<1.19`), opensearch (`<3`), langfuse (`<4`), the `matchFileNames`-scoped

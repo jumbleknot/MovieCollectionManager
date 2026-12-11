@@ -886,10 +886,9 @@ per request.
   engine and nothing here probes. The cause was that `@ag-ui/client` and `@ag-ui/proto` declared
   `zod ^3.25.76`, which tied `@ag-ui/core`'s peer to a second zod 4 engine (3.25.76's `zod/v4`
   build) — even though `@ag-ui/client` and `@ag-ui/core` import only `zod/v4` and `@ag-ui/proto`
-  imports no zod at all. It is removed in two halves that must stay together: the `@ag-ui/client>zod`
-  and `@ag-ui/proto>zod` overrides in [`pnpm-workspace.yaml`](../../pnpm-workspace.yaml) put them on
-  the app's own zod 4 range — a value deliberately *outside `@ag-ui/client`'s declared range*, to be
-  rechecked on an AG-UI upgrade and kept equal to the app's own range so the two stay one copy — and
+  imports no zod at all. It is removed in two halves that must stay together: the `readPackage`
+  hook in [`.pnpmfile.cjs`](../../.pnpmfile.cjs) puts them on the app's own zod 4 range (AG-UI 1.0.5
+  made zod a peer, which an override cannot move; keep the two ranges equal so they stay one copy) and
   [`src/utils/zod-jitless.web.ts`](../../frontend/mcm-app/src/utils/zod-jitless.web.ts) turns the
   remaining engine's probe off with `config({ jitless: true })` before any schema is built. Import
   order *is* the mechanism, because zod reads the setting when the first object schema is built:
