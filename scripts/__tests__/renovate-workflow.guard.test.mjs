@@ -2182,6 +2182,28 @@ test('the Run Renovate step caps Docker Hub tag paging at 10 pages, or every Doc
   assert.ok(pages >= 1 && pages <= 10, `RENOVATE_DOCKER_MAX_PAGES=${pages}: Docker Hub returns 403 from page 11, so anything above 10 discards every timestamp; anything below 1 fetches nothing`);
 });
 
+// ── The .pnpmfile.cjs hook needs Renovate's allowScripts (item #1223) ───────────────────────────
+
+test('Renovate runs the .pnpmfile.cjs hook, and still runs no package install script', () => {
+  const hook = existsSync(resolve(REPO_ROOT, '.pnpmfile.cjs'));
+  const run = steps.find((s) => s?.name === 'Run Renovate');
+  assert.ok(run, 'renovate.yml has no "Run Renovate" step to carry the env');
+  assert.equal(
+    run.env?.RENOVATE_ALLOW_SCRIPTS,
+    hook ? 'true' : undefined,
+    hook
+      ? 'RENOVATE_ALLOW_SCRIPTS is not "true", so Renovate passes --ignore-pnpmfile and every JavaScript lockfile PR fails the frozen install'
+      : '.pnpmfile.cjs is gone, so RENOVATE_ALLOW_SCRIPTS has no reason left: remove it',
+  );
+  // allowScripts alone keeps `--ignore-scripts`. `ignoreScripts: false`, at any level, would drop it.
+  assert.doesNotMatch(
+    readFileSync(CONFIG, 'utf8'),
+    /"ignoreScripts"\s*:\s*false/,
+    'renovate.json turns package install scripts on in a job that holds RENOVATE_TOKEN',
+  );
+  assert.equal(run.env?.RENOVATE_IGNORE_SCRIPTS, undefined, 'RENOVATE_IGNORE_SCRIPTS overrides the safe default');
+});
+
 // ── Item #268: a dispatched run's mode must be READABLE, from proven parts only ─────────────────
 
 test('a dispatched run publishes its RESOLVED mode as a commit status before Renovate runs', () => {

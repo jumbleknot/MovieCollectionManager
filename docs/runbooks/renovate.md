@@ -905,6 +905,15 @@ the same change. `infra-image-scan.test.mjs` asserts both halves.
 whole batched PR unmergeable *and* unsplittable — and Renovate regenerates it weekly, so the routine
 bumps riding with it stay blocked for as long as the migration takes (measured on PR #263).
 
+### The pnpm hook needs `allowScripts`
+
+`.pnpmfile.cjs` rewrites the zod peer dependency of two `@ag-ui` packages at install time. Renovate passes
+`--ignore-pnpmfile` to pnpm unless its global `allowScripts` is on, and CI then rejects the lockfile it writes with
+`ERR_PNPM_LOCKFILE_CONFIG_MISMATCH` (measured 2026-12-11, PR #1215). So the Run Renovate step sets
+`RENOVATE_ALLOW_SCRIPTS: 'true'`. Packages' install scripts stay off, because `ignoreScripts` defaults to true: never
+set it to false, in `renovate.json` or the environment. `renovate-workflow.guard.test.mjs` asserts all of this. Item
+#1223 removes the hook and the setting together.
+
 ### Majors that cannot land: a held major needs its OWN group, and an override is never widened
 
 Feature 081 US5a (item #254). Two kinds of weekly major proposal could never merge, and both are now
