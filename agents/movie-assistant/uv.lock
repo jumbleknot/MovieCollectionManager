@@ -2372,7 +2372,7 @@ requires-dist = [
     { name = "opentelemetry-sdk", specifier = ">=1.27,<2" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
     { name = "pydantic", specifier = ">=2.7,<3" },
-    { name = "unleashclient", specifier = ">=6.7.0,<7" },
+    { name = "unleashclient", specifier = ">=7.0.1,<8" },
     { name = "uvicorn", specifier = ">=0.30,<1" },
 ]
 
@@ -4142,22 +4142,21 @@ wheels = [
 
 [[package]]
 name = "unleashclient"
-version = "6.9.1"
+version = "7.0.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "apscheduler" },
     { name = "fcache" },
     { name = "importlib-metadata" },
     { name = "launchdarkly-eventsource" },
-    { name = "mmh3" },
     { name = "python-dateutil" },
     { name = "requests" },
     { name = "semver" },
     { name = "yggdrasil-engine" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/4e/61/58de63130a7d50b62d22f80c9d8d297488d498256175c4e16308aef1717b/unleashclient-6.9.1.tar.gz", hash = "sha256:e58396c8e85762eb4beb8da6e3321fd2eba9378a622c1fe9873dee9a5e5e1bfd", size = 63047, upload-time = "2026-10-15T15:16:20.311Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/1f/27/ae33662a6923ffdf2df89470036e27565d2077ee863b5a41d7ea8f10719d/unleashclient-7.0.1.tar.gz", hash = "sha256:2d6b6abf35e849e7874ab1abbd52ca879cd8926f3941ffe84b60c829a2902908", size = 78980, upload-time = "2026-11-25T11:53:05.881Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/d0/c7/26ec148b3ad173f131f7e750e1614bfa01045fc82261c345cfe5fa6c8600/unleashclient-6.9.1-py3-none-any.whl", hash = "sha256:aaebbbe4883217e324c4e945c2a039df089f210544f268e4a8f3d349cb04c27a", size = 53081, upload-time = "2026-10-15T15:16:18.948Z" },
+    { url = "https://files.pythonhosted.org/packages/81/4d/d84820203d150a4511d8199ea41f93f126f3ec87fc5b57c099a46080a433/unleashclient-7.0.1-py3-none-any.whl", hash = "sha256:f6c4ca00212b1ae2eac24aa9907b9a03d12788045916ffe8f53b98edae26b4ce", size = 65592, upload-time = "2026-11-25T11:53:04.701Z" },
 ]
 
 [[package]]
@@ -4702,57 +4701,18 @@ wheels = [
 
 [[package]]
 name = "yggdrasil-engine"
-version = "2.0.1"
+version = "3.0.1"
 source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/11/dc/7954fe40057b8146707713d900092cc4e2ee3ffb673f12b171ad9e8483cd/yggdrasil_engine-3.0.1.tar.gz", hash = "sha256:51cbd9e768f9f0b4cf6c9aead0398ee03db6f885609823b87ec620c9c928213d", size = 28974, upload-time = "2026-11-25T10:21:53.228Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/0e/18/e4a081d818f326f2da94305127747237a61b60df212c4d93509fa2978f92/yggdrasil_engine-2.0.1-cp310-abi3-macosx_11_0_arm64.whl", hash = "sha256:92936e7b5ac5b94ea0d68d4915ce7f86f2b77468419cc77a5397112ef5cb1d40", size = 3898130, upload-time = "2026-11-25T09:27:38.581Z" },
-    { url = "https://files.pythonhosted.org/packages/d7/d5/bed47dc202588edac61ea48b4359fa14d56fa22402c54794bf2c33d0e628/yggdrasil_engine-2.0.1-cp310-abi3-macosx_11_0_x86_64.whl", hash = "sha256:2aeabe000118d7b14379db74786ddb8cde26c984d5a3363c9d17fd8ff985b77d", size = 4058643, upload-time = "2026-11-25T09:27:39.901Z" },
-    { url = "https://files.pythonhosted.org/packages/8c/e5/8792c3e6d3be8a370c7443aa161d06d40a9b6d4b641047d47f2922e49332/yggdrasil_engine-2.0.1-cp310-abi3-manylinux2014_aarch64.whl", hash = "sha256:0b5d80eeb4bac2206cd88f28f8dbd4421dee604d2ef2fb14eb99acb3e26db4da", size = 3249957, upload-time = "2026-11-25T09:27:41.143Z" },
-    { url = "https://files.pythonhosted.org/packages/de/ac/33727a5b5297d2544be8c0f09f0b0ca3483eaacf76780014c042b5220e8f/yggdrasil_engine-2.0.1-cp310-abi3-manylinux2014_x86_64.whl", hash = "sha256:99d4071c2e4fd7a0b1d5552bf6f58dc251a7e1c0cfb84f458ff71883fcb9bdb5", size = 3618708, upload-time = "2026-11-25T09:27:42.395Z" },
-    { url = "https://files.pythonhosted.org/packages/78/4c/f5e26cddca9b02bed99797302b65af2099fe671cc448399f51b6c2e9e5a7/yggdrasil_engine-2.0.1-cp310-abi3-musllinux_1_2_aarch64.whl", hash = "sha256:1b5fae03328451c942ec303c31ebd83af5ef4968db26830f8c11a475b58c0dd3", size = 3247213, upload-time = "2026-11-25T09:27:43.698Z" },
-    { url = "https://files.pythonhosted.org/packages/10/47/1c41ff356d44f38b6de6e4916f4cb63f9986ac6b2c7a4e9b374a3bce4bc8/yggdrasil_engine-2.0.1-cp310-abi3-musllinux_1_2_x86_64.whl", hash = "sha256:7060a3fa5ffbcb846aa6853284ada5f5d84986ab5a732692cfdcb02671d82bba", size = 3615332, upload-time = "2026-11-25T09:27:44.982Z" },
-    { url = "https://files.pythonhosted.org/packages/be/14/7bc8de55a72e1c08cb52a70411c99dd1bb38b4c7f6d02dddb62f858aea30/yggdrasil_engine-2.0.1-cp310-abi3-win_amd64.whl", hash = "sha256:dd385ea1567833f043005488d1d11a90d9a0ab7f7db22307aa25e1e49bd08459", size = 7291352, upload-time = "2026-11-25T09:27:46.607Z" },
-    { url = "https://files.pythonhosted.org/packages/7c/df/2a1f28335aa9b4cfd05a62ffb9b7a00513b1185758208052b837e8776d8c/yggdrasil_engine-2.0.1-cp310-abi3-win_arm64.whl", hash = "sha256:f555c23b9f0241d19f374f8635f8a83f725a0a1f086585a267021ed48074069c", size = 2905643, upload-time = "2026-11-25T09:27:48.124Z" },
-    { url = "https://files.pythonhosted.org/packages/b0/78/9269065d693359f6b56d2ec4be823cc255cee03a325117f46feea5b9d433/yggdrasil_engine-2.0.1-cp311-abi3-macosx_11_0_arm64.whl", hash = "sha256:b3de67b22513e9371c015441e80b22bc3249cb2cee429f6b3e316a04c4327b5c", size = 3898130, upload-time = "2026-11-25T09:27:49.164Z" },
-    { url = "https://files.pythonhosted.org/packages/02/48/4b1216ded93cd30b16e50145f7c4fc13604c9ab198bc3cb1882554c216de/yggdrasil_engine-2.0.1-cp311-abi3-macosx_11_0_x86_64.whl", hash = "sha256:ce85f886e891db22fa653235dc3e5203e12f0835f9c1a68943df697fc3b71c87", size = 4058643, upload-time = "2026-11-25T09:27:50.4Z" },
-    { url = "https://files.pythonhosted.org/packages/3d/aa/9020186f71fc2c98c07b24184a0e8cc25dde3a910d19f6187fc6b51ff71d/yggdrasil_engine-2.0.1-cp311-abi3-manylinux2014_aarch64.whl", hash = "sha256:09d7111cc3e82ec874a205fedf8006fcf5b4dbc51ff141f4b8e6d0626b55108c", size = 3249957, upload-time = "2026-11-25T09:27:51.542Z" },
-    { url = "https://files.pythonhosted.org/packages/07/8a/bd7e3e113176e94cbf346343e3ae8d20a55e2a827f38d04d5d2b9d747384/yggdrasil_engine-2.0.1-cp311-abi3-manylinux2014_x86_64.whl", hash = "sha256:71d92271138ce32ae68cc7e806140072c427c56783c0a1fa933e519b709c3abe", size = 3618708, upload-time = "2026-11-25T09:27:52.666Z" },
-    { url = "https://files.pythonhosted.org/packages/d8/7f/9d766a5919e9d83cbd9ca304282c36fce7ab62608b2b9edb84af085f9640/yggdrasil_engine-2.0.1-cp311-abi3-musllinux_1_2_aarch64.whl", hash = "sha256:7492b283966899dba2069a4be144fd12e20165ce01571bf365963dabe77d1453", size = 3247213, upload-time = "2026-11-25T09:27:53.796Z" },
-    { url = "https://files.pythonhosted.org/packages/65/af/8a85f7fedcd61ca5ce952cea49d2faeee4328a774a5f067b6ed576422413/yggdrasil_engine-2.0.1-cp311-abi3-musllinux_1_2_x86_64.whl", hash = "sha256:929fdd0f20c9e66336b7bcabe79b3520943dc983f9813f9e9ef994a630dd8d47", size = 3615332, upload-time = "2026-11-25T09:27:55.12Z" },
-    { url = "https://files.pythonhosted.org/packages/d3/3e/6525d1ded41b129ef65f181d65a837870cc67d16753ad00adfc76e4ea925/yggdrasil_engine-2.0.1-cp311-abi3-win_amd64.whl", hash = "sha256:f5b985e9fdfc06838387b29de5d379bcc7e3533dda7beaa0706427622a739dac", size = 7291352, upload-time = "2026-11-25T09:27:56.241Z" },
-    { url = "https://files.pythonhosted.org/packages/60/3b/f2d0d5f0f881272cd7c8be88d9b6df43c3f95596ef576227dd861c1647be/yggdrasil_engine-2.0.1-cp311-abi3-win_arm64.whl", hash = "sha256:0a71789b04142d1536324c68190b5cd8d5375b8bdaaf45faa4b39c7d3a3b7d07", size = 2905643, upload-time = "2026-11-25T09:27:57.332Z" },
-    { url = "https://files.pythonhosted.org/packages/c3/18/f115b1253c19658bf4801638eb278fd87cb7f5336e8d2cdf769c261fae3e/yggdrasil_engine-2.0.1-cp312-abi3-macosx_11_0_arm64.whl", hash = "sha256:08eb5fefdfade3fcb7ab2811ac733cc4bd3b01320f5c9e393affe2e6a4da62d8", size = 3898130, upload-time = "2026-11-25T09:27:58.437Z" },
-    { url = "https://files.pythonhosted.org/packages/ec/a4/e3c92c44f91850d2335873ce55e59af97fd73ad061e6272b32dc3e75bfcf/yggdrasil_engine-2.0.1-cp312-abi3-macosx_11_0_x86_64.whl", hash = "sha256:4f886b9f6fd0b7522df0cebe7c10cfb83dc564568a970f8bcb1e846720d329c5", size = 4058643, upload-time = "2026-11-25T09:27:59.756Z" },
-    { url = "https://files.pythonhosted.org/packages/bb/80/bb09aabca3cde7ee0a101a82bdfa5c9b107f6b69b1bce06cb6ec8de3ad3f/yggdrasil_engine-2.0.1-cp312-abi3-manylinux2014_aarch64.whl", hash = "sha256:8fc3c9cfa093b83a13fccbf35d2b4f7cc26a6bcf7848aa5ebcd9d964cc2b8614", size = 3249957, upload-time = "2026-11-25T09:28:00.79Z" },
-    { url = "https://files.pythonhosted.org/packages/8e/db/97e72852f32c1f996ca752955a7875350493ff6447fafc14f9ad2f137b05/yggdrasil_engine-2.0.1-cp312-abi3-manylinux2014_x86_64.whl", hash = "sha256:caa39ee6581fbe4ff35b952f4f5c5a0369cdeec78766c43c6e64a05425a12de2", size = 3618708, upload-time = "2026-11-25T09:28:01.789Z" },
-    { url = "https://files.pythonhosted.org/packages/7c/e8/be1bfe7508bc5ebda2daf11a9cd58618d36158fb165f3702a9a5e2185c99/yggdrasil_engine-2.0.1-cp312-abi3-musllinux_1_2_aarch64.whl", hash = "sha256:dec9e8c6ff172ef8e2125a61370e8cc9fbc7c3d62c555343c38b2c3da63ebe36", size = 3247213, upload-time = "2026-11-25T09:28:02.875Z" },
-    { url = "https://files.pythonhosted.org/packages/05/f5/679c112eeec68eb69c94505720030c1d64859875de8df69f279b03ed2382/yggdrasil_engine-2.0.1-cp312-abi3-musllinux_1_2_x86_64.whl", hash = "sha256:32d5e24ba46379c6d1d402927e4afedae0b2ec2e663ec00801d14352a9983b1e", size = 3615332, upload-time = "2026-11-25T09:28:03.985Z" },
-    { url = "https://files.pythonhosted.org/packages/db/ed/7fde833bd9917a944f979032da526297bcf8632287e071219e2b078e166a/yggdrasil_engine-2.0.1-cp312-abi3-win_amd64.whl", hash = "sha256:273d257d52765814fe6eb38a88cf5d6a9131235557a994ec23caddf24e32b671", size = 7291352, upload-time = "2026-11-25T09:28:05.629Z" },
-    { url = "https://files.pythonhosted.org/packages/a5/eb/252228136c918fd8dbc2d6f31d2d0eb38314e3a95dbc08d7316f4db02a5e/yggdrasil_engine-2.0.1-cp312-abi3-win_arm64.whl", hash = "sha256:b086f42f6292473d634d2e292a0264ad88c80e516da343dc3de29edc0cbdad16", size = 2905643, upload-time = "2026-11-25T09:28:07.026Z" },
-    { url = "https://files.pythonhosted.org/packages/24/b4/15367b925603ef81666ac16aeba29e34770213d2302d5c361fc89613a1d3/yggdrasil_engine-2.0.1-cp313-abi3-macosx_11_0_arm64.whl", hash = "sha256:f1403249eb2b7e702b930384a7bd190c3ae3fbe442698d39e5652d6e6ad589ca", size = 3898130, upload-time = "2026-11-25T09:28:08.056Z" },
-    { url = "https://files.pythonhosted.org/packages/17/f7/a0dd8eff0638f6bdf80638fcc90463b697f46daf25cf9988ae3ce0d8198f/yggdrasil_engine-2.0.1-cp313-abi3-macosx_11_0_x86_64.whl", hash = "sha256:e879e1604d394a01ff0548fe55c3a11f7d5c50fbef4c9fcef68a7fc0aeb3bdf5", size = 4058643, upload-time = "2026-11-25T09:28:09.338Z" },
-    { url = "https://files.pythonhosted.org/packages/7f/1f/86f293a18f88056ff0de2fd3fcbe18e7eaa64d9320e4e2f68b1901b17123/yggdrasil_engine-2.0.1-cp313-abi3-manylinux2014_aarch64.whl", hash = "sha256:61d52d0b4cd6e8e099354f60fecb280532364bfd4d96fe41edf960c4fef37fdb", size = 3249957, upload-time = "2026-11-25T09:28:10.484Z" },
-    { url = "https://files.pythonhosted.org/packages/34/f8/0bc681589c6489dcd2dd54eb9d2276fddeeccc199903d76148f06e14ddea/yggdrasil_engine-2.0.1-cp313-abi3-manylinux2014_x86_64.whl", hash = "sha256:6bafcf2fbd546449cc188ee597490520c6c5c792670be18173a4e1c7ca052e22", size = 3618708, upload-time = "2026-11-25T09:28:11.54Z" },
-    { url = "https://files.pythonhosted.org/packages/88/c3/941086d7dc808d12ef293af9c0a4850aa1cfbd876187a6302efd017e1d5b/yggdrasil_engine-2.0.1-cp313-abi3-musllinux_1_2_aarch64.whl", hash = "sha256:798301caf33ec23f9034a041b9fb97f928289afc4b08073f191c27a3659ba932", size = 3247213, upload-time = "2026-11-25T09:28:12.956Z" },
-    { url = "https://files.pythonhosted.org/packages/50/64/22bc4bb63a00e2f449410bc938c844d2bdd33965a1b945b5f7567650a328/yggdrasil_engine-2.0.1-cp313-abi3-musllinux_1_2_x86_64.whl", hash = "sha256:379f56a42dbbc764d05e18228fde904835aab646e9d0951203f6ebb06eb3432a", size = 3615332, upload-time = "2026-11-25T09:28:14.198Z" },
-    { url = "https://files.pythonhosted.org/packages/88/21/3f81901c1952d81ddb8360e4cf44ce9a1f8082db9f6e5ed04b93f5f95d65/yggdrasil_engine-2.0.1-cp313-abi3-win_amd64.whl", hash = "sha256:33f773a88c3f59f74cb0691dd9f4e2196a62cf3d964cf6191a3b5e350899ab80", size = 7291352, upload-time = "2026-11-25T09:28:15.31Z" },
-    { url = "https://files.pythonhosted.org/packages/a4/b4/e06a65ddf03ef27aef0192e34f6afa451a250c14a549a8c1669a0683215f/yggdrasil_engine-2.0.1-cp313-abi3-win_arm64.whl", hash = "sha256:5df2e77b28158dd374196313675bf00b1993d74c89c0a38e5e6e8b957556139b", size = 2905643, upload-time = "2026-11-25T09:28:16.973Z" },
-    { url = "https://files.pythonhosted.org/packages/be/66/d368c668dc5867ca3dcdf94a480aa428f840817c2cbed953a2c2d1927a97/yggdrasil_engine-2.0.1-cp38-abi3-macosx_11_0_arm64.whl", hash = "sha256:61cf8382d9c8ef39b5c623d62bc3509b73c623032acd917ad3acbfbf74a1a9ae", size = 3898129, upload-time = "2026-11-25T09:28:18.134Z" },
-    { url = "https://files.pythonhosted.org/packages/d9/61/98101cc57570948ae7f0c3620aefaa17fb0a7a36b76c14bb806de8f360c2/yggdrasil_engine-2.0.1-cp38-abi3-macosx_11_0_x86_64.whl", hash = "sha256:01cd605f9c3553aad6fe1fc6d820345080f55b99624cf8e3a0a0422518db1276", size = 4058642, upload-time = "2026-11-25T09:28:19.393Z" },
-    { url = "https://files.pythonhosted.org/packages/1e/47/87d28876aff5ff0e0435f6cbc4051944be10884bb9023e769d10bd9e66a2/yggdrasil_engine-2.0.1-cp38-abi3-manylinux2014_aarch64.whl", hash = "sha256:8b60a7115d5e3591e90ab81a2da25fb7398fc18d61737a19a113e02e52aff3be", size = 3249956, upload-time = "2026-11-25T09:28:20.601Z" },
-    { url = "https://files.pythonhosted.org/packages/61/6f/479eb57c68aa64baf599545d43666cb8505b351c336f195f378d5967c5ac/yggdrasil_engine-2.0.1-cp38-abi3-manylinux2014_x86_64.whl", hash = "sha256:018acf5e125fe8440847d19872a3accd4ae1dea0aefe6b68bd14080cdb907208", size = 3618707, upload-time = "2026-11-25T09:28:21.707Z" },
-    { url = "https://files.pythonhosted.org/packages/32/f0/278449b9c37988e7dca1f5d06b84cab0087f89c7d97290b2b9dc8853700b/yggdrasil_engine-2.0.1-cp38-abi3-musllinux_1_2_aarch64.whl", hash = "sha256:335557c279d3183ba91fdf07d14a5f044e6de1bc693fffb33aa87549bbe4c9a2", size = 3247212, upload-time = "2026-11-25T09:28:22.88Z" },
-    { url = "https://files.pythonhosted.org/packages/75/14/3f56e82f00b4a697be4c084a973cc4a7d0eab3764a2d9fda3857d7333de0/yggdrasil_engine-2.0.1-cp38-abi3-musllinux_1_2_x86_64.whl", hash = "sha256:479adfa621ca580830cfd10cc932f778eaefd4be0961df1cd0495fb4264bf8c0", size = 3615331, upload-time = "2026-11-25T09:28:23.926Z" },
-    { url = "https://files.pythonhosted.org/packages/95/c2/7f15c5275c7ad1401ee1f3ba2eba4a41f4cf8322108bca1abe515655f220/yggdrasil_engine-2.0.1-cp38-abi3-win_amd64.whl", hash = "sha256:b662bcb3a64fae8fef88deb0b7a9eb6065915fd6b81911bf0415497bb3785e81", size = 7291351, upload-time = "2026-11-25T09:28:25.14Z" },
-    { url = "https://files.pythonhosted.org/packages/41/03/27adcec8cf33fb8d052c857bd1bc9f44f7a99b33394856bdb386cb9d0264/yggdrasil_engine-2.0.1-cp38-abi3-win_arm64.whl", hash = "sha256:caf0c119e60bda3e2d0e729a7fd47c3dae6adc18ea6fdd6b16beabdb183163f5", size = 2905642, upload-time = "2026-11-25T09:28:26.582Z" },
-    { url = "https://files.pythonhosted.org/packages/93/6b/098a225b55c3df2608fc83ce99bf12135fdde5e879545e44e8fc3b2a4f81/yggdrasil_engine-2.0.1-cp39-abi3-macosx_11_0_arm64.whl", hash = "sha256:c834c4689c8329b82119df29d6c725a7fbad8a23df48872a5ff022b17fb3e106", size = 3898129, upload-time = "2026-11-25T09:28:27.827Z" },
-    { url = "https://files.pythonhosted.org/packages/d4/fb/df061d47269642464cc19426c9c6aa9c257b2f69b60476afab0bf516bcbf/yggdrasil_engine-2.0.1-cp39-abi3-macosx_11_0_x86_64.whl", hash = "sha256:69f8d5efa52c2426e8253aa3ec3f8acb8627da605fe067a1e97c283818b00060", size = 4058642, upload-time = "2026-11-25T09:28:29.146Z" },
-    { url = "https://files.pythonhosted.org/packages/68/3f/06f4e34f89031909b56aeb05e9620e20ba4c12cfef9cac54dffd4774e174/yggdrasil_engine-2.0.1-cp39-abi3-manylinux2014_aarch64.whl", hash = "sha256:3cf3b10d00a53293f06406fa1a3ac9cc9c21e6a3f30f2151738f1586979fc6c6", size = 3249956, upload-time = "2026-11-25T09:28:30.246Z" },
-    { url = "https://files.pythonhosted.org/packages/dd/4e/6d667ad08ad5782edeee62a74bbfd7465d2241f70b224c2969b1c5e5f216/yggdrasil_engine-2.0.1-cp39-abi3-manylinux2014_x86_64.whl", hash = "sha256:df9ded3887066a0ba95a65f70e87bb83fa709417ead7e0e735762d2098a55ed6", size = 3618707, upload-time = "2026-11-25T09:28:31.303Z" },
-    { url = "https://files.pythonhosted.org/packages/25/70/27c23ad19ac8753499eb4232349c59a8a4b9d6e8e8dc07fc5b093c9bcc9d/yggdrasil_engine-2.0.1-cp39-abi3-musllinux_1_2_aarch64.whl", hash = "sha256:ed94bdb7c3a6c56391ed24882f56829ab1447d32c2ed94b9a2da0ef9cd37fa3a", size = 3247212, upload-time = "2026-11-25T09:28:32.418Z" },
-    { url = "https://files.pythonhosted.org/packages/a8/ad/7d53c1a4347fe93cbb67024030b7fd6803a3d919cf8b8db9b09918e34b62/yggdrasil_engine-2.0.1-cp39-abi3-musllinux_1_2_x86_64.whl", hash = "sha256:6aa7371367a15c2a350d6ffe3f735a06a6b0ad2e639952279a6862ae1602c7ba", size = 3615331, upload-time = "2026-11-25T09:28:33.741Z" },
-    { url = "https://files.pythonhosted.org/packages/97/e4/ccd324701e73f0bced3f91790eaaf95b21e83c73d0d643789d7f49e540bb/yggdrasil_engine-2.0.1-cp39-abi3-win_amd64.whl", hash = "sha256:f1ca70f947befbb9e30758863ae3dc135806f1a92d4374e7d0b05130d772d82f", size = 7291351, upload-time = "2026-11-25T09:28:34.94Z" },
-    { url = "https://files.pythonhosted.org/packages/f5/5f/315de1e8e7acce4ecf845b83c0e65ec99a0bdead14895bb8ecffb51a4bce/yggdrasil_engine-2.0.1-cp39-abi3-win_arm64.whl", hash = "sha256:530ba9e259612200a034470c8fc6db340d877f6208eaa1954ccf46c10ac3a28e", size = 2905642, upload-time = "2026-11-25T09:28:36.188Z" },
+    { url = "https://files.pythonhosted.org/packages/ee/6a/887a983667c7fe7f62f9c8319c31d9816ee3cd69c1a677ae13428e864aa8/yggdrasil_engine-3.0.1-cp310-abi3-macosx_11_0_arm64.whl", hash = "sha256:17e0be59a00ea7e65d14f70095e5175bdacf290c08826fb69ed662572c8cc22e", size = 1195817, upload-time = "2026-11-25T10:21:41.982Z" },
+    { url = "https://files.pythonhosted.org/packages/fe/eb/7e56928eca72ba903b23d9ef0060cf77d64d6c34a33479a8f043d040ea97/yggdrasil_engine-3.0.1-cp310-abi3-macosx_11_0_x86_64.whl", hash = "sha256:ce1f3c09fd3c7efe030e482358b51dabd601d23321c94ce406cb22416fa05d31", size = 1261699, upload-time = "2026-11-25T10:21:43.241Z" },
+    { url = "https://files.pythonhosted.org/packages/3e/1d/322cbec71d355808a23b6e2c623902256f28fb95e73ba095361d2f14c12d/yggdrasil_engine-3.0.1-cp310-abi3-manylinux2014_aarch64.manylinux_2_17_aarch64.whl", hash = "sha256:01f9852203d6fa704c8e49d2f95082f4fa1f862ee4e95a5bf1cdafd35ffe9455", size = 1280958, upload-time = "2026-11-25T10:21:44.601Z" },
+    { url = "https://files.pythonhosted.org/packages/5c/cb/a8ea9d87b71dcfc4a1b90ed6fed3e882cf31cc34652787f260c349566d5c/yggdrasil_engine-3.0.1-cp310-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl", hash = "sha256:b1310c8cf43047f065f5c7024a961665662e01f2731876e61e397af79948aad5", size = 1329599, upload-time = "2026-11-25T10:21:46.135Z" },
+    { url = "https://files.pythonhosted.org/packages/c4/f2/2bc794c8560dbceb7ce932b902a71fd77eeec3dad099218870a782dcf701/yggdrasil_engine-3.0.1-cp310-abi3-musllinux_1_2_aarch64.whl", hash = "sha256:3cfcafa3c01fbf9dbfce7586d14ca5c11032dd00c01880768558c645fe7a1726", size = 1458787, upload-time = "2026-11-25T10:21:47.373Z" },
+    { url = "https://files.pythonhosted.org/packages/88/22/91b34e9394c6af3a0f930778dec101e2a5822aed2ce33ee17c8a711d7d31/yggdrasil_engine-3.0.1-cp310-abi3-musllinux_1_2_x86_64.whl", hash = "sha256:d60bfadb98967efa67e2e7eb53816276a472638ee494ff6fcde5b25991d05e32", size = 1548704, upload-time = "2026-11-25T10:21:48.513Z" },
+    { url = "https://files.pythonhosted.org/packages/74/ff/649351873c995aa232f852e771e8cdc5e23641e43d1335b63431f2f36850/yggdrasil_engine-3.0.1-cp310-abi3-win_amd64.whl", hash = "sha256:ffa7bb5ee2a2f288449f8eacb392d9ff43197a02b077ccc5a502f943578d3b5c", size = 1207877, upload-time = "2026-11-25T10:21:49.871Z" },
+    { url = "https://files.pythonhosted.org/packages/b7/73/b0bea9fa6029c8dbea306f85f511d88cf98a75ef0929c2c594550d5f5a50/yggdrasil_engine-3.0.1-cp310-abi3-win_arm64.whl", hash = "sha256:e5b2549aca1562ff91a80730e96ede3f3da16549f408012503064442417a8868", size = 1114312, upload-time = "2026-11-25T10:21:51.463Z" },
 ]
 
 [[package]]

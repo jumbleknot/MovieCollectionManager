@@ -90,6 +90,26 @@ def _toggle_flag(flag: str, on: bool) -> None:
     )
 
 
+def _ensure_flag(flag: str) -> None:
+    """Create *flag* (type kill-switch, every environment off) when the server lacks it.
+
+    A freshly created local Unleash has no flags (flags are configured in the UI, not in code), so
+    without this the first toggle answers 404 `There's no feature named …` (measured 2026-12-12,
+    feature 115). A new feature starts disabled in every environment.
+    """
+    base = f"{_UNLEASH_URL}/api/admin/projects/{_PROJECT}/features"
+    resp = httpx.get(f"{base}/{flag}", headers=_ADMIN_HEADERS, timeout=10)
+    if resp.status_code == 200:
+        return
+    assert resp.status_code == 404, f"Unleash flag lookup failed: {resp.status_code}"
+    created = httpx.post(
+        base, headers=_ADMIN_HEADERS, json={"name": flag, "type": "kill-switch"}, timeout=10
+    )
+    assert created.status_code in (200, 201), (
+        f"Unleash flag create failed: {created.status_code} {created.text[:300]}"
+    )
+
+
 # ── helper: bounded poll ──────────────────────────────────────────────────────
 
 
@@ -119,6 +139,7 @@ def _poll_until(
 def test_kill_switch_reflects_real_toggle() -> None:
     """Kill-switch flag propagates from Unleash admin → SDK → assistant_disabled() (T075d)."""
     from UnleashClient import UnleashClient
+    from UnleashClient.config import MetricsOptions, PollingOptions
 
     from src.flags import KILL_SWITCH
     from src.kill_switch import assistant_disabled
@@ -127,17 +148,21 @@ def test_kill_switch_reflects_real_toggle() -> None:
         "UNLEASH_URL": _UNLEASH_API_URL,
         "UNLEASH_API_TOKEN": _CLIENT_TOKEN,
     }
+    _ensure_flag(_KILL_SWITCH)
 
     # Build a UnleashFlags-like provider backed by a client with a 1-second refresh so
     # toggling propagates quickly.  We construct the UnleashClient directly here (the
     # UnleashFlags constructor doesn't expose refresh_interval) and wire it the same way
     # UnleashFlags does, then wrap it in a thin object that matches the provider interface.
+    # unleashclient 7 (feature 115): the token is `api_key`, the refresh interval lives in
+    # PollingOptions and metrics in MetricsOptions — `refresh_interval`, `custom_headers` and
+    # `disable_metrics` are no longer constructor arguments.
     client = UnleashClient(
         url=_UNLEASH_API_URL,
         app_name="movie-assistant-test",
-        refresh_interval=_SDK_REFRESH_INTERVAL_S,
-        custom_headers={"Authorization": _CLIENT_TOKEN},
-        disable_metrics=True,
+        api_key=_CLIENT_TOKEN,
+        mode=PollingOptions(interval=_SDK_REFRESH_INTERVAL_S),
+        metrics=MetricsOptions(disabled=True),
     )
     client.initialize_client()
 
