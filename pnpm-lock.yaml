@@ -211,16 +211,16 @@ importers:
         version: 3.0.0(@napi-rs/cli@3.12.0(@emnapi/core@2.0.0-beta.3)(@emnapi/runtime@2.0.0-beta.3)(@types/node@26.6.12)(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))
       '@nx/expo':
         specifier: 24.1.1
-        version: 24.1.1(21ee22be4e0d096c21869de4167f28b0)
+        version: 24.1.1(b9f22444d3c382dcb34564e1aaa48efa)
       '@nx/playwright':
         specifier: 24.1.1
-        version: 24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@nx/jest@24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@types/node@26.6.12)(babel-plugin-macros@3.1.0)(jest@30.5.2(@types/node@26.6.12)(babel-plugin-macros@3.1.0)(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3))(@playwright/test@1.65.1)(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3)
+        version: 24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@nx/jest@24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@types/node@26.6.12)(babel-plugin-macros@3.1.0)(jest@30.5.2(@types/node@26.6.12)(babel-plugin-macros@3.1.0)(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3))(@playwright/test@1.65.2)(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3)
       '@nxlv/python':
         specifier: ^23.2.1
         version: 23.6.0(@nx/devkit@24.1.1(nx@24.1.1(typescript@6.0.3)))(bare-buffer@3.7.4)
       '@playwright/test':
-        specifier: 1.65.1
-        version: 1.65.1
+        specifier: 1.65.2
+        version: 1.65.2
       ajv:
         specifier: ^8.17.1
         version: 8.20.0
@@ -380,7 +380,7 @@ importers:
     devDependencies:
       '@axe-core/playwright':
         specifier: ^4.11.3
-        version: 4.14.1(playwright-core@1.65.1)
+        version: 4.14.1(playwright-core@1.65.2)
       '@babel/core':
         specifier: ^7.25.2
         version: 7.29.17(supports-color@8.1.1)
@@ -391,8 +391,8 @@ importers:
         specifier: ^2.1.1
         version: 2.1.1(eslint@10.16.0(supports-color@8.1.1))
       '@playwright/test':
-        specifier: 1.65.1
-        version: 1.65.1
+        specifier: 1.65.2
+        version: 1.65.2
       '@testing-library/react-native':
         specifier: ^14.1.0
         version: 14.1.1(jest@30.5.2(@types/node@26.6.12)(babel-plugin-macros@3.1.0)(supports-color@8.1.1))(react-native@0.88.1(@babel/core@7.29.17(supports-color@8.1.1))(@react-native/metro-config@0.89.0(@babel/core@7.29.17(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)(test-renderer@1.3.3(@types/react@19.3.3)(react@19.3.0))
@@ -3194,8 +3194,8 @@ packages:
     resolution: {integrity: sha512-SEeaJLb3qBNF/OaXnaR1NmmBbFYk1zC0ZH/52fATcRPLFg/p791YrcyFFy44Bo9sLaGuSuLp5Q6axbb/O+v/RA==}
     engines: {node: ^14.18.0 || >=16.0.0}
 
-  '@playwright/test@1.65.1':
-    resolution: {integrity: sha512-y+NCIRm2LvY4slUVWvGh1nujJ8RF/hEisIsq2mtUPgdQC4L701bq5hZGMhrpeXjACvwvO9tj5dJqhvM6TP9lbw==}
+  '@playwright/test@1.65.2':
+    resolution: {integrity: sha512-YCNiTHPXCL7V3SOXfjAW27WcmwhqtInvsSbz8by1nRKZ7n6/GGgZfXtEx2ALLs+yUpiMptPFCT9V4HskTVw8Tg==}
     engines: {node: '>=20'}
     hasBin: true
 
@@ -8771,13 +8771,13 @@ packages:
     resolution: {integrity: sha512-HRDzbaKjC+AOWVXxAU/x54COGeIv9eb+6CkDSQoNTt4XyWoIJvuPsXizxu/Fr23EiekbtZwmh1IcIG/l/a10GQ==}
     engines: {node: '>=8'}
 
-  playwright-core@1.65.1:
-    resolution: {integrity: sha512-hqPpz7blSMPxWVdoeE1yiBSzXsKiVOd2k+kjCvmUywD2GPO2Dd9HfcWnq9NN0GHbNZDFgZ9JfBFr+X5/BLo0qw==}
+  playwright-core@1.65.2:
+    resolution: {integrity: sha512-aHu9F46Mx5ha9iiB+VLZMUUtex3PBw4am9MHptc0IXaJhz++6YXsH96eEyThwCwMkIUiB8TdZcwXqnb3xKDzmA==}
     engines: {node: '>=20'}
     hasBin: true
 
-  playwright@1.65.1:
-    resolution: {integrity: sha512-vJ1FuoOrNwOKHUIVEvSt3jT1L+wjjDpwhwIstKtfvTh8XIG4FG4bIFuvNdMxi81LGfAhUgUZleVFaOLY4RIUUw==}
+  playwright@1.65.2:
+    resolution: {integrity: sha512-Bfg9lfUnqknFzjWrvz2GMckl656TWYwDHiR+T8MQK1V+Sp1D+ODuxpcsnMQ31BYH+LBiKs6kXRMInesqO8F41w==}
     engines: {node: '>=20'}
     hasBin: true
 
@@ -10672,10 +10672,10 @@ snapshots:
       '@csstools/css-tokenizer': 3.0.4
       lru-cache: 10.4.3
 
-  '@axe-core/playwright@4.14.1(playwright-core@1.65.1)':
+  '@axe-core/playwright@4.14.1(playwright-core@1.65.2)':
     dependencies:
       axe-core: 4.14.1
-      playwright-core: 1.65.1
+      playwright-core: 1.65.2
 
   '@babel/code-frame@7.29.17':
     dependencies:
@@ -13443,13 +13443,13 @@ snapshots:
   '@noxcturnal/noxcturnal-win32-x64-msvc@0.2.2':
     optional: true
 
-  '@nx/detox@24.1.1(0fb2dc6c8b3950aa6d3b1adfeef58e7b)':
+  '@nx/detox@24.1.1(15aaa17066413ecc2e88d3ac0ae10327)':
     dependencies:
       '@nx/devkit': 24.1.1(nx@24.1.1(typescript@6.0.3))
       '@nx/eslint': 24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@nx/jest@24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@types/node@26.6.12)(babel-plugin-macros@3.1.0)(jest@30.5.2(@types/node@26.6.12)(babel-plugin-macros@3.1.0)(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3))(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)
       '@nx/jest': 24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@types/node@26.6.12)(babel-plugin-macros@3.1.0)(jest@30.5.2(@types/node@26.6.12)(babel-plugin-macros@3.1.0)(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3)
       '@nx/js': 24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3)
-      '@nx/react': 24.1.1(517c20f3cbbf15b2ddb38f68d450e12c)
+      '@nx/react': 24.1.1(37fdd82d4456699cdb79db412f947c15)
       semver: 7.8.6
       tslib: 2.9.1
     transitivePeerDependencies:
@@ -13521,12 +13521,12 @@ snapshots:
       - supports-color
       - verdaccio
 
-  '@nx/expo@24.1.1(21ee22be4e0d096c21869de4167f28b0)':
+  '@nx/expo@24.1.1(b9f22444d3c382dcb34564e1aaa48efa)':
     dependencies:
       '@nx/devkit': 24.1.1(nx@24.1.1(typescript@6.0.3))
       '@nx/eslint': 24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@nx/jest@24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@types/node@26.6.12)(babel-plugin-macros@3.1.0)(jest@30.5.2(@types/node@26.6.12)(babel-plugin-macros@3.1.0)(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3))(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)
       '@nx/js': 24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3)
-      '@nx/react': 24.1.1(517c20f3cbbf15b2ddb38f68d450e12c)
+      '@nx/react': 24.1.1(37fdd82d4456699cdb79db412f947c15)
       enhanced-resolve: 5.27.2
       picocolors: 1.1.1
       semver: 7.8.6
@@ -13534,8 +13534,8 @@ snapshots:
       tslib: 2.9.1
     optionalDependencies:
       '@expo/metro': 58.1.0(supports-color@8.1.1)
-      '@nx/detox': 24.1.1(0fb2dc6c8b3950aa6d3b1adfeef58e7b)
-      '@nx/playwright': 24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@nx/jest@24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@types/node@26.6.12)(babel-plugin-macros@3.1.0)(jest@30.5.2(@types/node@26.6.12)(babel-plugin-macros@3.1.0)(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3))(@playwright/test@1.65.1)(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3)
+      '@nx/detox': 24.1.1(15aaa17066413ecc2e88d3ac0ae10327)
+      '@nx/playwright': 24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@nx/jest@24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@types/node@26.6.12)(babel-plugin-macros@3.1.0)(jest@30.5.2(@types/node@26.6.12)(babel-plugin-macros@3.1.0)(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3))(@playwright/test@1.65.2)(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3)
       '@nx/rollup': 24.1.1(@babel/core@7.29.17(supports-color@8.1.1))(@babel/traverse@7.29.18(supports-color@8.1.1))(@types/babel__core@7.20.5)(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3)
       expo: 58.0.26(@babel/core@7.29.17(supports-color@8.1.1))(@expo/metro-runtime@58.0.19)(expo-router@58.0.35)(react-dom@19.3.0(react@19.3.0))(react-native-web@0.21.4(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(react-native-worklets@0.13.0(@babel/core@7.29.17(supports-color@8.1.1))(@react-native/metro-config@0.89.0(@babel/core@7.29.17(supports-color@8.1.1))(supports-color@8.1.1))(react-native@0.88.1(@babel/core@7.29.17(supports-color@8.1.1))(@react-native/metro-config@0.89.0(@babel/core@7.29.17(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)(supports-color@8.1.1))(react-native@0.88.1(@babel/core@7.29.17(supports-color@8.1.1))(@react-native/metro-config@0.89.0(@babel/core@7.29.17(supports-color@8.1.1))(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.0)(supports-color@8.1.1))(react@19.3.0)(supports-color@8.1.1)(typescript@6.0.3)
       metro-config: 0.88.2(supports-color@8.1.1)
@@ -13672,7 +13672,7 @@ snapshots:
   '@nx/nx-win32-x64-msvc@24.1.1':
     optional: true
 
-  '@nx/playwright@24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@nx/jest@24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@types/node@26.6.12)(babel-plugin-macros@3.1.0)(jest@30.5.2(@types/node@26.6.12)(babel-plugin-macros@3.1.0)(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3))(@playwright/test@1.65.1)(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3)':
+  '@nx/playwright@24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@nx/jest@24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@types/node@26.6.12)(babel-plugin-macros@3.1.0)(jest@30.5.2(@types/node@26.6.12)(babel-plugin-macros@3.1.0)(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3))(@playwright/test@1.65.2)(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3)':
     dependencies:
       '@nx/devkit': 24.1.1(nx@24.1.1(typescript@6.0.3))
       '@nx/eslint': 24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@nx/jest@24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@types/node@26.6.12)(babel-plugin-macros@3.1.0)(jest@30.5.2(@types/node@26.6.12)(babel-plugin-macros@3.1.0)(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3))(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)
@@ -13682,7 +13682,7 @@ snapshots:
       semver: 7.8.6
       tslib: 2.9.1
     optionalDependencies:
-      '@playwright/test': 1.65.1
+      '@playwright/test': 1.65.2
     transitivePeerDependencies:
       - '@babel/traverse'
       - '@nx/jest'
@@ -13696,13 +13696,13 @@ snapshots:
       - typescript
       - verdaccio
 
-  '@nx/react@24.1.1(517c20f3cbbf15b2ddb38f68d450e12c)':
+  '@nx/react@24.1.1(37fdd82d4456699cdb79db412f947c15)':
     dependencies:
       '@babel/preset-react': 7.29.17(@babel/core@7.29.17(supports-color@8.1.1))(supports-color@8.1.1)
       '@nx/devkit': 24.1.1(nx@24.1.1(typescript@6.0.3))
       '@nx/eslint': 24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@nx/jest@24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@types/node@26.6.12)(babel-plugin-macros@3.1.0)(jest@30.5.2(@types/node@26.6.12)(babel-plugin-macros@3.1.0)(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3))(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)
       '@nx/js': 24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3)
-      '@nx/web': 24.1.1(3c28a0183c7a0ec4e48e2f4c745eceab)
+      '@nx/web': 24.1.1(c1035105a2ff950f4852e0f1517f84aa)
       '@phenomnomnominal/tsquery': 6.2.0(typescript@6.0.3)
       minimatch: 11.0.8
       react: 19.3.0
@@ -13809,7 +13809,7 @@ snapshots:
       - verdaccio
     optional: true
 
-  '@nx/web@24.1.1(3c28a0183c7a0ec4e48e2f4c745eceab)':
+  '@nx/web@24.1.1(c1035105a2ff950f4852e0f1517f84aa)':
     dependencies:
       '@nx/devkit': 24.1.1(nx@24.1.1(typescript@6.0.3))
       '@nx/js': 24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3)
@@ -13820,7 +13820,7 @@ snapshots:
     optionalDependencies:
       '@nx/eslint': 24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@nx/jest@24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@types/node@26.6.12)(babel-plugin-macros@3.1.0)(jest@30.5.2(@types/node@26.6.12)(babel-plugin-macros@3.1.0)(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3))(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)
       '@nx/jest': 24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@types/node@26.6.12)(babel-plugin-macros@3.1.0)(jest@30.5.2(@types/node@26.6.12)(babel-plugin-macros@3.1.0)(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3)
-      '@nx/playwright': 24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@nx/jest@24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@types/node@26.6.12)(babel-plugin-macros@3.1.0)(jest@30.5.2(@types/node@26.6.12)(babel-plugin-macros@3.1.0)(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3))(@playwright/test@1.65.1)(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3)
+      '@nx/playwright': 24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@nx/jest@24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@types/node@26.6.12)(babel-plugin-macros@3.1.0)(jest@30.5.2(@types/node@26.6.12)(babel-plugin-macros@3.1.0)(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3))(@playwright/test@1.65.2)(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3)
       '@nx/vite': 24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@nx/eslint@24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@nx/jest@24.1.1(@babel/traverse@7.29.18(supports-color@8.1.1))(@types/node@26.6.12)(babel-plugin-macros@3.1.0)(jest@30.5.2(@types/node@26.6.12)(babel-plugin-macros@3.1.0)(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3))(@zkochan/js-yaml@0.0.7)(eslint@10.16.0(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1))(nx@24.1.1(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3)(vite@8.4.2(@types/node@26.6.12)(terser@5.51.4)(yaml@2.9.1))
     transitivePeerDependencies:
       - '@babel/traverse'
@@ -14017,9 +14017,9 @@ snapshots:
 
   '@pkgr/core@0.3.6': {}
 
-  '@playwright/test@1.65.1':
+  '@playwright/test@1.65.2':
     dependencies:
-      playwright: 1.65.1
+      playwright: 1.65.2
 
   '@preact/signals-core@1.15.0': {}
 
@@ -21220,11 +21220,11 @@ snapshots:
     dependencies:
       find-up: 4.1.0
 
-  playwright-core@1.65.1: {}
+  playwright-core@1.65.2: {}
 
-  playwright@1.65.1:
+  playwright@1.65.2:
     dependencies:
-      playwright-core: 1.65.1
+      playwright-core: 1.65.2
 
   plist@3.1.1:
     dependencies:
