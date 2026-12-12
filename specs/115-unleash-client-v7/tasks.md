@@ -65,10 +65,13 @@ description: "Task list for feature 115: the agent's Unleash client on unleashcl
 
 ## Phase 6: Polish
 
-- [ ] T007 Run the tiers the diff touches: the agent's `test`, `lint` and `test:integration` (the full integration run with the local stack as available, with its skip count recorded). Run `node scripts/wiki-refresh.mjs --stale` too.
+- [x] T007 Run the tiers the diff touches: the agent's `test`, `lint` and `test:integration` (the full integration run with the local stack as available, with its skip count recorded). Run `node scripts/wiki-refresh.mjs --stale` too.
   - **Done when**: all are green, the skip count is recorded, and no stale page remains.
+  - **Result (2026-12-12)**: `test` 1343 passed, 1 skipped (T004); `lint` clean (T004). Full `tests/integration` with only the local Unleash up: **29 passed, 0 failed, 99 skipped** in 9m59s. The skips need the full app stack (Keycloak, BFF, gateway; the worktree had no generated `.env.local`, e.g. `E2E_ROPC_CLIENT_ID`, `KEYCLOAK_SERVICE_CLIENT_SECRET`), and none touches Unleash; the Unleash test itself ran with skips failing (T005). `wiki-refresh --stale`: nothing stale. CI on PR #1245 (run 9729): every required context green, including `app-e2e` and `coverage`.
 
 ## After merge (operator)
 
 - [ ] T080 (FR-006, SC-003) In production Unleash, check that no flag strategy constrains `environment`. Then toggle `mcm.agent.kill-switch` on: the assistant answers "unavailable". Toggle it off: the assistant answers again.
-- [ ] T081 Renovate's next run closes #1242 as satisfied. Confirm it is closed, then close backlog item #1244 against its acceptance criteria.
+- [x] T081 Renovate's next run closes #1242 as satisfied. Confirm it is closed.
+  - **Result**: PR #1245 merged as `449f21a6`. Renovate run 9736 (live, dispatched on `449f21a6`) closed #1242 at 2026-12-12T21:57:58Z, titled `… - autoclosed`, unmerged.
+- [ ] T082 After T080, close backlog item #1244 against its acceptance criteria.
