@@ -3728,6 +3728,9 @@ test('(081) the java-jdk ceiling ADMITS 17.x and nothing else, under the version
 // against this forge's server URL: `GHESNotSupportedError` — the fourth measurement (specs 023/042/048).
 const RUNNER_UNSUPPORTED_ACTIONS = [
   { depName: 'actions/upload-artifact', unsupportedFrom: 4, measured: 'GHESNotSupportedError' },
+  // Same error, same protocol: the quoted text names download-artifact@v4+. Missing until 2026-12-12, when
+  // feature 114's coverage download let Renovate propose download-artifact v8 (PR #1239).
+  { depName: 'actions/download-artifact', unsupportedFrom: 4, measured: 'GHESNotSupportedError' },
 ];
 
 for (const { depName, unsupportedFrom, measured } of RUNNER_UNSUPPORTED_ACTIONS) {
@@ -3815,17 +3818,24 @@ const OVERRIDE_KEYS_WIDENED = [
   'js-yaml@>=4.0.0 <4.3.1',
   'fast-uri@<3.1.5',
   'nanoid@>=3.0.0 <3.3.18',
+  // Proposed for the OpenWiki generator's workspace on 2026-12-12 (PR #1240: '<8' -> '<9').
+  'cross-spawn@>=7.0.0 <7.1.0',
 ];
-const overrideDep = (depName, updateType) => ({
-  manager: 'npm', datasource: 'npm', packageFile: 'pnpm-workspace.yaml', depName, updateType,
-});
+// Every workspace file that carries keyed security floors. The generator's standalone workspace (item #704)
+// was missing from the rule until PR #1240 widened its cross-spawn floor.
+const OVERRIDE_WORKSPACE_FILES = ['pnpm-workspace.yaml', 'tools/openwiki-generator/pnpm-workspace.yaml'];
+const overrideDeps = (updateType) =>
+  OVERRIDE_WORKSPACE_FILES.flatMap((packageFile) =>
+    OVERRIDE_KEYS_WIDENED.map((depName) => ({ manager: 'npm', datasource: 'npm', packageFile, depName, updateType })),
+  );
 
 test('(081 US5a) a MAJOR on a pnpm-workspace.yaml override resolves DISABLED — the widenings stop for good', () => {
-  for (const depName of OVERRIDE_KEYS_WIDENED) {
+  for (const dep of overrideDeps('major')) {
+    const { depName, packageFile } = dep;
     assert.equal(
-      resolvedEnabled(overrideDep(depName, 'major')),
+      resolvedEnabled(dep),
       false,
-      `a major of the override '${depName}' is still proposable. Renovate reads its value as a direct range and\n` +
+      `a major of the override '${depName}' in ${packageFile} is still proposable. Renovate reads its value as a direct range and\n` +
         '  widens the cap to the newest major: no advisory is closer to closed, and a dependent in the vulnerable\n' +
         '  span is handed a major it never declared (research R2). Disable `major` on pnpm-workspace.yaml.',
     );
@@ -3833,9 +3843,9 @@ test('(081 US5a) a MAJOR on a pnpm-workspace.yaml override resolves DISABLED —
 });
 
 test('(081 US5a) a FLOOR RAISE on a pnpm-workspace.yaml override (patch/minor) is still proposed, ungated', () => {
-  for (const depName of OVERRIDE_KEYS_WIDENED) {
-    for (const updateType of ['patch', 'minor']) {
-      const dep = overrideDep(depName, updateType);
+  for (const updateType of ['patch', 'minor']) {
+    for (const dep of overrideDeps(updateType)) {
+      const { depName } = dep;
       assert.equal(resolvedEnabled(dep), true, `${depName} ${updateType} is disabled — a security floor raise can no longer be proposed`);
       assert.notEqual(
         resolvedRuleValue(dep, 'dependencyDashboardApproval'),

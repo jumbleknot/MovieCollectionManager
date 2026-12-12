@@ -770,10 +770,12 @@
         "`enabled: false`: a digest refresh within v3 is still wanted and the action stays in its group.",
         "LIFT when the runner/forge serves the v4+ artifact protocol (a Forgejo release note claiming it is",
         "not enough \u2014 re-run the two-label probe from spec 081 research T004 and read the step outcome).",
-        "renovate-workflow.guard.test.mjs asserts the resolved ceiling, the quoted error and the ordering."
+        "renovate-workflow.guard.test.mjs asserts the resolved ceiling, the quoted error and the ordering.",
+        "actions/download-artifact JOINED 2026-12-12: feature 114 added a download step (app-ci coverage job) and the rule named only",
+        "upload-artifact, so Renovate proposed download-artifact v8 (PR #1239). The quoted error names download-artifact@v4+ too."
       ],
       "matchManagers": ["github-actions"],
-      "matchPackageNames": ["actions/upload-artifact"],
+      "matchPackageNames": ["actions/upload-artifact", "actions/download-artifact"],
       "allowedVersions": "<4"
     },
     {
@@ -1036,10 +1038,12 @@
         "genuine floor raise (a new advisory) arrives on that track. check-override-consistency.mjs's cap rule (value cap",
         "<= key major + 1) is the second line if a widening ever arrives by another route.",
         "RE-CHECK RULE: none — this is a rejection, not a hold. Asserted by renovate-workflow.guard.test.mjs (major",
-        "disabled, patch/minor enabled and ungated, no leak onto package.json majors)."
+        "disabled, patch/minor enabled and ungated, no leak onto package.json majors).",
+        "The OpenWiki generator's standalone workspace (item #704) carries the same keyed floors, so its file is listed too: it was",
+        "missing until 2026-12-12, when Renovate proposed widening its cross-spawn floor to <9 (PR #1240; cross-spawn 8 is ESM-only)."
       ],
       "matchManagers": ["npm"],
-      "matchFileNames": ["pnpm-workspace.yaml"],
+      "matchFileNames": ["pnpm-workspace.yaml", "tools/openwiki-generator/pnpm-workspace.yaml"],
       "matchUpdateTypes": ["major"],
       "enabled": false
     },
