@@ -7,7 +7,7 @@ settings:
 overrides:
   body-parser@>=2.0.0 <2.4.0: '>=2.4.0 <3'
   '@azure/identity@<4.14.1': '>=4.14.1 <5'
-  cross-spawn@>=7.0.0 <7.1.0: '>=7.1.0 <8'
+  cross-spawn@>=7.0.0 <7.1.0: '>=7.1.0 <9'
 
 importers:
 
