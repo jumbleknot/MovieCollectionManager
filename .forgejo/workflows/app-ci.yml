@@ -152,7 +152,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       # Pin Node (item #992): without this the job runs the runner's implicit Node, not the repo's —
       # check-toolchain-consistency.mjs rule 4 fails a Node-running job that has no setup-node.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with: { node-version: 26.14.0 }
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4
         id: filter
@@ -310,7 +310,7 @@ jobs:
         run: bash scripts/ci-log-step.sh affected-ensure-origin-main-available git fetch --no-tags --depth=200 origin main || true
       - name: Install pnpm (version from package.json packageManager; one installer repo-wide)
         run: bash scripts/ci-log-step.sh affected-install-pnpm sh scripts/install-pnpm.sh
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
       # Node 26, matching what the app actually runs on (frontend/mcm-app/Dockerfile `FROM node:26.x`),
       # what cd-deploy's prod-apk uses, and the Node inside the Playwright image, so CI tests the
       # runtime Node instead of a stale one. check-toolchain-consistency.mjs fails a PR whose images,
@@ -448,7 +448,7 @@ jobs:
           CI_LOG_STEP
       - name: Install pnpm (version from package.json packageManager; one installer repo-wide)
         run: bash scripts/ci-log-step.sh mc-service-checks-install-pnpm sh scripts/install-pnpm.sh
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
       # Node >= 22.13 required by pnpm 11; matches the BFF runtime image + cd-deploy (see `affected`).
         with: { node-version: 26.14.0, cache: pnpm }
       - name: Install dependencies
@@ -562,7 +562,7 @@ jobs:
             exit 1
           fi
           CI_LOG_STEP
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with: { node-version: 26.14.0 }
       # pnpm into a JOB-PRIVATE prefix (item #1144), AFTER setup-node so its PATH entry wins over the
       # shared tool-cache Node's bin. This host runner shares $HOME and ~/.cache/act/tool_cache with
@@ -741,7 +741,7 @@ jobs:
             exit 1
           fi
           CI_LOG_STEP
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with: { node-version: 26.14.0 }
       # pnpm into a JOB-PRIVATE prefix (item #1144), AFTER setup-node so its PATH entry wins over the
       # shared tool-cache Node's bin. This host runner shares $HOME and ~/.cache/act/tool_cache with
@@ -988,7 +988,7 @@ jobs:
           fi
           CI_LOG_STEP
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
       # Node >= 22.13 required by pnpm 11; matches the BFF runtime image + cd-deploy (see `affected`).
         with: { node-version: 26.14.0 }
       # pnpm into a JOB-PRIVATE prefix (item #1144), AFTER setup-node so its PATH entry wins over the
@@ -2194,7 +2194,7 @@ jobs:
           docker system df || true
           CI_LOG_STEP
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
       # Node >= 22.13 required by pnpm 11; matches the BFF runtime image + cd-deploy (see `affected`).
         with: { node-version: 26.14.0 }
       # pnpm into a JOB-PRIVATE prefix (item #1144), AFTER setup-node so its PATH entry wins over the
@@ -2470,7 +2470,7 @@ jobs:
           echo "RUN_SCAN=true" >> "$GITHUB_ENV"
           CI_LOG_STEP
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         if: ${{ env.RUN_SCAN == 'true' }}
         with: { node-version: 26.14.0 }
       # pnpm into a JOB-PRIVATE prefix (item #1144), AFTER setup-node so its PATH entry wins over the
@@ -2613,7 +2613,7 @@ jobs:
           fetch-depth: 0
       - name: Ensure origin/main is available as the coverage base
         run: bash scripts/ci-log-step.sh coverage-ensure-origin-main git fetch --no-tags --depth=200 origin main || true
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         # The gate and its libraries use Node built-ins only (no install step); the version matches
         # every other job (check-toolchain-consistency.mjs).
         with: { node-version: 26.14.0 }
@@ -2703,7 +2703,7 @@ jobs:
           fetch-depth: 0
       # Pin Node (item #992): without this the job runs the runner's implicit Node, not the repo's —
       # check-toolchain-consistency.mjs rule 4 fails a Node-running job that has no setup-node.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with: { node-version: 26.14.0 }
 
       # Defense-in-depth: app-ci is green by construction (this job `needs:` its jobs), but cd-deploy is
