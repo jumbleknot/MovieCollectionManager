@@ -142,7 +142,7 @@ RUN groupadd -g "${USER_GID}" "${USERNAME}" \
 # cli-plugin is highest in the CLI lookup order, so this wins over the feature's apt plugin (it is
 # applied on top of this image) and the in-container stack bring-up matches the host. Renovate-pinned.
 # renovate: datasource=github-releases depName=docker/compose
-ARG DOCKER_COMPOSE_VERSION=v5.3.1
+ARG DOCKER_COMPOSE_VERSION=v5.8.1
 RUN set -eux; \
     mkdir -p "/home/${USERNAME}/.docker-dind/cli-plugins"; \
     curl -fSL "https://github.com/docker/compose/releases/download/${DOCKER_COMPOSE_VERSION}/docker-compose-linux-x86_64" \
@@ -272,7 +272,7 @@ RUN cargo install --locked \
       cargo-expand \
       cargo-bloat \
       cargo-mutants \
-      cargo-llvm-cov@0.9.2
+      cargo-llvm-cov@0.9.4
 
 # --- US1 (T012): uv (astral) + Specify CLI (SDD toolchain) [coder] ------------------------
 # uv installs to ~/.local/bin (already on PATH). Specify (GitHub Spec Kit) via `uv tool install`
@@ -309,7 +309,7 @@ RUN curl -LsSf https://astral.sh/uv/0.13.12/install.sh | sh \
 # tools would rebuild that for a 100 MB tarball. Slow->fast ordering (research D4) puts it here.
 #
 # renovate: datasource=github-releases depName=PowerShell/PowerShell extractVersion=^v(?<version>.+)$
-ARG POWERSHELL_VERSION=7.6.5
+ARG POWERSHELL_VERSION=7.7.1
 USER root
 RUN set -eux; \
     export DEBIAN_FRONTEND=noninteractive; \

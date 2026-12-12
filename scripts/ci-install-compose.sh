@@ -25,10 +25,10 @@
 #   MCM_COMPOSE_RETRY_DELAY  seconds between curl retries, default 5
 set -euo pipefail
 
-COMPOSE_VERSION=v5.8.0
-COMPOSE_SHA256_FOR=v5.8.0
-COMPOSE_SHA256_LINUX_X86_64=b8840f5008c447f41fce0a57ae3adeab42c89b1eb6e6012524bcabbfb4ffbaf6
-COMPOSE_SHA256_LINUX_AARCH64=1a9c918b2fb49b9c87f0018c64b5abd0d30715155e98dc939779fbaee6c414d3
+COMPOSE_VERSION=v5.8.1
+COMPOSE_SHA256_FOR=v5.8.1
+COMPOSE_SHA256_LINUX_X86_64=cf2713394ca63900da5d00e0be12045634cea93a504e1ab2f2ae24eed7f2d359
+COMPOSE_SHA256_LINUX_AARCH64=e169103deb35aa6633a78eca0a2a0658275d573dd689a33c839c71badfa00cce
 
 die() { echo "ci-install-compose: $*" >&2; exit 1; }
 [ "$#" -eq 1 ] || { echo "usage: $0 <docker-config-dir>   (the version pin lives in this file)" >&2; exit 2; }

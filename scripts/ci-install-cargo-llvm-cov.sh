@@ -14,9 +14,9 @@
 # Test seams: MCM_LLVM_COV_BASE_URL (default the GitHub release download URL), MCM_RUST_RETRY_DELAY.
 set -euo pipefail
 
-CARGO_LLVM_COV_VERSION=0.9.2
-CARGO_LLVM_COV_SHA256_FOR=0.9.2
-CARGO_LLVM_COV_SHA256=8d863ab2df1fb53d4f41052b3fa4627ac003d00c46a6388ce037d17472c504ef
+CARGO_LLVM_COV_VERSION=0.9.4
+CARGO_LLVM_COV_SHA256_FOR=0.9.4
+CARGO_LLVM_COV_SHA256=bbb821cd0a04d712d80a667724b86139373fdf534e51cdbf158ece6d90613267
 
 die() { echo "ci-install-cargo-llvm-cov: $*" >&2; exit 1; }
 [ "$#" -eq 0 ] || { echo "usage: $0   (no arguments; the pin lives in this file)" >&2; exit 2; }

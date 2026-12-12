@@ -26,9 +26,9 @@
 #   MCM_PWSH_RETRY_DELAY  seconds between curl retries, default 5
 set -euo pipefail
 
-PWSH_VERSION=v7.6.5
-PWSH_SHA256_FOR=v7.6.5
-PWSH_SHA256_LINUX_X64=b34ab3b19acac1d3d4d0d3cfdb02acf62f457b0b6a962ff008132033f7566844
+PWSH_VERSION=v7.7.1
+PWSH_SHA256_FOR=v7.7.1
+PWSH_SHA256_LINUX_X64=a65a8c81e51dbc4d4f492c737b0a0c635444107748bfb470b04819932dde79eb
 
 die() { echo "ci-install-pwsh: $*" >&2; exit 1; }
 [ "$#" -eq 1 ] || { echo "usage: $0 <dir>   (the version pin lives in this file)" >&2; exit 2; }
