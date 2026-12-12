@@ -19,7 +19,7 @@
     "@nx/expo": "24.1.1",
     "@nx/playwright": "24.1.1",
     "@nxlv/python": "^23.2.1",
-    "@playwright/test": "1.65.1",
+    "@playwright/test": "1.65.2",
     "ajv": "^8.17.1",
     "nx": "24.1.1",
     "prettier": "3.10.2",
