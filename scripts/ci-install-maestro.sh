@@ -41,9 +41,9 @@
 #   MCM_MAESTRO_RETRY_DELAY  seconds between curl retries, default 5
 set -euo pipefail
 
-MAESTRO_VERSION=2.12.1
-MAESTRO_SHA256_FOR=2.12.1
-MAESTRO_SHA256=54dbb0716425626604973cbb374c585ca30272375d9ce15177a1152765ddd9d7
+MAESTRO_VERSION=2.13.0
+MAESTRO_SHA256_FOR=2.13.0
+MAESTRO_SHA256=ccc536679ed35e3a84b7e9e5c364f2371204c291fb331fec8c00e3e496dda5ff
 
 die() { echo "ci-install-maestro: $*" >&2; exit 1; }
 [ "$#" -eq 1 ] || { echo "usage: $0 <dir>   (the version pin lives in this file)" >&2; exit 2; }

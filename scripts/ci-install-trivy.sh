@@ -33,10 +33,10 @@
 #   MCM_TRIVY_RETRY_DELAY  seconds between curl retries, default 5
 set -euo pipefail
 
-TRIVY_VERSION=v0.76.2
-TRIVY_SHA256_FOR=v0.76.2
-TRIVY_SHA256_LINUX_64BIT=bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf
-TRIVY_SHA256_LINUX_ARM64=ab9d51f86e6a5fb936f605faff6b593ac51bc378fff4d3e8b9d58358b9c367c3
+TRIVY_VERSION=v0.77.0
+TRIVY_SHA256_FOR=v0.77.0
+TRIVY_SHA256_LINUX_64BIT=c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6
+TRIVY_SHA256_LINUX_ARM64=fd74c0251b136a68532f1cdbe38c3a52c2da1b4f11b0b81f643babfbc36ca595
 
 die() { echo "ci-install-trivy: $*" >&2; exit 1; }
 [ "$#" -eq 1 ] || { echo "usage: $0 <bindir>   (the version pin lives in this file)" >&2; exit 2; }
