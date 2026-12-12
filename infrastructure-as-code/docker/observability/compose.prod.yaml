@@ -25,7 +25,7 @@ name: prod-observability
 services:
   # ── LangFuse v3 ───────────────────────────────────────────────────────────────────────────
   langfuse-web:
-    image: langfuse/langfuse:4.92.0@sha256:70d350ba8fca7e2d671ac567fbc54cfc1f650e1c271d875cfa8acfe28b9d2018
+    image: langfuse/langfuse:4.95.0@sha256:13e20ea705bd54449f8c43535618495a1ff6ad41dab0056ebda89485cbd7e32a
     container_name: langfuse-web
     restart: always
     depends_on:
@@ -91,7 +91,7 @@ services:
         max-file: "3"
 
   langfuse-worker:
-    image: langfuse/langfuse-worker:4.92.0@sha256:a21f33b6424f4253e9757652746ac55ca1aeb85cd2425e91ed192666ea10f5b7
+    image: langfuse/langfuse-worker:4.95.0@sha256:9ef1e278d51ba2d348fea78965cb8bd7d13c078bff63026a2fe4a2644acd2dc1
     container_name: langfuse-worker
     restart: always
     depends_on:
