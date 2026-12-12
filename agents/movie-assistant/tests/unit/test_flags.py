@@ -69,6 +69,38 @@ def test_unleashflags_pins_writable_cache_directory() -> None:
     assert os.path.dirname(cache_dir), "cache_directory must be an absolute path"
 
 
+def test_unleashflags_passes_token_as_api_key() -> None:
+    # unleashclient 7 (feature 115, item #1244) removed `custom_headers`; the token goes in
+    # `api_key`, which the SDK sends as the Authorization header itself.
+    with patch("UnleashClient.UnleashClient") as mock_client:
+        from src.flags import UnleashFlags
+
+        UnleashFlags("http://unleash.example/api", {"UNLEASH_API_TOKEN": "client-token"})
+
+    _, kwargs = mock_client.call_args
+    assert kwargs.get("api_key") == "client-token"
+    assert "custom_headers" not in kwargs
+
+
+def test_unleashflags_builds_real_v7_client() -> None:
+    # The REAL SDK class, not a mock (feature 115 FR-003): a class mock accepts any keyword, so
+    # the v6-style `custom_headers=` call stayed green in the unit tests while it would raise
+    # TypeError in production. Only the network call (`initialize_client`) is replaced.
+    from UnleashClient import UnleashClient
+
+    from src.flags import UnleashFlags
+
+    with patch.object(UnleashClient, "initialize_client", return_value=None):
+        with_token = UnleashFlags("http://unleash.example/api", {"UNLEASH_API_TOKEN": "tok"})
+        no_token = UnleashFlags("http://unleash.example/api", {})
+        blank_token = UnleashFlags("http://unleash.example/api", {"UNLEASH_API_TOKEN": "  "})
+
+    # `_config.api_key` is what the SDK's header builder turns into the Authorization header.
+    assert with_token._client._config.api_key == "tok"  # noqa: SLF001
+    assert no_token._client._config.api_key is None  # noqa: SLF001
+    assert blank_token._client._config.api_key is None  # noqa: SLF001
+
+
 def test_unleashflags_cache_directory_env_override() -> None:
     # Operators can relocate the cache via UNLEASH_CACHE_DIR.
     with patch("UnleashClient.UnleashClient") as mock_client:

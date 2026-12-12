@@ -54,11 +54,15 @@ class UnleashFlags:
         cache_dir = (env.get("UNLEASH_CACHE_DIR") or "").strip() or os.path.join(
             tempfile.gettempdir(), "unleash-movie-assistant"
         )
+        # unleashclient 7 (feature 115) takes the token as `api_key` and sends it as the
+        # Authorization header itself; `custom_headers` no longer exists, and an Authorization
+        # header handed to a transport raises ValueError. Unset/blank → no key (env fallback).
+        token = (env.get("UNLEASH_API_TOKEN") or "").strip() or None
         self._client = UnleashClient(
             url=url,
             app_name="movie-assistant",
+            api_key=token,
             cache_directory=cache_dir,
-            custom_headers={"Authorization": env.get("UNLEASH_API_TOKEN", "")},
         )
         self._client.initialize_client()
         self._fallback = EnvFlags(env)
