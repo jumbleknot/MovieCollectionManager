@@ -1,6 +1,6 @@
 # movie-mcp MCP server. Build context = repo root (-f mcp-servers/movie-mcp/Dockerfile).
 FROM python:3.14-slim@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604 AS build
-COPY --from=ghcr.io/astral-sh/uv:0.13.12@sha256:9a080616fc96583cc7014041433121eec66b0e00d255a25b4d9ba81397716fbb /uv /usr/local/bin/uv
+COPY --from=ghcr.io/astral-sh/uv:0.13.14@sha256:c27ad011934a5ce853963fef628d402706dac38f6621bf9ccdae416e8fb225e8 /uv /usr/local/bin/uv
 WORKDIR /app
 COPY mcp-servers/movie-mcp/pyproject.toml mcp-servers/movie-mcp/uv.lock ./
 RUN uv sync --frozen --no-dev
