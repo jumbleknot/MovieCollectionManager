@@ -1,12 +1,12 @@
 ---
 type: Convention
 title: Published-port reservation convention
-description: The prod-reserved 19000-19099 host-port range that keeps the four production publishes (Keycloak admin 19099, LangFuse 19030, Grafana/otel-lgtm 19002, and the Claude Code usage store's PostgREST 19040) disjoint from the CI runner's ports on the same shared host, plus the gate that enforces it, the self-referencing URL vars a port move must update, the outage that motivates it, and why a grep for the retired bind-prefix variables finds gate selftest fixtures instead of live config.
+description: The prod-reserved 19000-19099 host-port range that keeps the four production publishes (Keycloak admin 19099, LangFuse 19030, Grafana/otel-lgtm 19002, and the Claude Code usage store's PostgREST 19040) disjoint from the CI runner's ports on the same shared host, plus the neighbouring range a second project holds there, the gate that enforces it, the self-referencing URL vars a port move must update, the outage that motivates it, and why a grep for the retired bind-prefix variables finds gate selftest fixtures instead of live config.
 resource: docs/runbooks/prod-reboot-resilience.md
 resource-sha256: 28d57498b0d60cd4b03ab6c228ee32565a1b92ec9db956bc85fb657f7a0f4390
 tags: [ports, ci, production, collision, komodo, homelab]
-generated: { by: "openwiki/0.7.1", at: "2026-11-02T10:14:55.121Z" }
-timestamp: 2026-11-21T17:37:32.723Z
+generated: { by: "openwiki/0.9.0", at: "2026-12-12T13:50:01.028Z" }
+timestamp: 2026-12-12T14:00:17.469Z
 ---
 
 # Published-port reservation convention
@@ -43,6 +43,16 @@ Those four ports are the **only** published ports in production: every other ser
 **new** prod published port is assigned inside the same range, echoing the port it replaces
 (`8099 → 19099`, `3030 → 19030`, `3002 → 19002`), or, for a port with no predecessor, a free number
 in the range (`19040`, feature 105); the gate's failure message says exactly that.
+
+**The range has a neighbour, because a second project shares the host.** A separate rootless daemon
+does **not** separate ports — each user's `rootlesskit` binds on the host, so every daemon on the box
+shares one port space. So the reservation is a three-owner table: MCM prod keeps `19000–19099`, MCM
+CI/dev keeps the fixed ports its tracked non-prod composes publish, and the second project (BELAY),
+which publishes nothing today, has **`19100–19199`** reserved. That third row is enforced by the other
+project's own review — nothing here can see its repository — so an MCM publish inside `19100–19199`, or
+a BELAY publish outside it, is a collision waiting for both projects' stacks to be up at once. The owner
+table, with the per-owner enforcement and the measured runner split behind it, is
+[Server-Setup-Runbook.md §7.5–7.6](../runbooks/server-setup.md).
 
 Moving the admin/UI ports does **not** touch the public auth surface: the public issuer is the
 Cloudflare-tunnel hostname reaching `keycloak-service:8080` internally, and
@@ -89,9 +99,11 @@ must be updated in lockstep. Concretely, the two live secondary references today
   its host comes from `TAILNET_HOST`, which the `prod-observability` `environment` block of the same
   `stacks.toml` passes as `[[TAILNET_HOST]]` and the compose requires as `${TAILNET_HOST:?}`.
 
-A third, outside the repository: the usage store's `19040` is part of `MCM_USAGE_INGEST_URL` in the
-Sandbox VM's `~/.mcm-sandbox-env` (operator state, never committed, so no gate can see it). Moving that
-port means updating the file and recreating the dev container ([dev-usage runbook](../runbooks/dev-usage.md)).
+A third, outside the repository: the Sandbox VM's `~/.mcm-sandbox-env` (operator state, never
+committed, so no gate can see it) carries three of the reserved ports as URLs — `MCM_USAGE_INGEST_URL`
+(`19040`), `MCM_USAGE_TOKEN_URL` (`19099`, Keycloak's token endpoint) and `MCM_USAGE_GRAFANA_URL`
+(`19002`, the report links `/usage` prints). Moving any of those ports means editing the file and
+recreating the dev container ([dev-usage runbook](../runbooks/dev-usage.md)).
 
 Miss any of them and the port binds cleanly while the service serves a URL that points at the old port —
 a working bind with a broken redirect, which no port-scan gate can see.
@@ -107,9 +119,9 @@ test proves it is not vacuously green by deleting a real Variable and asserting 
 also strips comment lines before scanning, so a `${VAR:?}` written in a `#` comment is not counted as a
 requirement, and it deliberately gates **only** the fail-fast `${VAR:?}` form — an optional `${VAR}` or
 `${VAR:-default}` reference is by definition allowed to be absent, so adding one to a prod compose is not
-a change to that stack's declared inputs. The guard runs as part of the `naming` job's script-unit-test step in
-`.forgejo/workflows/guardrails.yml` (`node --test scripts/__tests__/*.test.mjs`) and in
-`scripts/preflight.mjs`, so a broken stack↔compose input coupling fails CI, not a deploy. Note its
+a change to that stack's declared inputs. The guard runs as part of the `naming` job's "Script unit
+tests" step in `.forgejo/workflows/guardrails.yml` (which invokes `node --test … scripts/__tests__/*.test.mjs`)
+and in `scripts/preflight.mjs`, so a broken stack↔compose input coupling fails CI, not a deploy. Note its
 limit: it verifies a required Variable is **supplied**, not that the port inside its value is the
 reserved one — a stale `:8099` in `KC_HOSTNAME_ADMIN` still passes it.
 
@@ -153,6 +165,11 @@ have been dead config.
   references. The current pair is listed under
   [Secondary references a port move must also update](#secondary-references-a-port-move-must-also-update):
   Keycloak's admin-hostname var (`KC_HOSTNAME_ADMIN`) and LangFuse's `NEXTAUTH_URL`.
+- **The gate sees this repository only.** `check-prod-ci-port-collision.mjs` globs MCM's own compose
+  tree, so a second project's publishes on the same host are invisible to it — the neighbouring range
+  (`19100–19199`) is enforced by that project's own review, not by anything here. A green collision
+  gate is therefore not proof that a port number is free on the host: check the reservation table in
+  [Server-Setup-Runbook.md](../runbooks/server-setup.md) before assigning one.
 - **A retired variable can linger in a Komodo-supplied `.env.prod`** long after its reader is gone —
   `KC_ADMIN_BIND_IP` is the worked example (compose bind dropped in feature 028, stack config stopped
   passing it 2026-10-12, item #727), and `TS_ADMIN_IP` has since followed it out the same way: the
