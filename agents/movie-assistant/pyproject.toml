@@ -26,7 +26,7 @@ dependencies = [
     "hvac>=2.0,<3",                  # HashiCorp Vault client — runtime secret injection (T030a)
     "psycopg[binary]>=3.2",       # PostgreSQL checkpointer (agent-db)
     "httpx>=0.27,<1",
-    "unleashclient>=6.7.0,<7",
+    "unleashclient>=7.0.1,<8",
 ]
 
 [dependency-groups]
