@@ -2620,7 +2620,7 @@ jobs:
       # act_runner supports artifacts v3 only (cd-deploy.yml notes v4's GHESNotSupportedError).
       # No `name`: every artifact of this run lands under coverage-results/<artifact>/.
       - name: Download coverage results
-        uses: actions/download-artifact@9bc31d5ccc31df68ecc42ccf4149144866c47d8a # v3
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           path: coverage-results
       # Feature 114 (contracts/coverage-check.md). On a PR: judge the change (exit 1 fails this check),
