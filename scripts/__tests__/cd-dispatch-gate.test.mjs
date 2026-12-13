@@ -372,3 +372,26 @@ test("(1204) the gate step's wrapper ceiling outlasts the gate's own wait", asyn
   assert.ok(Number.isInteger(ceiling), 'the gate step needs CI_STEP_TIMEOUT_SECONDS');
   assert.ok(ceiling * 1000 >= SETTLE_MAX_WAIT_MS + 60_000, `ceiling ${ceiling}s vs wait ${SETTLE_MAX_WAIT_MS / 1000}s`);
 });
+
+// Feature 117: the batch helpers read the published decision back. Every reason decide() writes, as published
+// (redacted, cut to 250 characters), must classify to its own outcome.
+test('outcomeOfDescription reads back every published decision', async () => {
+  const { decide, outcomeOfDescription } = await import('../cd-dispatch-gate.mjs');
+  const { redactForPublication } = await import('../ci-digest-redact.mjs');
+  const sha = 'a'.repeat(40);
+  const g = (state) => [{ context: 'guardrails / okf (push)', state }];
+  const cases = [
+    [{ sha, effectiveTipSha: 'b'.repeat(40), guardrails: [], deployableChanged: true }, 'superseded'],
+    [{ sha, effectiveTipSha: sha, guardrails: [], deployableChanged: false }, 'nothing-to-deploy'],
+    [{ sha, effectiveTipSha: sha, guardrails: [], deployableChanged: true }, 'refused'],
+    [{ sha, effectiveTipSha: sha, guardrails: g('failed'), deployableChanged: true }, 'refused'],
+    [{ sha, effectiveTipSha: sha, guardrails: g('waiting'), deployableChanged: true }, 'refused'],
+    [{ sha, effectiveTipSha: sha, guardrails: g('passed'), deployableChanged: true }, 'dispatch'],
+  ];
+  for (const [input, want] of cases) {
+    const published = redactForPublication(decide(input).reason).slice(0, 250);
+    assert.equal(outcomeOfDescription(published), want, published);
+  }
+  assert.equal(outcomeOfDescription('Successful in 18s'), 'unknown');
+  assert.equal(outcomeOfDescription(undefined), 'unknown');
+});

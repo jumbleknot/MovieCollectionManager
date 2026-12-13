@@ -1,0 +1,77 @@
+// Feature 117 (T048): the automerge ledger: one backlog item whose labels are the controller's state and whose
+// comments are its record (research R8, contracts/automerge-ledger.md). Each automated act posts one comment: a
+// sentence, then exactly one trailer line. Before acting, the controller reads every trailer, and an act whose
+// idempotency key is already recorded is not repeated (FR-021, FR-036, AS 6.6). Node built-ins only.
+
+export const PAUSED = 'automerge/paused';
+export const STOPPED = 'automerge/stopped';
+
+/** Trailer fields, in contract order. */
+export const FIELDS = ['pr', 'branch', 'head', 'updates', 'cause', 'merge', 'outcome', 'run'];
+
+/** Each kind's required fields (contracts/automerge-ledger.md, "Records"). */
+export const KINDS = Object.freeze({
+  merged: ['pr', 'branch', 'head', 'merge'],
+  deploy: ['merge', 'outcome'], // run: when a cd-deploy run exists (none for not-needed, or a failure before any run)
+  retried: ['pr', 'branch', 'head', 'updates', 'cause'],
+  rebased: ['pr', 'branch', 'head', 'updates'],
+  'shared-failure': ['cause'],
+  're-requested': ['cause', 'branch', 'updates'],
+  skipped: ['outcome'],
+});
+
+/** At most this many rebases per (pr, updates); after that the conflict is reported and left to a person. */
+export const REBASE_CAP = 3;
+
+const TRAILER = /<[!]-- dep-automerge: kind=(\S+)((?: [a-z]+=\S+)*) -->/;
+const clean = (v) => String(v).replace(/\s+/g, '_').replace(/-->/g, '');
+
+/** One record: the sentence, a blank line, the trailer. Throws when a required field is missing. */
+export function formatRecord(kind, fields, sentence) {
+  const need = KINDS[kind];
+  if (!need) throw new Error(`unknown ledger record kind ${kind}`);
+  const missing = need.filter((f) => fields[f] === undefined || fields[f] === null || fields[f] === '' || fields[f] === '-');
+  if (missing.length) throw new Error(`a ${kind} record requires ${missing.join(', ')}`);
+  const parts = FIELDS.map((f) => `${f}=${fields[f] === undefined || fields[f] === null || fields[f] === '' ? '-' : clean(fields[f])}`);
+  return `${String(sentence).trim()}\n\n<!-- dep-automerge: kind=${kind} ${parts.join(' ')} -->\n`;
+}
+
+/** Every record in the ledger's comments, oldest first. A comment without a valid trailer is not a record. */
+export function readRecords(comments) {
+  const out = [];
+  for (const c of comments ?? []) {
+    const m = TRAILER.exec(c?.body ?? '');
+    if (!m || !KINDS[m[1]]) continue;
+    const rec = { kind: m[1] };
+    for (const f of FIELDS) rec[f] = null;
+    for (const kv of m[2].trim().split(' ').filter(Boolean)) {
+      const i = kv.indexOf('=');
+      const k = kv.slice(0, i);
+      const v = kv.slice(i + 1);
+      if (FIELDS.includes(k)) rec[k] = v === '-' ? null : v;
+    }
+    out.push(rec);
+  }
+  return out;
+}
+
+const KEYS = {
+  merged: ['pr', 'head'],
+  deploy: ['merge'],
+  retried: ['pr', 'branch', 'updates', 'cause'],
+  rebased: ['pr', 'head'],
+  'shared-failure': ['cause'],
+  're-requested': ['cause', 'branch', 'updates'],
+};
+
+/** Is this act's idempotency key already recorded? (`skipped` is handled by state change, not by key.) */
+export function hasKey(records, kind, fields) {
+  const key = KEYS[kind];
+  if (!key) throw new Error(`no idempotency key for ${kind}`);
+  return records.some((r) => r.kind === kind && key.every((k) => String(r[k] ?? '') === String(fields[k] ?? '')));
+}
+
+/** How many rebases were requested for one update set of one PR. */
+export function rebaseCount(records, pr, updates) {
+  return records.filter((r) => r.kind === 'rebased' && String(r.pr) === String(pr) && r.updates === updates).length;
+}

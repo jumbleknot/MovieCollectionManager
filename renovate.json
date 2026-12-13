@@ -1404,6 +1404,22 @@
     },
     {
       "description": [
+        "ADR-0002: a Langfuse MINOR runs Postgres and ClickHouse migrations on the prod stack, so its patch and minor",
+        "updates keep a REVIEWED group of their own rather than riding `docker images` — the group the feature 117",
+        "automerge policy admits. `.forgejo/dependency-automerge-policy.json` also names both images in neverPackages,",
+        "which covers a Langfuse security fix on its own `-vulnerability` branch. Not a routine group: it counts against",
+        "neither SC-005's five nor the automerge order. Web and worker stay one group (one deployment, one database).",
+        "Digest refreshes of the same tag carry no migration and stay in `digest pins`. prPriority 0 is the item #486",
+        "reset: this rule takes a groupName away from `docker images` and must not inherit its 2."
+      ],
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["langfuse/langfuse", "langfuse/langfuse-worker"],
+      "matchUpdateTypes": ["patch", "minor"],
+      "groupName": "langfuse",
+      "prPriority": 0
+    },
+    {
+      "description": [
         "openpolicyagent/opa MOVES AS ONE UNIT, AND ONLY ONTO THE TWO VARIANTS THIS REPOSITORY RUNS.",
         "Feature 063 / item #297. The repository uses TWO tags of ONE dependency: `1.20.1` in",
         "observability/compose.yaml (the OPA sidecar) and `1.20.1-debug` in compose.prod.yaml (the",

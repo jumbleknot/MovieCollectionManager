@@ -1,0 +1,125 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "mcm/dependency-automerge-policy",
+  "title": "Dependency automerge policy (feature 117)",
+  "description": "Which dependency update PRs scripts/dependency-automerge.mjs may merge without a person, and in what order. Changed only by a PR a person merges: this file is always in its own neverAutomerge list.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "author",
+    "ledgerItem",
+    "eligible",
+    "order",
+    "allowedPaths",
+    "neverAutomerge",
+    "majors"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "author": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Forge login of the Renovate bot. A PR opened by anyone else is never eligible."
+    },
+    "ledgerItem": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Number of the 'Dependency automerge ledger' backlog item. The controller never creates it: if it is missing or closed, the controller is off."
+    },
+    "eligible": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "updateTypes"
+        ],
+        "oneOf": [
+          {
+            "required": [
+              "branch"
+            ]
+          },
+          {
+            "required": [
+              "branchPattern"
+            ]
+          }
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]*$"
+          },
+          "branch": {
+            "type": "string",
+            "pattern": "^renovate/[a-z0-9-]+$"
+          },
+          "branchPattern": {
+            "type": "string",
+            "description": "Glob, e.g. renovate/*-vulnerability for security fixes."
+          },
+          "updateTypes": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "enum": [
+                "patch",
+                "minor",
+                "digest",
+                "pinDigest",
+                "pin",
+                "lockFileMaintenance"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "order": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string"
+      },
+      "description": "eligible[].id values, first merged first. The lock-file-maintenance id MUST be last (checked by the guard test, not expressible here)."
+    },
+    "allowedPaths": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string"
+      },
+      "description": "Globs. Every file a PR changes must match one, or the PR is ineligible."
+    },
+    "neverAutomerge": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string"
+      },
+      "description": "Globs. A PR changing any matching file is ineligible. MUST include this file, renovate.json, the controller workflow and the controller script (checked by the guard test)."
+    },
+    "neverPackages": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "Optional. Exact package names (the update table's Package column). A PR whose update table carries any of them is ineligible, a security fix included: for a package whose ordinary minor needs a person, e.g. one that runs data migrations on deploy (ADR-0002)."
+    },
+    "majors": {
+      "const": "never",
+      "description": "Not configurable. A major row, or a cargo 0.x minor, in the PR's update table makes it ineligible."
+    }
+  }
+}

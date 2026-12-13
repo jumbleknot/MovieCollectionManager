@@ -22,12 +22,18 @@ Each automated act posts one comment: a human-readable sentence first, then exac
 | kind | when | required fields |
 |---|---|---|
 | `merged` | an eligible PR was merged | pr, branch, head, merge |
-| `deploy` | the deploy for a `merged` record finished | merge, outcome (`success` or `failure`), run |
+| `deploy` | the deploy for a `merged` record finished | merge, outcome (`success`, `failure` or `not-needed`), run when a cd-deploy run exists |
 | `retried` | a not-caused-by-change failure was retried | pr, branch, head, updates, cause |
 | `rebased` | a rebase was requested for a conflict | pr, branch, head, updates |
 | `shared-failure` | a shared failing context was detected | cause (the context name) |
 | `re-requested` | a fixed shared cause led to ticks | cause, branch, updates (one comment per branch) |
 | `skipped` | a pass did nothing because of paused or stopped (posted at most once per state change, not every pass) | outcome (`paused` or `stopped`) |
+
+**Amended at implementation (T048, 2026-12-13).** A merge whose tree has nothing deployable (a CI-tooling-only
+update, say) gets no cd-deploy run: the cd-dispatch gate publishes "nothing deployable changed" as the
+`cd-dispatch / trigger-cd` status instead. That is recorded as `outcome=not-needed` with `run=-`. A failure decided
+before any run exists (a red main, or the gate refusing) is `outcome=failure` with `run=-`. Only a `failure` sets
+`automerge/stopped`.
 
 ## Idempotency key
 

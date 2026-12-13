@@ -107,6 +107,16 @@
       },
       "description": "Globs. A PR changing any matching file is ineligible. MUST include this file, renovate.json, the controller workflow and the controller script (checked by the guard test)."
     },
+    "neverPackages": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "Optional. Exact package names (the update table's Package column). A PR whose update table carries any of them is ineligible, a security fix included: for a package whose ordinary minor needs a person, e.g. one that runs data migrations on deploy (ADR-0002)."
+    },
     "majors": {
       "const": "never",
       "description": "Not configurable. A major row, or a cargo 0.x minor, in the PR's update table makes it ineligible."

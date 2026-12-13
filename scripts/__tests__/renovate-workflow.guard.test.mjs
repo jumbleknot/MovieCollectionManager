@@ -4207,7 +4207,7 @@ test('routine group: CI tooling (actions, installer pins, uv, renovate, rust, pn
 });
 
 test('routine group: docker non-major updates resolve to `docker images`, digests to `digest pins`', () => {
-  for (const name of ['postgres', 'redis', 'python', 'node', 'langfuse/langfuse', 'rust']) {
+  for (const name of ['postgres', 'redis', 'python', 'node', 'rust']) {
     for (const u of NON_MAJOR) {
       const d = routineDep('dockerfile', name, 'docker', u, { packageFile: 'Dockerfile' });
       assert.equal(resolvedGroupName(d), 'docker images', `${name} (${u}) resolved to ${JSON.stringify(resolvedGroupName(d))}, expected "docker images"`);
@@ -4223,6 +4223,20 @@ test('routine group: docker non-major updates resolve to `docker images`, digest
     assert.equal(resolvedGroupName(d), 'digest pins', `${d.depName} (${d.updateType}) resolved to ${JSON.stringify(resolvedGroupName(d))}, expected "digest pins"`);
     assert.notEqual(resolvedGroupName(d), resolvedGroupName({ ...d, updateType: 'minor' }), `${d.depName}: a digest shares the version update's branch (#308/#350)`);
   }
+});
+
+test('langfuse non-majors keep a reviewed group of their own, outside the routine groups (ADR-0002)', () => {
+  // A Langfuse minor runs Postgres and ClickHouse migrations on the prod stack (ADR-0002), so it never rides
+  // `docker images`, the group the automerge policy admits; both halves move together (they share a database),
+  // and the rule resets prPriority (item #486) so it does not inherit `docker images`' 2.
+  for (const u of NON_MAJOR) {
+    const groups = ['langfuse/langfuse', 'langfuse/langfuse-worker'].map((n) => resolvedGroupName(routineDep('docker-compose', n, 'docker', u, { packageFile: 'infrastructure-as-code/observability/compose.prod.yaml' })));
+    assert.deepEqual(groups, ['langfuse', 'langfuse'], `langfuse ${u} resolved to ${JSON.stringify(groups)}, expected its own "langfuse" group`);
+  }
+  const rule = packageRules.findLast((r) => r.groupName === 'langfuse');
+  assert.equal(rule?.prPriority, 0, 'the langfuse rule must set prPriority 0 explicitly (#486)');
+  const digest = resolvedGroupName(routineDep('docker-compose', 'langfuse/langfuse', 'docker', 'digest', { packageFile: 'infrastructure-as-code/observability/compose.prod.yaml' }));
+  assert.equal(digest, 'digest pins', 'a digest refresh of the same tag carries no migration and stays in `digest pins`');
 });
 
 test('routine group: npm, cargo and pep621 patch and minor updates, lockstep sets included, resolve to `patch and minor`', () => {

@@ -738,9 +738,12 @@ describe('proposal labels', () => {
   test('the six new labels are exactly type/proposal and the five proposal stages, and nothing else was added', () => {
     const before = ['type/bug', 'type/feature', 'type/tech-debt', 'type/chore', 'priority/p1', 'priority/p2', 'priority/p3',
       'status/blocked', 'status/needs-spec', 'status/bot-managed'];
-    const added = TAXONOMY.map((l) => l.name).filter((n) => !before.includes(n)).sort();
+    // Feature 117 later added the two automerge ledger labels, and nothing else; both sets stay pinned.
+    const feature117 = ['automerge/paused', 'automerge/stopped'];
+    const added = TAXONOMY.map((l) => l.name).filter((n) => !before.includes(n) && !feature117.includes(n)).sort();
     assert.deepEqual(added, ['status/in-engineering', 'status/merged', 'status/proposal-draft', 'status/ready-to-plan',
       'status/spec-in-progress', 'type/proposal']);
+    assert.deepEqual(TAXONOMY.map((l) => l.name).filter((n) => n.startsWith('automerge/')).sort(), feature117);
   });
 
   test('resolveNames resolves type/proposal and refuses the typo type/proposa', () => {
@@ -896,4 +899,9 @@ describe('validate-form', () => {
     assert.match(msg, /no issue form is in effect/i);
     assert.match(msg, /proposal\.yaml — in this working tree, not yet on the default branch/);
   });
+});
+
+test('feature 117: setup-labels creates the automerge ledger labels', () => {
+  const names = TAXONOMY.map((l) => l.name);
+  assert.ok(names.includes('automerge/paused') && names.includes('automerge/stopped'));
 });

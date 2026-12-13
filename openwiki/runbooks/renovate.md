@@ -1,12 +1,12 @@
 ---
 type: Runbook
 title: Renovate dependency bot
-description: Operating the Renovate dependency bot — the security, lockfile-refresh, docker-base-image, docker-digest-pin and routine channels with their Friday-window versus 12-hourly security-cron cadences and the prPriority ranking (5/3/2/0, and -1 for the OpenWiki generator's lock refresh) that allocates the six in-window PR slots, the CVE sweep's Friday-and-Tuesday slots ordered strictly ahead of the window, the one-runner Friday cron ladder, the PR budget that binds before the schedule and blocks branch creation too, the dispatch-and-verify procedure with the renovate/mode status, the Dependency Dashboard tick reference, the version holds and approval gates (including the item 912 upload-artifact ceiling and the item 913 java-jdk regex hold), the pinned toolchains and the answered python re-lock question, the floating-tag cooldown treadmill, the uv lockfile cooldown (cargo an accepted residual), the silent failure modes (pinDigest collisions, timestamp-pending registries, unmatched files, rules with no extractor), the accepted residuals, and the two-place config validator that is deliberately not path-gated, and the version-pin guard that fails any pin no manager captures and no reasoned exclusion excuses.
+description: Operating the Renovate dependency bot — the security, lockfile-refresh, docker-base-image, docker-digest-pin and routine channels with their Friday-window versus 12-hourly security-cron cadences and the prPriority ranking (5/3/2/0, and -1 for the OpenWiki generator's lock refresh) that allocates the six in-window PR slots, the CVE sweep's Friday-and-Tuesday slots ordered strictly ahead of the window, the one-runner Friday cron ladder, the PR budget that binds before the schedule and blocks branch creation too, the dispatch-and-verify procedure with the renovate/mode status, the Dependency Dashboard tick reference, the version holds and approval gates (including the item 912 upload-artifact ceiling and the item 913 java-jdk regex hold), the pinned toolchains and the answered python re-lock question, the floating-tag cooldown treadmill, the uv lockfile cooldown (cargo an accepted residual), the silent failure modes (pinDigest collisions, timestamp-pending registries, unmatched files, rules with no extractor), the accepted residuals, and the two-place config validator that is deliberately not path-gated, and the version-pin guard that fails any pin no manager captures and no reasoned exclusion excuses, and the feature 117 automerge controller with its policy, ledger, pause and stop.
 resource: docs/runbooks/renovate.md
-resource-sha256: 31f6092f536af0bd369185a4fb8d406ad31f9bf4464b0a697c08f4a7d57a3ae4
+resource-sha256: 5a1c490df64eeefc86aeb448c0afbb4eda42f3d30a36d439b76d8f3570dc893a
 tags: [renovate, ci, dependencies, runbook]
 generated: { by: "openwiki/0.7.1", at: "2026-11-07T19:55:04.696Z" }
-timestamp: 2026-12-13T06:53:00.755Z
+timestamp: 2026-12-13T09:11:07.737Z
 ---
 
 # Renovate dependency bot
@@ -37,8 +37,9 @@ To hold one member of a failing group, add an `allowedVersions`, `enabled: false
 group rules; the next run regenerates the group without it. The slot-allocation history below predates feature 117
 and names the groups of that time.
 
-Nothing auto-merges — every group carries `automerge: false`. A tick or a dispatch gets you a PR,
-never a merge.
+Renovate never merges — every group carries `automerge: false`, so a tick or a dispatch gets you a PR,
+never a merge. Since feature 117 a repository-owned controller merges the PRs a written policy names, once
+every required check is green (see Automatic merging below); everything else still needs a person.
 
 ```mermaid
 flowchart TD
@@ -295,6 +296,10 @@ The same update has moved from `unlimit-branch=` under Rate-Limited to `unschedu
 Awaiting Schedule to `other-branch=` under Other Branches across three runs in one day. A tick is a
 one-character edit: read the body first, assert the target checkbox appears exactly once and is
 untenanted, and assert the resulting body differs by exactly the number of characters intended.
+The automerge controller is the one automated ticker (`rebase-branch=` for a retry or rebase, and
+`unlimit-branch=` / `unschedule-branch=` after a shared failure is fixed); it ticks through
+`scripts/lib/renovate-dashboard.mjs`, which enforces exactly that rule, and `dependency-batch.mjs
+select-waiting` is the same tick for a person.
 
 **A database MAJOR waits in Pending Approval, and ticking it is the migration decision.** Majors of
 `postgres`, `mongodb/mongodb-community-server`, `redis`, `clickhouse/clickhouse-server`,
@@ -683,6 +688,29 @@ prints every pin with its manager or reason, on green runs too.
   invalid one (a wildcard, a short reason, a duplicate) fails the check. Exit 3 means the check could
   not run, and is never reported as a finding.
 
+## Automatic merging (feature 117)
+
+`scripts/dependency-automerge.mjs pass`, run every 30 minutes from `main` by
+`.forgejo/workflows/dependency-automerge.yml` as the `mcm-automerge` bot (`DEP_AUTOMERGE_TOKEN`, Write, not on
+the push whitelist), merges at most one PR per pass:
+
+- **Eligible** only when the PR is Renovate's (the policy's `author` *and* Renovate's footer, because Renovate
+  runs on the owner's token), its branch and every update row match an `eligible` entry of
+  `.forgejo/dependency-automerge-policy.json` (security fixes and the routine groups; never a major, nor a cargo
+  `0.x` minor), no update row names a `neverPackages` package (both Langfuse images, ADR-0002: a Langfuse
+  minor runs prod migrations, so its non-majors also keep a reviewed `langfuse` group outside the routine five),
+  every file is under `allowedPaths` and none under `neverAutomerge` (the controller, its policy,
+  workflow and imports, `scripts/lib/**`, `security/**`), and the gate is mergeable on that exact head.
+- **Paced**: nothing while `main`'s CI is in flight; the lockfile refresh last; each merge's deploy recorded
+  before the next. A failed deploy adds `automerge/stopped` and merging halts until a later good deploy on
+  `main` clears it — fix forward, don't remove the label.
+- **Recovers**: a failure matching a measured not-caused-by-the-change signature is retried once per update
+  set; a conflict is rebased up to 3 times; a context failing on most open Renovate PRs is recorded as a shared
+  failure, and once it is green on `main` the affected and waiting boxes are ticked and Renovate dispatched once.
+- **Ledger** item #1253 records every act as a comment with a `dep-automerge` trailer. Label it
+  `automerge/paused` to pause, close it to switch the controller off; the policy itself only changes through a
+  human-merged PR.
+
 ## Accepted residuals — decided, not overlooked
 
 Each of these was *seen* and *decided* rather than overlooked, so the next reader does not rediscover it
@@ -745,7 +773,7 @@ as a suspected defect:
   two on separate major tracks
 - [ADR-0002: stateful major upgrades](../decisions/adr-0002-stateful-major-upgrades.md) — why a
   database major waits in Pending Approval, and why `langfuse` takes its own `groupName` (and its
-  explicit `prPriority` reset) rather than riding `docker base images`
+  explicit `prPriority` reset) rather than riding `docker images` (`docker base images` before feature 117)
 - [Prod data tier auth](./prod-data-tier-auth.md) — the MongoDB 8 → 9 and observability postgres 16 → 18
   migrations whose ceilings this page's approval gates replaced
 - [SAST and SCA scanning](./sast-scanning.md) — the gate that consumes the semgrep and cargo-audit pins

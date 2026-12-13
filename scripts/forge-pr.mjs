@@ -266,7 +266,7 @@ export async function cmdMerge({ pr, expectHead }, { forge, repoPath = '', ciSta
   }
 
   log(`ci-status for ${expectHead}:`);
-  const code = ciStatus(expectHead);
+  const code = await ciStatus(expectHead); // awaited: dependency-batch.mjs injects an in-process (async) check
   if (code !== 0) {
     throw new ForgePrError(
       `ci-status did not report mergeable for ${expectHead} (exit ${code}: 1 failed · 2 bad args/auth · 3 still waiting)`,

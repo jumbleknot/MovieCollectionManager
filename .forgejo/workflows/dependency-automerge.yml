@@ -1,0 +1,53 @@
+name: dependency-automerge
+
+# Feature 117 (Stories 5 and 6): the dependency automerge controller, one short pass every 30 minutes.
+# contracts/dependency-automerge-controller.md is the contract; scripts/dependency-automerge.mjs is the pass.
+#
+# WHY ONLY schedule AND workflow_dispatch. A scheduled (or dispatched) run executes the DEFAULT BRANCH's copy of this
+# file and of the scripts it calls, so no PR can alter the controller that judges it. A push or pull_request trigger
+# would run a PR's own copy with the merge credential. dependency-automerge-workflow.guard.test.mjs holds this, and
+# holds that no pull_request-triggered workflow references DEP_AUTOMERGE_TOKEN.
+#
+# STATE AND CONTROLS live on the ledger item named by .forgejo/dependency-automerge-policy.json `ledgerItem`: add the
+# label automerge/paused to pause, close the item to turn this off entirely. The controller never creates the item.
+#
+# OPERATOR PREREQUISITE (done 2026-12-13, task T045): the forge user `mcm-automerge` (Write collaborator, not on the
+# push whitelist: it never pushes to main) and its token as the Actions secret DEP_AUTOMERGE_TOKEN (repository and
+# issue read/write). It reads, merges, writes the ledger, ticks the Dependency Dashboard and dispatches renovate.yml.
+
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+
+# Never cancel a pass in progress: a pass cancelled between a merge and its ledger record is exactly the interruption
+# the ledger keys exist for, but there is no reason to cause one.
+concurrency:
+  group: dependency-automerge
+  cancel-in-progress: false
+
+jobs:
+  pass:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # Node built-ins only: no pnpm install (research R6). The checkout is the default branch's.
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 26.14.0
+      - name: Automerge controller pass
+        env:
+          DEP_AUTOMERGE_TOKEN: ${{ secrets.DEP_AUTOMERGE_TOKEN }}
+        run: bash scripts/ci-log-step.sh dependency-automerge node scripts/dependency-automerge.mjs pass
+      # Feature 042: every job publishes a guarded failure digest. The forge exposes no log endpoint, so this is the
+      # channel that says why a pass failed (an invalid policy, a recorded deploy failure, an unexpected error).
+      - name: Publish failure digest
+        if: always()
+        continue-on-error: true
+        env:
+          CI_DIGEST_TOKEN: ${{ secrets.CI_DIGEST_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
+          CI_DIGEST_JOB_STATUS: ${{ job.status }}
+        run: node scripts/ci-failure-digest.mjs

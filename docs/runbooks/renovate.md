@@ -13,7 +13,7 @@ schedule, the dashboard, forcing a run, and the failure modes that are silent by
 ## 1. The three channels and their cadences
 
 `renovate.json`'s own description states the goal: keep the dependency surface patched enough that the
-repository's gates stay green before a human notices, while never auto-merging and never swamping the
+repository's gates stay green before a human notices, while Renovate itself never auto-merges (§11) and never swamps the
 single CI runner.
 
 | channel | trigger | schedule |
@@ -30,7 +30,7 @@ Routine work arrives as at most **five** PRs a week (spec 117 SC-005): four grou
 | group → branch | members |
 | --- | --- |
 | `ci tooling` → `renovate/ci-tooling` | Forgejo Actions patch/minor; every checksum-pinned installer under `scripts/ci-install-*.sh`; the semgrep and pip-audit pins; `.forgejo/renovate-version`; uv (binary pins **and** the `ghcr.io/astral-sh/uv` image, together); the rust toolchain (both halves); the pnpm pin |
-| `docker images` → `renovate/docker-images` | every docker patch/minor tag update, the python interpreter pin and images together (the `<3.15` hold still caps them) |
+| `docker images` → `renovate/docker-images` | every docker patch/minor tag update, the python interpreter pin and images together (the `<3.15` hold still caps them); **not Langfuse**, whose minors run prod migrations (ADR-0002) and keep a reviewed `langfuse` group outside the five |
 | `digest pins` → `renovate/digest-pins` | every `digest` / `pinDigest` refresh, across datasources |
 | `patch and minor` → `renovate/patch-and-minor` | npm, cargo and Python patch/minor, including the lockstep sets (nx + `@nx/*` + nx.json, `@playwright/test` + its image tag, Tamagui, the openwiki generator's tree) |
 | lock file maintenance → `renovate/lock-file-maintenance` | one branch, merged after the others |
@@ -56,7 +56,10 @@ Routine work arrives as at most **five** PRs a week (spec 117 SC-005): four grou
 The allocation history below (items #218, #486 and the 2026-10/11 slot changes) predates feature 117 and names the
 groups of that time. Its mechanisms still hold; its group names do not.
 
-**Nothing auto-merges.** Every group carries `automerge: false`. A tick gets you a PR, never a merge.
+**Renovate never merges.** Every group carries `automerge: false`, so a tick gets you a PR, never a merge. Since
+feature 117 a repository-owned controller merges the PRs the written policy names (the routine groups and
+security fixes, never a major) once every required check is green, one at a time: §11. Everything else still needs
+a person.
 
 ### The window is Friday, and the security cron is NOT it
 
@@ -206,6 +209,12 @@ that is the bot's own input mechanism, not prose.
 | Open | `rebase-branch=` | rebases/regenerates that branch on the next run — **not** schedule-gated |
 | Other Branches | `other-branch=` | forces a PR for a branch that has none |
 | Repository Problems | — | **read this.** Renovate reporting its own errors; see §5 |
+
+**Two automated tickers (feature 117).** `renovate-health.mjs` ticks nothing. The automerge controller
+(§11) is the one script that writes this body: `rebase-branch=` on an eligible PR it retries or rebases, and,
+after a shared failure is fixed on `main`, `unlimit-branch=` and `unschedule-branch=` on the waiting boxes. It
+ticks through `scripts/lib/renovate-dashboard.mjs`, which applies the safe-edit rule below and refuses an absent,
+ambiguous or already-ticked box. `node scripts/dependency-batch.mjs select-waiting` is the same tick for a person.
 
 The Pending Status Checks key was recorded here as `approvePr-branch=` until 2026-11-16, when the live
 dashboard read `unpend-branch=` — the drift the warning above describes. Take the key from the body, not this table.
@@ -1464,6 +1473,64 @@ fails the check, naming the entry.
 unreadable `renovate.json` or exclusions file, an unsupported manager feature, or `git ls-files`
 failing). An instrument failure is never reported as a finding. `--json` prints the classification.
 
+## 11. Automatic merging (feature 117)
+
+A repository-owned controller merges the routine groups and security fixes that the written policy
+names, once every required check is green on the PR's head. It is not Renovate's `automerge`: every
+group still carries `automerge: false`, and Renovate never merges anything.
+
+| piece | where |
+| --- | --- |
+| the controller | `scripts/dependency-automerge.mjs pass`, run by `.forgejo/workflows/dependency-automerge.yml` every 30 minutes (`*/30 * * * *`) and on dispatch, from `main` only, one pass at a time |
+| the policy | `.forgejo/dependency-automerge-policy.json`, validated against `scripts/schemas/dependency-automerge-policy.schema.json` on every pass and by `dependency-automerge-policy.guard.test.mjs` |
+| the ledger | item **#1253**: every act is one comment with a `<!-- dep-automerge: … -->` trailer |
+| the identity | the `mcm-automerge` bot (Write, not on the push whitelist) through the Actions secret `DEP_AUTOMERGE_TOKEN` |
+| the batch helpers | `scripts/dependency-batch.mjs` (`merge-when-green`, `wait-for-deploy`, `select-waiting`), which the controller and a person share |
+
+**Eligibility.** A PR is merged only when all of these hold:
+
+- it is not a draft, it is authored by the policy's `author` (Renovate's login) **and** its body carries
+  Renovate's footer: Renovate runs on the owner's token here, so the login alone cannot tell it from a person;
+- its branch matches one of the policy's `eligible` entries (security fixes, `ci tooling`, `docker images`,
+  `digest pins`, `patch and minor`, lock file maintenance) and every update row is a class that entry allows;
+  a major is never eligible, nor is a cargo `0.x` minor;
+- every changed file is under `allowedPaths` and none is under `neverAutomerge`: the controller never merges
+  a change to itself, the policy, the workflow, the scripts it imports, `scripts/lib/**` or `security/**`;
+- no update row names a `neverPackages` package (both Langfuse images: a Langfuse minor runs prod migrations,
+  ADR-0002), whatever the branch, a security fix included;
+- the forge says it is mergeable, and the ledger has no `merged` record for it already.
+
+**Order and pacing.** One merge per pass, in the policy's `order`, with the lockfile refresh last (it waits
+while any other eligible PR is green or pending, spec 117 FR-014). A pass does nothing while `main`'s CI is in
+flight, and it records the deploy that follows each merge before the next merge. Merging goes through
+`merge-when-green`, so it is refused unless the gate is mergeable on the exact head it judged.
+
+**Stopped.** When a deploy after an automatic merge fails, the controller records the `deploy` outcome, adds
+`automerge/stopped` to #1253 and merges nothing more. Read the `deploy` record, fix forward on `main`; the
+next passed deploy on `main` for a different head clears the label by itself. Removing the label by hand
+resumes merging without that evidence: don't.
+
+**Recovery (spec 117 Story 6).** A pass also acts on failures, at most one dispatch per pass:
+
+- a failure whose every digest matches a measured not-caused-by-the-change signature
+  (`scripts/lib/failure-cause.mjs`) is retried once per update set: `rebase-branch=` is ticked;
+- a conflicting eligible PR is rebased the same way, at most 3 times per update set, then left to a person;
+- a required context failing on more than half of 2 or more open Renovate PRs is recorded as a
+  `shared-failure`. When it is green on `main` again, the affected PRs and the waiting Rate-Limited and
+  Awaiting Schedule boxes are ticked, and Renovate is dispatched once (`dryRun: false`).
+
+**Pause, resume, off.**
+
+| want | do |
+| --- | --- |
+| pause | add `automerge/paused` to #1253: the next pass records one `skipped` and does nothing until it is removed |
+| resume | remove `automerge/paused` |
+| off (kill switch) | close #1253: the controller treats a closed or missing ledger as off |
+| narrow it | edit the policy in a PR: a person merges it, because the policy is in `neverAutomerge` |
+
+**Dry run.** `MCM_FORGE_TOKEN=… node scripts/dependency-automerge.mjs pass --dry-run` reads everything, lists
+each open Renovate PR's verdict and writes nothing. A dry run needs no issue or write token.
+
 ## Related
 
 - `renovate.json` — grouping, version locks, cooldowns, and the reasoning for each
@@ -1482,5 +1549,10 @@ failing). An instrument failure is never reported as a finding. `--json` prints 
   the digest** as a public comment, on any host (Windows included since PR #1029), so run it locally
   as `node scripts/renovate-health.mjs --dry-run`.
 - `scripts/renovate-verdict.mjs` — the token preflight and the run's verdict (above); both read-only.
+- `scripts/dependency-automerge.mjs` / `.forgejo/dependency-automerge-policy.json` / item **#1253** — the
+  automerge controller, its policy and its ledger (§11).
+- `scripts/dependency-batch.mjs` — `merge-when-green`, `wait-for-deploy` and `select-waiting`, shared by the
+  controller and a person (§11).
+- `scripts/dependency-advisory-check.mjs` — the pre-window advisory check and its `dependency-advisories` status (§8).
 - [CI self-serve diagnostics](ci-diagnostics.md) — reading a failure without log access
 - [The agent-driven backlog](backlog.md) — item #29 and the `status/bot-managed` rule

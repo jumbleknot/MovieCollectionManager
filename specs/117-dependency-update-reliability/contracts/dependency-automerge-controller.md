@@ -49,6 +49,7 @@ failure, or an unexpected error (the failure digest fires). `2` usage. `3` auth.
 - Merge a PR whose required check failed, is missing, or is pending on its current head (FR-030,
   SC-013).
 - Merge a major, a cargo `0.x` minor, a PR not authored by `policy.author`, or a PR touching a
-  `neverAutomerge` path or a path outside `allowedPaths` (FR-029, FR-032).
+  `neverAutomerge` path or a path outside `allowedPaths` (FR-029, FR-032), or a PR whose update table
+  carries a `neverPackages` name (amended 2026-12-13: ADR-0002, a Langfuse minor runs prod migrations).
 - Merge two PRs in one pass, or merge while a deploy is in flight.
 - Edit `renovate.json`, an allowlist, an exemption or the policy, or close a PR (FR-039).
