@@ -50,11 +50,13 @@ the account, issues the token, sets the secret or closes a PR itself.
   - [x] `openwiki/runbooks/backlog.md:226`, `openwiki/projects/design-system.md:217`, `.claude/skills/forgejo-issues/SKILL.md:44` (`item #29`): no change (R8)
   - [x] `docs/runbooks/ci-diagnostics.md:785` ("Write side: `CI_DIGEST_TOKEN`") → T041 (a digest now counts only from `accounts.ciDigest`)
   - [x] other `CI_DIGEST_TOKEN` hits (`ci-diagnostics.md` 800–909, `ci-evidence-pipeline.md`, `openwiki/runbooks/ci-*.md`, `infra-image-scanning.md`): no change, because the token and its scopes are unchanged
-- [ ] T002 **Record the test baseline** (feature 108, FR-027). Before the first code task, run
+- [x] T002 **Record the test baseline** (feature 108, FR-027). Before the first code task, run
   `node scripts/backlog.mjs record-tests --spec specs/118-dependency-bot-identity --point baseline` and record the count
   and the commit it prints in this task. It comments the baseline on proposal #1259. When that issue is not an open
   proposal, nothing is posted and that is not a failure. On a non-zero exit (3 credential, 4 authorisation,
   5 transport), record the counts and the exit code here, say so, and continue.
+  - **Recorded 2026-12-13**: 6879 test declarations at `6332451` (nodeTest 2890, jest 2157, playwright 214,
+    pytest 1212, rust 348, maestro 47, rego 9, shell 2); posted on proposal #1259; exit 0.
 
 ---
 
@@ -63,7 +65,7 @@ the account, issues the token, sets the secret or closes a PR itself.
 **Purpose**: the one place each account is named (data-model.md "Account settings"), and the test harness speaking
 it. Until this lands, no story's test can express "the right account".
 
-- [ ] T003 Write the version-2 policy guard cases in `scripts/__tests__/dependency-automerge-policy.guard.test.mjs`.
+- [x] T003 Write the version-2 policy guard cases in `scripts/__tests__/dependency-automerge-policy.guard.test.mjs`.
   The live policy has `version: 2`, an `accounts` object with `dependencyBot`, `automerge`, `ciDigest` (data-model.md
   `Account settings.accounts.*`: login pattern) and `dashboardItem` (data-model.md `Account settings.dashboardItem`:
   positive integer). A copy with `author` instead of `accounts` is invalid. A copy missing any `accounts.*` key is
@@ -71,7 +73,7 @@ it. Until this lands, no story's test can express "the right account".
   `author` assertions (line 35 broken copy, line 71–73 test) to the `accounts.*` premise and delete none (FR-024).
   - **Scenarios covered**: FR-021 (named in one place), FR-024
   - **Verify RED**: `node --test scripts/__tests__/dependency-automerge-policy.guard.test.mjs` → expected: ≥3 failing — `missing accounts` / `must be 2` / `unexpected property author`
-- [ ] T004 Implement policy version 2. Copy `specs/118-dependency-bot-identity/contracts/dependency-automerge-policy.schema.json`
+- [x] T004 Implement policy version 2. Copy `specs/118-dependency-bot-identity/contracts/dependency-automerge-policy.schema.json`
   to `scripts/schemas/dependency-automerge-policy.schema.json`. Rewrite `.forgejo/dependency-automerge-policy.json`
   with `"version": 2` (data-model.md `Account settings.version`),
   `"accounts": { "dependencyBot": "mcm-renovate", "automerge": "mcm-automerge", "ciDigest": "jumbleknot" }`
@@ -79,7 +81,7 @@ it. Until this lands, no story's test can express "the right account".
   `Account settings.accounts.ciDigest`) and `"dashboardItem": 29` (data-model.md `Account settings.dashboardItem`),
   and remove `author` (prerequisite: T003 verified RED).
   - **Verify GREEN**: `node --test scripts/__tests__/dependency-automerge-policy.guard.test.mjs` → expected: 0 failures, 0 skipped
-- [ ] T005 Refactor the controller test harness in `scripts/__tests__/dependency-automerge.test.mjs` (Test refactor,
+- [x] T005 Refactor the controller test harness in `scripts/__tests__/dependency-automerge.test.mjs` (Test refactor,
   FR-024). The `policy` fixture uses `accounts` (`BOT`, `AUTOMERGER`, `DIGESTER` constants) instead of `author`. The
   `forge()` fake's comments become `{ body, user: { login }, html_url, created_at }`, defaulting to `AUTOMERGER`.
   The `records()` helper reads with that author. Add `prCommits` (default: every commit by `BOT`), `addPrLabel` and
@@ -87,14 +89,14 @@ it. Until this lands, no story's test can express "the right account".
   still means "not the bot".
   - **Scenarios covered**: harness only (no new behaviour)
   - **Verify RED**: `node --test scripts/__tests__/dependency-automerge.test.mjs` → expected: failures where `preCheck` still reads `policy.author` — `reason 'author'` on bot-authored fixtures
-- [ ] T006 Read `accounts` and `dashboardItem` everywhere the old values were used: `scripts/lib/automerge-policy.mjs`
+- [x] T006 Read `accounts` and `dashboardItem` everywhere the old values were used: `scripts/lib/automerge-policy.mjs`
   `preCheck` compares `pr.user.login` with `policy.accounts.dependencyBot` (data-model.md `Account settings.accounts.dependencyBot`).
   `scripts/dependency-batch.mjs` `DASHBOARD_ITEM` and `scripts/renovate-health.mjs` `DASHBOARD` come from
   `readPolicyFile().dashboardItem` (data-model.md `Account settings.dashboardItem`). Update the header comment of
   `scripts/dependency-automerge.mjs` ("a PR not opened by policy.author" → `accounts.dependencyBot`)
   (prerequisite: T005 verified RED).
   - **Verify GREEN**: `node --test scripts/__tests__/dependency-automerge.test.mjs scripts/__tests__/dependency-batch.test.mjs scripts/__tests__/renovate-health.test.mjs` → expected: 0 failures, 0 skipped
-- [ ] T007 Add to the policy guard (`scripts/__tests__/dependency-automerge-policy.guard.test.mjs`) a source assertion
+- [x] T007 Add to the policy guard (`scripts/__tests__/dependency-automerge-policy.guard.test.mjs`) a source assertion
   that no literal dashboard number remains: `scripts/dependency-batch.mjs` and `scripts/renovate-health.mjs` contain
   no `= 29`. Prove it with a mutation RED: reintroduce `export const DASHBOARD_ITEM = 29;`, observe the failure, then
   revert.

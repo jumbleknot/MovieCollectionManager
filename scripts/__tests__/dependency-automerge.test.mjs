@@ -1,6 +1,8 @@
 // Feature 117 (T043, T052): the automerge controller, one case per contract rule
 // (contracts/dependency-automerge-controller.md, contracts/automerge-ledger.md, data-model "Eligibility verdict",
 // "Ledger"). The forge, the verdicts and the merge are injected: no network.
+// Feature 118: the policy names three accounts (`accounts`), and the fake forge carries who posted each comment and
+// who made each PR commit, so every identity rule can be expressed (specs/118-dependency-bot-identity).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -11,12 +13,16 @@ import * as pol from '../lib/automerge-policy.mjs';
 const sha = (c) => c.repeat(40);
 const MAIN = sha('d');
 const LEDGER = 900;
-const AUTHOR = 'renovate-login';
+const BOT = 'renovate-login';
+const AUTOMERGER = 'automerge-login';
+const DIGESTER = 'digest-login';
+const OWNER = 'jumbleknot';
 
 const POLICY = {
-  version: 1,
-  author: AUTHOR,
+  version: 2,
+  accounts: { dependencyBot: BOT, automerge: AUTOMERGER, ciDigest: DIGESTER },
   ledgerItem: LEDGER,
+  dashboardItem: 29,
   eligible: [
     { id: 'security', branchPattern: 'renovate/*-vulnerability', updateTypes: ['patch', 'minor'] },
     { id: 'ci-tooling', branch: 'renovate/ci-tooling', updateTypes: ['patch', 'minor'] },
@@ -36,19 +42,29 @@ const table = (rows, typed = true) =>
     : `| Package | Change | Age |\n|---|---|---|\n${rows.map(([p, , f, to]) => `| [${p}](https://x) | [\`${f}\` → \`${to}\`](https://d) | x |`).join('\n')}${MARK}`;
 const LFM_BODY = `This Pull Request updates lock files to use the latest dependency versions.${MARK}`;
 
-function pr(number, branch, head, { rows = [['lodash', 'patch', '4.17.20', '4.17.21']], body, author = AUTHOR, files = ['pnpm-lock.yaml'], draft = false, mergeable = true } = {}) {
-  return { number, state: 'open', merged: false, draft, mergeable, user: { login: author }, head: { ref: branch, sha: head }, body: body ?? table(rows), files };
+function pr(number, branch, head, { rows = [['lodash', 'patch', '4.17.20', '4.17.21']], body, author = BOT, files = ['pnpm-lock.yaml'], draft = false, mergeable = true, commits, labels = [] } = {}) {
+  return { number, state: 'open', merged: false, draft, mergeable, user: { login: author }, head: { ref: branch, sha: head }, body: body ?? table(rows), files, commits, labels: labels.map((name) => ({ name })) };
 }
+
+/** A forge comment. A bare string is a comment by the automerge account (the ledger's only valid author). */
+let commentSeq = 0;
+const comment = (c, login = AUTOMERGER) => {
+  if (typeof c !== 'string') return c;
+  commentSeq += 1;
+  return { body: c, user: { login }, html_url: `https://forge/issues/${LEDGER}#issuecomment-${commentSeq}`, created_at: new Date(commentSeq * 1000).toISOString() };
+};
+/** One PR commit, as io.prCommits returns it: author and committer logins (null when the forge maps no user). */
+const commit = (author = BOT, committer = author) => ({ sha: sha(String(commentSeq % 10)), author, committer });
 
 /** A fake forge for one or more passes. `checks` maps a sha to a verdict (or a list of successive verdicts). */
 function forge({ prs = [], checks = {}, labels = [], state = 'open', comments = [], mainHead = MAIN, policy = POLICY, dashboard = '' } = {}) {
   const f = {
     prs: prs.map((p) => ({ ...p })),
     issue: { state, labels: [...labels] },
-    comments: [...comments],
+    comments: comments.map((c) => comment(c)),
     mainHead,
     dashboard,
-    calls: { merge: [], post: [], addLabel: [], removeLabel: [], dispatch: [], writes: [], edits: [] },
+    calls: { merge: [], post: [], addLabel: [], removeLabel: [], dispatch: [], writes: [], edits: [], prLabel: [] },
   };
   const q = Object.fromEntries(Object.entries(checks).map(([k, v]) => [k, Array.isArray(v) ? [...v] : [v]]));
   if (!q[MAIN]) q[MAIN] = [{ code: 0, settled: true, deploy: { state: 'passed', runId: 1 }, cd: 'dispatch' }];
@@ -58,13 +74,24 @@ function forge({ prs = [], checks = {}, labels = [], state = 'open', comments = 
     log: () => {},
     readPolicy: async () => policy,
     getIssue: async (n) => (n === LEDGER ? { number: n, state: f.issue.state, labels: f.issue.labels.map((name) => ({ name })) } : null),
-    listComments: async () => f.comments.map((body) => ({ body })),
-    postComment: async (_n, body) => { f.calls.post.push(body); f.comments.push(body); },
+    listComments: async () => f.comments.map((c) => ({ ...c })),
+    postComment: async (_n, body) => { f.calls.post.push(body); f.comments.push(comment(body)); },
     addLabel: async (_n, name) => { f.calls.addLabel.push(name); f.issue.labels.push(name); },
     removeLabel: async (_n, name) => { f.calls.removeLabel.push(name); f.issue.labels = f.issue.labels.filter((l) => l !== name); },
     mainHead: async () => f.mainHead,
     openPrs: async () => f.prs.filter((p) => p.state === 'open'),
     prFiles: async (n) => f.prs.find((p) => p.number === n)?.files ?? [],
+    prCommits: async (n) => f.prs.find((p) => p.number === n)?.commits ?? [commit(BOT)],
+    addPrLabel: async (n, name) => {
+      f.calls.prLabel.push(['add', n, name]);
+      const p = f.prs.find((x) => x.number === n);
+      p.labels = [...(p.labels ?? []), { name }];
+    },
+    removePrLabel: async (n, name) => {
+      f.calls.prLabel.push(['remove', n, name]);
+      const p = f.prs.find((x) => x.number === n);
+      p.labels = (p.labels ?? []).filter((l) => l.name !== name);
+    },
     getPr: async (n) => f.prs.find((p) => p.number === n) ?? null,
     checkSha: async ({ sha: s }) => {
       const list = q[s];
@@ -91,7 +118,10 @@ function forge({ prs = [], checks = {}, labels = [], state = 'open', comments = 
 const GREEN = { code: 0, settled: true, deploy: null, cd: null };
 const PENDING = { code: 3, settled: false, deploy: null, cd: null };
 const RED = { code: 1, settled: true, deploy: null, cd: null };
-const records = (f) => ledger.readRecords(f.comments.map((body) => ({ body })));
+const records = (f) => {
+  const read = ledger.readRecords(f.comments, { author: AUTOMERGER });
+  return Array.isArray(read) ? read : read.records;
+};
 
 // ── the ledger library ───────────────────────────────────────────────────────────────────────────
 

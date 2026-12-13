@@ -48,13 +48,12 @@ import { parseWindow, inWindow } from './lib/renovate-window.mjs';
 import { parseCheckboxes } from './lib/renovate-dashboard.mjs';
 import * as ledger from './lib/automerge-ledger.mjs';
 import { sharedFailures } from './lib/automerge-recovery.mjs';
+import { readPolicyFile } from './lib/automerge-policy.mjs';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const RENOVATE_WORKFLOW = 'renovate.yml';
 export const WINDOW_RUN_MAX_AGE_DAYS = 8;
 const ITEM = 311; // the digest's home — close it to stop the digest
-const DASHBOARD = 29; // Renovate's Dependency Dashboard — READ ONLY here
-const AUTOMERGE_POLICY = '.forgejo/dependency-automerge-policy.json'; // names the automerge ledger item
 const MOBILE_SCAN_RUNS = 8; // main app-ci runs scanned for mobile model-decision results
 const STABILITY_CONTEXT = 'renovate/stability-days';
 const BRANCH_PREFIX = 'renovate/';
@@ -629,7 +628,10 @@ async function main(command = 'post') {
   }
 
   const config = JSON.parse(readFileSync(resolve(REPO_ROOT, 'renovate.json'), 'utf8'));
-  const dashboard = await call('GET', `/repos/${owner}/${repo}/issues/${DASHBOARD}`);
+  // The automerge policy names the Dependency Dashboard (READ ONLY here), the ledger item and the accounts
+  // (feature 118). Unreadable → the job fails: no digest can be written without the dashboard.
+  const policy = readPolicyFile(REPO_ROOT);
+  const dashboard = await call('GET', `/repos/${owner}/${repo}/issues/${policy.dashboardItem}`);
   const problems = parseRepositoryProblems(dashboard.body);
 
   const openPrs = (await call('GET', `/repos/${owner}/${repo}/pulls?state=open&limit=50`)).filter(isRenovatePr);
@@ -737,7 +739,7 @@ async function main(command = 'post') {
 
   let automerge;
   try {
-    const ledgerItem = JSON.parse(readFileSync(resolve(REPO_ROOT, AUTOMERGE_POLICY), 'utf8')).ledgerItem;
+    const { ledgerItem } = policy;
     const issue = await call('GET', `/repos/${owner}/${repo}/issues/${ledgerItem}`);
     const since = new Date(Date.now() - 7 * 864e5).toISOString();
     const comments = [];

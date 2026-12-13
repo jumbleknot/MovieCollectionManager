@@ -34,11 +34,12 @@ import { forgeWriteToken, parseOrigin, readOrigin } from './lib/forge-credential
 import { cmdMerge, forgeClient } from './forge-pr.mjs';
 import { CiStatusError, exitCodeForVerdict, loadVerdict, outstandingContexts } from './ci-status.mjs';
 import { SKIP_CI_RE, STATUS_CONTEXT as CD_STATUS_CONTEXT, outcomeOfDescription } from './cd-dispatch-gate.mjs';
+import { readPolicyFile } from './lib/automerge-policy.mjs';
 
 export const EXIT_CODES = Object.freeze({ achieved: 0, failed: 1, usage: 2, auth: 3, 'timed-out': 4 });
 
-/** The Dependency Dashboard item. */
-export const DASHBOARD_ITEM = 29;
+/** The Dependency Dashboard item: the automerge policy's `dashboardItem` (feature 118, FR-026), never a literal here. */
+export const DASHBOARD_ITEM = readPolicyFile().dashboardItem;
 const POLL_SECONDS = 30;
 const DEFAULT_TIMEOUT_SECONDS = 3600;
 

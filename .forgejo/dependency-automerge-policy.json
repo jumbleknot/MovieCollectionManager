@@ -1,7 +1,8 @@
 {
-  "version": 1,
-  "author": "jumbleknot",
+  "version": 2,
+  "accounts": { "dependencyBot": "mcm-renovate", "automerge": "mcm-automerge", "ciDigest": "jumbleknot" },
   "ledgerItem": 1253,
+  "dashboardItem": 29,
   "eligible": [
     { "id": "security", "branchPattern": "renovate/*-vulnerability", "updateTypes": ["patch", "minor"] },
     { "id": "ci-tooling", "branch": "renovate/ci-tooling", "updateTypes": ["patch", "minor"] },

@@ -160,8 +160,10 @@ const no = (reason, detail) => ({ eligible: false, reason, detail });
 /** The checks that need no file list (draft, author, branch). Returns the rejection, or null to go on. */
 export function preCheck(pr, policy) {
   if (pr.draft) return no('draft', 'the PR is a draft');
+  // Feature 118 (FR-002, FR-004): the author is the one identity check; marker, branch and table never stand in for it.
   const login = pr.user?.login ?? '';
-  if (login !== policy.author) return no('author', `opened by ${login || 'unknown'}, not ${policy.author}`);
+  const bot = policy.accounts?.dependencyBot;
+  if (!bot || login !== bot) return no('author', `opened by ${login || 'unknown'}, not the dependency bot ${bot ?? '(unset)'}`);
   if (!RENOVATE_MARKER.test(pr.body ?? '')) return no('author', 'the body has no Renovate marker');
   const branch = pr.head?.ref ?? '';
   if (!entryFor(branch, policy)) return no('branch', `${branch} is not in the policy`);

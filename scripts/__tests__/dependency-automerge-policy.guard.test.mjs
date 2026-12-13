@@ -1,6 +1,8 @@
 // Feature 117 (T042): the written automerge policy (research R10, data-model "Auto-merge policy",
 // contracts/dependency-automerge-policy.schema.json). The policy decides what merges without a person, so the guard
 // holds its shape, its order, and above all that it can never merge a change to the code that judges it (FR-032).
+// Feature 118 (T003, T007, T032): version 2 names each account once (`accounts`) and the dashboard item
+// (`dashboardItem`); the bot is never the repository owner and never doubles as another account.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
@@ -10,7 +12,7 @@ import Ajv from 'ajv/dist/2020.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const POLICY_PATH = '.forgejo/dependency-automerge-policy.json';
-const CONTRACT_SCHEMA = 'specs/117-dependency-update-reliability/contracts/dependency-automerge-policy.schema.json';
+const CONTRACT_SCHEMA = 'specs/118-dependency-bot-identity/contracts/dependency-automerge-policy.schema.json';
 const RUNTIME_SCHEMA = 'scripts/schemas/dependency-automerge-policy.schema.json';
 const read = (p) => readFileSync(resolve(ROOT, p), 'utf8');
 
@@ -28,11 +30,18 @@ test('the controller\'s built-in validator agrees with ajv, on the policy and on
   const schema = JSON.parse(read(RUNTIME_SCHEMA));
   const broken = [
     { ...policy, majors: 'allow' },
-    { ...policy, version: 2 },
+    { ...policy, version: 1 },
     { ...policy, ledgerItem: 0 },
     { ...policy, ledgerItem: '1253' },
     { ...policy, extra: true },
-    { ...policy, author: '' },
+    // Feature 118: `author` gave way to `accounts`; a version-1 shape is refused, and so is any missing account.
+    { ...Object.fromEntries(Object.entries(policy).filter(([k]) => k !== 'accounts')), author: 'jumbleknot' },
+    { ...policy, author: 'jumbleknot' },
+    ...['dependencyBot', 'automerge', 'ciDigest'].map((k) => ({ ...policy, accounts: Object.fromEntries(Object.entries(policy.accounts ?? {}).filter(([a]) => a !== k)) })),
+    { ...policy, accounts: { ...policy.accounts, dependencyBot: '-bad login' } },
+    { ...policy, accounts: { ...policy.accounts, extra: 'x' } },
+    { ...policy, dashboardItem: 0 },
+    Object.fromEntries(Object.entries(policy).filter(([k]) => k !== 'dashboardItem')),
     { ...policy, eligible: [] },
     { ...policy, eligible: [{ id: 'x', updateTypes: ['patch'] }] },
     { ...policy, eligible: [{ id: 'x', branch: 'renovate/a', branchPattern: 'renovate/*', updateTypes: ['patch'] }] },
@@ -68,9 +77,13 @@ test('neverPackages names the images whose minor migrates a prod database: Langf
   for (const name of ['langfuse/langfuse', 'langfuse/langfuse-worker', 'quay.io/keycloak/keycloak', 'unleashorg/unleash-server']) assert.ok(policy.neverPackages.includes(name), `${name} missing from neverPackages`);
 });
 
-test('ledgerItem is a positive integer; author is a login', () => {
+test('version 2: ledgerItem and dashboardItem are positive integers; every account is a login', () => {
+  assert.equal(policy.version, 2, 'policy version must be 2');
   assert.ok(Number.isInteger(policy.ledgerItem) && policy.ledgerItem > 0);
-  assert.match(policy.author, /^[A-Za-z0-9][A-Za-z0-9_.-]*$/);
+  assert.ok(Number.isInteger(policy.dashboardItem) && policy.dashboardItem > 0, 'dashboardItem must be a positive integer');
+  assert.equal('author' in policy, false, 'unexpected property author: accounts replaced it (feature 118)');
+  assert.ok(policy.accounts, 'missing accounts');
+  for (const k of ['dependencyBot', 'automerge', 'ciDigest']) assert.match(policy.accounts[k] ?? '', /^[A-Za-z0-9][A-Za-z0-9_.-]*$/, `accounts.${k} is a login`);
 });
 
 /** Every repository file the controller loads, following relative imports from scripts/dependency-automerge.mjs. */
@@ -108,4 +121,10 @@ test('a never-automerge path wins over an allowed path, and the glob matcher rea
   assert.ok(lib.globMatch('.forgejo/workflows/*.yml', '.forgejo/workflows/app-ci.yml'));
   assert.ok(policy.allowedPaths.some((g) => lib.globMatch(g, '.forgejo/workflows/dependency-automerge.yml')), 'the workflow dir is allowed for action bumps');
   assert.ok(policy.neverAutomerge.some((g) => lib.globMatch(g, '.forgejo/workflows/dependency-automerge.yml')), '... but the controller workflow never is');
+});
+
+test('no literal dashboard item remains: the scripts read dashboardItem from the policy (feature 118, FR-026)', () => {
+  for (const file of ['scripts/dependency-batch.mjs', 'scripts/renovate-health.mjs']) {
+    assert.doesNotMatch(read(file), /=\s*29\b/, `literal dashboard item in ${file}: read policy.dashboardItem instead`);
+  }
 });

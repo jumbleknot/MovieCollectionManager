@@ -15,7 +15,7 @@
 //      head, through dependency-batch.mjs mergeWhenGreen (forge-pr.mjs's merge checks); lock file maintenance only
 //      when no other eligible PR is green or pending
 //
-// Never: merge a red, pending or missing check; a major or 0.x minor; a PR not opened by policy.author; a PR touching
+// Never: merge a red, pending or missing check; a major or 0.x minor; a PR not opened by policy.accounts.dependencyBot; a PR touching
 // a neverAutomerge path or a path outside allowedPaths; two PRs in one pass. Never edit renovate.json, an allowlist,
 // an exemption or the policy, and never close a PR (FR-039). Every act is keyed in the ledger, so an interrupted pass
 // re-run does not act twice. `--dry-run` reads everything and writes nothing.
@@ -68,7 +68,7 @@ function policyProblems(policy, schema) {
 }
 
 /**
- * Judge every open Renovate PR (a renovate/ branch opened by policy.author with Renovate's marker). Files are fetched
+ * Judge every open Renovate PR (a renovate/ branch opened by policy.accounts.dependencyBot with Renovate's marker). Files are fetched
  * only for a PR that passes the cheap checks. Returns every Renovate PR with its check (recovery needs them all) and
  * the eligible ones in policy order.
  */
