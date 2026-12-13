@@ -3,10 +3,10 @@ type: Runbook
 title: CI self-serve diagnostics
 description: How scripts/ci-status.mjs answers "is this commit mergeable" and "why did it fail" from a curated in-repo digest because the forge exposes no log, artifact or per-run-jobs endpoint and refuses actions/upload-artifact v4 or later — the four entry points and exit codes 0-4 including the item 823 exit 4 for a mergeable commit whose dispatched deploy failed, the derived check states and the skip-cause annotation model, exit 3 as runner starvation rather than failure, the advisory-versus-required divergence and the pipe-throws-the-exit-code trap, the dispatched-deploy resolver that reads runs because the deploy posts no commit status, the required app-ci / app-image-scan job that scans the six app images on the PR through the deploy gate's own scanner (spec 084 US3) with its exit 10 scanner-error versus exit 11 blocking-finding split, the one pinned Trivy installer all three scanning workflows share, and the labelled container holds that stop another run's prune deleting the scan tags, the event-versus-trigger_event split (including which run posted a check) and the measured quirks of GET /actions/runs including a queued run's epoch started, the bundle-named-after-the-job rule, the live-fetched required-check set, the read/write token split and the degraded fallback when the write token is empty, the container-registry credential trap where docker manifest inspect answers no such manifest when the CLI is unauthenticated, the AGit detached-head rule, the merge-verification traps, the item 879 branch reaper that deletes a merged branch heading no open PR on every push to main, on a daily 02:30 UTC cron and on dispatch, and the spec 084 US5 registry-retention posture — what the registry keeps, why children are kept by reference rather than by age, the two keys that gate a delete, and the generic packages that prune themselves at publish time.
 resource: docs/runbooks/ci-diagnostics.md
-resource-sha256: 83a7e2a2ea9c45d5aa324fe1ab4f0f1715a7da8b88891de569d3dcd8fb138ab8
+resource-sha256: db41593359bd6ce7cb3cc647d025d7102386f8acef22f5182bdaf8bec6dac4cd
 tags: [ci, forgejo, diagnostics, deploy, tooling, runbook]
 generated: { by: "openwiki/0.7.1", at: "2026-11-07T19:55:04.696Z" }
-timestamp: 2026-12-13T16:12:28.688Z
+timestamp: 2026-12-13T18:51:36.107Z
 ---
 
 # CI self-serve diagnostics
@@ -800,6 +800,10 @@ covers is the other end of `app-image-scan`: what the registry is allowed to **f
   diagnostics would be a real privilege expansion — and not the run-provisioned `GITHUB_TOKEN` either,
   which cannot write issues or packages. Missing scopes fail loudly naming the scope: a bare 401/403
   is indistinguishable from an expired credential and cost this design a full revision cycle.
+  Since feature 118 the dependency automerge controller counts a digest toward a retry only when the account
+  named `accounts.ciDigest` (the holder of `CI_DIGEST_TOKEN`, the owner today) posted it; any other login's
+  digest, and the degraded per-run-token one, is ignored, so the PR is just not retried, and the weekly health
+  digest lists it as ignored.
   The converse trap: `CI_DIGEST_TOKEN` **cannot post a commit status** (403; feature 117's advisory check,
   run 9280). Status writers pass `GITHUB_TOKEN: ${{ github.token }}`, which is Forgejo's own per-run token
   under a GitHub-compatible name, not a github.com credential.

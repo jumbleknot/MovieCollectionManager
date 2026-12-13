@@ -66,7 +66,7 @@ Each decision states what was measured and what was only read.
   digest quoted by the owner would still count. To matter, such a copy would have to name the PR's current
   head commit **and** match a measured failure signature, and the worst it can do is one retry. Giving
   digests a dedicated account would change another bot's access, which the spec excludes. It becomes a
-  backlog follow-up item (filed by task T038).
+  backlog follow-up item: filed by task T038 as item #1260.
 
 ## R5. Detecting non-bot work on a bot PR
 

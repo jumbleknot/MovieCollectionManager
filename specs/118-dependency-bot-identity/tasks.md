@@ -332,19 +332,26 @@ code change. A fixture with `dependencyBot === automerge` is refused before any 
 
 ## Phase 7: Polish and cross-cutting
 
-- [ ] T035 Run the touched suites together:
+- [x] T035 Run the touched suites together:
   `node --test scripts/__tests__/dependency-automerge.test.mjs scripts/__tests__/dependency-automerge-policy.guard.test.mjs scripts/__tests__/dependency-automerge-workflow.guard.test.mjs scripts/__tests__/failure-cause.test.mjs scripts/__tests__/renovate-health.test.mjs scripts/__tests__/renovate-verdict.test.mjs scripts/__tests__/renovate-dashboard.test.mjs scripts/__tests__/renovate-workflow.guard.test.mjs scripts/__tests__/dependency-batch.test.mjs scripts/__tests__/backlog.test.mjs`
   - **Done when**: 0 failures and 0 skipped, with the totals recorded here
-- [ ] T036 Controller dry run against the live forge, from the dev container:
+  - **Recorded 2026-12-13**: tests 469, pass 469, fail 0, cancelled 0, skipped 0, todo 0.
+- [x] T036 Controller dry run against the live forge, from the dev container:
   `node scripts/dependency-automerge.mjs pass --dry-run` (read token only).
   - **Done when**: exit 0, the policy is valid, and the ledger read reports `ignored 0` (#1253 has no comments). Record the output's summary lines here
-- [ ] T037 Weekly report dry run: `node scripts/renovate-health.mjs --dry-run`.
+  - **Recorded 2026-12-13**: exit 0 (the policy validated: an invalid one stops at step 1 with exit 1).
+    `ledger #1253: 0 record(s); ignored 0 not posted by mcm-automerge` · `nothing to merge this pass`.
+- [x] T037 Weekly report dry run: `node scripts/renovate-health.mjs --dry-run`.
   - **Done when**: the digest text contains both `Ignored for who posted them this week:` and `Bot pull requests carrying non-bot work:` lines. Record them here
-- [ ] T038 [P] File the backlog follow-up from research R4 with `node scripts/backlog.mjs` (see the forgejo-issues
+  - **Recorded 2026-12-13**: exit 0 (run with the local issue token). `Ignored for who posted them this week: none` ·
+    `Bot pull requests carrying non-bot work: none`. (Unrelated, existing: the mobile-results read answered 401
+    with the issue token, so that section said `unknown`.)
+- [x] T038 [P] File the backlog follow-up from research R4 with `node scripts/backlog.mjs` (see the forgejo-issues
   skill). The CI digest account is the owner's (`CI_DIGEST_TOKEN`), so a digest quoted by the owner still counts. The
   item proposes a dedicated digest account, and is out of scope here.
   - **Done when**: the item number is recorded here and in `research.md` R4
-- [ ] T039 [P] `docs/runbooks/renovate.md`. §2 "Which credential does what" (line ~231) gets the three accounts and
+  - **Recorded 2026-12-13**: item #1260 (type/tech-debt, priority/p3).
+- [x] T039 [P] `docs/runbooks/renovate.md`. §2 "Which credential does what" (line ~231) gets the three accounts and
   which token is whose. §9's preflight row (line ~1380) gets the identity probe. §11's identity and policy rows (line
   ~1498) get `accounts` and `dashboardItem`. A new §11 subsection, "Accounts, the non-bot-work label and rotating
   the bot's credential", covers the three jobs, what the label means and how to clear it (the commits leave, or a
@@ -353,26 +360,39 @@ code change. A fixture with `dependencyBot === automerge` is refused before any 
   → revoke the old token). §11's controls table (line ~1543) gets the label. §12 triage gets "read the ignored
   records line".
   - **Done when**: every hit for this file in T001 is resolved, and FR-025's four topics (the three accounts, their jobs, the label, rotation) each have a heading or table row
-- [ ] T040 [P] `docs/runbooks/Server-Setup-Runbook.md`. §6.5 token inventory gets rows for `mcm-renovate`'s token
+- [x] T040 [P] `docs/runbooks/Server-Setup-Runbook.md`. §6.5 token inventory gets rows for `mcm-renovate`'s token
   (`RENOVATE_TOKEN`, four scopes, held by `mcm-renovate`, CI secret only, never in the dev container),
   `DEP_AUTOMERGE_TOKEN` (`mcm-automerge`) and `CI_DIGEST_TOKEN`. Lines ~1595 and ~1927 say the token belongs to the
   restricted `mcm-renovate` account rather than a `renovate` PAT.
   - **Done when**: FR-007's "listed in the record of long-lived credentials" holds, and T001's hits for this file are resolved
-- [ ] T041 [P] `docs/runbooks/ci-diagnostics.md` §"Write side: `CI_DIGEST_TOKEN`" (line ~785): one paragraph saying
+- [x] T041 [P] `docs/runbooks/ci-diagnostics.md` §"Write side: `CI_DIGEST_TOKEN`" (line ~785): one paragraph saying
   that the automerge controller counts a digest toward a retry only when it is posted by `accounts.ciDigest`. The
   degraded per-run-token digest is ignored, and the effect is no retry. Name the weekly report's ignored-records line.
   - **Done when**: the paragraph exists and links `docs/runbooks/renovate.md` §11
-- [ ] T042 Refresh the wiki pages whose resources changed, in this PR (V17). Run `node scripts/wiki-refresh.mjs --stale`,
+- [x] T042 Refresh the wiki pages whose resources changed, in this PR (V17). Run `node scripts/wiki-refresh.mjs --stale`,
   then per page `--diff`, edit only what it invalidates, then `--record`, for `openwiki/runbooks/renovate.md`,
   `openwiki/runbooks/server-setup.md` and `openwiki/runbooks/ci-diagnostics.md` (wiki-refresh skill). Run it from a
   worktree with a real `CI=true pnpm install --frozen-lockfile`, because the script needs `yaml`.
   - **Done when**: `node scripts/wiki-refresh.mjs --stale` lists none of the three, and `pnpm nx okf-lint infrastructure-as-code --output-style=static` passes
-- [ ] T043 **Close-out re-search**: re-run T001's command for the OLD identifiers (`"author"` in the policy context,
+  - **Recorded 2026-12-13**: `renovate.md` and `ci-diagnostics.md` edited where the diff invalidated them (the
+    preflight identity, the three accounts, eligibility by author, trust by author, the non-bot-work label, the two
+    weekly lines; whose digest counts); `server-setup.md` fingerprint-only (it names no Renovate token and carries
+    no inventory rows). `--stale` lists nothing (exit 0); okf-lint: 78 concepts conformant, exit 0.
+- [x] T043 **Close-out re-search**: re-run T001's command for the OLD identifiers (`"author"` in the policy context,
   `DASHBOARD_ITEM`, "`renovate` PAT", "Create a Forgejo PAT `renovate`") across `*.md`, `.forgejo/` and `scripts/`.
   Every remaining hit in a doc that states current procedure is fixed, or justified here.
   - **Done when**: the hit list and dispositions are recorded here
-- [ ] T044 Run CI's cheap set before pushing: `pnpm nx run infrastructure-as-code:preflight --output-style=static`.
+  - **Recorded 2026-12-13**: "`renovate` PAT", "Create a Forgejo PAT `renovate`", `policy.author`,
+    "policy's `author`", `"author"`: no hits. `DASHBOARD_ITEM`: 5 hits in `scripts/dependency-batch.mjs`, kept on
+    purpose: the exported name is unchanged for its callers and its value is now `readPolicyFile().dashboardItem`
+    (the guard from T007 forbids a literal). `item #29` hits stay (research R8).
+- [x] T044 Run CI's cheap set before pushing: `pnpm nx run infrastructure-as-code:preflight --output-style=static`.
   - **Done when**: exit 0, with the test totals recorded here
+  - **Recorded 2026-12-13**: exit 1. tests 3136, pass 3135, fail 1, cancelled 0, skipped 0. The one failure is
+    `check-pnpm-version.test.mjs` "GREEN on the real tree: the installed pnpm is the root pin" (`pnpm on PATH is
+    12.25.1, but packageManager pins 12.28.0`). It fails identically on the untouched main checkout in this dev
+    container, so it is the container's toolchain, not this change; pnpm was not reinstalled because other
+    sessions share the container. CI's `guardrails` runs the same set on its own pinned pnpm.
 - [ ] T045 **Record the test count** (feature 108, FR-027), after the last code commit and immediately before opening
   the PR. Run `node scripts/backlog.mjs record-tests --spec specs/118-dependency-bot-identity --point close-out` and
   record the count, the delta since the merge base and the exit code in this task. When the issue is not an open
