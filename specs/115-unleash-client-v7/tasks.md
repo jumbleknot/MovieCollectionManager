@@ -71,7 +71,9 @@ description: "Task list for feature 115: the agent's Unleash client on unleashcl
 
 ## After merge (operator)
 
-- [ ] T080 (FR-006, SC-003) In production Unleash, check that no flag strategy constrains `environment`. Then toggle `mcm.agent.kill-switch` on: the assistant answers "unavailable". Toggle it off: the assistant answers again.
+- [x] T080 (FR-006, SC-003) In production Unleash, check that no flag strategy constrains `environment`. Then toggle `mcm.agent.kill-switch` on: the assistant answers "unavailable". Toggle it off: the assistant answers again.
+  - **Result (2026-12-13)**: the gateway first stayed on its pre-#1245 image (`230ccbc1…`, unleashclient 6.9.1): neither cd-deploy's Komodo sync webhook (runs 9740, 9745) recreated it. A manual Execute Sync of `mcm-stacks` did, at 00:59:32Z, onto the promoted `b841ada3…` with unleashclient **7.0.1**. The client token's environment is `development` (v7 sends that where v6 sent `default`). The constraint query over `feature_strategies` and `segments` returned no row that uses `environment`. Kill switch on (`development`, HTTP 200): the assistant replied "The movie assistant is temporarily unavailable."; off (HTTP 200): it answered normally ("I found The Abyss (1989) in My Movies…"). Gateway logs since the deploy: no `ValueError`/`TypeError`, and the v7 polling job runs every 15 s successfully.
 - [x] T081 Renovate's next run closes #1242 as satisfied. Confirm it is closed.
   - **Result**: PR #1245 merged as `449f21a6`. Renovate run 9736 (live, dispatched on `449f21a6`) closed #1242 at 2026-12-12T21:57:58Z, titled `… - autoclosed`, unmerged.
-- [ ] T082 After T080, close backlog item #1244 against its acceptance criteria.
+- [x] T082 After T080, close backlog item #1244 against its acceptance criteria.
+  - **Result**: every acceptance criterion checked off on item #1244 and the item closed (2026-12-13). PR #1245 was the merged successor of Renovate's #1242.
