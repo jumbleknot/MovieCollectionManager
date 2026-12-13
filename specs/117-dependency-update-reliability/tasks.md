@@ -568,7 +568,7 @@ contracts/dependency-automerge-policy.schema.json).
 
 ### Tests for User Story 5 (REQUIRED, TDD checkpoint format) ⚠️
 
-- [ ] T042 [P] [US5] Create `scripts/__tests__/dependency-automerge-policy.guard.test.mjs`:
+- [X] T042 [P] [US5] Create `scripts/__tests__/dependency-automerge-policy.guard.test.mjs`:
   - `.forgejo/dependency-automerge-policy.json` validates against `specs/117-dependency-update-reliability/contracts/dependency-automerge-policy.schema.json`, copied to `scripts/schemas/dependency-automerge-policy.schema.json` (the runtime copy);
   - the `order` ids all exist in `eligible`, with the lock-file-maintenance id last;
   - `neverAutomerge` covers the policy file, `renovate.json`, `.forgejo/workflows/dependency-automerge.yml`, `scripts/dependency-automerge.mjs` and every `scripts/lib/` module it imports;
@@ -578,7 +578,7 @@ contracts/dependency-automerge-policy.schema.json).
   See data-model.md, Auto-merge policy: Fields and Rules.
   - **Scenarios covered**: US5-AC3, US5-AC5 (FR-029, FR-032)
   - **Verify RED**: `node --test scripts/__tests__/dependency-automerge-policy.guard.test.mjs` → expected: fails — `ENOENT .forgejo/dependency-automerge-policy.json`
-- [ ] T043 [P] [US5] Create `scripts/__tests__/dependency-automerge.test.mjs` (injected `io`), merge-path
+- [X] T043 [P] [US5] Create `scripts/__tests__/dependency-automerge.test.mjs` (injected `io`), merge-path
   cases, one per contract rule:
   - an invalid policy gives exit 1 and no act;
   - a closed ledger gives exit 0 and nothing;
@@ -598,7 +598,7 @@ contracts/dependency-automerge-policy.schema.json).
   See data-model.md, Eligibility verdict and Ledger (labels as state, records, idempotency key).
   - **Scenarios covered**: US5-AC1 to US5-AC8; edge cases "eligible PR goes green during another deploy", "person pushes a commit to an eligible PR"
   - **Verify RED**: `node --test scripts/__tests__/dependency-automerge.test.mjs` → expected: fails — `Cannot find module '../dependency-automerge.mjs'`
-- [ ] T044 [P] [US5] Create `scripts/__tests__/dependency-automerge-workflow.guard.test.mjs`. Assert that
+- [X] T044 [P] [US5] Create `scripts/__tests__/dependency-automerge-workflow.guard.test.mjs`. Assert that
   `.forgejo/workflows/dependency-automerge.yml` has:
   - only `schedule` (`*/30 * * * *`) and `workflow_dispatch` triggers, with no `push` and no `pull_request`;
   - `concurrency` with `cancel-in-progress: false`;
@@ -612,36 +612,63 @@ contracts/dependency-automerge-policy.schema.json).
 
 ### Implementation for User Story 5
 
-- [ ] T045 [US5] Operator: create the dedicated automerge forge user and the Actions secret
+- [X] T045 [US5] Operator: create the dedicated automerge forge user and the Actions secret
   `DEP_AUTOMERGE_TOKEN`, scoped `write:repository` and `write:issue` (owner approved on 2026-12-13). If
   branch protection restricts mergers, add the user to that list and leave the required contexts unchanged
   (FR-026, FR-030). Give the operator paste-safe steps ([[operator-paste-steps]]).
   - **Done when**: the operator confirms the secret exists, and `node scripts/ci-status.mjs status --branch main` shows the same required set as before.
-- [ ] T046 [US5] Create the ledger item and its labels with `MCM_FORGE_ISSUE_TOKEN`:
+  - **Recorded (2026-12-13)**: the owner created the bot user `mcm-automerge` (a non-admin Write collaborator) and the
+    Actions secret `DEP_AUTOMERGE_TOKEN` (repository and issue read/write). Branch protection: required checks untouched;
+    "whitelist restricted push" is on and the bot is NOT on it (it never pushes to main); the merge whitelist and
+    restricted approvals are off; 0 required approvals. `node scripts/ci-status.mjs status --branch main` lists the same
+    13 required contexts as before (app-ci: changes, affected, mc-service-checks, app-e2e,
+    mc-service-checks-integration, app-image-scan, coverage; guardrails: secret-scan, okf, naming, agent-gates,
+    renovate-config, sast), verdict mergeable.
+- [X] T046 [US5] Create the ledger item and its labels with `MCM_FORGE_ISSUE_TOKEN`:
   - create the labels `automerge/paused` and `automerge/stopped` (label definitions live in `scripts/backlog.mjs`: add both to the set `setup-labels` creates, then run `node scripts/backlog.mjs setup-labels --dry-run` before the live run);
   - then `node scripts/backlog.mjs create --title "Dependency automerge ledger" --label status/bot-managed --body-file <file>`. The body explains pause, resume, stopped and the kill switch, per contracts/automerge-ledger.md.
 
   Record the item number here (owner decision, research R8: an implementation task, not an operator step).
   - **Done when**: the item number is recorded here, and `node scripts/backlog.mjs show <n>` shows it open with `status/bot-managed`.
-- [ ] T047 [US5] Write `.forgejo/dependency-automerge-policy.json`, with `ledgerItem` set to T046's number
+  - **Recorded (2026-12-13)**: `setup-labels --dry-run` → `would create: automerge/paused, automerge/stopped`; the live run
+    created both. **Ledger item #1253**, "Dependency automerge ledger"; `backlog.mjs show 1253` → `item #1253  open
+    status/bot-managed`.
+- [X] T047 [US5] Write `.forgejo/dependency-automerge-policy.json`, with `ledgerItem` set to T046's number
   and `author` set to the Renovate bot login (read it from an existing Renovate PR, not from memory). Add
   `scripts/schemas/dependency-automerge-policy.schema.json`, the runtime copy of the contract schema
   (prerequisite: T042 verified RED, T046 done).
+  - **Recorded (2026-12-13)**: `author` is `jumbleknot`. Measured, not assumed: Renovate runs on a PAT under the owner's
+    account, so every Renovate PR (#1206 to #1242), its commits and the Dependency Dashboard #29 are authored by
+    `jumbleknot`. The login alone therefore cannot tell Renovate from a person on that account; eligibility also requires
+    Renovate's own body marker ("This PR has been generated by [Mend Renovate"), and the branch, path and update-table
+    checks still apply. `ledgerItem` is 1253.
   - **Fields**: data-model.md, Auto-merge policy: `Auto-merge policy.version`, `.author`, `.ledgerItem`, `.eligible`, `.order`, `.allowedPaths`, `.neverAutomerge`, `.majors`, and its Rules (invalid means no merge; changed only by a person)
   - **Verify GREEN**: `node --test scripts/__tests__/dependency-automerge-policy.guard.test.mjs` → expected: 0 failures, `skipped 0`
-- [ ] T048 [US5] Implement the merge path of `scripts/dependency-automerge.mjs` `pass` (steps 1 to 4 and 6
+- [X] T048 [US5] Implement the merge path of `scripts/dependency-automerge.mjs` `pass` (steps 1 to 4 and 6
   of contracts/dependency-automerge-controller.md), plus the ledger read and write
   (`scripts/lib/automerge-ledger.mjs`: trailer parse and format, the idempotency key, labels), reusing
   `dependency-batch.mjs`'s functions. Node built-ins only. Pass `argv-mutating-default.guard.test.mjs`
   (prerequisite: T043 verified RED, T047 green).
   - **Fields**: data-model.md, Eligibility verdict: its reasons (`author`, `branch`, `major`, `path`, `never-automerge`, `policy-invalid`, `draft`); Ledger: the Labels as state, the Records, and the Idempotency key (`merged` keyed on `(pr, head)`)
   - **Verify GREEN**: `node --test scripts/__tests__/dependency-automerge.test.mjs scripts/__tests__/argv-mutating-default.guard.test.mjs` → expected: 0 failures, `skipped 0`
-- [ ] T049 [US5] Add `.forgejo/workflows/dependency-automerge.yml` per the contract (prerequisite: T044 verified RED, T048 green).
+- [X] T049 [US5] Add `.forgejo/workflows/dependency-automerge.yml` per the contract (prerequisite: T044 verified RED, T048 green).
   - **Verify GREEN**: `node --test scripts/__tests__/dependency-automerge-workflow.guard.test.mjs` → expected: 0 failures, `skipped 0`
-- [ ] T050 [US5] Live dry run with the real token: `node scripts/dependency-automerge.mjs pass --dry-run`
+- [X] T050 [US5] Live dry run with the real token: `node scripts/dependency-automerge.mjs pass --dry-run`
   against the live forge. Record each open Renovate PR's verdict. Then add `automerge/paused` to the
   ledger, re-run, confirm it prints `paused` and acts on nothing, and remove the label.
   - **Done when**: both outputs are recorded here, and the ledger shows no record from a dry run.
+  - **Recorded (2026-12-13)**: no Renovate PR was open (the catch-up cleared them; the next window is 2026-12-18), and main
+    `9d513853f380`'s own CI was still queued. `pass --dry-run` → `main 9d513853f380 is still running CI or its deploy — no
+    merge while a deploy is in flight`, `[dry-run] listing only: a live pass would stop here`, no PR listed, exit 0.
+    With `automerge/paused` on #1253: `[dry-run] would record skipped: …`, `paused — nothing done`, exit 0; the label was
+    then removed. #1253 has 0 comments. To exercise the verdicts on real bodies, `eligibility` was run (read only) over
+    the 25 most recent closed Renovate PRs, each old branch mapped to the group that now owns it: 18 eligible, majors
+    refused (`renovate 44.264.1 → 45.25.0`, `actions/download-artifact v3 → v8`), the security pattern matched
+    (#1206 serde_json), the three lock-file-maintenance PRs eligible. **Found and fixed with a test**: the first cut
+    treated every 0.x minor as breaking, which would have held back the whole ci-tooling group on any trivy minor; the
+    rule is now R10's "cargo 0.x minor" (a 0.x minor in a PR that changes a Cargo manifest or lockfile).
+    **Contract amendment**: a deploy record may carry `outcome=not-needed` (a merge with nothing deployable gets no
+    cd-deploy run) and `run=-` (contracts/automerge-ledger.md).
 
 **Checkpoint**: the controller is ready but not yet enabled. Enabling it is T071 (after merge), once US1 to US4 are live.
 

@@ -32,8 +32,8 @@ import { isMain } from './lib/is-main.mjs';
 import { parseCheckboxes, tickCheckbox } from './lib/renovate-dashboard.mjs';
 import { forgeWriteToken, parseOrigin, readOrigin } from './lib/forge-credential.mjs';
 import { cmdMerge, forgeClient } from './forge-pr.mjs';
-import { CiStatusError, exitCodeForVerdict, loadVerdict } from './ci-status.mjs';
-import { STATUS_CONTEXT as CD_STATUS_CONTEXT, outcomeOfDescription } from './cd-dispatch-gate.mjs';
+import { CiStatusError, exitCodeForVerdict, loadVerdict, outstandingContexts } from './ci-status.mjs';
+import { SKIP_CI_RE, STATUS_CONTEXT as CD_STATUS_CONTEXT, outcomeOfDescription } from './cd-dispatch-gate.mjs';
 
 export const EXIT_CODES = Object.freeze({ achieved: 0, failed: 1, usage: 2, auth: 3, 'timed-out': 4 });
 
@@ -165,7 +165,7 @@ export function resolveTokens(cmd, env = process.env) {
   const read = automerge || env.MCM_FORGE_TOKEN || '';
   if (!read) throw new AuthError('no read credential: set MCM_FORGE_TOKEN (or, in CI, DEP_AUTOMERGE_TOKEN)');
   let issue = null;
-  if (cmd.command === 'select-waiting' && !cmd.dryRun) {
+  if (cmd.needsIssue ?? (cmd.command === 'select-waiting' && !cmd.dryRun)) {
     issue = automerge || env.MCM_FORGE_ISSUE_TOKEN || '';
     if (!issue) throw new AuthError('no dashboard credential: set MCM_FORGE_ISSUE_TOKEN (or, in CI, DEP_AUTOMERGE_TOKEN)');
   }
@@ -193,7 +193,7 @@ export async function mergeWhenGreen({ pr, timeoutSeconds = DEFAULT_TIMEOUT_SECO
     if (expectHead && p.head?.sha !== expectHead) {
       return result('failed', `nothing merged: PR #${pr} was merged at ${short(p.head?.sha)}, not ${short(expectHead)}`);
     }
-    return result('achieved', `already merged ${p.merge_commit_sha}`);
+    return { ...result('achieved', `already merged ${p.merge_commit_sha}`), mergeCommit: p.merge_commit_sha };
   }
   if (p.state !== 'open') return result('failed', `nothing merged: PR #${pr} is ${p.state}`);
   if (p.draft) return result('failed', `nothing merged: PR #${pr} is a draft`);
@@ -211,14 +211,14 @@ export async function mergeWhenGreen({ pr, timeoutSeconds = DEFAULT_TIMEOUT_SECO
   }
 
   const again = await io.getPr(pr);
-  if (again?.merged && again.head?.sha === head) return result('achieved', `already merged ${again.merge_commit_sha}`);
+  if (again?.merged && again.head?.sha === head) return { ...result('achieved', `already merged ${again.merge_commit_sha}`), mergeCommit: again.merge_commit_sha };
   if (!again || again.head?.sha !== head) {
     return result('failed', `nothing merged: head moved (${short(head)} → ${short(again?.head?.sha)}); the new commit is not chased`);
   }
   if (dryRun) return result('failed', `nothing merged: dry run (${short(head)} is green and would be merged)`);
   try {
     const { mergeCommit } = await io.merge({ pr, expectHead: head });
-    return result('achieved', `merged ${mergeCommit} (PR #${pr} at ${short(head)})`);
+    return { ...result('achieved', `merged ${mergeCommit} (PR #${pr} at ${short(head)})`), mergeCommit };
   } catch (err) {
     if (err instanceof AuthError) throw err;
     if (/not --expect-head/.test(err.message)) return result('failed', `nothing merged: head moved (${err.message})`);
@@ -322,6 +322,8 @@ export function makeRealIo(tokens, { log = console.log } = {}) {
       const gate = (verdict.gate?.all ?? verdict.all ?? []).find((c) => String(c.context ?? '').startsWith(CD_STATUS_CONTEXT));
       return {
         code: exitCodeForVerdict(verdict),
+        // Has this commit finished happening (advisory rows included: trigger-cd, the dispatched deploy)?
+        settled: outstandingContexts(verdict).settled,
         deploy: d ? { state: d.state, runId: d.runId } : null,
         cd: gate ? outcomeOfDescription(gate.description) : null,
       };
@@ -348,8 +350,17 @@ export function makeRealIo(tokens, { log = console.log } = {}) {
         ciStatus: async (sha) => (await checkSha({ sha, event: 'pull_request' })).code,
       });
     },
+    /**
+     * Main's EFFECTIVE tip: the newest first-parent commit that runs CI. cd-deploy pushes its promotion commit with
+     * [skip ci], so the literal tip usually carries no status at all, and reading it would mean "still waiting" for
+     * ever. The same rule as cd-dispatch-gate.mjs effectiveTip.
+     */
     async mainHead() {
-      return ok(await reader.request('GET', `${repoPath}/branches/main`), 'GET branches/main').commit?.id ?? null;
+      const list = ok(await reader.request('GET', `${repoPath}/commits?sha=main&limit=30&stat=false&verification=false&files=false`), 'GET commits');
+      const bySha = new Map(list.map((c) => [c.sha, c]));
+      let c = list[0];
+      while (c && SKIP_CI_RE.test(c.commit?.message ?? '')) c = bySha.get(c.parents?.[0]?.sha);
+      return c?.sha ?? list[0]?.sha ?? null;
     },
     async readBody() {
       return ok(await reader.request('GET', `${repoPath}/issues/${DASHBOARD_ITEM}`), `GET issues/${DASHBOARD_ITEM}`).body ?? '';

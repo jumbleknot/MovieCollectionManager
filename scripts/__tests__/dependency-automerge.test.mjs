@@ -189,7 +189,8 @@ test('eligibility rejects each case with its reason', () => {
   assert.equal(v(pr(1, 'renovate/nx-major', sha('a'))).reason, 'branch');
   assert.equal(v(pr(1, 'renovate/ci-tooling', sha('a'), { rows: [['nx', 'major', '21.0.0', '22.0.0']] })).reason, 'major');
   assert.equal(v(pr(1, 'renovate/ci-tooling', sha('a'), { rows: [['nx', 'patch', '21.0.0', '22.0.0']], body: table([['nx', '', '21.0.0', '22.0.0']], false) })).reason, 'major', 'untyped table: inferred');
-  assert.equal(v(pr(1, 'renovate/patch-and-minor', sha('a'), { rows: [['serde_thing', 'minor', '0.3.1', '0.4.0']] })).reason, 'major', 'a 0.x minor is the breaking class');
+  assert.equal(v(pr(1, 'renovate/patch-and-minor', sha('a'), { rows: [['serde_thing', 'minor', '0.3.1', '0.4.0']], files: ['Cargo.lock'] })).reason, 'major', 'a cargo 0.x minor is the breaking class');
+  assert.equal(v(pr(1, 'renovate/ci-tooling', sha('a'), { rows: [['aquasecurity/trivy', 'minor', 'v0.76.2', 'v0.77.0']], files: ['scripts/ci-install-trivy.sh'] })).eligible, true, 'a 0.x minor outside cargo is a minor');
   assert.equal(v(pr(1, 'renovate/ci-tooling', sha('a'), { files: ['pnpm-lock.yaml', 'backend/src/main.rs'] })).reason, 'path');
   assert.equal(v(pr(1, 'renovate/ci-tooling', sha('a'), { files: ['pnpm-lock.yaml', '.forgejo/dependency-automerge-policy.json'] })).reason, 'never-automerge');
   assert.equal(v(pr(1, 'renovate/ci-tooling', sha('a'), { draft: true })).reason, 'draft');
@@ -287,4 +288,14 @@ test('CLI: pass and pass --dry-run are the only forms; a typo is refused', () =>
   assert.equal(am.resolveCommand(['--help']).command, 'help');
   assert.equal(am.resolveCommand([]).command, 'help');
   for (const bad of [['pass', '--dryrun'], ['pass', 'x'], ['merge']]) assert.throws(() => am.resolveCommand(bad));
+});
+
+test('a dry run that would stop at a deploy in flight still lists each PR\'s verdict, and acts on nothing', async () => {
+  const f = forge({ prs: [pr(7, 'renovate/ci-tooling', sha('a'))], checks: { [sha('a')]: GREEN, [MAIN]: PENDING } });
+  const lines = [];
+  f.io.log = (l) => lines.push(l);
+  assert.equal(await am.pass({ dryRun: true }, f.io), 0);
+  assert.ok(lines.some((l) => /#7 renovate\/ci-tooling: eligible/.test(l)), lines.join('\n'));
+  assert.ok(lines.some((l) => /listing only/.test(l)));
+  assert.equal(f.calls.merge.length + f.calls.post.length, 0);
 });
