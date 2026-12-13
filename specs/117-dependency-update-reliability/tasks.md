@@ -396,9 +396,10 @@ override. `dependency-advisory-check.mjs --dry-run` prints a verdict. A dispatch
   - Two earlier attempts aborted with `external-host-error`: the GitHub API rate limit (no token), and DNS for static.rust-lang.org and api.adoptium.net, which this dev container cannot resolve. The third run disabled those four hosts in `RENOVATE_HOST_RULES` and completed in 79 s.
   - `Returning 10 branch(es)`. Routine: `renovate/ci-tooling`, `renovate/docker-images`, `renovate/digest-pins` and `renovate/patch-and-minor`, which is **4**. Lock file maintenance was not raised by this out-of-window lookup. It is one branch, so the routine total is **5**, within SC-005. Not routine: 5 approval-gated (`cargo-0.x-breaking-(review-individually)`, `major-held-babel-major`, `major-held-typescript-major`, `major-held-async-storage-major`, `postgres-19.x`) and 1 ordinary major group (`major-js-majors-(review-individually)`).
   - `ci-tooling` is under-counted in members, not in branches: the disabled GitHub hosts mean no Actions or github-releases lookups. The live count comes from the first window's digest (T072).
-- [ ] T029 [US3] **Open the PR** for slice 4 (`117-us3-routine-groups`, `[Partial Feature]`). It merges
+- [X] T029 [US3] **Open the PR** for slice 4 (`117-us3-routine-groups`, `[Partial Feature]`). It merges
   after the US4 slice, per the plan's order. It is independent of it, so it may open in parallel. Tick
   this task in the branch's last commit and quote the branch, the PR number and the commit sha.
+  - **Result**: PR #1252 from `117-us3-routine-groups`. The implementation is at 553ddd55, T028 is recorded at 0f32ce43, and this tick is the branch's last commit. It merges after PR #1251.
 
 **Checkpoint**: from the next Friday window, routine updates arrive as at most 4 PRs (SC-005).
 
