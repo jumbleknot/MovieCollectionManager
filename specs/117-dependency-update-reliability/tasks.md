@@ -336,11 +336,13 @@ override. `dependency-advisory-check.mjs --dry-run` prints a verdict. A dispatch
   - **Done when**: either the secret exists (the operator confirms it), or the no-token path is covered by a passing test case.
   - **Result (2026-12-13)**: both. The no-token path is covered by a passing test (T014), and the operator
     confirmed on 2026-12-13 that `DEP_AUTOMERGE_TOKEN` exists (user `mcm-automerge`, see T045).
-- [ ] T025 [US2] **Open the PR** for slice 2 (`117-us2-breakage-on-main`, `[Partial Feature]`). Before
+- [x] T025 [US2] **Open the PR** for slice 2 (`117-us2-breakage-on-main`, `[Partial Feature]`). Before
   pushing, run `node --test scripts/__tests__/*.test.mjs`, `node scripts/check-override-consistency.mjs`,
   `pnpm install --frozen-lockfile`, and the agent's lint and test targets (`pnpm nx run movie-assistant:lint`
   and `pnpm nx run movie-assistant:test`, with `--output-style=static`), because `pyproject.toml` changed.
   Tick this task in the branch's last commit and quote the branch, the PR number and the commit sha.
+  - **Opened (2026-12-13)**: branch `117-us2-breakage-on-main`, PR #1250, implementation head 035c0daa. The
+    pre-push checks are in the PR description.
 
 **Checkpoint**: US2 is live. Advisories show on main twice a day and before every Friday window (SC-003, SC-004, SC-012).
 
