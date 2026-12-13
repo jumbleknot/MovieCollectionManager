@@ -828,11 +828,11 @@ are listed here once for tracking.
     the hold-a-member recipe (§1) by slice 4; §12 Weekly triage by slice 6. Slice 6 also moved the present-tense
     leftovers to history: the #486 reset warning now names `docker images` and the major groups, the uv table
     row and single-source paragraph name `ci tooling` / `uv major`, the `python toolchain` position block is
-    marked history, and the digest-track lines name `digest pins`. The grep's remaining 23 hits are all dated:
+    marked history, and the digest-track lines name `digest pins`. The grep's remaining 22 hits are all history:
     the 2026-10/11 slot-allocation history (:136 to :171, introduced as history by slice 4), the 2026-09-04
-    pending-release investigation (:778 to :863), the 2026-09-07 python measurement (:1234 to :1241), and the
-    item #308 record (:1341), each kept as history; two of them say so explicitly ("Before feature 117", "the
-    `uv pin` group until feature 117").
+    pending-release investigation (:778 to :864), the 2026-09-07 python measurement (:1235 to :1241), and the
+    item #308 record (:1342); three say so explicitly (:136 "Before feature 117", :1193 "the `uv pin` group
+    before feature 117", :1321 "the `uv pin` group until feature 117").
 - [X] T063 [P] Wiki: refresh `openwiki/runbooks/renovate.md` in each slice PR that changes its resource:
   `node scripts/wiki-refresh.mjs --stale`, then for each page `--diff`, edit only what the diff
   invalidates, and `--record` (the wiki-refresh skill).
