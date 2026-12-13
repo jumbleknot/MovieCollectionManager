@@ -393,11 +393,14 @@ code change. A fixture with `dependencyBot === automerge` is refused before any 
     12.25.1, but packageManager pins 12.28.0`). It fails identically on the untouched main checkout in this dev
     container, so it is the container's toolchain, not this change; pnpm was not reinstalled because other
     sessions share the container. CI's `guardrails` runs the same set on its own pinned pnpm.
-- [ ] T045 **Record the test count** (feature 108, FR-027), after the last code commit and immediately before opening
+- [x] T045 **Record the test count** (feature 108, FR-027), after the last code commit and immediately before opening
   the PR. Run `node scripts/backlog.mjs record-tests --spec specs/118-dependency-bot-identity --point close-out` and
   record the count, the delta since the merge base and the exit code in this task. When the issue is not an open
   proposal, nothing is posted and that is not a failure. On a non-zero exit, record the counts and the exit code here,
   say so, and continue.
+  - **Recorded 2026-12-13**: 6911 test declarations at `9a64846` (nodeTest 2922, jest 2157, playwright 214, pytest
+    1212, rust 348, maestro 47, rego 9, shell 2); +32 since the merge base `3b939ba` (6879); posted on proposal
+    #1259; exit 0.
 - [ ] T046 **Open the PR** from a real branch (`git push origin HEAD:118-dependency-bot-identity`, then
   `node scripts/forge-pr.mjs open`), titled `feat(118): the dependency bot proposes under its own account [Partial Feature]`.
   Merge it **only** after T013 and T014 are done (plan.md "Delivery shape"). Tick this task in the branch's LAST commit
