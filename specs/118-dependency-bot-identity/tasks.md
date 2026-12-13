@@ -158,7 +158,7 @@ bot PR's footer, branch and table is not merged.
     `write`. `main`'s push whitelist is still `["jumbleknot"]` (merge whitelist `[]`). `mcm-renovate`:
     `restricted: true`, `is_admin: false`, `active: true`, with its own primary email (a plus-address distinct
     from the owner's). The token's four scopes are confirmed by its first preflight at T047.
-- [ ] T014 [US1] **OWNER — stop and ask** (quickstart V3; FR-010, SC-011). Re-measure the open `renovate/*` PRs and
+- [x] T014 [US1] **OWNER — stop and ask** (quickstart V3; FR-010, SC-011). Re-measure the open `renovate/*` PRs and
   the remote `renovate/*` branches, and record the counts. Ask the owner to merge or close any PR and remove any
   leftover branch until both are zero. Before the merge, run `node scripts/backlog.mjs setup-labels` (issue token) so
   `automerge/non-bot-work` exists before the first live pass needs it. Ask the owner to replace the Actions secret
@@ -166,7 +166,8 @@ bot PR's footer, branch and table is not merged.
   - **Done when**: both counts are recorded as 0 immediately before the switch, `setup-labels` reports the label created or present, and the owner confirms the secret swap
   - **Recorded 2026-12-13**: open `renovate/*` PRs 0, remote `renovate/*` branches 0 (also 0 at the earlier
     measurement, so nothing to merge or close). `setup-labels`: `created label automerge/non-bot-work`, exit 0;
-    the label is present. Waiting on: the owner's `RENOVATE_TOKEN` swap.
+    the label is present. The owner confirmed the `RENOVATE_TOKEN` swap to the `mcm-renovate` token on 2026-12-13;
+    re-measured immediately before it: open `renovate/*` PRs 0, remote `renovate/*` branches 0.
 
 **Checkpoint**: US1's rules are tested, and the switch is ready once the owner's steps are done.
 
@@ -409,10 +410,12 @@ code change. A fixture with `dependencyBot === automerge` is refused before any 
   - **Recorded 2026-12-13**: 6911 test declarations at `9a64846` (nodeTest 2922, jest 2157, playwright 214, pytest
     1212, rust 348, maestro 47, rego 9, shell 2); +32 since the merge base `3b939ba` (6879); posted on proposal
     #1259; exit 0.
-- [ ] T046 **Open the PR** from a real branch (`git push origin HEAD:118-dependency-bot-identity`, then
+- [x] T046 **Open the PR** from a real branch (`git push origin HEAD:118-dependency-bot-identity`, then
   `node scripts/forge-pr.mjs open`), titled `feat(118): the dependency bot proposes under its own account [Partial Feature]`.
   Merge it **only** after T013 and T014 are done (plan.md "Delivery shape"). Tick this task in the branch's LAST commit
   and quote the branch, the PR number and that commit's sha. CI evidence goes in the PR's closing comment, never here.
+  - **Recorded 2026-12-13**: branch `118-dependency-bot-identity`, PR #1261, opened after T045; ticked in the
+    branch's last commit, after T013 and T014 were recorded (its sha is quoted in the PR's closing comment).
 - [ ] T047 (after merge) **Live run under the new account** (quickstart V4; FR-028, SC-001, SC-012). Record the
   `renovate/*` heads before, wait for the next scheduled run (or dispatch with `dryRun=false`), and record the heads
   after: at least one moved. Also record the preflight's identity line, each new PR's `user.login` and its commits'
