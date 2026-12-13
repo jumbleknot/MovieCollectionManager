@@ -865,9 +865,33 @@ are listed here once for tracking.
     `--write` inside Renovate with the hand run as fallback) in slices 1 and 2; `e2e-testing.md`,
     `devcontainer.md`, `wiki-maintenance.md` (`patch and minor`, majors in their own group) in slice 4;
     `android-emulator.md` (tiers) in slice 3; `MCM-Learnings.md` :432 in slice 5.
-- [ ] T066 Run quickstart.md §0 to §8 on the final branch and record each section's result here.
+- [X] T066 Run quickstart.md §0 to §8 on the final branch and record each section's result here.
   §1, §3 and §6's "live" lines happen after merge (T071 to T073).
   - **Done when**: every §0 test file passes with `skipped 0`, and each non-live section's expected output is recorded.
+  - **Result (2026-12-13, slice 6 branch, slices 1 to 3 on main)**:
+    - §0: the 13 files, 414 tests, 414 pass, `skipped 0`.
+    - §1: `refresh-pinned-sha256.mjs --check` passes every pin it can reach (cargo-llvm-cov 0.9.4 listed) and exits 1
+      on one: `✗ rustup-init: fetch failed`. That is this dev container, not the pin: `static.rust-lang.org` is
+      outside its egress allowlist (curl: `000`; github.com: `200`), as the renovate wiki page records. CI's run
+      covers rustup. The scratch `ci-install-zz.sh` with `ZZ_SHA256_FOR=1` was refused by name (`✗
+      scripts/ci-install-zz.sh assigns ZZ_SHA256_FOR= but has no PINS entry`) and deleted.
+    - §2: `check-override-consistency.mjs` exit 0 (`17 keyed floor(s) agree and none caps past its major`);
+      `dependency-advisory-check.mjs --dry-run` exit 0, `verdict=success findings=0 filed=0 existing=0`. A scratch
+      `postcss: '>=8.5.18'` (cap removed) failed with exit 1, `✗ uncapped override: pnpm-workspace.yaml: postcss`,
+      and was restored. The live half is T023's run.
+    - §3: the guard is in §0.
+    - §4: `mobile-flows.mjs ci-agent` exit 0: 7 `gate` and 4 `model-decision` rows. The live half is T036.
+    - §5: `dependency-automerge.mjs pass --dry-run` with no issue or write token: exit 0, `main 26aebd886028 is still
+      running CI or its deploy` (no open Renovate PR to list). The verdicts were exercised over the 25 most recent
+      closed Renovate PRs: majors (#1241, #1239), held groups (#1240, #1242, #1211) and the Langfuse minor #1238
+      (`never-package`) ineligible, the routine and security ones eligible. Pause was exercised in T050 (`paused —
+      nothing done`, label removed).
+    - §6: `failure-cause.test.mjs` is in §0. The live half is T073.
+    - §7: `merge-when-green 999999 --dry-run` → exit 1, `outcome=failed reason=nothing merged: PR #999999 not found`;
+      `wait-for-deploy --sha a3e51a42… --timeout 5` → exit 1, `deploy failed: cd-deploy run 9218 for a3e51a42c9fb`;
+      `merge-when-green --bogus` → exit 2, `outcome=usage reason=unrecognised argument(s): --bogus`.
+    - §8: `renovate-health.mjs --dry-run` exit 0, every new section present (see T061); mobile reads `unknown` until
+      the first `main` run after slice 3 publishes `step:maestro-agent-results`.
 - [X] T067 **Close-out re-search**: re-run T002's searches for the OLD identifiers (`Nothing auto`, the
   superseded group names, "uncapped floors … named", `sanctioned interaction`, `flows=(`). Every remaining
   hit in a document that states current procedure is fixed, or justified here.
