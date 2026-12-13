@@ -951,12 +951,13 @@ are listed here once for tracking.
   - **Result (2026-12-13)**: at `491fa8c`, 6878 test declarations (nodeTest 2889, jest 2157, playwright 214,
     pytest 1212, rust 348, maestro 47, rego 9, shell 2); at the merge base `867b037` (main with slices 1 to 5
     merged), 6872, so +6 for this slice; exit 0, posted on proposal #1248.
-- [ ] T070 **Open the PR** for slice 6, the one that completes the feature (`117-us8-weekly-report`):
+- [X] T070 **Open the PR** for slice 6, the one that completes the feature (`117-us8-weekly-report`):
   `git push origin HEAD:117-us8-weekly-report`, then `node scripts/forge-pr.mjs open` titled
   `feat(117): weekly dependency report and triage [Full Feature]`. `forge-pr.mjs open` refuses that title
   while any task above is unchecked; this task and the `(after merge)` tasks are exempt. Tick this task
   in the branch's last commit and quote the branch, the PR number and the commit sha. CI evidence goes in
   the PR's closing comment and in proposal #1248's closing comment, posted with `MCM_FORGE_ISSUE_TOKEN`.
+  - **Opened**: `117-us8-weekly-report`, PR #1255, at `75cfc46c25e6` (before this tick).
 - [ ] T071 (after merge) Enable automatic merging. Confirm US1 to US4 are on main, `DEP_AUTOMERGE_TOKEN`
   exists (T045), and the ledger is open (T046). Dispatch `dependency-automerge.yml` once and read its log.
   Then watch the first 3 scheduled passes and the first `merged` and `deploy` ledger records. Measure
