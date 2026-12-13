@@ -41,7 +41,7 @@ manager and task runner.
 **Node is the one version deliberately *not* single-sourced, and the gate enforces a floor rather than
 agreement.** Workflow `node-version:` entries, the app Dockerfile's `FROM node:` and the bare `24` in
 the infra-image-scan workflow are allowed to drift apart, and they do — a Node bump legitimately
-arrives as two Renovate PRs on two different channels (`ci actions` and `docker base images`). The
+arrives as two Renovate PRs on two different channels (`ci tooling` and `docker images` since feature 117). The
 gate is what makes that acceptable: it fails only when a pin is below the root manifest's
 `engines.node` floor or is not an explicit version, so **there is no single "the Node version" to
 quote** — read it per context, and never "fix" the drift into one pin without also collapsing the two

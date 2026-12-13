@@ -18,10 +18,43 @@ single CI runner.
 
 | channel | trigger | schedule |
 | --- | --- | --- |
-| **security** — `vulnerabilityAlerts` + OSV | 12-hourly cron `0 3,15 * * *`, 12 h wait | schedule-**exempt**, unbudgeted |
-| **lockfile refresh** — `lockFileMaintenance` | the window run | Friday, ranked ahead of routine work (`prPriority: 5`) |
-| **docker base images** | the window run | Friday, ranked ahead of the other routine channels (`prPriority: 3`) |
-| **routine** — the other grouped package rules | the window run | Friday only, `prPriority` 0 |
+| **security** — `vulnerabilityAlerts` + OSV | 12-hourly cron `0 3,15 * * *`, 12 h wait | schedule-**exempt**, unbudgeted, never grouped |
+| **lockfile refresh** — `lockFileMaintenance` | the window run | Friday, created first (`prPriority: 5`), merged **last** |
+| **routine** — `ci tooling`, `docker images`, `digest pins`, `patch and minor` | the window run | Friday only, `prPriority` 3 / 2 / 2 / 1 |
+| **majors** — never in a routine group | the window run | Friday, `prPriority` 0; the held ones need a dashboard tick |
+
+### Routine groups since feature 117 (2026-12)
+
+Routine work arrives as at most **five** PRs a week (spec 117 SC-005): four groups and the lockfile refresh.
+
+| group → branch | members |
+| --- | --- |
+| `ci tooling` → `renovate/ci-tooling` | Forgejo Actions patch/minor; every checksum-pinned installer under `scripts/ci-install-*.sh`; the semgrep and pip-audit pins; `.forgejo/renovate-version`; uv (binary pins **and** the `ghcr.io/astral-sh/uv` image, together); the rust toolchain (both halves); the pnpm pin |
+| `docker images` → `renovate/docker-images` | every docker patch/minor tag update, the python interpreter pin and images together (the `<3.15` hold still caps them) |
+| `digest pins` → `renovate/digest-pins` | every `digest` / `pinDigest` refresh, across datasources |
+| `patch and minor` → `renovate/patch-and-minor` | npm, cargo and Python patch/minor, including the lockstep sets (nx + `@nx/*` + nx.json, `@playwright/test` + its image tag, Tamagui, the openwiki generator's tree) |
+| lock file maintenance → `renovate/lock-file-maintenance` | one branch, merged after the others |
+
+- **Why five, not research R5's four.** R5 folded digests into `docker images`. Renovate de-duplicates a branch's
+  upgrades on `${packageFile}:${depName}:${currentValue}`, so a digest refresh sharing a branch with the same
+  image's version update is dropped with only an INFO log (items #308 and #350, measured as eight collisions a run).
+  `digest pins` keeps its own branch; `renovate-workflow.guard.test.mjs` pins the separation.
+- **Order.** The group rules come before every `dependencyDashboardApproval` and `enabled: false` rule, so a hold
+  always wins (the last matching rule wins). Majors never ride a routine group: the lockstep sets keep a major group
+  of their own (`nx major`, `playwright major`, `tamagui major`, `openwiki generator major`, `python major`,
+  `rust major`, `uv major`, `pnpm major`, `langfuse major`), and other majors are proposed one by one.
+- **Merge order.** Merge the groups first and the lockfile refresh last, so no other routine PR needs a rebase
+  because of it (spec 117 FR-014).
+- **Hold one member back.** A grouped PR that fails names its failing member in the CI digest
+  (`node scripts/ci-status.mjs failure --pr <n>`). Add a rule **after** the group rules: an `allowedVersions`
+  ceiling to keep it below the breaking version, or `enabled: false` (or `dependencyDashboardApproval: true`) to
+  take it out. The next run regenerates the group without it. Lift the hold once the cause is fixed. This stays a
+  person's decision (spec 117 FR-039).
+- `prConcurrentLimit` and `prHourlyLimit` are unchanged. With five routine branches neither binds in a normal week;
+  they remain the backstop the next sections explain.
+
+The allocation history below (items #218, #486 and the 2026-10/11 slot changes) predates feature 117 and names the
+groups of that time. Its mechanisms still hold; its group names do not.
 
 **Nothing auto-merges.** Every group carries `automerge: false`. A tick gets you a PR, never a merge.
 

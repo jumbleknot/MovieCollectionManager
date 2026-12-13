@@ -328,7 +328,7 @@ test('the nx grouping rule does NOT swallow unrelated npm packages', () => {
     });
     assert.notEqual(
       group,
-      'nx monorepo',
+      'nx major',
       `typescript resolves to the nx group on the ${updateType} track, so the nx rule is matching far ` +
         'more than nx — every unrelated JS dep would ride along in the nx PR.',
     );
@@ -336,32 +336,19 @@ test('the nx grouping rule does NOT swallow unrelated npm packages', () => {
 });
 
 test('the nx grouping rule covers both managers and is ordered LAST of the rules that group nx', () => {
-  // The two failure modes the assertions above catch only implicitly, named here so a breakage says
-  // which one happened rather than just "the groups differ".
-  const nxRules = packageRules.filter((rule) =>
-    ruleMatches(rule, { manager: 'npm', packageFile: 'package.json', depName: 'nx', datasource: 'npm', updateType: 'minor' }) &&
-    rule.groupName !== undefined,
-  );
-  assert.ok(nxRules.length > 0, 'no packageRule assigns nx a groupName at all');
-
-  const last = nxRules[nxRules.length - 1];
-  assert.ok(
-    Array.isArray(last.matchManagers) &&
-      last.matchManagers.includes('npm') &&
-      last.matchManagers.includes('custom.regex'),
-    'the LAST rule to group nx is\n' +
-      `  ${JSON.stringify({ matchManagers: last.matchManagers, matchPackageNames: last.matchPackageNames, groupName: last.groupName })}\n` +
-      '  which does not match BOTH managers. It must match `npm` (package.json) and `custom.regex`\n' +
-      '  (nx.json, via the customManagers entry) or it groups one half and strands the other.',
-  );
-  assert.equal(
-    last.matchUpdateTypes,
-    undefined,
-    'the nx grouping rule restricts matchUpdateTypes, so at least one update track falls through to\n' +
-      '  the broad npm rules and half-bumps. The major track splits identically (nx v23 showed as both\n' +
-      '  `major-js-majors-(review-individually)` and `major-nx-monorepo` on the dashboard) — leave it\n' +
-      '  unrestricted so it covers every track.',
-  );
+  // Feature 117 US3: nx no longer has one all-track rule. On patch and minor both halves ride `patch and minor`, on
+  // major both ride `nx major`. What stays load-bearing is the nx.json half: on EVERY track the last rule that groups
+  // it must name custom.regex explicitly, or it strands that half on its own branch (PR #141).
+  const expected = { patch: 'patch and minor', minor: 'patch and minor', major: 'nx major' };
+  for (const [updateType, group] of Object.entries(expected)) {
+    const custom = { manager: 'custom.regex', packageFile: 'nx.json', depName: 'nx', datasource: 'npm', updateType };
+    const npm = { ...custom, manager: 'npm', packageFile: 'package.json' };
+    assert.equal(resolvedGroupName(npm), group, `nx (package.json, ${updateType}) resolved to ${resolvedGroupName(npm)}`);
+    assert.equal(resolvedGroupName(custom), group, `nx (nx.json, ${updateType}) resolved to ${resolvedGroupName(custom)}`);
+    const last = packageRules.filter((r) => ruleMatches(r, custom) && r.groupName !== undefined).at(-1);
+    assert.ok(last?.matchManagers?.includes('custom.regex'),
+      `on the ${updateType} track the last rule grouping nx.json's half does not name custom.regex:\n  ${JSON.stringify(last)}`);
+  }
 
   // The rule is only meaningful while the customManager it re-joins still exists.
   const nxManager = (config.customManagers ?? []).find((m) => m.depNameTemplate === 'nx');
@@ -439,29 +426,18 @@ for (const updateType of ['patch', 'minor', 'major']) {
 }
 
 test('the Playwright grouping rule covers both managers and is ordered LAST of the rules that group it', () => {
-  const rules = packageRules.filter((rule) =>
-    ruleMatches(rule, { manager: 'npm', packageFile: 'package.json', depName: '@playwright/test', datasource: 'npm', updateType: 'minor' }) &&
-    rule.groupName !== undefined,
-  );
-  assert.ok(rules.length > 0, 'no packageRule assigns @playwright/test a groupName at all');
-
-  const last = rules[rules.length - 1];
-  assert.ok(
-    Array.isArray(last.matchManagers) &&
-      last.matchManagers.includes('npm') &&
-      last.matchManagers.includes('custom.regex'),
-    'the LAST rule to group @playwright/test is\n' +
-      `  ${JSON.stringify({ matchManagers: last.matchManagers, matchPackageNames: last.matchPackageNames, groupName: last.groupName })}\n` +
-      '  which does not match BOTH managers. It must match `npm` (pnpm-lock.yaml) and `custom.regex`\n' +
-      '  (app-ci.yml, via the customManagers entry) or it groups one half and strands the other.',
-  );
-  assert.equal(
-    last.matchUpdateTypes,
-    undefined,
-    'the Playwright grouping rule restricts matchUpdateTypes, so at least one update track falls\n' +
-      '  through to the broad npm rules and half-bumps. Leave it unrestricted so it covers every track,\n' +
-      '  exactly as the nx rule does.',
-  );
+  // Feature 117 US3: on patch and minor the pair rides `patch and minor`, on major `playwright major`. On every track
+  // the last rule grouping the image-tag half must name custom.regex explicitly, or the tag strands (item #204).
+  const expected = { patch: 'patch and minor', minor: 'patch and minor', major: 'playwright major' };
+  for (const [updateType, group] of Object.entries(expected)) {
+    const custom = { manager: 'custom.regex', packageFile: '.forgejo/workflows/app-ci.yml', depName: '@playwright/test', datasource: 'npm', updateType };
+    const npm = { ...custom, manager: 'npm', packageFile: 'frontend/mcm-app/package.json' };
+    assert.equal(resolvedGroupName(npm), group, `@playwright/test (lockfile, ${updateType}) resolved to ${resolvedGroupName(npm)}`);
+    assert.equal(resolvedGroupName(custom), group, `@playwright/test (image tag, ${updateType}) resolved to ${resolvedGroupName(custom)}`);
+    const last = packageRules.filter((r) => ruleMatches(r, custom) && r.groupName !== undefined).at(-1);
+    assert.ok(last?.matchManagers?.includes('custom.regex'),
+      `on the ${updateType} track the last rule grouping the image tag does not name custom.regex:\n  ${JSON.stringify(last)}`);
+  }
 
   // The rule is only meaningful while the customManager it re-joins still exists.
   const manager = (config.customManagers ?? []).find((m) => m.depNameTemplate === '@playwright/test');
@@ -494,11 +470,15 @@ test('the Playwright grouping rule does NOT swallow @nx/playwright or unrelated 
     });
     assert.equal(
       nxPlaywright,
-      'nx monorepo',
+      // Feature 117: the nx family's group is `patch and minor` off the major track, `nx major` on it.
+      updateType === 'major' ? 'nx major' : resolvedGroupName({ manager: 'npm', packageFile: 'package.json', depName: 'nx', datasource: 'npm', updateType }),
       `@nx/playwright resolves to ${JSON.stringify(nxPlaywright)} on the ${updateType} track, not the nx ` +
         'group — the Playwright rule is matching by substring and has stolen an nx plugin.',
     );
 
+    // Off the major track every JS patch/minor shares `patch and minor` by design (feature 117); the control is the
+    // major track, where the pair has its own group.
+    if (updateType !== 'major') continue;
     const unrelated = resolvedGroupName({
       manager: 'npm', packageFile: 'package.json', depName: 'typescript', datasource: 'npm', updateType,
     });
@@ -927,10 +907,10 @@ test('the pnpm-installer rule rejects each wrong shape (control)', async () => {
 });
 
 for (const updateType of ['patch', 'minor', 'major']) {
-  test(`pnpm resolves to its own \`pnpm pin\` group on the ${updateType} track`, () => {
-    // Intended side effect of the rule (renovate.json): a pnpm bump arrives as its own PR instead of
-    // riding with unrelated packages whose red it would be confused with (PR #263).
-    assert.equal(resolvedGroupName(pnpmDep('npm', 'package.json', updateType)), 'pnpm pin');
+  test(`pnpm resolves to \`ci tooling\` off the major track, and to its own \`pnpm major\` on it (${updateType})`, () => {
+    // Feature 117 US3: the pnpm pin is CI tooling. A major still arrives as its own PR instead of riding with unrelated
+    // JS majors whose red it would be confused with (PR #263).
+    assert.equal(resolvedGroupName(pnpmDep('npm', 'package.json', updateType)), updateType === 'major' ? 'pnpm major' : 'ci tooling');
   });
 }
 
@@ -945,7 +925,7 @@ test('the pnpm grouping rule does NOT swallow unrelated npm packages', () => {
     });
     assert.equal(
       group,
-      'js patch/minor',
+      'patch and minor',
       `${depName} resolves to ${JSON.stringify(group)} — the pnpm rule has widened past its own pin.`,
     );
   }
@@ -1029,7 +1009,7 @@ test('the copilotkit gate leaves the PATCH track routine, so a security patch is
   const group = resolvedGroupName(copilotkitDep('@copilotkit/runtime', 'patch'));
   assert.equal(
     group,
-    'js patch/minor',
+    'patch and minor',
     `a @copilotkit/* PATCH resolves to ${JSON.stringify(group)} rather than the routine group.\n` +
       '  Gating the patch track puts a SECURITY remediation behind a human dashboard tick, undoing the\n' +
       '  schedule-exemption vulnerabilityAlerts exists for. Gate the breaking tracks, not this one.',
@@ -1080,7 +1060,7 @@ test('(087) test-renderer is no longer held: no ceiling, and the routine group o
       null,
       `test-renderer ${updateType} still carries a ceiling. React is on 19.3 since feature 087, so the hold is lifted.`,
     );
-    const expected = updateType === 'major' ? 'js majors (review individually)' : 'js patch/minor';
+    const expected = updateType === 'major' ? 'js majors (review individually)' : 'patch and minor';
     assert.equal(resolvedGroupName(testRendererDep(updateType)), expected, `test-renderer ${updateType} left the routine group`);
   }
 });
@@ -1093,7 +1073,7 @@ test('the copilotkit rule does NOT swallow unrelated npm packages', () => {
     const group = resolvedGroupName(copilotkitDep(depName, 'minor'));
     assert.equal(
       group,
-      'js patch/minor',
+      'patch and minor',
       `${depName} resolves to ${JSON.stringify(group)} — the copilotkit rule has widened past its family.`,
     );
   }
@@ -1397,6 +1377,9 @@ const pythonDep = (manager, updateType, packageFile = 'agents/movie-assistant/Do
 const pythonImage = (updateType, packageFile = 'agents/movie-assistant/Dockerfile') =>
   pythonDep('dockerfile', updateType, packageFile);
 const pythonPin = (updateType) => pythonDep('pyenv', updateType, 'agents/movie-assistant/.python-version');
+// Feature 117 US3: the interpreter's group. Off the major track the pin and every python image ride the routine
+// `docker images` group TOGETHER; on the major track they share `python major`. Either way, one group per track.
+const interpreterGroup = (updateType) => (updateType === 'major' ? 'python major' : 'docker images');
 
 test('the python base image is held at the pinned minor on every update track', () => {
   const pinned = readFileSync(resolve(REPO_ROOT, 'agents/movie-assistant/.python-version'), 'utf8').trim();
@@ -1519,20 +1502,21 @@ test('the requires-python FLOOR acquires neither the interpreter group nor its c
     `the requires-python floor picked up ceiling ${JSON.stringify(resolvedAllowedVersions(floor))}.\n` +
       '  A floor is a range, not a pin; bounding it above would stop declaring what the code supports.',
   );
-  assert.notEqual(
-    resolvedGroupName(floor),
-    'python toolchain',
+  assert.ok(
+    !['python major', 'docker images'].includes(resolvedGroupName(floor)),
     'the requires-python floor was captured by the interpreter group.\n' +
       '  It must stay out: moving the interpreter does not change what the services SUPPORT.',
   );
 });
 
 test('the python toolchain group does NOT widen onto other docker images — the control', () => {
+  // Feature 117: off the major track every docker image shares `docker images` by design, so the control is the
+  // major track, where the interpreter has its own group.
   for (const depName of ['node', 'postgres', 'redis', 'ghcr.io/astral-sh/uv', 'hashicorp/vault']) {
-    const dep = { ...pythonImage('minor'), depName, packageName: depName };
+    const dep = { ...pythonImage('major'), depName, packageName: depName };
     assert.notEqual(
       resolvedGroupName(dep),
-      'python toolchain',
+      'python major',
       `${depName} was captured by the python toolchain group — the rule has widened past its own dependency.`,
     );
   }
@@ -1542,8 +1526,8 @@ test('a python image in ANY file joins the interpreter group, including a compos
   const dep = pythonDep('docker-compose', 'minor', 'infrastructure-as-code/docker/hypothetical/compose.yaml');
   assert.equal(
     resolvedGroupName(dep),
-    'python toolchain',
-    'a python image seen by the docker-compose manager falls back into `docker base images`.\n' +
+    interpreterGroup('minor'),
+    'a python image seen by the docker-compose manager does not share the interpreter pin\'s group.\n' +
       '  The interpreter group must not be scoped by manager: a python image added to a compose file\n' +
       '  would then have its minor chosen by a base-image sweep, which is exactly PR #362.',
   );
@@ -1562,8 +1546,11 @@ test('the python hold does NOT leak onto other docker images — the control', (
 // decision nobody made. The test is NOT deleted — the half that matters, that a digest refresh is
 // never stranded, is the #350 protection and is kept here and hardened below.
 test('a python VERSION update leaves the base-image sweep for its own group', () => {
-  assert.equal(resolvedGroupName(pythonImage('minor')), 'python toolchain');
-  assert.equal(resolvedGroupName(pythonImage('digest')), 'docker digest pins');
+  // Feature 117: the interpreter's minor now rides `docker images` WITH its pin (one group per track, asserted
+  // below); the digest refresh still never shares that branch.
+  assert.equal(resolvedGroupName(pythonImage('minor')), interpreterGroup('minor'));
+  assert.equal(resolvedGroupName(pythonPin('minor')), interpreterGroup('minor'));
+  assert.equal(resolvedGroupName(pythonImage('digest')), 'digest pins');
 });
 
 // Feature 067 — THE ORDERING GUARD, and the only check that catches it.
@@ -1582,9 +1569,9 @@ test('a python DIGEST refresh keeps its own branch, whatever the version track i
   for (const updateType of ['digest', 'pinDigest']) {
     assert.equal(
       resolvedGroupName(pythonImage(updateType)),
-      'docker digest pins',
+      'digest pins',
       `python ${updateType} resolves group ${JSON.stringify(resolvedGroupName(pythonImage(updateType)))}, ` +
-        "expected 'docker digest pins'.\n" +
+        "expected 'digest pins'.\n" +
         '  If this says `python toolchain`, the toolchain rule has been ordered AFTER the digest-pin\n' +
         '  rule and the two updates now collide on one branch — the #308/#350 silent drop, which\n' +
         '  left the python base image digest never refreshing at all.',
@@ -1600,9 +1587,9 @@ test('the interpreter pin and every python image move in ONE group, on every ver
     for (const [label, dep] of [['pyenv pin', pythonPin(updateType)], ['dockerfile image', pythonImage(updateType)]]) {
       assert.equal(
         resolvedGroupName(dep),
-        'python toolchain',
+        interpreterGroup(updateType),
         `the ${label} resolves group ${JSON.stringify(resolvedGroupName(dep))} on the ${updateType} track, ` +
-          "expected 'python toolchain'.\n" +
+          `expected ${JSON.stringify(interpreterGroup(updateType))}.\n` +
           '  Without it the interpreter minor for four services arrives inside `docker base images`,\n' +
           '  alongside node/postgres/mongo — which is how PR #362 chose it (2026-09-05).',
       );
@@ -1610,11 +1597,11 @@ test('the interpreter pin and every python image move in ONE group, on every ver
   }
 });
 
-test('vault still rides the `docker base images` group, so a digest refresh is not stranded', () => {
+test('vault still rides the routine docker group (`docker images` since feature 117), so a digest refresh is not stranded', () => {
   // Written for the `<1.19` hold (which blocked a VERSION move, not the image) and kept after its lift
   // (081 US8c): if this ever resolves to null, vault has fallen out of the grouped PR and its digest pin
   // would drift alone.
-  assert.equal(resolvedGroupName(vaultDep('patch')), 'docker base images');
+  assert.equal(resolvedGroupName(vaultDep('patch')), 'docker images');
 });
 
 // ---------------------------------------------------------------------------------------------
@@ -1899,9 +1886,11 @@ test('openpolicyagent/opa is referenced as exactly one plain + one -debug ref on
 test('both openpolicyagent/opa refs resolve to the same group and the same version ceiling', () => {
   for (const updateTypeTrack of ['patch', 'minor', 'major']) {
     const dep = dockerDep('openpolicyagent/opa', updateTypeTrack);
+    // Feature 117: majors are not routine (FR-013), so a major is ungrouped. The plain and -debug refs are ONE
+    // dependency name with two locations, so even ungrouped they share one branch (the control test below).
     assert.equal(
       resolvedGroupName(dep),
-      'docker base images',
+      updateTypeTrack === 'major' ? null : 'docker images',
       `opa (${updateTypeTrack}) fell out of the grouped PR — the plain and -debug refs would then ` +
         'be proposed on separate branches and could land half-bumped.',
     );
@@ -1976,16 +1965,18 @@ test('the identically-referenced images are one dependency with two locations �
         '  It is no longer structurally paired, and now needs the same explicit handling as opa.',
     );
     assert.equal(tagsFor(repository).length, 2, `${repository} is expected in both observability files`);
-    assert.equal(resolvedGroupName(dockerDep(repository)), 'docker base images');
+    assert.equal(resolvedGroupName(dockerDep(repository)), 'docker images');
   }
 });
 
-test('all eight formerly-floating references stay in the `docker base images` group', () => {
-  // C2's first row. They must not be stranded into per-image PRs on the single CI runner.
+test('all eight formerly-floating references stay in the routine `docker images` group', () => {
+  // C2's first row. They must not be stranded into per-image PRs on the single CI runner. Feature 117: on the patch
+  // and minor tracks; a major is not routine (FR-013) and is proposed on its own.
   for (const repository of ['axllent/mailpit', 'curlimages/curl', 'grafana/otel-lgtm', 'openpolicyagent/opa', 'unleashorg/unleash-server']) {
-    for (const updateTypeTrack of ['patch', 'minor', 'major']) {
-      assert.equal(resolvedGroupName(dockerDep(repository, updateTypeTrack)), 'docker base images', `${repository} (${updateTypeTrack}) is not grouped`);
+    for (const updateTypeTrack of ['patch', 'minor']) {
+      assert.equal(resolvedGroupName(dockerDep(repository, updateTypeTrack)), 'docker images', `${repository} (${updateTypeTrack}) is not grouped`);
     }
+    assert.ok(!ROUTINE_GROUPS.includes(resolvedGroupName(dockerDep(repository, 'major'))), `${repository} major rides a routine group`);
   }
 });
 
@@ -2629,20 +2620,14 @@ test('the rust toolchain rule covers BOTH managers and is ordered LAST of the ru
   );
   assert.ok(groups[0], 'the Rust pin resolves to no group at all, so nothing holds the two files together');
 
-  // Name the failure mode rather than leaving it to "the groups differ": the LAST rule that groups
-  // the pin must match BOTH managers, on every update track. A rule matching one manager, or one
-  // track, groups half of it and strands the rest — nx (#141/#193) twice, Playwright (#204), pnpm
-  // (#225). LATER packageRules override earlier ones, so only the last one decides.
-  const rustRules = packageRules.filter((r) => ruleMatches(r, rustDep('rust-toolchain')) && r.groupName !== undefined);
-  assert.ok(rustRules.length > 0, 'no packageRule assigns the Rust pin a groupName at all');
-  const last = rustRules[rustRules.length - 1];
-  assert.ok(
-    Array.isArray(last.matchManagers) && last.matchManagers.includes('rust-toolchain') && last.matchManagers.includes('custom.regex'),
-    'the LAST rule to group the Rust pin is\n' +
-      `  ${JSON.stringify({ matchManagers: last.matchManagers, matchPackageNames: last.matchPackageNames, groupName: last.groupName })}\n` +
-      '  which does not match BOTH managers — the built-in `rust-toolchain` one and `custom.regex`.',
-  );
-  assert.equal(last.matchUpdateTypes, undefined, 'the Rust grouping rule restricts matchUpdateTypes, so at least one update track half-bumps');
+  // Name the failure mode rather than leaving it to "the groups differ": on EVERY update track both halves must share
+  // a named group. Feature 117 US3: off the major track that is `ci tooling`, on it `rust major`. A track where one
+  // half falls through groups half the pin and strands the rest — nx (#141/#193) twice, Playwright (#204), pnpm (#225).
+  for (const updateType of ['patch', 'minor', 'major']) {
+    const both = ['rust-toolchain', 'custom.regex'].map((m) => resolvedGroupName({ ...rustDep(m), updateType }));
+    assert.deepEqual(both, Array(2).fill(updateType === 'major' ? 'rust major' : 'ci tooling'),
+      `on the ${updateType} track the Rust pin's halves resolve to ${JSON.stringify(both)}`);
+  }
 });
 
 test('the rust toolchain rule does NOT swallow the mc-service base image — the control', () => {
@@ -2898,13 +2883,17 @@ test('the uv rule groups the custom manager with the docker image refs item #308
   const image = resolvedGroupName(uvDep('dockerfile', 'ghcr.io/astral-sh/uv', 'docker'));
   assert.ok(custom, 'the uv custom-manager half resolves to no group at all');
 
-  // Same naming as the Rust and nx rules: the LAST rule to group uv must reach both halves on every
-  // track. Here that is expressed through matchPackageNames rather than matchManagers, because the
-  // two halves carry DIFFERENT depNames (`astral-sh/uv` vs `ghcr.io/astral-sh/uv`).
+  // Same naming as the Rust and nx rules: on EVERY track both halves share a named group (feature 117: `ci tooling`
+  // off the major track, `uv major` on it). Expressed through matchPackageNames rather than matchManagers, because
+  // the two halves carry DIFFERENT depNames (`astral-sh/uv` vs `ghcr.io/astral-sh/uv`).
+  for (const updateType of ['patch', 'minor', 'major']) {
+    const halves = [{ ...uvDep('custom.regex'), updateType }, { ...uvDep('dockerfile', 'ghcr.io/astral-sh/uv', 'docker'), updateType }];
+    assert.deepEqual(halves.map(resolvedGroupName), Array(2).fill(updateType === 'major' ? 'uv major' : 'ci tooling'),
+      `on the ${updateType} track the uv halves resolve to ${JSON.stringify(halves.map(resolvedGroupName))}`);
+  }
   const uvRules = packageRules.filter((r) => ruleMatches(r, uvDep('custom.regex')) && r.groupName !== undefined);
   const lastUv = uvRules[uvRules.length - 1];
   assert.ok(lastUv, 'no packageRule assigns uv a groupName at all');
-  assert.equal(lastUv.matchUpdateTypes, undefined, 'the uv grouping rule restricts matchUpdateTypes, so at least one update track half-bumps');
   assert.ok(
     (lastUv.matchPackageNames ?? []).length >= 2,
     'the LAST rule to group uv names only one packageName, so it cannot reach both the custom-manager\n' +
@@ -3141,12 +3130,12 @@ test('the timestamp-optional WARN is remapped below WARN, or it lands in Reposit
   assert.ok(['info', 'debug', 'trace'].includes(hit.newLogLevel), `the remap sends it to ${hit.newLogLevel}, still WARN-or-worse`);
 });
 
-test('the uv image refs ride the `uv pin` group, not `docker base images`', () => {
+test('the uv image refs ride `ci tooling` with the uv binary, not `docker images` (feature 117; formerly `uv pin`)', () => {
   // The re-tag is what makes this bite: `ghcr.io/astral-sh/uv` is now a real version the docker
   // manager can classify, so `docker base images` would claim it and a uv bump would arrive as two
   // PRs editing the same tool. Item #307 wired the group; this asserts the re-tag landed inside it.
   const image = { manager: 'dockerfile', datasource: 'docker', depName: 'ghcr.io/astral-sh/uv', packageName: 'ghcr.io/astral-sh/uv', packageFile: 'agents/movie-assistant/Dockerfile', updateType: 'minor' };
-  assert.equal(resolvedGroupName(image), 'uv pin', `the uv image refs resolve to ${resolvedGroupName(image)}`);
+  assert.equal(resolvedGroupName(image), 'ci tooling', `the uv image refs resolve to ${resolvedGroupName(image)}`);
 });
 
 // ── Maestro CLI pin (item #224) ──────────────────────────────────────────────
@@ -3370,23 +3359,20 @@ const rulesWithPriority = () =>
 const ruleFor = (groupName) => (config.packageRules ?? []).find((r) => r.groupName === groupName);
 
 test('(#486) docker base images outranks routine work but NOT the lockfile refresh', () => {
+  // Feature 117 US3 re-derived the allocation. The group rules match patch and minor only, so lockFileMaintenance no
+  // longer inherits a group name and is ONE branch; the routine set is four groups plus that branch, five in all,
+  // within prHourlyLimit (6). prPriority now orders creation: the lockfile refresh first (it keeps the gates green),
+  // then `ci tooling`, then the docker images and digest refreshes (#486's security stream), then patch and minor.
   const lfm = (config.packageRules ?? []).find((r) => (r.matchUpdateTypes ?? []).includes('lockFileMaintenance'));
-  const docker = ruleFor('docker base images');
   assert.ok(lfm, 'the lockFileMaintenance prPriority rule is gone');
-  assert.ok(docker, 'the `docker base images` rule is gone');
-
-  assert.equal(typeof docker.prPriority, 'number', 'docker base images carries no prPriority, so it sorts with every other routine channel and waits ~6 weeks (item #486)');
-  assert.ok(
-    docker.prPriority > 0,
-    'docker base images must outrank the routine channels (all default to 0), or the single ' +
-      'non-lockfile slot goes to whichever of them happens to sort first',
-  );
-  assert.ok(
-    docker.prPriority < lfm.prPriority,
-    'docker base images must stay BELOW lockFileMaintenance. That ranking is deliberate — lockfile ' +
-      'refresh is first precisely because it is the channel that keeps the gates green — and ' +
-      'inverting it trades one starvation for another (item #486).',
-  );
+  const prio = Object.fromEntries(['ci tooling', 'docker images', 'digest pins', 'patch and minor'].map((g) => [g, ruleFor(g)?.prPriority]));
+  for (const [g, v] of Object.entries(prio)) {
+    assert.equal(typeof v, 'number', `the \`${g}\` rule carries no prPriority`);
+    assert.ok(v > 0 && v < lfm.prPriority, `\`${g}\` (${v}) must outrank majors (0) and stay below lock file maintenance (${lfm.prPriority})`);
+  }
+  assert.ok(prio['docker images'] > prio['patch and minor'], 'docker images must outrank patch and minor (item #486)');
+  assert.ok(prio['ci tooling'] >= prio['docker images'], 'ci tooling is the first routine group (research R5)');
+  assert.ok(config.prHourlyLimit >= 5, 'five routine branches must fit one window');
 });
 
 test('(#486) every later docker rule that takes its own groupName RESETS the priority', () => {
@@ -3394,14 +3380,16 @@ test('(#486) every later docker rule that takes its own groupName RESETS the pri
   // docker rule with its own groupName and no prPriority would silently INHERIT `docker base
   // images`' priority and compete for the very slot this change exists to secure — defeating it
   // while every other assertion here still passed.
-  const docker = ruleFor('docker base images');
+  const docker = ruleFor('docker images');
   const dockerIndex = (config.packageRules ?? []).indexOf(docker);
   assert.ok(dockerIndex >= 0);
+  // Feature 117: only a rule that can match one of the same update types can inherit from it.
+  const overlaps = (rule) => !rule.matchUpdateTypes || rule.matchUpdateTypes.some((u) => docker.matchUpdateTypes.includes(u));
 
   const leaked = [];
   (config.packageRules ?? []).forEach((rule, i) => {
     if (i <= dockerIndex) return;
-    if (!rule.groupName || rule.groupName === 'docker base images') return;
+    if (!rule.groupName || rule.groupName === 'docker images' || !overlaps(rule)) return;
     // Only rules that can match what rule `dockerIndex` matched can inherit from it.
     const matchesDocker = (rule.matchDatasources ?? []).includes('docker');
     const matchesAnyManager = !rule.matchDatasources && !rule.matchManagers && rule.matchUpdateTypes;
@@ -3412,9 +3400,9 @@ test('(#486) every later docker rule that takes its own groupName RESETS the pri
   assert.deepEqual(
     leaked,
     [],
-    'these rules take a groupName away from `docker base images` but set no prPriority, so they ' +
+    'these rules take a groupName away from `docker images` but set no prPriority, so they ' +
       `inherit ${docker.prPriority} and compete for its slot:\n  ${leaked.join('\n  ')}\n` +
-      'Set "prPriority": 0 explicitly on each, with a pointer to the docker base images rule.',
+      'Set "prPriority" explicitly on each, with a pointer to the docker images rule.',
   );
 });
 
@@ -3451,7 +3439,7 @@ const priorityDep = (depName, updateType) => ({
 });
 
 test('(2026-11-12) a docker MAJOR sorts with routine work, not with the base-image security stream', () => {
-  const base = ruleFor('docker base images').prPriority;
+  const base = ruleFor('docker images').prPriority;
   for (const updateType of ['patch', 'minor']) {
     assert.equal(resolvedPriority(priorityDep('node', updateType)), base, `a node ${updateType} must keep the base-images priority`);
   }
@@ -3463,12 +3451,12 @@ test('(2026-11-12) a docker MAJOR sorts with routine work, not with the base-ima
   );
   assert.equal(
     resolvedPriority(priorityDep('node', 'digest')),
-    ruleFor('docker digest pins').prPriority,
+    ruleFor('digest pins').prPriority,
     'the major reset must not reach digest refreshes',
   );
 });
 
-test('(2026-11-12) both halves of `uv pin` resolve the SAME priority, and it is not the base-images one', () => {
+test('(2026-11-12) both halves of uv resolve the SAME priority: `ci tooling`\'s since feature 117', () => {
   const image = resolvedPriority(priorityDep('ghcr.io/astral-sh/uv', 'patch'));
   const release = resolvedPriority({
     manager: 'custom.regex',
@@ -3479,7 +3467,7 @@ test('(2026-11-12) both halves of `uv pin` resolve the SAME priority, and it is 
     updateType: 'patch',
   });
   assert.equal(image, release, `uv's image half resolves ${image} and its release half ${release}: the branch's rank then depends on which half sorts first`);
-  assert.equal(image, 0, 'uv pin must sort with routine work');
+  assert.equal(image, ruleFor('ci tooling').prPriority, 'uv rides `ci tooling` and must sort with it');
 });
 
 // ── 2026-10-09: stateful datastore majors (PR #698) ─────────────────────────────────────────────────
@@ -3600,8 +3588,10 @@ for (const updateType of ['patch', 'minor', 'major']) {
   test(`the OpenWiki generator's pins are proposed in ONE group on the ${updateType} track`, () => {
     const groups = GENERATOR_MEMBERS.map((m) => ({ ...m, groupName: resolvedGroupName({ ...m, datasource: 'npm', updateType }) }));
     const shown = groups.map((g) => `    ${g.label.padEnd(32)} group=${JSON.stringify(g.groupName)}`).join('\n');
-    assert.deepEqual([...new Set(groups.map((g) => g.groupName))], ['openwiki generator'],
-      `on the ${updateType} track the generator's pins do not share the 'openwiki generator' group:\n${shown}\n` +
+    // Feature 117 US3: `patch and minor` off the major track, `openwiki generator major` on it.
+    const expected = updateType === 'major' ? 'openwiki generator major' : 'patch and minor';
+    assert.deepEqual([...new Set(groups.map((g) => g.groupName))], [expected],
+      `on the ${updateType} track the generator's pins do not share the ${JSON.stringify(expected)} group:\n${shown}\n` +
         '  A stranded half is a red bot PR (the dev-container parity guard) or, worse, a generator that\n' +
         '  moves without its Mermaid parser. Item #704.');
   });
@@ -3613,7 +3603,8 @@ test('the OpenWiki generator group does not swallow unrelated npm packages', () 
     { manager: 'npm', packageFile: 'package.json', depName: 'yaml' },
     { manager: 'npm', packageFile: 'frontend/mcm-app/package.json', depName: 'mermaid' },
   ]) {
-    assert.notEqual(resolvedGroupName({ ...dep, datasource: 'npm', updateType: 'minor' }), 'openwiki generator',
+    // Off the major track every JS patch/minor shares `patch and minor` by design (feature 117); the control is major.
+    assert.notEqual(resolvedGroupName({ ...dep, datasource: 'npm', updateType: 'major' }), 'openwiki generator major',
       `${dep.depName} in ${dep.packageFile} was pulled into the generator group`);
   }
 });
@@ -3753,8 +3744,10 @@ for (const { depName, unsupportedFrom, measured } of RUNNER_UNSUPPORTED_ACTIONS)
 }
 
 test('(081) the CI-action holds are ordered AFTER the `ci actions` group rule, so the hold wins', () => {
-  const groupIndex = packageRules.findIndex((rule) => rule.groupName === 'ci actions');
-  assert.ok(groupIndex >= 0, 'no `ci actions` group rule');
+  // Feature 117 US3: the Actions group is `ci tooling` (patch and minor). A major is not routine, so the held major
+  // is ungrouped; what must not happen is the hold stranding the action's within-ceiling patches out of the group.
+  const groupIndex = packageRules.findIndex((rule) => rule.groupName === 'ci tooling' && (rule.matchManagers ?? []).includes('github-actions'));
+  assert.ok(groupIndex >= 0, 'no `ci tooling` rule for github-actions');
   const deps = [
     ciActionDep('java-jdk', 'major', 'java-version'),
     ...RUNNER_UNSUPPORTED_ACTIONS.map(({ depName }) => ciActionDep(depName, 'major')),
@@ -3762,7 +3755,7 @@ test('(081) the CI-action holds are ordered AFTER the `ci actions` group rule, s
   for (const dep of deps) {
     const holdIndex = packageRules.findLastIndex((rule) => rule.allowedVersions !== undefined && ruleMatches(rule, dep));
     assert.ok(holdIndex > groupIndex, `${dep.depName}'s hold (rule ${holdIndex}) is not after the ci actions group (rule ${groupIndex})`);
-    assert.equal(resolvedGroupName(dep), 'ci actions', `${dep.depName} left the ci actions group — the hold must not strand it`);
+    assert.equal(resolvedGroupName({ ...dep, updateType: 'patch' }), 'ci tooling', `${dep.depName} left the ci tooling group — the hold must not strand it`);
   }
 });
 
@@ -3936,7 +3929,7 @@ for (const { hold, deps, files, recheck, measured } of TOOLCHAIN_HOLDS) {
             true,
             `${depName} ${updateType} in ${packageFile} requires a tick — the within-major security stream must stay automatic`,
           );
-          assert.equal(resolvedGroupName(dep), 'js patch/minor', `${depName} ${updateType} left the routine group`);
+          assert.equal(resolvedGroupName(dep), 'patch and minor', `${depName} ${updateType} left the routine group`);
         }
       }
     }
@@ -4180,4 +4173,123 @@ test('(117 US2) dependency-advisories matches no required-status glob, in the bu
     const hit = globs.find((g) => toRe(g).test(context));
     assert.equal(hit, undefined, `${context} matches the required glob ${hit}: the advisory check would block unrelated work`);
   }
+});
+
+// ── Feature 117 US3 (T026): at most five routine PRs a week (SC-005; research R5) ───────────────────────────────
+// Routine work arrives as `ci tooling`, `docker images`, `patch and minor` and `digest pins`, plus lock file
+// maintenance, which is always last. `digest pins` is the one departure from R5's four: a digest sharing a branch with
+// the same image's version update is dropped by Renovate (items #308, #350), so digests keep their own group. Held and approval-gated rules still win over a group, because they come later and the last match
+// wins. No major update rides a routine group, and security updates are never held for one (FR-013).
+const ROUTINE_GROUPS = ['ci tooling', 'docker images', 'patch and minor', 'digest pins'];
+const routineDep = (manager, depName, datasource, updateType, extra = {}) =>
+  ({ manager, depName, datasource, updateType, packageFile: extra.packageFile ?? 'package.json', ...extra });
+const INSTALLER_PINS = [
+  ['aquasecurity/trivy', 'github-releases'], ['PowerShell/PowerShell', 'github-releases'],
+  ['mobile-dev-inc/maestro', 'github-releases'], ['docker/compose', 'github-releases'], ['semgrep', 'pypi'],
+  ['pip-audit', 'pypi'], ['cargo-audit', 'crate'], ['rust-lang/rustup', 'github-tags'],
+  ['taiki-e/cargo-llvm-cov', 'github-releases'], ['astral-sh/uv', 'github-releases'], ['renovate', 'npm'],
+  ['rust', 'rust-version'],
+];
+const NON_MAJOR = ['patch', 'minor'];
+
+test('routine group: CI tooling (actions, installer pins, uv, renovate, rust, pnpm) resolves to `ci tooling`', () => {
+  const deps = [];
+  for (const u of NON_MAJOR) deps.push(routineDep('github-actions', 'actions/checkout', 'github-tags', u, { packageFile: '.forgejo/workflows/app-ci.yml' }));
+  for (const [name, ds] of INSTALLER_PINS) for (const u of NON_MAJOR) deps.push(routineDep('custom.regex', name, ds, u, { packageFile: 'scripts/x.sh' }));
+  for (const u of NON_MAJOR) {
+    deps.push(routineDep('dockerfile', 'ghcr.io/astral-sh/uv', 'docker', u, { packageFile: 'agents/movie-assistant/Dockerfile' }));
+    deps.push(routineDep('rust-toolchain', 'rust', 'rust-version', u, { packageFile: 'backend/mc-service/rust-toolchain.toml' }));
+    deps.push(routineDep('npm', 'pnpm', 'npm', u));
+  }
+  for (const d of deps) {
+    assert.equal(resolvedGroupName(d), 'ci tooling', `${d.manager} ${d.depName} (${d.updateType}) resolved to ${JSON.stringify(resolvedGroupName(d))}, expected "ci tooling"`);
+  }
+});
+
+test('routine group: docker non-major updates resolve to `docker images`, digests to `digest pins`', () => {
+  for (const name of ['postgres', 'redis', 'python', 'node', 'langfuse/langfuse', 'rust']) {
+    for (const u of NON_MAJOR) {
+      const d = routineDep('dockerfile', name, 'docker', u, { packageFile: 'Dockerfile' });
+      assert.equal(resolvedGroupName(d), 'docker images', `${name} (${u}) resolved to ${JSON.stringify(resolvedGroupName(d))}, expected "docker images"`);
+    }
+  }
+  const digests = [
+    routineDep('dockerfile', 'python', 'docker', 'digest', { packageFile: 'Dockerfile' }),
+    routineDep('dockerfile', 'postgres', 'docker', 'pinDigest', { packageFile: 'Dockerfile' }),
+    routineDep('dockerfile', 'ghcr.io/astral-sh/uv', 'docker', 'digest', { packageFile: 'agents/movie-assistant/Dockerfile' }),
+    routineDep('github-actions', 'actions/checkout', 'github-tags', 'digest', { packageFile: '.forgejo/workflows/app-ci.yml' }),
+  ];
+  for (const d of digests) {
+    assert.equal(resolvedGroupName(d), 'digest pins', `${d.depName} (${d.updateType}) resolved to ${JSON.stringify(resolvedGroupName(d))}, expected "digest pins"`);
+    assert.notEqual(resolvedGroupName(d), resolvedGroupName({ ...d, updateType: 'minor' }), `${d.depName}: a digest shares the version update's branch (#308/#350)`);
+  }
+});
+
+test('routine group: npm, cargo and pep621 patch and minor updates, lockstep sets included, resolve to `patch and minor`', () => {
+  const deps = [];
+  for (const u of NON_MAJOR) {
+    deps.push(routineDep('npm', 'zod', 'npm', u));
+    deps.push(routineDep('cargo', 'serde', 'crate', u, { packageFile: 'backend/mc-service/Cargo.toml', currentVersion: '1.0.200' }));
+    deps.push(routineDep('pep621', 'fastapi', 'pypi', u, { packageFile: 'agents/movie-assistant/pyproject.toml' }));
+    deps.push(routineDep('npm', 'nx', 'npm', u));
+    deps.push(routineDep('custom.regex', 'nx', 'npm', u, { packageFile: 'nx.json' }));
+    deps.push(routineDep('npm', '@nx/jest', 'npm', u));
+    deps.push(routineDep('npm', '@playwright/test', 'npm', u, { packageFile: 'frontend/mcm-app/package.json' }));
+    deps.push(routineDep('custom.regex', '@playwright/test', 'npm', u, { packageFile: '.forgejo/workflows/app-ci.yml' }));
+    deps.push(routineDep('npm', 'tamagui', 'npm', u, { packageFile: 'frontend/mcm-app/package.json' }));
+    deps.push(routineDep('npm', '@tamagui/core', 'npm', u, { packageFile: 'packages/design-system/package.json' }));
+    deps.push(routineDep('npm', 'openwiki', 'npm', u, { packageFile: 'tools/openwiki-generator/package.json' }));
+    deps.push(routineDep('custom.regex', 'openwiki', 'npm', u, { packageFile: '.devcontainer/toolchain.Dockerfile' }));
+  }
+  for (const d of deps) {
+    assert.equal(resolvedGroupName(d), 'patch and minor', `${d.depName} resolved to ${JSON.stringify(resolvedGroupName(d))}, expected "patch and minor"`);
+  }
+});
+
+test('routine group: the group rules come before every approval or disabling rule, so those still win', () => {
+  const lastGroup = Math.max(...packageRules.map((r, i) => (ROUTINE_GROUPS.includes(r.groupName) ? i : -1)));
+  assert.ok(lastGroup >= 0, 'no routine group rule at all');
+  packageRules.forEach((r, i) => {
+    if (r.dependencyDashboardApproval === true || r.enabled === false) {
+      assert.ok(i > lastGroup, `rule ${i} (${JSON.stringify(r.matchPackageNames ?? r.matchDatasources ?? r.matchManagers)}) holds a dep but comes before the last group rule (${lastGroup}), so a group could override it`);
+    }
+  });
+});
+
+test('routine group: no major update resolves into a routine group, and cargo 0.x minors stay approval-gated', () => {
+  const majors = [
+    routineDep('github-actions', 'actions/checkout', 'github-tags', 'major', { packageFile: '.forgejo/workflows/app-ci.yml' }),
+    routineDep('dockerfile', 'postgres', 'docker', 'major', { packageFile: 'Dockerfile' }),
+    routineDep('npm', 'zod', 'npm', 'major'),
+    routineDep('npm', 'nx', 'npm', 'major'),
+    routineDep('custom.regex', 'nx', 'npm', 'major', { packageFile: 'nx.json' }),
+    routineDep('cargo', 'serde', 'crate', 'major', { packageFile: 'backend/mc-service/Cargo.toml', currentVersion: '1.0.0' }),
+    routineDep('pep621', 'fastapi', 'pypi', 'major', { packageFile: 'agents/movie-assistant/pyproject.toml' }),
+    routineDep('custom.regex', 'aquasecurity/trivy', 'github-releases', 'major', { packageFile: 'scripts/ci-install-trivy.sh' }),
+    routineDep('npm', 'pnpm', 'npm', 'major'),
+  ];
+  for (const d of majors) {
+    assert.ok(!ROUTINE_GROUPS.includes(resolvedGroupName(d)), `${d.manager} ${d.depName} major resolved into routine group ${resolvedGroupName(d)}`);
+  }
+  const zeroMinor = routineDep('cargo', 'tower-http', 'crate', 'minor', { packageFile: 'backend/mc-service/Cargo.toml', currentVersion: '0.6.2' });
+  assert.equal(resolvedGroupName(zeroMinor), 'cargo 0.x breaking (review individually)');
+  const approval = packageRules.filter((r) => ruleMatches(r, zeroMinor) && r.dependencyDashboardApproval !== undefined).at(-1);
+  assert.equal(approval?.dependencyDashboardApproval, true, 'a cargo 0.x minor is no longer approval-gated');
+});
+
+test('routine group: automerge is false on every rule, and security updates are never held for a group', () => {
+  packageRules.forEach((r, i) => assert.notEqual(r.automerge, true, `rule ${i} sets automerge: true`));
+  for (const g of ROUTINE_GROUPS) {
+    const rules = packageRules.filter((r) => r.groupName === g);
+    assert.ok(rules.length > 0, `no rule names the "${g}" group`);
+    for (const r of rules) assert.equal(r.automerge, false, `a "${g}" rule does not say automerge: false`);
+  }
+  const va = config.vulnerabilityAlerts ?? {};
+  assert.ok(va.groupName === undefined || va.groupName === null, 'vulnerabilityAlerts names a group: security PRs would wait for it');
+  assert.ok(va.schedule === undefined || (Array.isArray(va.schedule) && va.schedule.length === 0),
+    'vulnerabilityAlerts has a schedule: security PRs would wait for the window');
+  // Group names must stay off the old set, so nothing still routes to a superseded group.
+  const superseded = ['docker base images', 'ci actions', 'cargo deps', 'python deps', 'js patch/minor', 'nx monorepo',
+    'openwiki generator', 'playwright pin', 'tamagui', 'pnpm pin', 'rust toolchain', 'uv pin', 'python toolchain', 'docker digest pins'];
+  for (const r of packageRules) assert.ok(!superseded.includes(r.groupName), `superseded group "${r.groupName}" is still named`);
 });

@@ -177,6 +177,14 @@ the group rules (or a dashboard approval rule), and the group regenerates withou
 This is the existing "hold rule" mechanism. FR-039 keeps it with a person, and the runbook gets the
 recipe.
 
+**Amended at implementation (T027, 2026-12-13): five routine PRs, not four.** Folding digest and pinDigest updates
+into `docker images` would reintroduce a measured loss. Renovate de-duplicates a branch's upgrades on
+`${packageFile}:${depName}:${currentValue}`, so a digest sharing a branch with the same image's version update is
+dropped with an INFO log (items #308 and #350). `renovate-workflow.guard.test.mjs` already asserted that separation.
+Digests therefore keep a fifth routine group, `digest pins`, which is still within SC-005's "at most 5". The lockstep
+sets, the python interpreter, rust, uv and pnpm each keep a major-only group so their halves never split on a major.
+With the group rules limited to patch and minor, `lockFileMaintenance` no longer inherits group names and is one branch.
+
 **To measure.** On the first window after delivery, the actual routine PR count. The renovate-health
 report prints it (R9), so SC-005 is checked from the report, not by hand.
 

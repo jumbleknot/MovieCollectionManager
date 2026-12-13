@@ -356,7 +356,7 @@ override. `dependency-advisory-check.mjs --dry-run` prints a verdict. A dispatch
 
 ### Tests for User Story 3 (REQUIRED, TDD checkpoint format) ⚠️
 
-- [ ] T026 [US3] Extend `scripts/__tests__/renovate-workflow.guard.test.mjs`. Resolve each update class
+- [X] T026 [US3] Extend `scripts/__tests__/renovate-workflow.guard.test.mjs`. Resolve each update class
   through `renovate.json`'s `packageRules` with the last-match-wins rule; the guard already has a
   resolver for this (see `openwiki/runbooks/renovate.md` :461). Assert:
   - github-actions, the custom-regex installer pins, uv, the renovate version, rust and pnpm resolve to `ci tooling`;
@@ -371,10 +371,11 @@ override. `dependency-advisory-check.mjs --dry-run` prints a verdict. A dispatch
   See data-model.md, Renovate routine group: Values and Rules.
   - **Scenarios covered**: US3-AC1, US3-AC2, US3-AC3, US3-AC5 (a member can be held by a later rule), US3-AC6 is held by the unchanged pipeline (FR-015); this feature changes no `paths` filter, which T068 checks
   - **Verify RED**: `node --test --test-name-pattern "routine group" scripts/__tests__/renovate-workflow.guard.test.mjs` → expected: ≥3 failing — `nx resolved to "nx monorepo", expected "patch and minor"`
+  - **Result (RED)**: 5 of the 6 new `routine group` tests failed, `skipped 0`. The first failures were `actions/checkout (patch) resolved to "ci actions", expected "ci tooling"`, `postgres (patch) resolved to "docker base images"` and `zod resolved to "js patch/minor"`; nx would have failed next in the same test. The no-major test already held.
 
 ### Implementation for User Story 3
 
-- [ ] T027 [US3] Restructure `renovate.json` `packageRules` per research R5. Put the three group rules
+- [X] T027 [US3] Restructure `renovate.json` `packageRules` per research R5. Put the three group rules
   before every held or approval rule. Drop the superseded group names. Keep the member-level rules
   without `groupName` (Tamagui `rangeStrategy: pin`, `allowedVersions` ceilings, `minimumReleaseAge`
   overrides). Re-derive the `prPriority` values, since four groups replace the slot allocation in the
@@ -382,12 +383,23 @@ override. `dependency-advisory-check.mjs --dry-run` prints a verdict. A dispatch
   ones merge under the policy (prerequisite: T026 verified RED).
   - **Fields**: data-model.md, Renovate routine group: the Values (`ci tooling`, `docker images`, `patch and minor`, lock file maintenance) and every Rule (group rules before held rules, `automerge: false`, lockstep sets in one group, no major in a routine group, `postUpgradeTasks` on installer pins)
   - **Verify GREEN**: `node --test scripts/__tests__/renovate-workflow.guard.test.mjs scripts/__tests__/tamagui-version-lockstep.guard.test.mjs` and `node scripts/check-toolchain-consistency.mjs` → expected: 0 failures, `skipped 0`. The renovate-config-validator from T010 exits 0.
-- [ ] T028 [US3] Live dry run: dispatch `renovate.yml` with `dryRun=true` on the slice branch and count
+  - **Result (GREEN)**: the two guards ran 192 pass, 0 fail, `skipped 0`. `check-toolchain-consistency.mjs` and its `--selftest` passed. `renovate-config-validator --strict` (45.25.0) exited 0. The full `scripts/__tests__` suite ran 2997 tests with 1 failure, the known local pnpm 12.25.1 against the 12.28.0 pin, and `skipped 0`.
+  - **Deviation, within the spec**: there are **five** routine PRs, not four. R5 folded digests into `docker images`, but `renovate-workflow.guard` already asserted, from measurement (items #308 and #350), that a digest sharing a branch with the same image's version update is dropped. So `digest pins` stays a routine group of its own. That is four groups plus lock file maintenance, within SC-005's "at most 5". R5 and data-model.md are amended.
+  - **Major groups**: the lockstep sets keep a major-only group each, so no major rides a routine group and no pair splits on a major: `nx major`, `playwright major`, `tamagui major`, `openwiki generator major` (by file and by name), `python major`, `rust major`, `uv major`, `pnpm major` and `langfuse major`. Other majors are proposed one by one.
+  - **prPriority**: lock file maintenance 5, `ci tooling` 3, `docker images` 2, `digest pins` 2, `patch and minor` 1, majors 0.
+  - **Guards updated at the cause**: 33 older guard tests encoded the superseded group names. Each now asserts the same property in the new shape: one group per track for every lockstep pair, the custom.regex half grouped explicitly, holds placed after the groups, digests apart from version updates, and priority inheritance.
+  - **Docs**: the group-name parts of T062, T064 and T065 are done in this slice. That covers renovate runbook §1 (channels, the five groups, merge order and the hold-a-member recipe), e2e-testing :838, devcontainer :955, wiki-maintenance :584 and `frontend/mcm-app/README.md`. The pages refreshed and recorded are renovate, e2e-testing, devcontainer, wiki-maintenance, expo-app and bff. Also edited: design-system, repository, process/wiki-maintenance and dev-environment-setup. Both okf targets pass.
+- [X] T028 [US3] Live dry run: dispatch `renovate.yml` with `dryRun=true` on the slice branch and count
   the branches it would create in the window (`would create branch` / `branchName` lines in the log).
   - **Done when**: the run id and the list of would-be routine branches (≤4, plus lock file maintenance counted as one of them) are recorded here.
-- [ ] T029 [US3] **Open the PR** for slice 4 (`117-us3-routine-groups`, `[Partial Feature]`). It merges
+  - **Result**: measured **locally**, not by a dispatch. A dispatched `renovate.yml` reads the repository config from the default branch, so it would have counted main's groups. This forge also serves no job logs, so the `would create branch` lines are unreadable from a dispatch. Instead: renovate 45.25.0 (the pinned version), `RENOVATE_PLATFORM=local RENOVATE_DRY_RUN=lookup`, against this branch's worktree at 553ddd55, nothing written to the forge.
+  - Two earlier attempts aborted with `external-host-error`: the GitHub API rate limit (no token), and DNS for static.rust-lang.org and api.adoptium.net, which this dev container cannot resolve. The third run disabled those four hosts in `RENOVATE_HOST_RULES` and completed in 79 s.
+  - `Returning 10 branch(es)`. Routine: `renovate/ci-tooling`, `renovate/docker-images`, `renovate/digest-pins` and `renovate/patch-and-minor`, which is **4**. Lock file maintenance was not raised by this out-of-window lookup. It is one branch, so the routine total is **5**, within SC-005. Not routine: 5 approval-gated (`cargo-0.x-breaking-(review-individually)`, `major-held-babel-major`, `major-held-typescript-major`, `major-held-async-storage-major`, `postgres-19.x`) and 1 ordinary major group (`major-js-majors-(review-individually)`).
+  - `ci-tooling` is under-counted in members, not in branches: the disabled GitHub hosts mean no Actions or github-releases lookups. The live count comes from the first window's digest (T072).
+- [X] T029 [US3] **Open the PR** for slice 4 (`117-us3-routine-groups`, `[Partial Feature]`). It merges
   after the US4 slice, per the plan's order. It is independent of it, so it may open in parallel. Tick
   this task in the branch's last commit and quote the branch, the PR number and the commit sha.
+  - **Result**: PR #1252 from `117-us3-routine-groups`. The implementation is at 553ddd55, T028 is recorded at 0f32ce43, and this tick is the branch's last commit. It merges after PR #1251.
 
 **Checkpoint**: from the next Friday window, routine updates arrive as at most 4 PRs (SC-005).
 

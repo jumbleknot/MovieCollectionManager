@@ -133,7 +133,7 @@ test('(c) the removed v2 Babel compiler plugin is gone from both manifests and b
   );
 });
 
-test('(d) every tamagui / @tamagui/* update resolves to ONE `tamagui` group on every update type', () => {
+test('(d) every tamagui / @tamagui/* update resolves to ONE group on each update type', () => {
   const packageRules = JSON.parse(read('renovate.json')).packageRules ?? [];
   const names = [...new Set(installed.map((s) => s.name))].sort();
   const rows = [];
@@ -153,13 +153,17 @@ test('(d) every tamagui / @tamagui/* update resolves to ONE `tamagui` group on e
   }
   const shown = rows.map((r) => `    ${r.label.padEnd(70)} group=${JSON.stringify(r.group)}`).join('\n');
   assert.ok(names.length > 0);
-  assert.deepEqual(
-    [...new Set(rows.map((r) => r.group))],
-    ['tamagui'],
-    `Tamagui updates do not all resolve to the \`tamagui\` group:\n${shown}\n` +
-      '  The rule must sit AFTER `js patch/minor` and `js majors` (last matching groupName wins), or those pull\n' +
-      '  part of the set back onto its own branch.',
-  );
+  // Feature 117 US3: ONE group per update track — `patch and minor` off the major track, `tamagui major` on it.
+  for (const updateType of ['patch', 'minor', 'major']) {
+    const mine = rows.filter((r) => r.label.endsWith(`(${updateType})`));
+    assert.deepEqual(
+      [...new Set(mine.map((r) => r.group))],
+      [updateType === 'major' ? 'tamagui major' : 'patch and minor'],
+      `Tamagui ${updateType} updates do not all resolve to one group:\n${shown}\n` +
+        '  The major rule must sit AFTER `js majors` (last matching groupName wins), or that pulls part of the\n' +
+        '  set back onto its own branch.',
+    );
+  }
 
   // Control: an unrelated npm package still lands in the broad groups, so the rule is not a catch-all.
   const control = (updateType) =>
@@ -170,7 +174,7 @@ test('(d) every tamagui / @tamagui/* update resolves to ONE `tamagui` group on e
       depName: 'axios',
       updateType,
     });
-  assert.equal(control('patch'), 'js patch/minor');
+  assert.equal(control('patch'), 'patch and minor');
   assert.equal(control('major'), 'js majors (review individually)');
 });
 
