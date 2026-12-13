@@ -964,6 +964,18 @@ are listed here once for tracking.
   the controller's runner cost with `node scripts/ci-status.mjs queue --from <ISO> --to <ISO>` over the
   first 24 hours: its queue wait, its run time per pass, and how long it delayed other jobs (research R6).
   - **Done when**: the run ids and the first ledger records (or "no eligible PR yet") are recorded here.
+  - **First passes (2026-12-13)**: US1 to US4 merged (#1249 to #1252), `DEP_AUTOMERGE_TOKEN` present (T045), ledger
+    #1253 open with no `automerge/*` label. The controller merged with #1254 at 11:45Z and was not dispatched by
+    hand: the schedule ran it. The first three scheduled passes all succeeded:
+    - run 9830, task 33330: 12:09:07Z to 12:09:24Z;
+    - task 33360: 12:30:27Z to 12:30:40Z;
+    - task 33361: 13:00:27Z to 13:00:39Z.
+
+    Each got the runner the second it was created and ran 12 to 17 s. Ledger #1253 holds **no record: no eligible PR
+    yet**, with zero open Renovate PRs at 13:01Z (a pass with nothing to do writes nothing, by design). The forge
+    exposes no job log, and a green run's bundle carries none, so the exit status, the ledger and the task timing
+    are the evidence. Still open: the 24-hour runner-cost measurement (`ci-status.mjs queue`), and the first
+    `merged` and `deploy` records, which need a Renovate PR (next window: Friday 2026-12-18).
 - [ ] T072 (after merge) First Friday window after delivery (SC-001, SC-005, SC-012). Record:
   - the `renovate/ci-tooling` PR carries its checksums with no human commit;
   - the routine PR count is ≤4;
