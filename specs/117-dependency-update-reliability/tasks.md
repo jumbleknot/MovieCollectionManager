@@ -173,11 +173,19 @@ human commit.
     turns the `RENOVATE_ALLOWED_COMMANDS` value into `["^node scripts/refresh-pinned-sha256\\.mjs --write$"]`,
     which matches the command. `ruleMatches` in `scripts/lib/renovate-package-rules.mjs` now models
     `postUpgradeTasks`.
-- [ ] T011 [US1] Live check of the config: dispatch `renovate.yml` with `dryRun=true` on the slice branch
+- [x] T011 [US1] Live check of the config: dispatch `renovate.yml` with `dryRun=true` on the slice branch
   (`node scripts/forge-pr.mjs dispatch renovate.yml --ref <slice-branch> --input dryRun=true`). Read the
   job log, through `ci-status.mjs failure --run <id>` or the uploaded log, for the config validator passing
   and no `allowedCommands` rejection.
   - **Done when**: the run id and the validator line are recorded here. A dry run cannot exercise `--write`; T072's after-merge check does that.
+  - **Result (2026-12-13)**: dispatched on `117-us1-complete-tool-bumps` at 106aa231, forge task 33087
+    (bundle `9758--renovate`), `success` in 1m53s. This forge exposes no job logs, and a green run's
+    digest bundle carries no step log, so the evidence is the run's published `step-durations.tsv`:
+    `renovate-validate-config 36s exit 0` (the strict validator against the branch's renovate.json),
+    `renovate 61s exit 0` and `renovate-verdict exit 0`. Renovate parses its global config, including
+    `RENOVATE_ALLOWED_COMMANDS`, at startup and exits non-zero on a value it rejects, so exit 0 means
+    no rejection. The run judged main's renovate.json (Renovate reads repo config from the default
+    branch), so the installer-pin rule itself is exercised only after merge (T072).
 - [ ] T012 [US1] **Open the PR** for slice 1: `git push origin HEAD:117-us1-complete-tool-bumps`, then
   `node scripts/forge-pr.mjs open` titled `feat(117): tool bumps carry their checksum [Partial Feature]`.
   Before pushing, run the CI targets this diff touches: `node --test scripts/__tests__/*.test.mjs` and
