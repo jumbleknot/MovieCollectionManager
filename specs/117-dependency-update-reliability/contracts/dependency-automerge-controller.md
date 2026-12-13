@@ -1,0 +1,54 @@
+# Contract: `scripts/dependency-automerge.mjs` and `.forgejo/workflows/dependency-automerge.yml`
+
+## Workflow
+
+- `on: schedule: '*/30 * * * *'` and `workflow_dispatch`, with no `push` and no `pull_request`
+  trigger. A scheduled run executes the default branch's copy, so no PR can alter the controller that
+  judges it.
+- `concurrency: { group: dependency-automerge, cancel-in-progress: false }`.
+- One job with Node built-ins only and no `pnpm install`. Secret: `DEP_AUTOMERGE_TOKEN`.
+- The final step is `ci-failure-digest.mjs`, as in every workflow.
+
+## Invocation
+
+```text
+node scripts/dependency-automerge.mjs pass [--dry-run]
+```
+
+## One pass, in order
+
+1. **Load the policy** (`.forgejo/dependency-automerge-policy.json`) and validate it against
+   [dependency-automerge-policy.schema.json](dependency-automerge-policy.schema.json). If it is
+   invalid: exit 1 and do nothing else.
+2. **Read the ledger.** If the item is closed, exit 0. If it is labelled paused or stopped, post
+   `skipped` once per state change and exit 0.
+3. **Deploy in flight.** If the main head's app-ci or dispatched deploy is still running, exit 0.
+4. **Settle the last merge.** If a `merged` record has no `deploy` record and its deploy has finished,
+   record `deploy`. On `failure`, set `automerge/stopped`, report, and exit 1. If stopped is set and
+   a deploy on main has since succeeded, clear it.
+5. **Recover**, each act at most once per idempotency key ([automerge-ledger.md](automerge-ledger.md)):
+   - a red PR whose failure is `not-caused-by-change` and not yet retried for its head: tick
+     `rebase-branch=` and record `retried`;
+   - a PR the forge reports not mergeable (a conflict): tick `rebase-branch=` and record `rebased`;
+   - a shared failure: record `shared-failure` once; when its context is green on main, tick the
+     affected PRs and the waiting dashboard entries, then record `re-requested`;
+   - if anything was ticked in this pass, dispatch `renovate.yml` once with `dryRun=false`.
+6. **Merge at most one.** From the open PRs, compute eligibility (data-model, "Eligibility verdict")
+   and order them by `policy.order`. Take the first one whose required checks all passed on its
+   current head (`ci-status status --sha`, exit 0). Lock file maintenance is taken only when no other
+   eligible PR is open and green or pending. Merge it with that head as `--expect-head`, through the
+   same checks as `forge-pr.mjs merge`, record `merged`, and exit 0.
+
+## Exit codes
+
+`0` normal: nothing to do, waiting, paused, or one act done. `1` an invalid policy, a recorded deploy
+failure, or an unexpected error (the failure digest fires). `2` usage. `3` auth.
+
+## Never
+
+- Merge a PR whose required check failed, is missing, or is pending on its current head (FR-030,
+  SC-013).
+- Merge a major, a cargo `0.x` minor, a PR not authored by `policy.author`, or a PR touching a
+  `neverAutomerge` path or a path outside `allowedPaths` (FR-029, FR-032).
+- Merge two PRs in one pass, or merge while a deploy is in flight.
+- Edit `renovate.json`, an allowlist, an exemption or the policy, or close a PR (FR-039).
