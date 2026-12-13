@@ -101,14 +101,14 @@ test exits 0.
 **Purpose**: the one piece of shared code that US5, US6 and US7 all edit through. It sits here so no
 story reimplements the dashboard edit rule. US1 to US4 do not depend on this phase and may start at once.
 
-- [ ] T004 [P] Unit tests for the safe one-character checkbox edit in `scripts/__tests__/renovate-dashboard.test.mjs`:
+- [X] T004 [P] Unit tests for the safe one-character checkbox edit in `scripts/__tests__/renovate-dashboard.test.mjs`:
   find a box by key in a live body; refuse when it is absent, appears twice or is already ticked; the
   written body is the same length and differs by exactly one character; the body is re-read before each
   write; keys come from the body, never from a fixed table (renovate runbook §2). Use an injected `io`,
   as `forge-pr.test.mjs` does.
   - **Scenarios covered**: US7-AC1 precondition (nothing ticked means failure), FR-021 (a re-run does not double-tick), FR-038 (ticks are made from the body)
   - **Verify RED**: `node --test scripts/__tests__/renovate-dashboard.test.mjs` → expected: fails — `Cannot find module '../lib/renovate-dashboard.mjs'`
-- [ ] T005 Implement `scripts/lib/renovate-dashboard.mjs` (`parseCheckboxes`, `tickCheckbox`, and the
+- [X] T005 Implement `scripts/lib/renovate-dashboard.mjs` (`parseCheckboxes`, `tickCheckbox`, and the
   section names Rate-Limited, Awaiting Schedule, Pending Approval, Pending Status Checks and Open).
   Node built-ins only (research R6) (prerequisite: T004 verified RED).
   - **Verify GREEN**: `node --test scripts/__tests__/renovate-dashboard.test.mjs` → expected: 0 failures, `skipped 0`
