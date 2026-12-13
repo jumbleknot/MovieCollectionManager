@@ -39,7 +39,7 @@ rules that validate it, and its state transitions where it has them. Decisions c
 - **Advisory check verdict**: `success | failure | error`. `error` means an advisory source could not
   be read (FR-008). It is posted as the commit status `dependency-advisories` on the scanned main sha,
   and is never required.
-- **Advisory item**: a backlog item, labels `type/security` and `priority/p1`, titled
+- **Advisory item**: a backlog item, labels `type/bug` and `priority/p1` (the labels `backlog.mjs` defines; it has no `type/security`), titled
   `Dependency advisory <ID> in <package> (<ecosystem>)`.
   - **Identity**: the advisory ID (GHSA, RUSTSEC, PYSEC or CVE). At most one *open* item per ID: the
     check searches open items for the ID first (FR-007).
@@ -109,9 +109,12 @@ except in a ledger record when acted on.
   paused and stopped can both hold. The controller merges only in active.
 - **Records**: one comment per action, with a trailer
   ([contracts/automerge-ledger.md](contracts/automerge-ledger.md)). The record kinds are `merged`,
-  `deploy`, `retried`, `rebased`, `shared-failure`, `re-requested` and `skipped`. Each automated act is
-  keyed on `(pr | branch, headSha, kind, cause)` and happens at most once per key (FR-021,
-  AS 6.6).
+  `deploy`, `retried`, `rebased`, `shared-failure`, `re-requested` and `skipped`. Each automated act
+  happens at most once per idempotency key (FR-021, AS 6.6).
+- **Idempotency key**: it depends on the kind. `retried` is keyed on `(pr, branch, updates, cause)`,
+  never on the head, because a retry regenerates the branch under a new head. `merged` and `rebased`
+  are keyed on `(pr, head)`, with `rebased` capped at 3 per update set. The full table is in
+  [contracts/automerge-ledger.md](contracts/automerge-ledger.md).
 
 ## Weekly digest additions
 

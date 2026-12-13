@@ -41,6 +41,12 @@ written.
 `CI_DIGEST_TOKEN` posts the status, the same token the existing status writers use.
 `DEP_AUTOMERGE_TOKEN` (with `write:issue`) files items. Both are passed by environment.
 
+**No issue token.** When no issue-write token is set, the check still scans, derives its verdict and
+posts its status. It files nothing, and its final line reads `filed=0 reason=no issue token`. The job's
+exit code is still decided by the verdict alone, so a missing token never turns a clean scan red, and
+never turns a failing one green. Items are labelled `type/bug` and `priority/p1`, labels that
+`backlog.mjs` defines.
+
 ## Downstream
 
 - `renovate-verdict.mjs` and `renovate-health.mjs` judge Renovate by the `renovate` job's outcome,

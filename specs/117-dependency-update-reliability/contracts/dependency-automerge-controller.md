@@ -27,9 +27,9 @@ node scripts/dependency-automerge.mjs pass [--dry-run]
    record `deploy`. On `failure`, set `automerge/stopped`, report, and exit 1. If stopped is set and
    a deploy on main has since succeeded, clear it.
 5. **Recover**, each act at most once per idempotency key ([automerge-ledger.md](automerge-ledger.md)):
-   - a red PR whose failure is `not-caused-by-change` and not yet retried for its head: tick
+   - a red PR whose failure is `not-caused-by-change` and not yet retried for its update set and cause: tick
      `rebase-branch=` and record `retried`;
-   - a PR the forge reports not mergeable (a conflict): tick `rebase-branch=` and record `rebased`;
+   - a PR the forge reports not mergeable (a conflict): tick `rebase-branch=` and record `rebased` (at most 3 per update set, then report);
    - a shared failure: record `shared-failure` once; when its context is green on main, tick the
      affected PRs and the waiting dashboard entries, then record `re-requested`;
    - if anything was ticked in this pass, dispatch `renovate.yml` once with `dryRun=false`.

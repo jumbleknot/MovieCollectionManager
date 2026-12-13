@@ -17,7 +17,9 @@ node --test scripts/__tests__/refresh-pinned-sha256.test.mjs \
   scripts/__tests__/dependency-automerge.test.mjs \
   scripts/__tests__/dependency-automerge-policy.guard.test.mjs \
   scripts/__tests__/failure-cause.test.mjs \
-  scripts/__tests__/mobile-flows.test.mjs
+  scripts/__tests__/renovate-dashboard.test.mjs \
+  scripts/__tests__/mobile-flows-tiers.test.mjs \
+  scripts/__tests__/app-ci-mobile-tiers.guard.test.mjs
 ```
 
 Expected: every file passes, and the summary shows `skipped 0`.
@@ -62,7 +64,7 @@ Live: after the first Friday window, the #311 digest prints `routine PRs: <n>/5`
 
 ```bash
 node scripts/mobile-flows.mjs ci-agent          # every flow<TAB>gate|model-decision, in run order
-node --test scripts/__tests__/mobile-flows.test.mjs
+node --test scripts/__tests__/mobile-flows-tiers.test.mjs scripts/__tests__/app-ci-mobile-tiers.guard.test.mjs
 ```
 
 Live: in a dispatched app-ci run (`mobile_suite=agents`), a model-decision flow failure shows in the

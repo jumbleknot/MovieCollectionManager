@@ -153,6 +153,7 @@ human commit.
 - [ ] T009 [US1] Add the `cargo-llvm-cov` entry to `PINS`, and add the unlisted-installer scan to
   `--check`, in `scripts/refresh-pinned-sha256.mjs`. Update the header comment's installer count
   (prerequisite: T006 verified RED, T008 done).
+  - **Fields**: data-model.md, Checksum pin: `Checksum pin.file`, `Checksum pin.shaFor`, `Checksum pin.published`, and both of its Rules (`--check` coverage, `--write` writes only a publisher-matching hash)
   - **Verify GREEN**: `node --test scripts/__tests__/refresh-pinned-sha256.test.mjs` → expected: 0 failures, `skipped 0`. Then `node scripts/refresh-pinned-sha256.mjs --check` exits 0 and names 7 pins.
 - [ ] T010 [US1] Add `postUpgradeTasks` to the installer pin rules in `renovate.json`, and
   `RENOVATE_ALLOWED_COMMANDS` to the `Run Renovate` step env in `.forgejo/workflows/renovate.yml`
@@ -202,7 +203,8 @@ override. `dependency-advisory-check.mjs --dry-run` prints a verdict. A dispatch
   - verdict `success`, `failure` or `error` per the table in contracts/dependency-advisory-check.md;
   - an unreachable advisory source gives `error`, never `success`;
   - the status is posted on the scanned sha with context `dependency-advisories`;
-  - one item is filed per blocking advisory ID, and none when an open item already carries the ID;
+  - one item is filed per blocking advisory ID, labelled `type/bug` and `priority/p1` (every label must be one `backlog.mjs` defines), and none when an open item already carries the ID;
+  - with no issue token, the status is still posted, nothing is filed, the line reads `filed=0 reason=no issue token`, and the exit code follows the verdict alone;
   - nothing is filed on `error`;
   - `--dry-run` writes nothing;
   - the final stdout line matches the contract;
@@ -228,6 +230,7 @@ override. `dependency-advisory-check.mjs --dry-run` prints a verdict. A dispatch
 ### Implementation for User Story 2
 
 - [ ] T017 [US2] Extend `scripts/check-override-consistency.mjs` per research R4 (prerequisite: T013 verified RED). Uncapped floors and plain pins fail; exemptions are loaded and validated; all override locations are read; the header comment's "out of scope but NAMED" paragraph is rewritten to the new rule.
+  - **Fields**: data-model.md, Override: `Override.location`, `Override.key`, `Override.value` (the "Bounded" rule); Override exemption: `Override exemption.location`, `Override exemption.key`, `Override exemption.reason`, `Override exemption.reviewed`, `Override exemption.owner`, and its Rules (stale or incomplete entries fail)
   - **Verify GREEN**: `node --test scripts/__tests__/check-override-consistency.test.mjs` and `node scripts/check-override-consistency.mjs --selftest` → expected: 0 failures, `skipped 0`
 - [ ] T018 [US2] Verify, then resolve, `frontend/mcm-app/package.json` `overrides` (research R4). Prove
   whether pnpm applies it: compare `pnpm why postcss` with the block present and removed, with the
@@ -239,11 +242,13 @@ override. `dependency-advisory-check.mjs --dry-run` prints a verdict. A dispatch
   - anything that cannot be capped goes in `security/override-cap-exemptions.yaml` with a reason.
 
   The lockfiles must not change (prerequisite: T017 green, T018 done).
+  - **Fields**: data-model.md, Override: `Override.value` ("Bounded"); Override exemption: `Override exemption.reason`, `Override exemption.reviewed`, `Override exemption.owner` for any entry added
   - **Done when**: `node scripts/check-override-consistency.mjs` exits 0 with no uncapped entry; `pnpm install --frozen-lockfile` passes; `cd agents/movie-assistant && uv lock --check` passes; and `git diff --stat` shows no lockfile change.
 - [ ] T020 [US2] Implement `scripts/dependency-advisory-check.mjs` per contracts/dependency-advisory-check.md,
   reusing `sast-scan.mjs`, `check-sast-findings.mjs` and `backlog.mjs` (create and search). Arguments go
   through `lib/argv-contract.mjs`. The default action writes (a status and items), so the script must
   satisfy `scripts/__tests__/argv-mutating-default.guard.test.mjs` (prerequisite: T014 verified RED).
+  - **Fields**: data-model.md, Advisory item: identity (advisory ID, one open item per ID), title, body and labels (`type/bug`, `priority/p1`); Advisory check verdict (`success | failure | error`, the `dependency-advisories` context, never required)
   - **Verify GREEN**: `node --test scripts/__tests__/dependency-advisory-check.test.mjs scripts/__tests__/argv-mutating-default.guard.test.mjs` → expected: 0 failures, `skipped 0`
 - [ ] T021 [US2] Add the `advisory-check` job to `.forgejo/workflows/renovate.yml`. Steps: checkout,
   setup-node, install pnpm, `pnpm install --frozen-lockfile` (for `yaml` and `ajv`), install rustup and
@@ -260,8 +265,8 @@ override. `dependency-advisory-check.mjs --dry-run` prints a verdict. A dispatch
   verdict line. If it takes over 10 minutes, stop and revisit R3 with the owner before T025.
   - **Done when**: the run id, the duration and `verdict=… findings=…` are recorded here.
 - [ ] T024 [US2] Operator prerequisite: `DEP_AUTOMERGE_TOKEN` must exist before `advisory-check` can file
-  items on `main` (owner approved this on 2026-12-13). Until then the job must still post its status and
-  print `filed=0 reason=no issue token`, not fail. Cover that with a T014 case before merging the slice.
+  items on `main` (owner approved this on 2026-12-13). Until then the job follows the contract's no-token rule
+  (contracts/dependency-advisory-check.md, "No issue token"), which T014 tests.
   - **Done when**: either the secret exists (the operator confirms it), or the no-token path is covered by a passing test case.
 - [ ] T025 [US2] **Open the PR** for slice 2 (`117-us2-breakage-on-main`, `[Partial Feature]`). Before
   pushing, run `node --test scripts/__tests__/*.test.mjs`, `node scripts/check-override-consistency.mjs`,
@@ -290,10 +295,11 @@ override. `dependency-advisory-check.mjs --dry-run` prints a verdict. A dispatch
   - every `dependencyDashboardApproval` or `enabled: false` rule still wins over its group;
   - no `major` resolves into a routine group;
   - the cargo 0.x minors stay approval-gated;
-  - `automerge` is `false` on every rule.
+  - `automerge` is `false` on every rule;
+  - security updates (`vulnerabilityAlerts`) are not given a routine `groupName` and keep an empty `schedule`, so they are raised as soon as Renovate runs and are never held for a group (FR-013, edge case "security fix outside the window").
 
   See data-model.md, Renovate routine group: Values and Rules.
-  - **Scenarios covered**: US3-AC1, US3-AC2, US3-AC3, US3-AC5 (a member can be held by a later rule), US3-AC6 (no pipeline change: the guard asserts no workflow path filter is added)
+  - **Scenarios covered**: US3-AC1, US3-AC2, US3-AC3, US3-AC5 (a member can be held by a later rule), US3-AC6 is held by the unchanged pipeline (FR-015); this feature changes no `paths` filter, which T068 checks
   - **Verify RED**: `node --test --test-name-pattern "routine group" scripts/__tests__/renovate-workflow.guard.test.mjs` → expected: ≥3 failing — `nx resolved to "nx monorepo", expected "patch and minor"`
 
 ### Implementation for User Story 3
@@ -304,6 +310,7 @@ override. `dependency-advisory-check.mjs --dry-run` prints a verdict. A dispatch
   overrides). Re-derive the `prPriority` values, since four groups replace the slot allocation in the
   renovate runbook §1. Rewrite the `description` goal text: routine work arrives as four groups; eligible
   ones merge under the policy (prerequisite: T026 verified RED).
+  - **Fields**: data-model.md, Renovate routine group: the Values (`ci tooling`, `docker images`, `patch and minor`, lock file maintenance) and every Rule (group rules before held rules, `automerge: false`, lockstep sets in one group, no major in a routine group, `postUpgradeTasks` on installer pins)
   - **Verify GREEN**: `node --test scripts/__tests__/renovate-workflow.guard.test.mjs scripts/__tests__/tamagui-version-lockstep.guard.test.mjs` and `node scripts/check-toolchain-consistency.mjs` → expected: 0 failures, `skipped 0`. The renovate-config-validator from T010 exits 0.
 - [ ] T028 [US3] Live dry run: dispatch `renovate.yml` with `dryRun=true` on the slice branch and count
   the branches it would create in the window (`would create branch` / `branchName` lines in the log).
@@ -336,8 +343,8 @@ dispatched app-ci run, a model-decision failure is published while `app-e2e` and
   See data-model.md, Mobile assistant flow classification: Tier and Rules.
   - **Scenarios covered**: US4-AC1
   - **Verify RED**: `node --test scripts/__tests__/mobile-flows-tiers.test.mjs` → expected: fails — `unknown subcommand ci-agent` (exit 2)
-- [ ] T031 [P] [US4] Extend `scripts/__tests__/mobile-agent-branch-tolerance.guard.test.mjs`, or create
-  `scripts/__tests__/app-ci-mobile-tiers.guard.test.mjs` if the existing guard's subject differs:
+- [ ] T031 [P] [US4] Create `scripts/__tests__/app-ci-mobile-tiers.guard.test.mjs`. Leave
+  `mobile-agent-branch-tolerance.guard.test.mjs` untouched; T034's GREEN still runs it:
   - `ci-mobile-agent-flows.sh` reads its list from `mobile-flows.mjs ci-agent` and has no `flows=(` literal;
   - a model-decision row's final failure is recorded with `tier=model-decision` in the results file and does not change the script's exit code;
   - a gate row's failure still does;
@@ -357,11 +364,13 @@ dispatched app-ci run, a model-decision failure is published while `app-e2e` and
   - **Done when**: every flow in the current `flows=(` list has a tier and a reason recorded here.
 - [ ] T033 [US4] Add the ordered `{ flow, tier }` table and the `ci-agent` subcommand to
   `scripts/mobile-flows.mjs`, using T032's tiers (prerequisite: T030 verified RED).
+  - **Fields**: data-model.md, Mobile assistant flow classification: the Tier (`gate | model-decision`) and the Rules (exactly one tier per flow, order preserved)
   - **Verify GREEN**: `node --test scripts/__tests__/mobile-flows-tiers.test.mjs` → expected: 0 failures, `skipped 0`
 - [ ] T034 [US4] Make `scripts/ci-mobile-agent-flows.sh` read `ci-agent` instead of its own array.
   Model-decision rows are skipped on `pull_request`, and a final model-decision failure is written with
   `tier=model-decision` and never sets the exit code. Gate behaviour and the 3-attempt retry are
   unchanged (prerequisite: T031 verified RED, T033 green).
+  - **Fields**: data-model.md, Mobile assistant flow classification: the Run rule (model-decision skips `pull_request`, never fails the step, rows written with `tier=model-decision`)
   - **Verify GREEN**: `node --test scripts/__tests__/app-ci-mobile-tiers.guard.test.mjs scripts/__tests__/mobile-agent-branch-tolerance.guard.test.mjs scripts/__tests__/app-ci-mobile-full.guard.test.mjs` → expected: 0 failures, `skipped 0`
 - [ ] T035 [US4] Publish the mobile model-decision counts in `.forgejo/workflows/app-ci.yml` the way the
   web model tier's are (read and asserted, not merely printed; the step after `maestro-agent-flows`),
@@ -413,6 +422,7 @@ one five-way exit contract (research R12, contracts/dependency-batch-cli.md).
   built on `lib/renovate-dashboard.mjs` (T005), the `forge-pr.mjs` merge checks and the `ci-status.mjs`
   verdicts. Pass `argv-mutating-default.guard.test.mjs`. Read credentials from env only, which
   `check-no-argv-secrets.mjs` enforces (prerequisite: T038 verified RED, T039 done).
+  - **Fields**: data-model.md, Batch helper outcome: the five values `achieved (0) | failed (1) | usage (2) | auth (3) | timed-out (4)` and the final `outcome=… reason=…` line
   - **Verify GREEN**: `node --test scripts/__tests__/dependency-batch.test.mjs scripts/__tests__/argv-mutating-default.guard.test.mjs` and `node scripts/check-no-argv-secrets.mjs` → expected: 0 failures, `skipped 0`
 - [ ] T041 [US7] Live, read-only check against the forge:
   `node scripts/dependency-batch.mjs merge-when-green 999999 --dry-run; echo $?` gives 1 with `outcome=failed`;
@@ -485,7 +495,7 @@ contracts/dependency-automerge-policy.schema.json).
   (FR-026, FR-030). Give the operator paste-safe steps ([[operator-paste-steps]]).
   - **Done when**: the operator confirms the secret exists, and `node scripts/ci-status.mjs status --branch main` shows the same required set as before.
 - [ ] T046 [US5] Create the ledger item and its labels with `MCM_FORGE_ISSUE_TOKEN`:
-  - create the labels `automerge/paused` and `automerge/stopped` (extend `backlog.mjs setup-labels`, if that is where label definitions live, with a `--dry-run` first);
+  - create the labels `automerge/paused` and `automerge/stopped` (label definitions live in `scripts/backlog.mjs`: add both to the set `setup-labels` creates, then run `node scripts/backlog.mjs setup-labels --dry-run` before the live run);
   - then `node scripts/backlog.mjs create --title "Dependency automerge ledger" --label status/bot-managed --body-file <file>`. The body explains pause, resume, stopped and the kill switch, per contracts/automerge-ledger.md.
 
   Record the item number here (owner decision, research R8: an implementation task, not an operator step).
@@ -494,12 +504,14 @@ contracts/dependency-automerge-policy.schema.json).
   and `author` set to the Renovate bot login (read it from an existing Renovate PR, not from memory). Add
   `scripts/schemas/dependency-automerge-policy.schema.json`, the runtime copy of the contract schema
   (prerequisite: T042 verified RED, T046 done).
+  - **Fields**: data-model.md, Auto-merge policy: `Auto-merge policy.version`, `.author`, `.ledgerItem`, `.eligible`, `.order`, `.allowedPaths`, `.neverAutomerge`, `.majors`, and its Rules (invalid means no merge; changed only by a person)
   - **Verify GREEN**: `node --test scripts/__tests__/dependency-automerge-policy.guard.test.mjs` → expected: 0 failures, `skipped 0`
 - [ ] T048 [US5] Implement the merge path of `scripts/dependency-automerge.mjs` `pass` (steps 1 to 4 and 6
   of contracts/dependency-automerge-controller.md), plus the ledger read and write
   (`scripts/lib/automerge-ledger.mjs`: trailer parse and format, the idempotency key, labels), reusing
   `dependency-batch.mjs`'s functions. Node built-ins only. Pass `argv-mutating-default.guard.test.mjs`
   (prerequisite: T043 verified RED, T047 green).
+  - **Fields**: data-model.md, Eligibility verdict: its reasons (`author`, `branch`, `major`, `path`, `never-automerge`, `policy-invalid`, `draft`); Ledger: the Labels as state, the Records, and the Idempotency key (`merged` keyed on `(pr, head)`)
   - **Verify GREEN**: `node --test scripts/__tests__/dependency-automerge.test.mjs scripts/__tests__/argv-mutating-default.guard.test.mjs` → expected: 0 failures, `skipped 0`
 - [ ] T049 [US5] Add `.forgejo/workflows/dependency-automerge.yml` per the contract (prerequisite: T044 verified RED, T048 green).
   - **Verify GREEN**: `node --test scripts/__tests__/dependency-automerge-workflow.guard.test.mjs` → expected: 0 failures, `skipped 0`
@@ -530,10 +542,12 @@ when a shared cause is fixed; never loop (research R7).
   - **Verify RED**: `node --test scripts/__tests__/failure-cause.test.mjs` → expected: fails — `Cannot find module '../lib/failure-cause.mjs'`
 - [ ] T052 [P] [US6] Extend `scripts/__tests__/dependency-automerge.test.mjs` with the recovery cases (step 5 of the controller contract):
   - a not-caused-by-change failure gives a `rebase-branch=` tick, a `retried` record and one Renovate dispatch with `dryRun=false`;
-  - a second failure on the new head stays red, is reported, and gets no tick;
+  - a second failure after the retry, on a NEW head with the SAME update set, stays red, is reported, and gets no tick (the key is the update set, not the head);
+  - a changed update set (new versions) earns one fresh retry;
+  - a conflict still present after 3 rebases of one update set is reported and not rebased again;
   - a caused-by-change failure gets no tick;
   - a conflict (not mergeable) gives a tick and a `rebased` record;
-  - ≥2 PRs and ≥50% failing one context give one `shared-failure` record;
+  - ≥2 PRs and more than half of them failing one context give one `shared-failure` record, while exactly half gives none;
   - that context green on main, or `dependency-advisories` going from failure to success, gives ticks on the affected PRs and on the waiting dashboard entries, plus `re-requested`;
   - no fix yet gives no tick and no loop across 3 consecutive passes;
   - several ticks in one pass give exactly one dispatch;
@@ -550,10 +564,12 @@ when a shared cause is fixed; never loop (research R7).
   not added.
   - **Done when**: the list (PR, step, log line) is recorded here.
 - [ ] T054 [US6] Implement `scripts/lib/failure-cause.mjs` with T053's signatures (prerequisite: T051 verified RED, T053 done).
+  - **Fields**: data-model.md, Failure cause: the table fields `id`, `step`, `logTail` and the verdict (no match or an unreadable digest gives `caused-by-change`)
   - **Verify GREEN**: `node --test scripts/__tests__/failure-cause.test.mjs` → expected: 0 failures, `skipped 0`
 - [ ] T055 [US6] Implement step 5 (recovery) of `scripts/dependency-automerge.mjs`, using
   `lib/failure-cause.mjs`, `lib/renovate-dashboard.mjs` and `lib/automerge-ledger.mjs`. Add both new
   `lib/` modules to the policy's `neverAutomerge` (prerequisite: T052 verified RED, T054 green).
+  - **Fields**: data-model.md, Ledger: the Idempotency key (`retried` keyed on `(pr, branch, updates, cause)`, never on the head; `rebased` keyed on `(pr, head)`, capped at 3 per update set); Failure cause: the verdict
   - **Verify GREEN**: `node --test scripts/__tests__/dependency-automerge.test.mjs scripts/__tests__/dependency-automerge-policy.guard.test.mjs` → expected: 0 failures, `skipped 0`
 - [ ] T056 [US6] Update the header comment of `scripts/renovate-health.mjs`: the controller is the one
   automated ticker of #29, and this script still never ticks.
@@ -578,7 +594,7 @@ automatic merges, the routine count and mobile freshness; the triage is written 
 ### Tests for User Story 8 (REQUIRED, TDD checkpoint format) ⚠️
 
 - [ ] T058 [P] [US8] Extend `scripts/__tests__/renovate-health.test.mjs` with pure-function cases:
-  - shared failure (≥2 PRs and ≥50% on one required context) is named first, and is absent otherwise;
+  - shared failure (≥2 PRs and more than half on one required context) is named first, and is absent otherwise;
   - the waiting count over the four dashboard sections, with its delta from the previous digest's `<!-- renovate-health: waiting=<n> routine=<n> -->` trailer, including the first digest (no previous trailer);
   - the pre-window advisory result from the Friday run's `advisory-check` job: success, failure or error; "not available" when the job is missing or unfinished, never shown as a pass;
   - the week's ledger `merged` and `deploy` records, plus a paused or stopped line, which keeps saying so for as long as it lasts;
@@ -594,6 +610,7 @@ automatic merges, the routine count and mobile freshness; the triage is written 
 - [ ] T059 [US8] Implement the six sections and the trailer in `scripts/renovate-health.mjs`, reading the
   ledger through `lib/automerge-ledger.mjs` and the shared-failure rule through the function the
   controller uses, which is exported once, not copied (prerequisite: T058 verified RED).
+  - **Fields**: data-model.md, Weekly digest additions: the New sections and the New trailer `<!-- renovate-health: waiting=<n> routine=<n> -->`
   - **Verify GREEN**: `node --test scripts/__tests__/renovate-health.test.mjs` → expected: 0 failures, `skipped 0`
 - [ ] T060 [US8] Write the weekly triage in `docs/runbooks/renovate.md`: a new section, about 15 minutes,
   that follows the #311 digest. It covers reading the digest; a shared failure (trace it, then fix on
@@ -656,7 +673,8 @@ are listed here once for tracking.
   - `node --test scripts/__tests__/*.test.mjs` (`skipped 0`);
   - `node scripts/check-override-consistency.mjs`, `node scripts/refresh-pinned-sha256.mjs --check`, `node scripts/check-toolchain-consistency.mjs`, `node scripts/check-no-argv-secrets.mjs`;
   - `pnpm nx run movie-assistant:test --output-style=static` (pyproject changed);
-  - the okf targets.
+  - the okf targets;
+  - `git diff origin/main -- .forgejo/workflows/app-ci.yml` across the feature shows no change to any `paths` filter (FR-015, US3-AC6).
 
   The web E2E regression is run by each slice PR's CI, which still runs the full pipeline. Its results go in the PR comments, not here.
   - **Done when**: each command's result line is recorded here.
@@ -672,7 +690,9 @@ are listed here once for tracking.
   the PR's closing comment and in proposal #1248's closing comment, posted with `MCM_FORGE_ISSUE_TOKEN`.
 - [ ] T071 (after merge) Enable automatic merging. Confirm US1 to US4 are on main, `DEP_AUTOMERGE_TOKEN`
   exists (T045), and the ledger is open (T046). Dispatch `dependency-automerge.yml` once and read its log.
-  Then watch the first 3 scheduled passes and the first `merged` and `deploy` ledger records.
+  Then watch the first 3 scheduled passes and the first `merged` and `deploy` ledger records. Measure
+  the controller's runner cost with `node scripts/ci-status.mjs queue --from <ISO> --to <ISO>` over the
+  first 24 hours: its queue wait, its run time per pass, and how long it delayed other jobs (research R6).
   - **Done when**: the run ids and the first ledger records (or "no eligible PR yet") are recorded here.
 - [ ] T072 (after merge) First Friday window after delivery (SC-001, SC-005, SC-012). Record:
   - the `renovate/ci-tooling` PR carries its checksums with no human commit;
@@ -708,11 +728,11 @@ are listed here once for tracking.
 
 | slice | tasks | branch | merges |
 |---|---|---|---|
-| 1 | T004 and T005 may ride here or in slice 5; T006 to T012 | `117-us1-complete-tool-bumps` | first |
+| 1 | T006 to T012 | `117-us1-complete-tool-bumps` | first |
 | 2 | T013 to T025 | `117-us2-breakage-on-main` | second |
 | 3 | T030 to T037 | `117-us4-mobile-tiers` | third |
 | 4 | T026 to T029 | `117-us3-routine-groups` | fourth |
-| 5 | T004 and T005 (if not in slice 1), T038 to T057 | `117-us5-automerge` | fifth, enabled by T071 |
+| 5 | T004, T005, T038 to T057 | `117-us5-automerge` | fifth, enabled by T071 |
 | 6 | T058 to T061, T066 to T070 | `117-us8-weekly-report` | last, `[Full Feature]` |
 
 Each slice also carries its share of T062 to T065.

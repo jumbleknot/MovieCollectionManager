@@ -212,8 +212,9 @@ Each pass is short and makes at most **one** merge:
    just read. The lock file maintenance PR is merged only when no other eligible routine PR is open
    and green or pending.
 
-The pass is idempotent: everything it does is keyed on a PR's head sha in the ledger, so a pass that
-is interrupted and re-run does not merge or retry twice (FR-021).
+The pass is idempotent: every act is keyed in the ledger (a merge on the PR's head; a retry on the
+PR's update set, see R7), so a pass that is interrupted and re-run does not merge or retry twice
+(FR-021).
 
 **Cadence and runner cost.** The pass needs Node built-ins only (no `pnpm install`) and should take well
 under a minute. 48 short jobs a day queue behind long CI on the one runner and add their own duration
@@ -258,19 +259,22 @@ and `ci-status.mjs failure` already extract the failing step and its log tail.
   including a digest that cannot be read, is **caused by the change**, as the spec requires. The table
   starts with the signatures measured in the catch-up and grows only by PR.
 - **Retry once** (FR-036): tick the PR's `rebase-branch=` box, dispatch `renovate.yml` with
-  `dryRun=false`, and record `retried` against that head sha. A PR whose head was already retried is
-  never ticked again for the same cause. After the second failure it stays red and the ledger says so.
+  `dryRun=false`, and record `retried` against the PR's **update set** (a hash of its update rows),
+  not its head. The tick regenerates the branch under a new head with the same update set, so a
+  head-keyed retry would repeat on every failure. A PR whose update set was already retried for that
+  cause is never ticked again. After the second failure it stays red and the ledger says so.
 - **Conflict after an earlier merge** (FR-037): the forge reports the PR not mergeable. Tick
-  `rebase-branch=` and dispatch Renovate. `rebaseWhen: conflicted` stays as it is.
+  `rebase-branch=` and dispatch Renovate, keyed on the head and capped at 3 per update set.
+  `rebaseWhen: conflicted` stays as it is.
 - **Shared cause fixed on main** (FR-038): the controller detects a *shared failure* when at least 2
-  open Renovate PRs, and at least half of them, fail the same required context with a
+  open Renovate PRs, and more than half of them, fail the same required context with a
   caused-by-change classification. It records the context. When that context next passes on main's
   head, or when the daily `dependency-advisories` status goes from failure to success, it ticks
   `rebase-branch=` on each affected PR and, on the dashboard, the waiting entries (`unlimit-branch=`
   and `unschedule-branch=`, read from the body at that moment, never from memory). It then
   dispatches Renovate once.
-- **No loops** (AS 6.6): every automatic tick is keyed on (PR or branch, head sha, cause) in the
-  ledger, and each key is acted on once.
+- **No loops** (AS 6.6): every automatic tick is keyed in the ledger (the per-kind keys in
+  [contracts/automerge-ledger.md](contracts/automerge-ledger.md)), and each key is acted on once.
 - **Kept with a person** (FR-039): the controller never edits `renovate.json`, an allowlist or an
   exemption, and never closes a PR.
 
@@ -310,7 +314,7 @@ to item #311. It already reads the dashboard, open Renovate PRs, branch protecti
 
 **Decision.** Extend that digest with four sections, all pure functions with unit tests:
 
-1. **Shared failure**: if at least 2 of the week's open Renovate PRs, and at least half of them,
+1. **Shared failure**: if at least 2 of the week's open Renovate PRs, and more than half of them,
    fail the same required context, say so first and name it (FR-023).
 2. **Waiting**: the count of waiting updates on the dashboard (Rate-Limited, Awaiting Schedule,
    Pending Approval, Pending Status Checks), and the change since the previous digest. The previous

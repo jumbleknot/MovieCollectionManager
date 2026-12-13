@@ -16,24 +16,40 @@ The ledger is one backlog item, titled "Dependency automerge ledger" and labelle
 Each automated act posts one comment: a human-readable sentence first, then exactly one trailer line.
 
 ```text
-<!-- dep-automerge: kind=<kind> pr=<n|-> branch=<renovate/…|-> head=<40-hex|-> cause=<id|-> merge=<40-hex|-> outcome=<word|-> run=<id|-> -->
+<!-- dep-automerge: kind=<kind> pr=<n|-> branch=<renovate/…|-> head=<40-hex|-> updates=<12-hex|-> cause=<id|-> merge=<40-hex|-> outcome=<word|-> run=<id|-> -->
 ```
 
 | kind | when | required fields |
 |---|---|---|
 | `merged` | an eligible PR was merged | pr, branch, head, merge |
 | `deploy` | the deploy for a `merged` record finished | merge, outcome (`success` or `failure`), run |
-| `retried` | a not-caused-by-change failure was retried | pr, branch, head, cause |
-| `rebased` | a rebase was requested for a conflict | pr, branch, head |
+| `retried` | a not-caused-by-change failure was retried | pr, branch, head, updates, cause |
+| `rebased` | a rebase was requested for a conflict | pr, branch, head, updates |
 | `shared-failure` | a shared failing context was detected | cause (the context name) |
-| `re-requested` | a fixed shared cause led to ticks | cause, plus one `branch` per tick, in one comment per branch |
+| `re-requested` | a fixed shared cause led to ticks | cause, branch, updates (one comment per branch) |
 | `skipped` | a pass did nothing because of paused or stopped (posted at most once per state change, not every pass) | outcome (`paused` or `stopped`) |
 
 ## Idempotency key
 
-An automated act is keyed on `(kind, pr or branch, head, cause)`. Before acting, the controller reads
-every trailer on the item. If the key already exists, it does not act again. This gives retry once
-(FR-036), no loops (AS 6.6) and safe re-runs (FR-021).
+Before acting, the controller reads every trailer on the item. If the act's key already exists, it
+does not act again. This gives retry once (FR-036), no loops (AS 6.6) and safe re-runs (FR-021).
+
+Keys per kind:
+
+- `merged`: `(pr, head)`. A head is merged at most once.
+- `deploy`: `(merge)`.
+- `retried`: `(pr, branch, updates, cause)`. **Not the head.** A retry regenerates the branch, which
+  gives a new head with the same update set, so a head-keyed retry would repeat on every failure. The
+  update set is the same after regeneration, so a second failure is not retried. A changed update set
+  (new versions) earns one fresh retry.
+- `rebased`: `(pr, head)`, capped at 3 per `(pr, updates)`. Each new conflict after a merge gets a
+  rebase. A PR still conflicting after 3 rebases is reported and left to a person.
+- `shared-failure`: `(cause)`, while the failure lasts.
+- `re-requested`: `(cause, branch, updates)`.
+- `skipped`: once per state change.
+
+`updates` is the first 12 hex digits of the sha256 of the PR body's update rows (package, from, to),
+sorted.
 
 ## Readers
 
