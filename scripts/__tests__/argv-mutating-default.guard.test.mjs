@@ -168,6 +168,7 @@ test('(#500) every argv-dispatching script that can mutate has a RECORDED verdic
     'renovate-health.mjs': 'guarded',        // posted a public comment to item #311
     'prune-bff-runtime-modules.mjs': 'guarded', // deleted files; ALSO inverted to --apply
     'publish-android-launch.mjs': 'guarded', // posts a commit status; written with the rejecting parser (087)
+    'dependency-advisory-check.mjs': 'guarded', // posts a commit status and files backlog items by default (feature 117)
 
     // EXEMPT — already rejects an unknown argument through its own parser, predating this module.
     // Re-homing them onto the shared mechanism is churn with no defect behind it.

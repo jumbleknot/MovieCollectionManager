@@ -22,7 +22,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -30,10 +30,17 @@ import { fileURLToPath } from 'node:url';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const GATE = resolve(HERE, '..', 'check-override-consistency.mjs');
 
-/** Write a throwaway pnpm-workspace.yaml holding `overrides` and run the gate against it. */
-function runAgainst(overridesYaml) {
+/**
+ * Write a throwaway pnpm-workspace.yaml holding `overrides` and run the gate against it. `files` adds
+ * other repo-relative files to the fixture (feature 117: the other override locations, the exemptions).
+ */
+function runAgainst(overridesYaml, files = {}) {
   const root = mkdtempSync(join(tmpdir(), 'overrides-'));
   writeFileSync(join(root, 'pnpm-workspace.yaml'), `packages:\n  - 'frontend/*'\n\noverrides:\n${overridesYaml}\n`);
+  for (const [rel, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, rel)), { recursive: true });
+    writeFileSync(join(root, rel), text);
+  }
   const res = spawnSync(process.execPath, [GATE, '--dir', root], { encoding: 'utf8' });
   return { status: res.status, out: `${res.stdout}${res.stderr}` };
 }
@@ -64,8 +71,9 @@ test('(c2) a compound vulnerable range compares only its exclusive upper bound',
 
 test('(d) the three legitimate plain pins are out of scope, not violations', () => {
   // A guard that fails on correct input is worse than no guard. These have no key half at all.
+  // Feature 117: a plain pin must still be BOUNDED (exact, caret, tilde or `>=A <B`), so postcss carries its cap.
   const { status, out } = runAgainst(
-    ["  react-dom: 19.2.3", "  postcss: '>=8.5.18'", "  '@expo/dom-webview': ^56.0.5"].join('\n'),
+    ["  react-dom: 19.2.3", "  postcss: '>=8.5.18 <9'", "  '@expo/dom-webview': ^56.0.5"].join('\n'),
   );
   assert.equal(status, 0, `plain pins carry no vulnerable-range key and must pass\n${out}`);
 });
@@ -151,15 +159,17 @@ test('(cap) a cap tighter than the major passes', () => {
 });
 
 test('(cap) a plain pin is out of the cap rule\'s scope too', () => {
-  const { status, out } = runAgainst(["  react-dom: 19.2.3", "  postcss: '>=8.5.18'"].join('\n'));
+  const { status, out } = runAgainst(["  react-dom: 19.2.3", "  postcss: '>=8.5.18 <9'"].join('\n'));
   assert.equal(status, 0, `plain pins have no key major to cap against\n${out}`);
 });
 
-test('(cap) an UNCAPPED keyed floor is out of scope but NAMED, not silently passed', () => {
+// Feature 117 (US2, research R4) moved this case: an uncapped floor used to be NAMED and passed, and the
+// catch-up's breaking major (hono 5, PR #1222) came through exactly such an override. It now fails.
+test('(cap) an UNCAPPED keyed floor FAILS and is named (feature 117)', () => {
   const { status, out } = runAgainst("  form-data@<4.0.6: '>=4.0.6'");
-  assert.equal(status, 0, `an uncapped floor pre-dates the cap rule and must not fail it\n${out}`);
-  assert.match(out, /uncapped/i, 'the pass line must report the uncapped floor');
-  assert.ok(out.includes('form-data@<4.0.6'), `the pass line must NAME the uncapped floor\n${out}`);
+  assert.equal(status, 1, `expected exit 1 for uncapped floor form-data@<4.0.6\n${out}`);
+  assert.match(out, /uncapped/i, 'the failure must say the override is uncapped');
+  assert.ok(out.includes('form-data@<4.0.6'), `the failure must NAME the uncapped floor\n${out}`);
 });
 
 for (const value of ['>=6.27.0 <=8.0.0', '>=6.27.0 <7 || >=8.0.0']) {
@@ -169,3 +179,99 @@ for (const value of ['>=6.27.0 <=8.0.0', '>=6.27.0 <7 || >=8.0.0']) {
     assert.match(out, /undici/);
   });
 }
+
+// ── Feature 117 US2 (T013, research R4) — every override is bounded, or exempted with a reason ──────
+//
+// "Bounded" (data-model.md, Override): an exact version, a caret or tilde range (neither admits another
+// major), or a range with an exclusive upper bound `<B`. An uncapped override fails unless
+// security/override-cap-exemptions.yaml names it with a reason, a reviewed date and an owner. The gate
+// reads every override location: both pnpm workspaces and each agent's [tool.uv] override-dependencies.
+
+const EXEMPTIONS = 'security/override-cap-exemptions.yaml';
+const exemption = ({ location = 'pnpm-workspace.yaml', key, reason = 'cannot cap: the fix only exists on the next major', reviewed = '2026-12-13', owner = 'owner' }) =>
+  [`  - location: ${location}`, `    key: '${key}'`, reason === null ? null : `    reason: '${reason}'`, reviewed === null ? null : `    reviewed: '${reviewed}'`, owner === null ? null : `    owner: ${owner}`]
+    .filter((l) => l !== null)
+    .join('\n');
+const exemptionsFile = (...entries) => `exemptions:\n${entries.map(exemption).join('\n')}\n`;
+
+test('(117) an uncapped floor listed in the exemptions file passes', () => {
+  const { status, out } = runAgainst("  form-data@<4.0.6: '>=4.0.6'", { [EXEMPTIONS]: exemptionsFile({ key: 'form-data@<4.0.6' }) });
+  assert.equal(status, 0, `an exempted uncapped floor must pass\n${out}`);
+  assert.match(out, /exempt/i, 'the pass line must say an exemption was applied');
+});
+
+for (const missing of ['reason', 'reviewed', 'owner']) {
+  test(`(117) an exemption missing "${missing}" fails`, () => {
+    const { status, out } = runAgainst("  form-data@<4.0.6: '>=4.0.6'", {
+      [EXEMPTIONS]: exemptionsFile({ key: 'form-data@<4.0.6', [missing]: null }),
+    });
+    assert.equal(status, 1, `an incomplete exemption must fail the gate\n${out}`);
+    assert.ok(out.includes(missing), `the failure must name the missing field ${missing}\n${out}`);
+  });
+}
+
+test('(117) an exemption with a reviewed value that is not an ISO date fails', () => {
+  const { status, out } = runAgainst("  form-data@<4.0.6: '>=4.0.6'", {
+    [EXEMPTIONS]: exemptionsFile({ key: 'form-data@<4.0.6', reviewed: 'last week' }),
+  });
+  assert.equal(status, 1, `${out}`);
+  assert.match(out, /reviewed/);
+});
+
+test('(117) an exemption matching no override fails as stale', () => {
+  const { status, out } = runAgainst("  fast-uri@<3.1.5: '>=3.1.5 <4'", { [EXEMPTIONS]: exemptionsFile({ key: 'form-data@<4.0.6' }) });
+  assert.equal(status, 1, `a stale exemption must fail the gate\n${out}`);
+  assert.match(out, /stale/i);
+  assert.ok(out.includes('form-data@<4.0.6'), out);
+});
+
+test('(117) an exemption for an override that is now bounded fails as stale', () => {
+  const { status, out } = runAgainst("  form-data@<4.0.6: '>=4.0.6 <5'", { [EXEMPTIONS]: exemptionsFile({ key: 'form-data@<4.0.6' }) });
+  assert.equal(status, 1, `an exemption nothing needs must fail as stale\n${out}`);
+  assert.match(out, /stale/i);
+});
+
+test('(117) an uncapped `>=X` PLAIN pin fails, while an exact pin passes', () => {
+  const uncapped = runAgainst("  postcss: '>=8.5.18'");
+  assert.equal(uncapped.status, 1, `an uncapped plain pin must fail\n${uncapped.out}`);
+  assert.ok(uncapped.out.includes('postcss'), uncapped.out);
+  assert.match(uncapped.out, /uncapped/i);
+
+  const exact = runAgainst('  react-dom: 19.3.0');
+  assert.equal(exact.status, 0, `an exact pin is bounded\n${exact.out}`);
+});
+
+test('(117) tools/openwiki-generator/pnpm-workspace.yaml overrides are read', () => {
+  const nested = 'tools/openwiki-generator/pnpm-workspace.yaml';
+  const bad = runAgainst("  fast-uri@<3.1.5: '>=3.1.5 <4'", { [nested]: "overrides:\n  cross-spawn@<7.1.0: '>=7.1.0'\n" });
+  assert.equal(bad.status, 1, `an uncapped floor in the generator workspace must fail\n${bad.out}`);
+  assert.ok(bad.out.includes('cross-spawn@<7.1.0'), bad.out);
+  assert.ok(bad.out.includes(nested), `the failure must name the location ${nested}\n${bad.out}`);
+
+  const mismatch = runAgainst("  fast-uri@<3.1.5: '>=3.1.5 <4'", { [nested]: "overrides:\n  cross-spawn@<7.1.0: '>=7.1.1 <8'\n" });
+  assert.equal(mismatch.status, 1, `the floor rule applies there too\n${mismatch.out}`);
+
+  const good = runAgainst("  fast-uri@<3.1.5: '>=3.1.5 <4'", { [nested]: "overrides:\n  cross-spawn@<7.1.0: '>=7.1.0 <8'\n" });
+  assert.equal(good.status, 0, good.out);
+});
+
+test('(117) agents/*/pyproject.toml override-dependencies without `<` fail; constraint-dependencies are ignored', () => {
+  const pyproject = (overrides) =>
+    `[project]\nname = "agent"\n\n[tool.uv]\noverride-dependencies = [${overrides.map((o) => `"${o}"`).join(', ')}]\nconstraint-dependencies = ["anthropic>=1"]\n`;
+  const loc = 'agents/movie-assistant/pyproject.toml';
+
+  const bad = runAgainst("  fast-uri@<3.1.5: '>=3.1.5 <4'", { [loc]: pyproject(['pillow>=13.0.0', 'filelock>=4.2.4,<5']) });
+  assert.equal(bad.status, 1, `an uncapped Python override must fail\n${bad.out}`);
+  assert.ok(bad.out.includes('pillow'), bad.out);
+  assert.ok(!/filelock/.test(bad.out.split('\n').filter((l) => /✗|uncapped/i.test(l)).join('\n')), `a capped Python override must not be flagged\n${bad.out}`);
+  assert.ok(!bad.out.includes('anthropic'), `constraint-dependencies are not overrides\n${bad.out}`);
+
+  const good = runAgainst("  fast-uri@<3.1.5: '>=3.1.5 <4'", { [loc]: pyproject(['pillow>=13.0.0,<14', 'filelock==4.2.4']) });
+  assert.equal(good.status, 0, `capped and exact Python overrides pass\n${good.out}`);
+
+  const exempt = runAgainst("  fast-uri@<3.1.5: '>=3.1.5 <4'", {
+    [loc]: pyproject(['pillow>=13.0.0']),
+    [EXEMPTIONS]: exemptionsFile({ location: loc, key: 'pillow' }),
+  });
+  assert.equal(exempt.status, 0, `an exempted Python override passes\n${exempt.out}`);
+});

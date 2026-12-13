@@ -3,10 +3,10 @@ type: Runbook
 title: SAST & SCA static scanning
 description: Operator-facing runbook for the blocking `sast` job — four keyless scanners (Semgrep, cargo-audit, pnpm audit over every committed lockfile, pip-audit over all four Python venvs) normalized into one report, the severity-by-scope gate plus the pull-request-only gate that fails a change moving a package into a known advisory in any scope, how a red run is read from the published failure digest rather than runner logs, the fail-closed and runtime-scope rules that decide what blocks, the bounded retry that separates a scanner outage from a finding, and the OVERRIDE LEVERS playbook for a red gate on a dependency nobody touched.
 resource: docs/runbooks/sast-scanning.md
-resource-sha256: 768aa7b10c609d1a3da6d0f06378633efb52293acbd4b7dd5574d2bea489088a
+resource-sha256: 155257169d79d535b8df716b28ac2eec16d5d2d6c55d96852ca757bd69650a82
 tags: [security, sast, sca, ci, runbook]
 generated: { by: "openwiki/0.7.1", at: "2026-11-07T19:55:04.696Z" }
-timestamp: 2026-12-13T04:33:27.867Z
+timestamp: 2026-12-13T04:53:42.941Z
 ---
 
 # SAST & SCA static scanning
@@ -366,8 +366,12 @@ that job), not by flipping the whole tier.
   and you get an override that reads as remediated while no longer excluding the version its own key
   names. `scripts/check-override-consistency.mjs` enforces `key's exclusive upper bound == value's
   inclusive lower bound` on every pull request, scoped to keys carrying an `@<range>` suffix. A key
-  with no range half is a **plain pin** — out of scope, not a violation: `react-dom`, `postcss`,
-  and `@expo/dom-webview`. Feature 089's `@ag-ui/client>zod` and `@ag-ui/proto>zod` pair left this map
+  with no range half is a **plain pin** — outside that rule, not a violation: `react-dom`, `postcss`,
+  and `@expo/dom-webview`. Since feature 117 every override (keyed floor, plain pin, and each agent's
+  `[tool.uv] override-dependencies`, in both pnpm workspaces and every agent pyproject) must also be
+  **bounded**: exact, caret or tilde, or `>=A <B`. An uncapped one fails unless
+  `security/override-cap-exemptions.yaml` lists it with a reason, a reviewed date and an owner; an
+  incomplete or stale exemption fails too. Feature 089's `@ag-ui/client>zod` and `@ag-ui/proto>zod` pair left this map
   for `.pnpmfile.cjs` when AG-UI 1.0.5 made zod a peer, which an override cannot move; it was never a
   security floor. It keeps both on the app's own zod, so the assistant chunk carries one zod 4 engine instead of a second one
   whose `new Function("")` availability probe the strict `script-src` blocks and reports. The hook
@@ -635,7 +639,9 @@ count and the error count instead of the exit code.
 ## `main` went red on a dependency nobody touched — the lever decision
 
 The SCA half runs full every time, so a freshly published advisory legitimately reds the gate against
-a tree nobody changed. The playbook that keeps a green from lying here is to read the **`OVERRIDE
+a tree nobody changed. Since feature 117 that is usually seen first by the `advisory-check` job at the
+start of every scheduled Renovate run: it posts the non-required `dependency-advisories` status on
+main and files one backlog item per advisory, so the item is the starting point. The playbook that keeps a green from lying here is to read the **`OVERRIDE
 LEVERS`** section before reaching for a floor raise, because the fix may already be permitted and only
 the lockfile is stale.
 

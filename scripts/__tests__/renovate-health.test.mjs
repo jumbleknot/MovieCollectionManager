@@ -416,3 +416,32 @@ test('an absent or failed window run is an anomaly in the digest — never "Heal
   }
   assert.match(buildDigest({ ...CLEAN, windowRun: { state: 'success', text: 'run 9 succeeded', run: {} } }), /Healthy[\s\S]*window run: run 9 succeeded/);
 });
+
+// ── Feature 117 US2 (T016, research R3): judge the `renovate` JOB, not the run ──────────────────────
+//
+// renovate.yml gained an `advisory-check` job before `renovate`. A known advisory turns that job, and so
+// the RUN, red while Renovate itself ran fine. The window check must read the `renovate` job's outcome
+// (an /actions/tasks row: same workflow, run_number = the run's index_in_repo, name `renovate`), or a
+// known advisory reads as "Renovate's weekly window run FAILED".
+
+const task = (over) => ({ id: 500, name: 'renovate', workflow_id: 'renovate.yml', run_number: 77, status: 'success', ...over });
+
+test('advisory-check failed, renovate succeeded: the window run is judged success, and the advisory job is named', () => {
+  const run = rrun({ id: 9, index_in_repo: 77, status: 'failure' });
+  const jobs = [task({ name: 'advisory-check', status: 'failure' }), task({ name: 'renovate', status: 'success' })];
+  const v = windowRunVerdict([run], WINDOW, NOW_FRI, undefined, jobs);
+  assert.equal(v.state, 'success', `reported no successful window run: ${v.text}`);
+  assert.match(v.text, /advisory-check/);
+});
+
+test('advisory-check failed and the renovate job failed too: failure', () => {
+  const run = rrun({ id: 9, index_in_repo: 77, status: 'failure' });
+  const jobs = [task({ name: 'advisory-check', status: 'failure' }), task({ name: 'renovate', status: 'failure' })];
+  assert.equal(windowRunVerdict([run], WINDOW, NOW_FRI, undefined, jobs).state, 'failure');
+});
+
+test('a job row from another run or workflow is never read as this run\'s renovate job', () => {
+  const run = rrun({ id: 9, index_in_repo: 77, status: 'failure' });
+  const jobs = [task({ run_number: 78, status: 'success' }), task({ workflow_id: 'guardrails.yml', status: 'success' })];
+  assert.equal(windowRunVerdict([run], WINDOW, NOW_FRI, undefined, jobs).state, 'failure', 'with no matching job row the run status stands');
+});

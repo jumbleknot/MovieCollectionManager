@@ -248,3 +248,22 @@ test('argv: preflight | verdict --log <file>; anything else is a usage error', (
   assert.throws(() => resolveCommand(['verdikt', '--log', 'x']), ArgvError);
   assert.throws(() => resolveCommand(['verdict', '--logs', 'x']), ArgvError);
 });
+
+// ── Feature 117 US2 (T016, research R3): the verdict judges the renovate JOB, not the run ───────────
+//
+// renovate.yml now runs `advisory-check` before `renovate`, and a known advisory turns the RUN red. The
+// verdict must stay a judgement of Renovate's own work: it runs as a step of the `renovate` job and reads
+// only that job's log, never the run's status or conclusion.
+
+test('advisory-check failed: the verdict still judges Renovate from its own log, inside the renovate job', () => {
+  const wfText = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../../.forgejo/workflows/renovate.yml'), 'utf8');
+  const renovateJob = wfText.slice(wfText.indexOf('\n  renovate:'));
+  assert.ok(renovateJob.includes('renovate-verdict.mjs verdict --log'), 'the verdict step must be a step of the renovate job');
+  const advisoryStart = wfText.indexOf('\n  advisory-check:');
+  if (advisoryStart !== -1) {
+    const advisory = wfText.slice(advisoryStart, wfText.indexOf('\n  renovate:') > advisoryStart ? wfText.indexOf('\n  renovate:') : undefined);
+    assert.ok(!advisory.includes('renovate-verdict.mjs'), 'the verdict must not run in advisory-check');
+  }
+  const src = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../renovate-verdict.mjs'), 'utf8');
+  assert.doesNotMatch(src, /actions\/runs|\.conclusion\b/, 'renovate-verdict.mjs must never judge from the run status or conclusion');
+});

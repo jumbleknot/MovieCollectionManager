@@ -1,0 +1,17 @@
+# Reasoned exemptions to the override cap rule (feature 117, research R4).
+#
+# scripts/check-override-consistency.mjs (guardrails' naming job, every PR) fails any override that is
+# not BOUNDED: an exact version, a caret or tilde range, or a range with an exclusive `<` cap. It reads
+# pnpm-workspace.yaml, tools/openwiki-generator/pnpm-workspace.yaml and every agents/*/pyproject.toml
+# `[tool.uv] override-dependencies`. An uncapped override admits every future major, which is how a
+# breaking major arrives unasked (hono 5 in the 2026-12-11 catch-up, PR #1222).
+#
+# Cap the override if you can. List it here only when it cannot be capped. Every entry needs all five
+# fields, and the gate fails an entry that is incomplete or that matches no uncapped override (stale):
+#
+#   - location: pnpm-workspace.yaml          # the file, as written above
+#     key: 'form-data@<4.0.6'                # the override key exactly (a Python override: the package name)
+#     reason: 'why it cannot be capped'      # non-empty
+#     reviewed: '2026-12-13'                 # ISO date of the last review
+#     owner: jumbleknot                      # who answers for it
+exemptions: []
