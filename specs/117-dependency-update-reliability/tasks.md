@@ -781,7 +781,7 @@ automatic merges, the routine count and mobile freshness; the triage is written 
 
 ### Implementation for User Story 8
 
-- [ ] T059 [US8] Implement the six sections and the trailer in `scripts/renovate-health.mjs`, reading the
+- [X] T059 [US8] Implement the six sections and the trailer in `scripts/renovate-health.mjs`, reading the
   ledger through `lib/automerge-ledger.mjs` and the shared-failure rule through the function the
   controller uses, which is exported once, not copied (prerequisite: T058 verified RED).
   - **Fields**: data-model.md, Weekly digest additions: the New sections and the New trailer `<!-- renovate-health: waiting=<n> routine=<n> -->`
@@ -792,8 +792,16 @@ automatic merges, the routine count and mobile freshness; the triage is written 
   the `deploy` record, fix forward, the controller clears stopped on the next good deploy); paused; and a
   growing waiting count.
   - **Done when**: the section exists, covers US8-AC3, and is linked from the runbook's contents.
-- [ ] T061 [US8] Live: `node scripts/renovate-health.mjs --dry-run` against the forge.
+- [X] T061 [US8] Live: `node scripts/renovate-health.mjs --dry-run` against the forge.
   - **Done when**: the output, with every new section present, is recorded here.
+  - **Result (2026-12-13, run before slices 3 to 5 were on main)**: exit 0, posted nothing. The log line:
+    `shared=no waiting=21 advisory=not available routine=0 mobile=unknown`, openPrs=0, windowRun=success
+    (run 9439). Every new section rendered: Waiting `21 … (first count: no previous digest carries one)`;
+    Pre-window advisory check `not available — the window run has no advisory-check job` (run 9439
+    predates the job); Routine PRs `0 of the cap of 5`; Mobile model-decision flows `⚠️ no main run in
+    reach published mobile model-decision results — treat it as stale` (no main run carries
+    `step:maestro-agent-results` before slice 3 merges); `Automatic merges this week: 0`; and the trailer
+    `<!-- renovate-health: waiting=21 routine=0 -->`. No shared failure: there were no open Renovate PRs.
 
 **Checkpoint**: every story is functional and the week is observable.
 

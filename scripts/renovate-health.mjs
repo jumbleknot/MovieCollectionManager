@@ -37,19 +37,25 @@ import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 // Item #485 — the required-context read this digest was not doing. Both are pure and already
 // exported; ci-status.mjs guards its own entrypoint, so importing it runs nothing.
-import { parseRequiredGlobs, computeMergeVerdict } from './ci-status.mjs';
+import { parseRequiredGlobs, computeMergeVerdict, fetchWithTimeout, parseBundleGz } from './ci-status.mjs';
+import { bundlePackagesFor, bundleVersion } from './ci-failure-digest.mjs';
 // Item #500 — the shared argument contract. THIS SCRIPT'S DEFAULT ACTION WRITES TO THE PUBLIC
 // TRACKER, so a silently-ignored flag is not a usability wart here: `--dryrun`, `--dry_run` and
 // `-dry-run` each used to mean "post the comment", with an exit code identical to the intended run's.
 import { ArgvError, dieOnArgvError, partitionArgs, wantsHelp } from './lib/argv-contract.mjs';
 import { isMain } from './lib/is-main.mjs';
 import { parseWindow, inWindow } from './lib/renovate-window.mjs';
+import { parseCheckboxes } from './lib/renovate-dashboard.mjs';
+import * as ledger from './lib/automerge-ledger.mjs';
+import { sharedFailures } from './lib/automerge-recovery.mjs';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const RENOVATE_WORKFLOW = 'renovate.yml';
 export const WINDOW_RUN_MAX_AGE_DAYS = 8;
 const ITEM = 311; // the digest's home — close it to stop the digest
 const DASHBOARD = 29; // Renovate's Dependency Dashboard — READ ONLY here
+const AUTOMERGE_POLICY = '.forgejo/dependency-automerge-policy.json'; // names the automerge ledger item
+const MOBILE_SCAN_RUNS = 8; // main app-ci runs scanned for mobile model-decision results
 const STABILITY_CONTEXT = 'renovate/stability-days';
 const BRANCH_PREFIX = 'renovate/';
 const PROTECTED_BRANCH = 'main';
@@ -305,12 +311,137 @@ export function windowRunVerdict(runs, window, now = new Date(), maxAgeDays = WI
     ? ` (its advisory-check job is ${String(advisoryJob.status).toUpperCase()}: a dependency advisory on main, not a Renovate failure)`
     : '';
   const where = `run ${run.id} (${run.started})${renovateJob ? ', judged by its renovate job' : ''}${advisoryNote}`;
-  if (status === 'success') return { state: 'success', text: `${where} succeeded — its verdict step passed, lock-file channel included`, run };
-  if (status === 'failure') return { state: 'failure', text: `${where} FAILED — its verdict step names why (lock-file channel, repository result or an ERROR)`, run };
-  return { state: 'unknown', text: `${where} reports status=${run.status ?? '<unset>'}`, run };
+  if (status === 'success') return { state: 'success', text: `${where} succeeded — its verdict step passed, lock-file channel included`, run, advisoryJob };
+  if (status === 'failure') return { state: 'failure', text: `${where} FAILED — its verdict step names why (lock-file channel, repository result or an ERROR)`, run, advisoryJob };
+  return { state: 'unknown', text: `${where} reports status=${run.status ?? '<unset>'}`, run, advisoryJob };
 }
 
-export function buildDigest({ problems, branches, budgetInfo, rows, blocked = [], sweep = null, requiredGlobs = null, windowRun = null }) {
+// ── Feature 117 (Story 8): the six sections and the trailer (research R9, R11) ─────────────────────
+
+/**
+ * Shared failure (FR-023): the contexts that more than half of >=2 open Renovate PRs fail, through the SAME function
+ * the automerge controller uses (lib/automerge-recovery.mjs sharedFailures), exported once and not copied.
+ * `checks` is one `{ code, failed[] }` per open Renovate PR. Returns the digest lines, or [] when nothing is shared.
+ */
+export function sharedFailureSection(checks) {
+  const shared = sharedFailures(checks ?? []);
+  if (!shared.length) return [];
+  return [
+    `❌ **Shared failure** — ${shared.map((s) => `\`${s.cause}\` fails on ${s.count} of ${s.of} open Renovate PRs`).join('; ')}. ` +
+      'One cause on main is holding the whole batch: trace it, then fix it on main, accept it in ' +
+      '`security/sast/allowlist.yaml`, or hold the member (runbook "Weekly triage").',
+    '',
+  ];
+}
+
+/** The dashboard sections whose unticked boxes are updates still WAITING (FR-024). Open is not waiting. */
+export const WAITING_SECTIONS = ['Rate-Limited', 'Awaiting Schedule', 'Pending Approval', 'Pending Status Checks'];
+
+export function waitingCount(dashboardBody) {
+  return parseCheckboxes(dashboardBody ?? '').filter((b) => !b.checked && WAITING_SECTIONS.includes(b.section)).length;
+}
+
+const HEALTH_TRAILER = /<[!]-- renovate-health: waiting=(\d+) routine=(\d+) -->/;
+
+/** The newest digest trailer among item #311's comments (oldest first), or null before the first one. */
+export function parseHealthTrailer(comments) {
+  let found = null;
+  for (const c of comments ?? []) {
+    const m = HEALTH_TRAILER.exec(c?.body ?? '');
+    if (m) found = { waiting: Number(m[1]), routine: Number(m[2]) };
+  }
+  return found;
+}
+
+export function healthTrailer({ waiting, routine }) {
+  return `<!-- renovate-health: waiting=${waiting} routine=${routine} -->`;
+}
+
+export function waitingSection(count, previous) {
+  if (!previous) return `**Waiting**: ${count} waiting update(s) on the dashboard (first count: no previous digest carries one).`;
+  const d = count - previous.waiting;
+  const delta = d === 0 ? 'unchanged' : d > 0 ? `+${d}, growing` : `−${-d}`;
+  return `**Waiting**: ${count} waiting update(s) on the dashboard (${delta} since the last digest's ${previous.waiting}).`;
+}
+
+/**
+ * The pre-window advisory check (FR-028): the Friday run's `advisory-check` job, judged by the `dependency-advisories`
+ * status it posts (success, failure or error). A missing or unfinished job, or no status, is "not available" — never a
+ * pass, because a check that did not run proves nothing.
+ */
+export function preWindowAdvisory({ job, status }) {
+  const finished = job && ['success', 'failure'].includes(String(job.status).toLowerCase());
+  if (!finished || !['success', 'failure', 'error'].includes(status)) {
+    return { state: 'not available', text: job ? (finished ? 'the advisory-check job finished but posted no `dependency-advisories` verdict' : `the advisory-check job is ${job.status}, with no verdict yet`) : 'the window run has no advisory-check job' };
+  }
+  const text = {
+    success: 'no known advisory in any lockfile',
+    failure: 'a known advisory is in a lockfile: its backlog item is filed (one per advisory)',
+    error: 'an advisory source could not be read, so the check could not tell',
+  }[status];
+  return { state: status, text };
+}
+
+/** The week's automatic merges and deploys from the ledger, and its state (FR-040). */
+export function automergeSection({ issue, comments, now = new Date() }) {
+  if (!issue) return ['**Automatic merging**: the ledger item could not be read — UNKNOWN.'];
+  if (issue.state !== 'open') return [`**Automatic merging**: off — ledger #${issue.number} is ${issue.state} (the kill switch).`];
+  const labels = new Set((issue.labels ?? []).map((l) => l.name ?? l));
+  const since = now.getTime() - 7 * 864e5;
+  const week = (comments ?? []).filter((c) => Date.parse(c.created_at ?? '') >= since);
+  const recs = ledger.readRecords(week);
+  const merged = recs.filter((r) => r.kind === 'merged');
+  const deploys = new Map(recs.filter((r) => r.kind === 'deploy').map((r) => [r.merge, r]));
+  const lines = [];
+  if (labels.has(ledger.PAUSED)) lines.push(`⏸️ **Automatic merging is PAUSED** (\`${ledger.PAUSED}\` on #${issue.number}): nothing merges, retries or ticks until a person removes the label.`);
+  if (labels.has(ledger.STOPPED)) lines.push(`🛑 **Automatic merging is STOPPED** (\`${ledger.STOPPED}\` on #${issue.number}): a deploy after an automatic merge failed. Read its \`deploy\` record and fix forward; the next good deploy on main clears it.`);
+  lines.push(`**Automatic merges this week**: ${merged.length}${merged.length ? ':' : '.'}`);
+  for (const m of merged) {
+    const d = deploys.get(m.merge);
+    lines.push(`- #${m.pr} \`${m.branch}\` → \`${String(m.merge).slice(0, 12)}\`, deploy: ${d ? `${d.outcome}${d.run ? ` (run ${d.run})` : ''}` : 'not recorded yet'}`);
+  }
+  return lines;
+}
+
+/** The routine branches (research R5): four groups and the lockfile refresh. */
+export const ROUTINE_BRANCHES = ['renovate/ci-tooling', 'renovate/docker-images', 'renovate/digest-pins', 'renovate/patch-and-minor', 'renovate/lock-file-maintenance'];
+export const ROUTINE_CAP = 5;
+const isRoutine = (ref) => ROUTINE_BRANCHES.includes(ref) || /^renovate\/lock-file-maintenance-/.test(ref);
+
+/** Routine PRs against the cap of 5 (SC-005), naming the branches outside the five when it is exceeded. */
+export function routineCount(prs) {
+  const routine = (prs ?? []).filter((p) => isRoutine(p.head?.ref ?? ''));
+  const count = routine.length;
+  const extra = routine.map((p) => p.head.ref).filter((b) => !ROUTINE_BRANCHES.includes(b));
+  const exceeded = count > ROUTINE_CAP;
+  const reason = exceeded
+    ? `${count} routine PRs, over the cap of ${ROUTINE_CAP}${extra.length ? `: outside the five groups — ${extra.map((b) => `\`${b}\``).join(', ')}` : ''}`
+    : '';
+  return { count, cap: ROUTINE_CAP, exceeded, reason };
+}
+
+export const MOBILE_STALE_DAYS = 14;
+const MOBILE_RESULTS_SOURCE = 'logs/step:maestro-agent-results';
+const MOBILE_MODEL_LINE = /^model-decision \(non-blocking\): passed=\d+ failed=\d+/m;
+
+/** Whether an app-e2e bundle manifest carries mobile model-decision results (scripts/mobile-agent-results.mjs). */
+export function hasMobileModelResults(manifest) {
+  return (manifest?.files ?? []).some((f) => f?.path === MOBILE_RESULTS_SOURCE && MOBILE_MODEL_LINE.test(String(f.text ?? '')));
+}
+
+/** Mobile model-decision freshness (US4-AC5, R11): the newest main run that published those results. */
+export function mobileFreshness(newest, now = new Date()) {
+  if (!newest?.date) {
+    return { state: 'unknown', text: `no main run in reach published mobile model-decision results — treat it as stale (over ${MOBILE_STALE_DAYS} days)` };
+  }
+  const days = Math.floor((now.getTime() - Date.parse(newest.date)) / 864e5);
+  const where = `run ${newest.runId} (${newest.date.slice(0, 10)}), ${days} days ago`;
+  return days > MOBILE_STALE_DAYS
+    ? { state: 'stale', text: `the newest mobile model-decision results are from ${where}: older than ${MOBILE_STALE_DAYS} days` }
+    : { state: 'fresh', text: `the newest mobile model-decision results are from ${where}` };
+}
+
+export function buildDigest({ problems, branches, budgetInfo, rows, blocked = [], sweep = null, requiredGlobs = null, windowRun = null, sharedFailure = [], weekly = null }) {
   // Item #485. `✅ Healthy` used to be decided by four branch/dashboard counters alone, so it could
   // be — and on 2026-09-18 was — printed while `main` was five hours into failing a required gate
   // and a listed PR was unmergeable on it. Every signal the line claims to cover must now be in
@@ -328,6 +459,8 @@ export function buildDigest({ problems, branches, budgetInfo, rows, blocked = []
     (sweepBad ? 1 : 0) +
     (requiredUnreadable ? 1 : 0);
   const lines = ['### Weekly Renovate health digest', ''];
+  // Feature 117 (FR-023): a shared failure is named FIRST — it is the one finding that explains every other red.
+  lines.push(...sharedFailure);
 
   if (anomalies === 0) {
     lines.push(
@@ -429,7 +562,17 @@ export function buildDigest({ problems, branches, budgetInfo, rows, blocked = []
     for (const r of rows) lines.push(`| #${r.number} — ${r.title} | \`${r.created_at}\` | ${r.stability} |`);
   }
 
+  if (weekly) {
+    lines.push('', '**This week (feature 117)**', '');
+    lines.push(`- ${weekly.waiting}`);
+    lines.push(`- **Pre-window advisory check**: ${weekly.advisory.state} — ${weekly.advisory.text}.`);
+    lines.push(`- **Routine PRs**: ${weekly.routine.count} of the cap of ${weekly.routine.cap}${weekly.routine.exceeded ? ` — ⚠️ ${weekly.routine.reason}` : ''}.`);
+    lines.push(`- **Mobile model-decision flows**: ${weekly.mobile.state === 'fresh' ? '' : '⚠️ '}${weekly.mobile.text}.`);
+    lines.push('', ...weekly.automerge);
+  }
+
   lines.push('', '_`scripts/renovate-health.mjs` — close item #311 to stop this digest._');
+  if (weekly?.trailer) lines.push('', weekly.trailer);
   return lines.join('\n');
 }
 
@@ -563,7 +706,99 @@ async function main(command = 'post') {
     jobs,
   );
 
+  // ── Feature 117 (Story 8): the week's sections. Each degrades to an explicit UNKNOWN on a failed
+  // read, never to a clean answer, and none of them can fail the job. ───────────────────────────
+  const checks = openPrs
+    .filter((p) => (statusesBySha[p.head?.sha] ?? []).length)
+    .map((p) => {
+      const row = blocked.find((b) => b.number === p.number);
+      return { code: row ? 1 : 0, failed: row?.contexts ?? [] };
+    });
+  const sharedFailure = sharedFailureSection(checks);
+
+  let previous = null;
+  try {
+    previous = parseHealthTrailer(await call('GET', `/repos/${owner}/${repo}/issues/${ITEM}/comments?limit=50&page=1&since=${new Date(Date.now() - 30 * 864e5).toISOString()}`));
+  } catch (err) {
+    console.error(`[renovate-health] could not read the previous digest's trailer: ${err.message}`);
+  }
+  const waiting = waitingCount(dashboard.body);
+
+  let advisoryStatus = null;
+  if (windowRun.run?.commit_sha) {
+    try {
+      const st = (await call('GET', `/repos/${owner}/${repo}/commits/${windowRun.run.commit_sha}/status`)).statuses ?? [];
+      advisoryStatus = st.find((x) => x.context === 'dependency-advisories')?.status ?? null;
+    } catch (err) {
+      console.error(`[renovate-health] could not read the advisory status: ${err.message}`);
+    }
+  }
+  const advisory = preWindowAdvisory({ job: windowRun.advisoryJob ?? null, status: advisoryStatus });
+
+  let automerge;
+  try {
+    const ledgerItem = JSON.parse(readFileSync(resolve(REPO_ROOT, AUTOMERGE_POLICY), 'utf8')).ledgerItem;
+    const issue = await call('GET', `/repos/${owner}/${repo}/issues/${ledgerItem}`);
+    const since = new Date(Date.now() - 7 * 864e5).toISOString();
+    const comments = [];
+    for (let page = 1; page <= 20; page++) {
+      const batch = await call('GET', `/repos/${owner}/${repo}/issues/${ledgerItem}/comments?since=${since}&limit=50&page=${page}`);
+      comments.push(...batch);
+      if (batch.length < 50) break;
+    }
+    automerge = automergeSection({ issue, comments });
+  } catch (err) {
+    console.error(`[renovate-health] could not read the automerge ledger: ${err.message}`);
+    automerge = automergeSection({ issue: null });
+  }
+
+  let weekPrs = openPrs;
+  try {
+    const cutoff = Date.now() - 7 * 864e5;
+    const closed = (await call('GET', `/repos/${owner}/${repo}/pulls?state=closed&sort=recentupdate&limit=50`))
+      .filter((p) => isRenovatePr(p) && Date.parse(p.closed_at ?? '') >= cutoff);
+    weekPrs = [...openPrs, ...closed];
+  } catch (err) {
+    console.error(`[renovate-health] could not read this week's closed PRs, counting open ones only: ${err.message}`);
+  }
+  const routine = routineCount(weekPrs);
+
+  let newestMobile = null;
+  try {
+    const runs = ((await call('GET', `/repos/${owner}/${repo}/actions/runs?workflow_id=app-ci.yml&page=1&limit=50`)).workflow_runs ?? [])
+      .filter((r) => r.prettyref === PROTECTED_BRANCH && r.trigger_event !== 'pull_request')
+      .sort((a, b) => Date.parse(b.started) - Date.parse(a.started))
+      .slice(0, MOBILE_SCAN_RUNS);
+    const packagesBase = `${server}/api/packages/${owner}/generic`;
+    scan: for (const run of runs) {
+      for (const pkg of bundlePackagesFor(repo)) {
+        const res = await fetchWithTimeout(`${packagesBase}/${pkg}/${bundleVersion(run.id, 'app-e2e')}/bundle.json.gz`, { headers: { Authorization: `token ${token}` } });
+        if (res.status === 404) continue;
+        if (!res.ok) throw new Error(`bundle for run ${run.id} → ${res.status}`);
+        if (hasMobileModelResults(parseBundleGz(Buffer.from(await res.arrayBuffer())))) {
+          newestMobile = { date: run.started, runId: run.id };
+          break scan;
+        }
+        break;
+      }
+    }
+  } catch (err) {
+    console.error(`[renovate-health] could not read the mobile results: ${err.message}`);
+  }
+  const mobile = mobileFreshness(newestMobile);
+
+  const weekly = {
+    waiting: waitingSection(waiting, previous),
+    advisory,
+    routine,
+    mobile,
+    automerge,
+    trailer: healthTrailer({ waiting, routine: routine.count }),
+  };
+
   const body = buildDigest({
+    sharedFailure,
+    weekly,
     problems,
     branches,
     budgetInfo: budget(config, openPrs),
@@ -574,7 +809,7 @@ async function main(command = 'post') {
     windowRun,
   });
 
-  console.log(`[renovate-health] problems=${problems.length} emptyPr=${branches.emptyPr.length} stale=${branches.stale.length} unknown=${branches.unknown.length} openPrs=${openPrs.length} blocked=${blocked.length} sweep=${sweep.state} required=${requiredGlobs?.length ?? 'unreadable'} windowRun=${windowRun.state}`);
+  console.log(`[renovate-health] problems=${problems.length} emptyPr=${branches.emptyPr.length} stale=${branches.stale.length} unknown=${branches.unknown.length} openPrs=${openPrs.length} blocked=${blocked.length} sweep=${sweep.state} required=${requiredGlobs?.length ?? 'unreadable'} windowRun=${windowRun.state} shared=${sharedFailure.length ? 'yes' : 'no'} waiting=${waiting} advisory=${advisory.state} routine=${routine.count} mobile=${mobile.state}`);
   const code = windowRun.state === 'absent' ? 1 : 0;
   if (code) console.error(`[renovate-health] ${windowRun.text} — exiting 1 after the digest.`);
   if (command === 'dry-run') {
