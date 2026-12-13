@@ -797,6 +797,13 @@ status behind via `POST /repos/{owner}/{repo}/statuses/{sha}`. The pre-receive h
 it: that hook governs **git pushes**, not **API writes** (an earlier version of this section conflated
 the two).
 
+**`CI_DIGEST_TOKEN` cannot post a commit status — use the run token.** It has no repository write, so
+`POST /statuses/{sha}` returns **403**. Feature 117's advisory check shipped with it and its first scheduled
+run (9280, 2026-12-13) died on `POST status dependency-advisories → 403` before triage. Every status writer
+passes `GITHUB_TOKEN: ${{ github.token }}`. That name is GitHub-compatible only: it is **Forgejo's own
+per-run token**, issued by this forge for this run, not a github.com credential (the one github.com
+token here is `RENOVATE_GITHUB_COM_TOKEN`, for rate limits).
+
 **Missing scopes fail loudly, naming the scope.** A bare `401`/`403` is indistinguishable from an
 expired credential and cost this design a full revision cycle to diagnose.
 

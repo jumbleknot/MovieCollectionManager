@@ -1511,7 +1511,10 @@ group still carries `automerge: false`, and Renovate never merges anything.
   a change to itself, the policy, the workflow, the scripts it imports, `scripts/lib/**` or `security/**`;
 - no update row names a `neverPackages` package, whatever the branch, a security fix included. It holds the
   images whose minor migrates a prod database: both Langfuse images (ADR-0002), `quay.io/keycloak/keycloak`
-  (Liquibase, on startup) and `unleashorg/unleash-server` (schema migrations, on startup);
+  (Liquibase, on startup) and `unleashorg/unleash-server` (schema migrations, on startup). **Adding a stateful
+  image?** Put it in `neverPackages` AND give its patch/minor a reviewed `groupName` of its own with
+  `prPriority: 0` after the `langfuse` rule, or it rides `docker images` and blocks that group's merges.
+  Copy the `keycloak` tests in both guard files;
 - the forge says it is mergeable, and the ledger has no `merged` record for it already.
 
 **Order and pacing.** One merge per pass, in the policy's `order`, with the lockfile refresh last (it waits

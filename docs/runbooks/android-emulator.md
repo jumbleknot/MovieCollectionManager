@@ -40,7 +40,8 @@ Maestro and the readers use `~/.maestro` as before.
    flow's tier live in `AGENT_FLOW_TIERS` in `scripts/mobile-flows.mjs` (`node scripts/mobile-flows.mjs
    ci-agent` prints them; feature 117). **Gate** flows fail the step, as every flow did before.
    **Model-decision** flows assert on what a live model or the movie database answers. They are skipped
-   on `pull_request`, and they run on main pushes and dispatches. A final failure is recorded with
+   on `pull_request`, and they run on main pushes and dispatches: on a main push only when `app-e2e` runs
+   at all (the `app` path filter), but then whatever the `mobile` filter says. A final failure is recorded with
    `tier=model-decision` and never fails the step: one varying answer (`agent-disambiguation`, main
    run 9004) used to turn main red and stop the deploy. The `Mobile agent flow results` step
    (`maestro-agent-results`) publishes the per-tier counts, green runs included. The tier rule is in

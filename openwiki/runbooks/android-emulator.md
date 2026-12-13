@@ -3,9 +3,9 @@ type: Runbook
 title: Android emulator & APK builds (mobile E2E)
 description: The decision rule for where each mobile E2E flow runs — agent flows in the always-on agent half of CI's app-e2e job on the kvm host runner, non-agent flows for a native-layer change in the opt-in full suite on a second phone-sized AVD, everything else on a local or dev-container emulator — plus the Metro-less standalone release APK with its in-bundle localhost guard and explicit Gradle heap, the launch check that must pass before any flow and the app-ci / android-launch commit status that reports it, the per-service address split between Metro and Keycloak/BFF, why the job is a host job, the dev-container emulator that can emulate but not build, the Windows CMAKE_OBJECT_PATH_MAX wall, the job and per-step ceilings, the in-script device-evidence capture with its per-run maestro-debug staging, and the emulator-state traps that mimic app bugs.
 resource: docs/runbooks/android-emulator.md
-resource-sha256: 14c006d1dd50573f173512f20a78ad2bc5a0f53fb6948994029527c73bbad62e
+resource-sha256: c2ff47552c1511344830a88351758c36d9124346d897ea1c24d311a8e77642b9
 tags: [android, mobile, emulator, apk, ci, runbook]
-timestamp: 2026-12-13T05:12:10.688Z
+timestamp: 2026-12-13T16:12:28.588Z
 ---
 
 # Android emulator & APK builds (mobile E2E)
@@ -19,7 +19,8 @@ ported from the GitHub-era `android-e2e.yml`, a filename that no longer exists i
 directly on the ci host — see below), and drives the flows per-file through
 `scripts/ci-mobile-agent-flows.sh`. Each agent flow is `gate` or `model-decision` (`AGENT_FLOW_TIERS` in
 `scripts/mobile-flows.mjs`, printed by `node scripts/mobile-flows.mjs ci-agent`; feature 117).
-Model-decision flows are skipped on `pull_request`, and their final failure never fails the step. The
+Model-decision flows are skipped on `pull_request`, and their final failure never fails the step. On a main
+push they run only when `app-e2e` runs at all (the `app` path filter); then the emulator ignores the `mobile` filter. The
 `maestro-agent-results` step publishes the per-tier counts, green runs included. The reason for the split is not the emulator: the local Windows
 path runs agent flows against the **Metro dev server**, which OOM-crashes after only one or two agent
 `/run` calls (V8 heap dump in Metro's log) and then shows a black screen / `status 0` "RN networking

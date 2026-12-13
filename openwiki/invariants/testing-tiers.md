@@ -286,7 +286,9 @@ prints the table in run order, and the runner reads it, so there is no second li
 `mobile-flows-tiers.test.mjs` fails on a flow that is in neither tier or in both.
 
 Model-decision flows follow the web model tier's event rule, inside the existing `mobile` path filter.
-They are skipped on `pull_request`, and they run on every main push and dispatch. A final failure is
+They are skipped on `pull_request`, and they run on main pushes and dispatches, but only on a push that
+runs `app-e2e` at all: the job needs the `app` path filter, so a docs-only merge runs no mobile flow. On a
+main push that does run it, the emulator half ignores the `mobile` filter. A final failure is
 written to the results file with `tier=model-decision` and never sets the step's exit code. app-ci's
 `maestro-agent-results` step publishes the per-tier counts as a counts source, so they show on a green
 run too. Gate flows still fail the step. The setup and teardown flows (gating, enable, disable,

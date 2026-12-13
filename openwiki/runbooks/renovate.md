@@ -3,10 +3,10 @@ type: Runbook
 title: Renovate dependency bot
 description: Operating the Renovate dependency bot — the security, lockfile-refresh, docker-base-image, docker-digest-pin and routine channels with their Friday-window versus 12-hourly security-cron cadences and the prPriority ranking (5/3/2/0, and -1 for the OpenWiki generator's lock refresh) that allocates the six in-window PR slots, the CVE sweep's Friday-and-Tuesday slots ordered strictly ahead of the window, the one-runner Friday cron ladder, the PR budget that binds before the schedule and blocks branch creation too, the dispatch-and-verify procedure with the renovate/mode status, the Dependency Dashboard tick reference, the version holds and approval gates (including the item 912 upload-artifact ceiling and the item 913 java-jdk regex hold), the pinned toolchains and the answered python re-lock question, the floating-tag cooldown treadmill, the uv lockfile cooldown (cargo an accepted residual), the silent failure modes (pinDigest collisions, timestamp-pending registries, unmatched files, rules with no extractor), the accepted residuals, and the two-place config validator that is deliberately not path-gated, and the version-pin guard that fails any pin no manager captures and no reasoned exclusion excuses, and the feature 117 automerge controller with its policy, ledger, pause and stop, and the weekly triage of the #311 digest's feature 117 sections.
 resource: docs/runbooks/renovate.md
-resource-sha256: 55ac478c0a1898a2dee609718d578cc40e0356065a16b04e65ed5ea2bc5f1e8b
+resource-sha256: 36d693382ddf5026245ad76da819b41cf371d71577c791530da72ecf72b605f2
 tags: [renovate, ci, dependencies, runbook]
 generated: { by: "openwiki/0.7.1", at: "2026-11-07T19:55:04.696Z" }
-timestamp: 2026-12-13T15:58:00.183Z
+timestamp: 2026-12-13T16:12:28.779Z
 ---
 
 # Renovate dependency bot
@@ -705,7 +705,7 @@ the push whitelist), merges at most one PR per pass:
   `.forgejo/dependency-automerge-policy.json` (security fixes and the routine groups; never a major, nor a cargo
   `0.x` minor), no update row names a `neverPackages` package (both Langfuse images, ADR-0002, plus Keycloak
   and Unleash: each minor migrates a prod database, so their non-majors also keep reviewed `langfuse`,
-  `keycloak` and `unleash` groups outside the routine five),
+  `keycloak` and `unleash` groups outside the routine five; a new stateful image needs both halves),
   every file is under `allowedPaths` and none under `neverAutomerge` (the controller, its policy,
   workflow and imports, `scripts/lib/**`, `security/**`), and the gate is mergeable on that exact head.
 - **Paced**: nothing while `main`'s CI is in flight; the lockfile refresh last; each merge's deploy recorded
