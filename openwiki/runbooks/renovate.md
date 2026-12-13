@@ -3,10 +3,10 @@ type: Runbook
 title: Renovate dependency bot
 description: Operating the Renovate dependency bot — the security, lockfile-refresh, docker-base-image, docker-digest-pin and routine channels with their Friday-window versus 12-hourly security-cron cadences and the prPriority ranking (5/3/2/0, and -1 for the OpenWiki generator's lock refresh) that allocates the six in-window PR slots, the CVE sweep's Friday-and-Tuesday slots ordered strictly ahead of the window, the one-runner Friday cron ladder, the PR budget that binds before the schedule and blocks branch creation too, the dispatch-and-verify procedure with the renovate/mode status, the Dependency Dashboard tick reference, the version holds and approval gates (including the item 912 upload-artifact ceiling and the item 913 java-jdk regex hold), the pinned toolchains and the answered python re-lock question, the floating-tag cooldown treadmill, the uv lockfile cooldown (cargo an accepted residual), the silent failure modes (pinDigest collisions, timestamp-pending registries, unmatched files, rules with no extractor), the accepted residuals, and the two-place config validator that is deliberately not path-gated, and the version-pin guard that fails any pin no manager captures and no reasoned exclusion excuses, and the feature 117 automerge controller with its policy, ledger, pause and stop, and the weekly triage of the #311 digest's feature 117 sections.
 resource: docs/runbooks/renovate.md
-resource-sha256: 0315512de319b1853420f96fc4a9a36c89d002435e9880071e28d8cb25bcf3e1
+resource-sha256: c39318667b3b3dd3598baef156319f4a0e6bc447358d5cb559af064cb53e459b
 tags: [renovate, ci, dependencies, runbook]
 generated: { by: "openwiki/0.7.1", at: "2026-11-07T19:55:04.696Z" }
-timestamp: 2026-12-13T09:11:44.999Z
+timestamp: 2026-12-13T09:11:45.244Z
 ---
 
 # Renovate dependency bot
@@ -274,7 +274,7 @@ dispatch is one runner slot.
 ## Dashboard checkbox reference (item #29)
 
 Renovate rewrites the dashboard body on a schedule. Never edit its prose, retitle it, relabel it, or
-close it — ticking a checkbox is the one sanctioned interaction.
+close it — ticking a checkbox is the one sanctioned interaction, for a person and for the automerge controller alike.
 
 | section | checkbox | what ticking does |
 | --- | --- | --- |
@@ -381,7 +381,7 @@ install (`scripts/install-pnpm.sh`, formerly `corepack enable`), because npm ins
 Node is on PATH at the time. A guard test asserts both
 the pin and the ordering, and `check-toolchain-consistency.mjs` validates the version against
 `engines.node`. A Node bump can still arrive as two PRs (workflow `node-version` entries ride
-`ci actions`, a Dockerfile `FROM node` rides `docker base images`). A patch/minor split is harmless; a
+`ci tooling`, a Dockerfile `FROM node` rides `docker images`). A patch/minor split is harmless; a
 **major** split fails the gate (item #992 — one Node major across the images, every setup-node and the
 Playwright image), so each Renovate major half arrives red on purpose: hand-write the major as ONE
 change that supersedes both branches.
@@ -391,7 +391,7 @@ change that supersedes both branches.
 toolchains **by name** — the image installs one named `stable-…`, and a file naming an exact version
 asks for a different toolchain, even though the underlying compiler bytes are identical — and
 `static.rust-lang.org` is not on the dev container's egress allowlist, so the resulting fetch cannot
-succeed. The fix ships automatically: the same Renovate `rust toolchain` PR moves `rust-toolchain.toml`
+succeed. The fix ships automatically: the same Renovate PR (`ci tooling`, or `rust major`) moves `rust-toolchain.toml`
 **and** `.devcontainer/toolchain.Dockerfile` together (that is what the grouping rule is for), and
 `devcontainer-image.yml` is path-triggered on the Dockerfile, so merging the PR rebuilds the image with
 a matching toolchain name. **The only manual step is pulling the rebuilt image.** CI is unaffected — it
@@ -483,7 +483,7 @@ against this forge's server URL, because the forge serves no job log. Lift it by
 two-label probe and reading the step outcome, never by reading a changelog. A digest refresh within v3
 is still wanted, which is why this is `allowedVersions` and not `enabled: false`.
 
-**Both CI-action holds must stay AFTER the `ci actions` group rule**, because the last matching rule
+**Both CI-action holds must stay AFTER the `ci tooling` group rules**, because the last matching rule
 wins: placed earlier, the group rule pulls the dep back out and the ceiling stops applying. The guard
 asserts the ordering, that neither hold strands the dep out of its group, and — as the control — that
 neither ceiling leaks onto `actions/checkout`, `setup-node`, `astral-sh/setup-uv` or `node` on the
@@ -491,11 +491,11 @@ neither ceiling leaks onto `actions/checkout`, `setup-node`, `astral-sh/setup-uv
 
 **Tamagui is the lockstep-pin case the broad npm rules would otherwise split.** Every `tamagui` /
 `@tamagui/*` specifier in both workspace manifests (`frontend/mcm-app/package.json` and
-`packages/design-system/package.json`) is an exact version and both manifests agree, with one `tamagui`
-group on all three tracks and `rangeStrategy: pin`. Measured 2026-10-16: an open
+`packages/design-system/package.json`) is an exact version and both manifests agree, with one
+group per track (`patch and minor` off the major track, `tamagui major` on it) and `rangeStrategy: pin`. Measured 2026-10-16: an open
 `@tamagui/font-inter >=2.0.0` range let a lock regeneration pull `@tamagui/core@3.0.13` into the lock
 beside 2.7.7 with no PR and no review — which is why the rule carries no `matchUpdateTypes` and must be
-ordered after `js patch/minor` and `js majors`. The guard resolves each update through the **same**
+ordered after `patch and minor` and `js majors`. The guard resolves each update through the **same**
 `resolvedGroupName()` model `renovate-workflow.guard.test.mjs` uses
 (`scripts/lib/renovate-package-rules.mjs`), so "one group" means the group Renovate actually resolves,
 not a rule that merely names the package.
@@ -558,7 +558,7 @@ None of these produce a red build or a searchable error. They produce absence, a
   it, so a ranged member of a lockstep pair moves alone on a refresh and the group rule never sees it.
   Measured 2026-10-09: PR #695 moved `@playwright/test` (declared `^1.59.1`) to 1.64.0 while the app-ci
   image stayed on `v1.63.0-noble`, and `app-e2e` ran **zero tests** — the `#199` shape, from the one
-  channel the `playwright pin` rule cannot govern; an earlier refresh had already left three Nx versions
+  channel the Playwright grouping rule (then `playwright pin`) cannot govern; an earlier refresh had already left three Nx versions
   on one tree with nothing checking it. `nx`, every `@nx/*` and `@playwright/test` are now pinned
   exactly in every manifest and every `@nx/*` must equal `nx`, with `check-toolchain-consistency.mjs`
   (in `guardrails / naming`) failing on a range or a disagreeing plugin — so loosening a pin back to `^`
@@ -569,8 +569,8 @@ None of these produce a red build or a searchable error. They produce absence, a
   after the broad rules. The guard test asserts the *resolved* group for each pair, since a rule that
   merely mentions the package passes a weaker check. The newest instance is the OpenWiki generator's own
   tree (item #704): a customManager extracts the `openwiki` pin from `.devcontainer/toolchain.Dockerfile`
-  while the npm manager reads `tools/openwiki-generator/package.json`, so one `openwiki generator` rule
-  has to join them on every version track — with a control asserting that `mermaid` in the app
+  while the npm manager reads `tools/openwiki-generator/package.json`, so one rule (`patch and minor`,
+  and `openwiki generator major` for majors) has to join them on every version track — with a control asserting that `mermaid` in the app
   manifest and `yaml` in the root manifest are not swallowed, that the generator manifest is not
   hidden by an `ignorePaths` glob, and that the Dockerfile matchString hits exactly once.
 - **A pinDigest colliding with a version update on the same branch is DROPPED, silently (item #308,
@@ -741,8 +741,8 @@ as a suspected defect:
 - **`engines.node` is a FLOOR, not a pin, and it stays one.** Every pin runs 24.x; the floor states
   compatibility, not reality. `check-toolchain-consistency.mjs` checks *satisfaction*, deliberately.
   Raise the floor only when a tool requires it.
-- **Node rides two Renovate groups.** Workflow `node-version` entries ride `ci actions`
-  (github-actions manager); a Dockerfile `FROM node` rides `docker base images`. A Node bump can
+- **Node rides two Renovate groups.** Workflow `node-version` entries ride `ci tooling`
+  (github-actions manager); a Dockerfile `FROM node` rides `docker images`. A Node bump can
   therefore arrive as two PRs, and the pins already differ between the workflows and the app
   Dockerfile. Accepted **while the gate floor-checks** — none of this can merge unsafe. If Node drift
   ever bites for real, the fix is the nx/playwright/pnpm pattern: one group, one guard.
@@ -769,7 +769,7 @@ as a suspected defect:
 - **`backend/mc-service/Dockerfile` still builds `FROM rust:alpine3.21@sha256:…`** — a version-LESS
   tag, so Renovate can only churn its digest and can never propose a classified update. Re-tagging it is
   a change under `backend/`, which is SDD-gated, so it is an accepted divergence recorded in
-  `rust-toolchain.toml` and in the `rust toolchain` packageRule. A guard test asserts the toolchain
+  `rust-toolchain.toml` and in the rust packageRule (`ci tooling`; `rust major` for majors). A guard test asserts the toolchain
   group does **not** claim it — the failure that would matter is Renovate proposing a Rust *release*
   number as a *docker tag*.
 

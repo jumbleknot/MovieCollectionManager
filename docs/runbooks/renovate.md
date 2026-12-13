@@ -194,8 +194,8 @@ is the finding, and it will not stay nil.
 ## 2. Reading the Dependency Dashboard (item #29)
 
 Item #29 carries `status/bot-managed`. Renovate rewrites its body on a schedule. **Never edit its
-prose, retitle it, relabel it or close it.** Ticking a checkbox is the one sanctioned interaction —
-that is the bot's own input mechanism, not prose.
+prose, retitle it, relabel it or close it.** Ticking a checkbox is the one sanctioned interaction, for a
+person and for the automerge controller alike (below, and §11) — that is the bot's own input mechanism, not prose.
 
 > ⚠️ **Re-read the dashboard before ticking. The sections and the checkbox names change.** The same
 > update moved from `unlimit-branch=` under **Rate-Limited** to `unschedule-branch=` under **Awaiting
@@ -1118,8 +1118,9 @@ Recorded from the 2026-08-30 latent-issue audit so the next reader knows each wa
   floor states compatibility, not reality. `check-toolchain-consistency.mjs` checks satisfaction,
   deliberately. Raise the floor only when a tool requires it — and note item #225's still-unenforced
   criterion that a pnpm bump re-checks it.
-- **Node rides two Renovate groups.** Workflow `node-version` entries ride `ci actions`
-  (github-actions manager); Dockerfile `FROM node` rides `docker base images`. A Node bump can
+- **Node rides two Renovate groups.** Workflow `node-version` entries ride `ci tooling`
+  (github-actions manager); Dockerfile `FROM node` rides `docker images` (`ci actions` and
+  `docker base images` before feature 117). A Node bump can
   therefore arrive as two PRs. A **patch or minor** split is harmless and accepted. A **major** is
   not: merged apart, CI tests on one Node while the image ships another, and the Playwright image
   carries a third Node of its own choosing (v1.65 moved to 26, with no corepack — PR #1013 ran zero
@@ -1171,7 +1172,8 @@ Two residuals were *added* by #307 and are recorded here rather than left to be 
 - **`backend/mc-service/Dockerfile` still builds `FROM rust:alpine3.21@sha256:…`** — a version-LESS
   tag, so Renovate can only churn its digest and can never propose a classified update. Re-tagging
   it is a change under `backend/`, which is SDD-gated, so it is an accepted divergence recorded in
-  `rust-toolchain.toml` and in the `rust toolchain` packageRule (item #307, criterion 1). A guard
+  `rust-toolchain.toml` and in the rust packageRule (`ci tooling`, `rust major` for majors; the `rust toolchain`
+  group before feature 117) (item #307, criterion 1). A guard
   test asserts the toolchain group does **not** claim it — the failure that would matter is
   Renovate proposing a Rust *release* number as a *docker tag*.
 
