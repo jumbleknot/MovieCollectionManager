@@ -916,7 +916,7 @@ are listed here once for tracking.
     - `pnpm pin` (runbook :32, wiki :31) is the pin itself, now a `ci tooling` member, not the old group.
     - `` `tamagui` `` (`openwiki/projects/repository.md:129`, wiki :492) names the package, not a group.
     - `flows=(`, `uncapped floors`, `nx monorepo`, `python deps`: no hits.
-- [ ] T068 Final validation (`openwiki/invariants/feature-validation-checklist.md`), for the tiers this
+- [X] T068 Final validation (`openwiki/invariants/feature-validation-checklist.md`), for the tiers this
   feature's diff touches:
   - `node --test scripts/__tests__/*.test.mjs` (`skipped 0`);
   - `node scripts/check-override-consistency.mjs`, `node scripts/refresh-pinned-sha256.mjs --check`, `node scripts/check-toolchain-consistency.mjs`, `node scripts/check-no-argv-secrets.mjs`;
@@ -926,6 +926,22 @@ are listed here once for tracking.
 
   The web E2E regression is run by each slice PR's CI, which still runs the full pipeline. Its results go in the PR comments, not here.
   - **Done when**: each command's result line is recorded here.
+  - **Result (2026-12-13, slice 6 branch)**:
+    - `node --test scripts/__tests__/*.test.mjs`: 3102 tests, 3101 pass, 1 fail, `skipped 0`. The failure is
+      `check-pnpm-version`'s real-tree test: this container's PATH pnpm is 12.25.1 against the 12.28.0 pin (the
+      worktree's own `pnpm --version` reads 12.28.0). It is the local install, untouched by this feature; CI installs the pin.
+    - `check-override-consistency.mjs`: exit 0, `17 keyed floor(s) agree and none caps past its major; 3 plain
+      pin(s) and 2 Python override(s) are bounded`.
+    - `refresh-pinned-sha256.mjs --check`: every reachable pin agrees; `rustup-init: fetch failed`, exit 1, because
+      `static.rust-lang.org` is outside this container's egress allowlist (T066 §1). Left to CI.
+    - `check-toolchain-consistency.mjs`: exit 0. `check-no-argv-secrets.mjs`: `✅ no argv-secret arguments`.
+    - `pnpm nx run movie-assistant:test --output-style=static --skip-nx-cache`: exit 0, `1343 passed, 1 skipped`.
+      The skip is the property test's own guard (`test_resolvers_properties.py:428: Identical years — not the
+      ambiguous case`), not an environment skip.
+    - okf: `[openwiki-okf] ✅ 78 concepts conformant`; `[openwiki-governance] ✅ 1317 documentation path(s)
+      classified … protected passages intact`.
+    - `git diff dbe798d1^1 HEAD -- .forgejo/workflows/app-ci.yml`: 16 changed lines (slice 3's mobile tier
+      steps), none of them a `paths` filter entry (FR-015, US3-AC6).
 - [ ] T069 **Record the test count** (feature 108, FR-027), after the last code commit and immediately
   before opening the final PR: run `node scripts/backlog.mjs record-tests --spec specs/117-dependency-update-reliability --point close-out`
   and record here the count, the delta since the merge base and the exit code. On a non-zero exit, record
