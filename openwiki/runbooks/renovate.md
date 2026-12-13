@@ -3,10 +3,10 @@ type: Runbook
 title: Renovate dependency bot
 description: Operating the Renovate dependency bot — the security, lockfile-refresh, docker-base-image, docker-digest-pin and routine channels with their Friday-window versus 12-hourly security-cron cadences and the prPriority ranking (5/3/2/0, and -1 for the OpenWiki generator's lock refresh) that allocates the six in-window PR slots, the CVE sweep's Friday-and-Tuesday slots ordered strictly ahead of the window, the one-runner Friday cron ladder, the PR budget that binds before the schedule and blocks branch creation too, the dispatch-and-verify procedure with the renovate/mode status, the Dependency Dashboard tick reference, the version holds and approval gates (including the item 912 upload-artifact ceiling and the item 913 java-jdk regex hold), the pinned toolchains and the answered python re-lock question, the floating-tag cooldown treadmill, the uv lockfile cooldown (cargo an accepted residual), the silent failure modes (pinDigest collisions, timestamp-pending registries, unmatched files, rules with no extractor), the accepted residuals, and the two-place config validator that is deliberately not path-gated, and the version-pin guard that fails any pin no manager captures and no reasoned exclusion excuses, and the feature 117 automerge controller with its policy, ledger, pause and stop, and the weekly triage of the #311 digest's feature 117 sections.
 resource: docs/runbooks/renovate.md
-resource-sha256: 243ca481e95ae654688fe6366b41dbe52a4245e1cce0ddc669b914267fa02cb8
+resource-sha256: 55ac478c0a1898a2dee609718d578cc40e0356065a16b04e65ed5ea2bc5f1e8b
 tags: [renovate, ci, dependencies, runbook]
 generated: { by: "openwiki/0.7.1", at: "2026-11-07T19:55:04.696Z" }
-timestamp: 2026-12-13T09:12:37.317Z
+timestamp: 2026-12-13T15:58:00.183Z
 ---
 
 # Renovate dependency bot
@@ -125,7 +125,8 @@ branch exists.
   Renovate merges rules in order and a later rule overrides only the keys it sets, so an unreset rule
   silently inherits the priority and competes for the slot it exists to secure. Since feature 117 the
   prioritised docker group is `docker images` (2) and the claimants are the docker majors rule and the major
-  groups (`langfuse major`, `python major` and the rest, each 0); before it they were `python toolchain`,
+  groups (`langfuse major`, `python major` and the rest) and the reviewed `langfuse`, `keycloak` and
+  `unleash` groups, each 0; before it they were `python toolchain`,
   `langfuse` and `uv pin` (0) and `docker digest pins` (2) against `docker base images` (3). A guard test (#486)
   fails if a new claiming rule appears without one. This does not remove rate-limiting entirely: if
   `docker base images` itself carries more than a window's worth, tick its `unlimit-branch=` checkbox
@@ -702,8 +703,9 @@ the push whitelist), merges at most one PR per pass:
 - **Eligible** only when the PR is Renovate's (the policy's `author` *and* Renovate's footer, because Renovate
   runs on the owner's token), its branch and every update row match an `eligible` entry of
   `.forgejo/dependency-automerge-policy.json` (security fixes and the routine groups; never a major, nor a cargo
-  `0.x` minor), no update row names a `neverPackages` package (both Langfuse images, ADR-0002: a Langfuse
-  minor runs prod migrations, so its non-majors also keep a reviewed `langfuse` group outside the routine five),
+  `0.x` minor), no update row names a `neverPackages` package (both Langfuse images, ADR-0002, plus Keycloak
+  and Unleash: each minor migrates a prod database, so their non-majors also keep reviewed `langfuse`,
+  `keycloak` and `unleash` groups outside the routine five),
   every file is under `allowedPaths` and none under `neverAutomerge` (the controller, its policy,
   workflow and imports, `scripts/lib/**`, `security/**`), and the gate is mergeable on that exact head.
 - **Paced**: nothing while `main`'s CI is in flight; the lockfile refresh last; each merge's deploy recorded

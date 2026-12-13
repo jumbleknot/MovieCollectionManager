@@ -1965,14 +1965,21 @@ test('the identically-referenced images are one dependency with two locations â€
         '  It is no longer structurally paired, and now needs the same explicit handling as opa.',
     );
     assert.equal(tagsFor(repository).length, 2, `${repository} is expected in both observability files`);
-    assert.equal(resolvedGroupName(dockerDep(repository)), 'docker images');
+    // Unleash left `docker images` for a reviewed group of its own (its minor migrates the prod database): one
+    // group either way, so both locations still move in one PR.
+    assert.equal(resolvedGroupName(dockerDep(repository)), repository === 'unleashorg/unleash-server' ? 'unleash' : 'docker images');
   }
 });
 
-test('all eight formerly-floating references stay in the routine `docker images` group', () => {
+test('the formerly-floating references stay in the routine `docker images` group, Unleash in its own reviewed one', () => {
   // C2's first row. They must not be stranded into per-image PRs on the single CI runner. Feature 117: on the patch
-  // and minor tracks; a major is not routine (FR-013) and is proposed on its own.
-  for (const repository of ['axllent/mailpit', 'curlimages/curl', 'grafana/otel-lgtm', 'openpolicyagent/opa', 'unleashorg/unleash-server']) {
+  // and minor tracks; a major is not routine (FR-013) and is proposed on its own. unleashorg/unleash-server is the
+  // one exception: its minor migrates the prod database, so it has the reviewed `unleash` group (asserted with
+  // keycloak's below) and must not drift back into the group the automerge policy admits.
+  for (const updateTypeTrack of ['patch', 'minor']) {
+    assert.equal(resolvedGroupName(dockerDep('unleashorg/unleash-server', updateTypeTrack)), 'unleash', `unleash (${updateTypeTrack}) is back in a routine group`);
+  }
+  for (const repository of ['axllent/mailpit', 'curlimages/curl', 'grafana/otel-lgtm', 'openpolicyagent/opa']) {
     for (const updateTypeTrack of ['patch', 'minor']) {
       assert.equal(resolvedGroupName(dockerDep(repository, updateTypeTrack)), 'docker images', `${repository} (${updateTypeTrack}) is not grouped`);
     }
@@ -4146,7 +4153,10 @@ test('(117 US2) renovate.yml has an advisory-check job that runs the advisory ch
   assert.equal(String(last?.if ?? ''), 'always()', 'the digest step must run always()');
   const check = (advisoryJob.steps ?? []).find((s) => String(s.run ?? '').includes('dependency-advisory-check.mjs'));
   assert.equal(check?.env?.MCM_FORGE_ISSUE_TOKEN, '${{ secrets.DEP_AUTOMERGE_TOKEN }}', 'items are filed with DEP_AUTOMERGE_TOKEN, passed by env');
-  assert.equal(check?.env?.CI_DIGEST_TOKEN, '${{ secrets.CI_DIGEST_TOKEN }}', 'the status is posted with CI_DIGEST_TOKEN, passed by env');
+  // The run's own token posts the status, as every other status writer here does. CI_DIGEST_TOKEN cannot:
+  // the first scheduled run (9280, 2026-12-13) died on `POST status dependency-advisories â†’ 403` before triage.
+  assert.equal(check?.env?.GITHUB_TOKEN, '${{ github.token }}', 'the status is posted with the run token (GITHUB_TOKEN), passed by env');
+  assert.equal(check?.env?.CI_DIGEST_TOKEN, undefined, 'the check step must not carry CI_DIGEST_TOKEN: it is refused for statuses (403)');
   assert.ok(!String(check?.run).includes('--dry-run') || String(check?.run).includes('inputs.dryRun'), 'a scheduled run must post for real');
 });
 
@@ -4237,6 +4247,23 @@ test('langfuse non-majors keep a reviewed group of their own, outside the routin
   assert.equal(rule?.prPriority, 0, 'the langfuse rule must set prPriority 0 explicitly (#486)');
   const digest = resolvedGroupName(routineDep('docker-compose', 'langfuse/langfuse', 'docker', 'digest', { packageFile: 'infrastructure-as-code/observability/compose.prod.yaml' }));
   assert.equal(digest, 'digest pins', 'a digest refresh of the same tag carries no migration and stays in `digest pins`');
+});
+
+test('keycloak and unleash non-majors keep reviewed groups of their own, outside the routine groups', () => {
+  // Each migrates its prod database on startup, on a minor as readily as a major, so neither rides `docker images`,
+  // the group the automerge policy admits. One group per server: they share no deployment and no schema. Every
+  // file pinning the image resolves alike, and each rule resets prPriority (item #486).
+  const cases = [
+    ['quay.io/keycloak/keycloak', 'keycloak', ['infrastructure-as-code/docker/keycloak/compose.prod.yaml', 'infrastructure-as-code/docker/dev-usage/compose.yaml']],
+    ['unleashorg/unleash-server', 'unleash', ['infrastructure-as-code/docker/observability/compose.prod.yaml']],
+  ];
+  for (const [depName, group, files] of cases) {
+    for (const u of NON_MAJOR) for (const packageFile of files) {
+      assert.equal(resolvedGroupName(routineDep('docker-compose', depName, 'docker', u, { packageFile })), group, `${depName} ${u} in ${packageFile} must resolve to its own "${group}" group`);
+    }
+    assert.equal(packageRules.findLast((r) => r.groupName === group)?.prPriority, 0, `the ${group} rule must set prPriority 0 explicitly (#486)`);
+    assert.equal(resolvedGroupName(routineDep('docker-compose', depName, 'docker', 'digest', { packageFile: files[0] })), 'digest pins', `a ${depName} digest refresh stays in \`digest pins\``);
+  }
 });
 
 test('routine group: npm, cargo and pep621 patch and minor updates, lockstep sets included, resolve to `patch and minor`', () => {

@@ -78,6 +78,8 @@ rules that validate it, and its state transitions where it has them. Decisions c
   `order[]`, `allowedPaths[]`, `neverAutomerge[]`, `neverPackages[]` (optional), `majors: "never"`.
   *Amended 2026-12-13 (slice 5)*: `neverPackages` names packages a PR may not carry, on any branch, a security
   fix included. It holds both Langfuse images, because a Langfuse minor runs prod migrations (ADR-0002).
+  *Amended 2026-12-13 (owner decision)*: it also holds `quay.io/keycloak/keycloak` and `unleashorg/unleash-server`,
+  which migrate their prod databases on startup on a minor too.
 - **Rules**: invalid → the controller merges nothing and exits 1. Changed only by a person's merge,
   because the file is in its own `neverAutomerge`.
 

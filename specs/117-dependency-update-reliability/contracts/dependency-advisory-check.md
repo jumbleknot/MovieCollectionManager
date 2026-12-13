@@ -38,7 +38,9 @@ written.
 
 ## Credentials
 
-`CI_DIGEST_TOKEN` posts the status, the same token the existing status writers use.
+The run's own `GITHUB_TOKEN` posts the status, the token the existing status writers use. *Amended 2026-12-13*:
+this line first named `CI_DIGEST_TOKEN`, which the forge refuses for statuses (403); the first scheduled run
+(9280) died on it before triage.
 `DEP_AUTOMERGE_TOKEN` (with `write:issue`) files items. Both are passed by environment.
 
 **No issue token.** When no issue-write token is set, the check still scans, derives its verdict and

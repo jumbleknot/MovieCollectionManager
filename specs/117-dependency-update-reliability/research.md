@@ -357,7 +357,9 @@ controller merge nothing and fail loudly. It states:
 - `neverPackages` (amended 2026-12-13, slice 5): packages whose ordinary minor needs a person, refused on any
   branch. It names both Langfuse images (ADR-0002). A path rule cannot do this: Langfuse's image refs share
   the observability compose files with images whose updates should merge. renovate.json also keeps Langfuse
-  non-majors in their own reviewed `langfuse` group, so they never take `docker images` out of eligibility;
+  non-majors in their own reviewed `langfuse` group, so they never take `docker images` out of eligibility.
+  Amended the same day by the owner's decision: Keycloak and Unleash join the list, and their non-majors get
+  reviewed `keycloak` and `unleash` groups, for the same reason (each migrates its prod database on startup);
 - `majors`: fixed to `never`. The schema allows no other value. Any row in the Renovate PR body's
   update table whose type is `major`, or a cargo `0.x` minor (Renovate's breaking class here), makes
   the PR ineligible (FR-029, SC-013).

@@ -1420,6 +1420,31 @@
     },
     {
       "description": [
+        "Keycloak and Unleash MIGRATE THEIR PROD DATABASES ON STARTUP, on a minor as readily as a major (Keycloak runs its",
+        "Liquibase changelog against the keycloak postgres; Unleash runs its schema migrations against the shared",
+        "observability postgres), and neither migration rolls back by redeploying the old tag. So, like Langfuse above,",
+        "their patch and minor updates keep REVIEWED groups of their own rather than riding `docker images`, the group the",
+        "feature 117 automerge policy admits, and `.forgejo/dependency-automerge-policy.json` names both images in",
+        "neverPackages, which covers a security fix on its own `-vulnerability` branch. One group per server: they share no",
+        "deployment and no schema. Not routine groups. Digest refreshes stay in `digest pins`. prPriority 0 is the",
+        "item #486 reset."
+      ],
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["quay.io/keycloak/keycloak"],
+      "matchUpdateTypes": ["patch", "minor"],
+      "groupName": "keycloak",
+      "prPriority": 0
+    },
+    {
+      "description": "Unleash's half of the Keycloak rule above: its own reviewed group, out of `docker images`, for the same reason.",
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["unleashorg/unleash-server"],
+      "matchUpdateTypes": ["patch", "minor"],
+      "groupName": "unleash",
+      "prPriority": 0
+    },
+    {
+      "description": [
         "openpolicyagent/opa MOVES AS ONE UNIT, AND ONLY ONTO THE TWO VARIANTS THIS REPOSITORY RUNS.",
         "Feature 063 / item #297. The repository uses TWO tags of ONE dependency: `1.20.1` in",
         "observability/compose.yaml (the OPA sidecar) and `1.20.1-debug` in compose.prod.yaml (the",

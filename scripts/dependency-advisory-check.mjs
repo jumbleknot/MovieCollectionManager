@@ -22,7 +22,8 @@
 //
 // Contract: specs/117-dependency-update-reliability/contracts/dependency-advisory-check.md.
 //
-// Credentials, from the environment only: CI_DIGEST_TOKEN posts the status; MCM_FORGE_ISSUE_TOKEN
+// Credentials, from the environment only: GITHUB_TOKEN (Forgejo's per-run token under its Actions-compatible
+// name, not a github.com credential) posts the status; MCM_FORGE_ISSUE_TOKEN
 // (the workflow passes DEP_AUTOMERGE_TOKEN) files items through scripts/backlog.mjs.
 
 import { spawnSync, execFileSync } from 'node:child_process';
@@ -118,7 +119,7 @@ export async function runAdvisoryCheck({ io, dryRun = false }) {
         : 'no blocking dependency advisory';
   const status = { sha, context: CONTEXT, state: verdict, description, targetUrl: runUrl };
   if (dryRun) io.log(`would post ${CONTEXT}=${verdict} on ${sha}: ${description}`);
-  else if (!statusToken) io.log(`status not posted: CI_DIGEST_TOKEN is empty (${CONTEXT} would be ${verdict})`);
+  else if (!statusToken) io.log(`status not posted: GITHUB_TOKEN is empty (${CONTEXT} would be ${verdict})`);
   else await io.postStatus(status);
 
   // One item per advisory ID, failure only. `error` files nothing: an unreachable source proves nothing.
@@ -200,7 +201,7 @@ function realIo(out) {
     env: {
       sha,
       issueToken: Boolean(env.MCM_FORGE_ISSUE_TOKEN?.trim()),
-      statusToken: Boolean(env.CI_DIGEST_TOKEN?.trim()),
+      statusToken: Boolean(env.GITHUB_TOKEN?.trim()),
       runUrl,
     },
     async scan() {
@@ -223,10 +224,10 @@ function realIo(out) {
     async postStatus({ sha: target, context, state, description, targetUrl }) {
       const res = await fetch(`${api.base}/repos/${api.slug}/statuses/${target}`, {
         method: 'POST',
-        headers: { Authorization: `token ${env.CI_DIGEST_TOKEN.trim()}`, 'Content-Type': 'application/json' },
+        headers: { Authorization: `token ${env.GITHUB_TOKEN.trim()}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ context, state, description, ...(targetUrl ? { target_url: targetUrl } : {}) }),
       });
-      if (!res.ok) throw new Error(`POST status ${context} → ${res.status}`);
+      if (!res.ok) throw new Error(`POST status ${context} → ${res.status} (with GITHUB_TOKEN)`);
     },
     async listOpenItems(id) {
       const r = backlog(['list', '--state', 'open', '--q', id, '--json']);

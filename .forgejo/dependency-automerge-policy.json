@@ -49,6 +49,6 @@
     "scripts/lib/**",
     "security/**"
   ],
-  "neverPackages": ["langfuse/langfuse", "langfuse/langfuse-worker"],
+  "neverPackages": ["langfuse/langfuse", "langfuse/langfuse-worker", "quay.io/keycloak/keycloak", "unleashorg/unleash-server"],
   "majors": "never"
 }

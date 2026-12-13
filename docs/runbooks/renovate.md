@@ -30,7 +30,7 @@ Routine work arrives as at most **five** PRs a week (spec 117 SC-005): four grou
 | group → branch | members |
 | --- | --- |
 | `ci tooling` → `renovate/ci-tooling` | Forgejo Actions patch/minor; every checksum-pinned installer under `scripts/ci-install-*.sh`; the semgrep and pip-audit pins; `.forgejo/renovate-version`; uv (binary pins **and** the `ghcr.io/astral-sh/uv` image, together); the rust toolchain (both halves); the pnpm pin |
-| `docker images` → `renovate/docker-images` | every docker patch/minor tag update, the python interpreter pin and images together (the `<3.15` hold still caps them); **not Langfuse**, whose minors run prod migrations (ADR-0002) and keep a reviewed `langfuse` group outside the five |
+| `docker images` → `renovate/docker-images` | every docker patch/minor tag update, the python interpreter pin and images together (the `<3.15` hold still caps them); **not Langfuse, Keycloak or Unleash**, whose minors migrate a prod database (ADR-0002 for Langfuse) and keep reviewed `langfuse`, `keycloak` and `unleash` groups outside the five |
 | `digest pins` → `renovate/digest-pins` | every `digest` / `pinDigest` refresh, across datasources |
 | `patch and minor` → `renovate/patch-and-minor` | npm, cargo and Python patch/minor, including the lockstep sets (nx + `@nx/*` + nx.json, `@playwright/test` + its image tag, Tamagui, the openwiki generator's tree) |
 | lock file maintenance → `renovate/lock-file-maintenance` | one branch, merged after the others |
@@ -132,10 +132,11 @@ above it would trade one starvation for another.
 > set `"prPriority"` explicitly.** Renovate merges rules in order and a later rule overrides only the
 > keys it *sets*, so an unreset rule silently inherits the priority and competes for the very slot it
 > exists to secure. Since feature 117 the prioritised docker group is `docker images` (2), and the rules
-> that take updates away from it are the docker majors rule and the major groups (`langfuse major`,
-> `python major` and the rest), each at 0. Before feature 117 they were `langfuse`, `uv pin`,
-> `python toolchain` and `docker digest pins`, against `docker base images` (3).
-> `renovate-workflow.guard.test.mjs` (#486) fails if a new one appears without the reset.
+> that take updates away from it are the docker majors rule, the major groups (`langfuse major`,
+> `python major` and the rest) and the reviewed `langfuse`, `keycloak` and `unleash` groups, each at 0.
+> Before feature 117 they were `langfuse`, `uv pin`, `python toolchain` and `docker digest pins`, against
+> `docker base images` (3). `renovate-workflow.guard.test.mjs` (#486) fails if a new one appears without
+> the reset.
 
 **A fifth slot, 2026-10-02.** At four slots the allocation was 3 lockfile + 1 `docker base images`,
 which left **`docker digest pins` no slot at all**: the 2026-10-02 dashboard listed it under
@@ -1508,8 +1509,9 @@ group still carries `automerge: false`, and Renovate never merges anything.
   a major is never eligible, nor is a cargo `0.x` minor;
 - every changed file is under `allowedPaths` and none is under `neverAutomerge`: the controller never merges
   a change to itself, the policy, the workflow, the scripts it imports, `scripts/lib/**` or `security/**`;
-- no update row names a `neverPackages` package (both Langfuse images: a Langfuse minor runs prod migrations,
-  ADR-0002), whatever the branch, a security fix included;
+- no update row names a `neverPackages` package, whatever the branch, a security fix included. It holds the
+  images whose minor migrates a prod database: both Langfuse images (ADR-0002), `quay.io/keycloak/keycloak`
+  (Liquibase, on startup) and `unleashorg/unleash-server` (schema migrations, on startup);
 - the forge says it is mergeable, and the ledger has no `merged` record for it already.
 
 **Order and pacing.** One merge per pass, in the policy's `order`, with the lockfile refresh last (it waits

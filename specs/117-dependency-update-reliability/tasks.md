@@ -308,7 +308,8 @@ override. `dependency-advisory-check.mjs --dry-run` prints a verdict. A dispatch
   setup-node, install pnpm, `pnpm install --frozen-lockfile` (for `yaml` and `ajv`), install rustup and
   cargo-audit via `scripts/ci-install-rust-audit.sh`, setup-uv, then
   `node scripts/dependency-advisory-check.mjs`, then `ci-failure-digest.mjs`. Add
-  `needs: advisory-check` and `if: ${{ !cancelled() }}` on `renovate`. Pass `CI_DIGEST_TOKEN`, and
+  `needs: advisory-check` and `if: ${{ !cancelled() }}` on `renovate`. Pass `CI_DIGEST_TOKEN` (*amended 2026-12-13:
+  the run's `GITHUB_TOKEN`; the forge refused CI_DIGEST_TOKEN for the status, 403 on run 9280*), and
   `DEP_AUTOMERGE_TOKEN` as `MCM_FORGE_ISSUE_TOKEN` for filing (prerequisite: T015 verified RED, T020 green).
   - **Verify GREEN**: `node --test scripts/__tests__/renovate-workflow.guard.test.mjs` → expected: 0 failures, `skipped 0`
   - **GREEN (2026-12-13)**: the workflow guard passes (175 tests with slice 1's, `skipped 0`), and so does
