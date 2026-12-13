@@ -3,10 +3,10 @@ type: Runbook
 title: Renovate dependency bot
 description: Operating the Renovate dependency bot — the security, lockfile-refresh, docker-base-image, docker-digest-pin and routine channels with their Friday-window versus 12-hourly security-cron cadences and the prPriority ranking (5/3/2/0, and -1 for the OpenWiki generator's lock refresh) that allocates the six in-window PR slots, the CVE sweep's Friday-and-Tuesday slots ordered strictly ahead of the window, the one-runner Friday cron ladder, the PR budget that binds before the schedule and blocks branch creation too, the dispatch-and-verify procedure with the renovate/mode status, the Dependency Dashboard tick reference, the version holds and approval gates (including the item 912 upload-artifact ceiling and the item 913 java-jdk regex hold), the pinned toolchains and the answered python re-lock question, the floating-tag cooldown treadmill, the uv lockfile cooldown (cargo an accepted residual), the silent failure modes (pinDigest collisions, timestamp-pending registries, unmatched files, rules with no extractor), the accepted residuals, and the two-place config validator that is deliberately not path-gated, and the version-pin guard that fails any pin no manager captures and no reasoned exclusion excuses, and the feature 117 automerge controller with its policy, ledger, pause and stop.
 resource: docs/runbooks/renovate.md
-resource-sha256: 2fef0c227e4d1ca78de19455c7d2296e6b8a7a515690fc250384576c7d47b808
+resource-sha256: 5a1c490df64eeefc86aeb448c0afbb4eda42f3d30a36d439b76d8f3570dc893a
 tags: [renovate, ci, dependencies, runbook]
 generated: { by: "openwiki/0.7.1", at: "2026-11-07T19:55:04.696Z" }
-timestamp: 2026-12-13T08:59:33.610Z
+timestamp: 2026-12-13T09:11:07.737Z
 ---
 
 # Renovate dependency bot
@@ -697,7 +697,9 @@ the push whitelist), merges at most one PR per pass:
 - **Eligible** only when the PR is Renovate's (the policy's `author` *and* Renovate's footer, because Renovate
   runs on the owner's token), its branch and every update row match an `eligible` entry of
   `.forgejo/dependency-automerge-policy.json` (security fixes and the routine groups; never a major, nor a cargo
-  `0.x` minor), every file is under `allowedPaths` and none under `neverAutomerge` (the controller, its policy,
+  `0.x` minor), no update row names a `neverPackages` package (both Langfuse images, ADR-0002: a Langfuse
+  minor runs prod migrations, so its non-majors also keep a reviewed `langfuse` group outside the routine five),
+  every file is under `allowedPaths` and none under `neverAutomerge` (the controller, its policy,
   workflow and imports, `scripts/lib/**`, `security/**`), and the gate is mergeable on that exact head.
 - **Paced**: nothing while `main`'s CI is in flight; the lockfile refresh last; each merge's deploy recorded
   before the next. A failed deploy adds `automerge/stopped` and merging halts until a later good deploy on
@@ -771,7 +773,7 @@ as a suspected defect:
   two on separate major tracks
 - [ADR-0002: stateful major upgrades](../decisions/adr-0002-stateful-major-upgrades.md) — why a
   database major waits in Pending Approval, and why `langfuse` takes its own `groupName` (and its
-  explicit `prPriority` reset) rather than riding `docker base images`
+  explicit `prPriority` reset) rather than riding `docker images` (`docker base images` before feature 117)
 - [Prod data tier auth](./prod-data-tier-auth.md) — the MongoDB 8 → 9 and observability postgres 16 → 18
   migrations whose ceilings this page's approval gates replaced
 - [SAST and SCA scanning](./sast-scanning.md) — the gate that consumes the semgrep and cargo-audit pins

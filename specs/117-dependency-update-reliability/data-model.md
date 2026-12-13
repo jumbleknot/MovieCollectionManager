@@ -75,7 +75,9 @@ rules that validate it, and its state transitions where it has them. Decisions c
 - **Lives in**: `.forgejo/dependency-automerge-policy.json`. Schema:
   [contracts/dependency-automerge-policy.schema.json](contracts/dependency-automerge-policy.schema.json).
 - **Fields**: `version`, `author`, `ledgerItem` (the ledger's item number), `eligible[]` (`{ branch | branchPattern, updateTypes[] }`),
-  `order[]`, `allowedPaths[]`, `neverAutomerge[]`, `majors: "never"`.
+  `order[]`, `allowedPaths[]`, `neverAutomerge[]`, `neverPackages[]` (optional), `majors: "never"`.
+  *Amended 2026-12-13 (slice 5)*: `neverPackages` names packages a PR may not carry, on any branch, a security
+  fix included. It holds both Langfuse images, because a Langfuse minor runs prod migrations (ADR-0002).
 - **Rules**: invalid → the controller merges nothing and exits 1. Changed only by a person's merge,
   because the file is in its own `neverAutomerge`.
 

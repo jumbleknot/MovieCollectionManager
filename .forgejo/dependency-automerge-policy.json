@@ -49,5 +49,6 @@
     "scripts/lib/**",
     "security/**"
   ],
+  "neverPackages": ["langfuse/langfuse", "langfuse/langfuse-worker"],
   "majors": "never"
 }

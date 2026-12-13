@@ -199,6 +199,17 @@ test('eligibility rejects each case with its reason', () => {
   assert.equal(v(pr(1, 'renovate/ci-tooling', sha('a'), { body: `| Package | Change |\n|---|---|\n| x | y |${MARK}` })).reason, 'major', 'an unreadable table cannot prove no major');
 });
 
+test('a package in neverPackages makes any PR carrying it ineligible, security fixes included (ADR-0002)', () => {
+  const P = { ...POLICY, neverPackages: ['langfuse/langfuse', 'langfuse/langfuse-worker'] };
+  const v = (p) => pol.eligibility({ ...p }, p.files, P);
+  const lf = [['langfuse/langfuse', 'minor', '4.47.0', '4.48.0']];
+  assert.equal(v(pr(1, 'renovate/ci-tooling', sha('a'), { rows: lf })).reason, 'never-package');
+  assert.equal(v(pr(1, 'renovate/langfuse-langfuse-vulnerability', sha('a'), { rows: lf })).reason, 'never-package', 'a security fix too');
+  assert.match(v(pr(1, 'renovate/ci-tooling', sha('a'), { rows: [['lodash', 'patch', '4.17.20', '4.17.21'], ['langfuse/langfuse-worker', 'patch', '4.47.0', '4.47.1']] })).detail, /langfuse\/langfuse-worker/);
+  assert.equal(v(pr(1, 'renovate/ci-tooling', sha('a'), { rows: [['langfuse/langfuse-js', 'patch', '1.0.0', '1.0.1']] })).eligible, true, 'an exact name, not a prefix');
+  assert.equal(pol.eligibility(pr(1, 'renovate/ci-tooling', sha('a'), { rows: lf }), ['pnpm-lock.yaml'], POLICY).eligible, true, 'neverPackages is optional');
+});
+
 test('updatesHash is the first 12 hex of sha256 over the sorted update rows, independent of row order', () => {
   const a = pol.parseUpdateRows(table([['a', 'patch', '1.0.0', '1.0.1'], ['b', 'minor', '2.0.0', '2.1.0']]));
   const b = pol.parseUpdateRows(table([['b', 'minor', '2.0.0', '2.1.0'], ['a', 'patch', '1.0.0', '1.0.1']]));

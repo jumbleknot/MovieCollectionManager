@@ -30,7 +30,7 @@ Routine work arrives as at most **five** PRs a week (spec 117 SC-005): four grou
 | group → branch | members |
 | --- | --- |
 | `ci tooling` → `renovate/ci-tooling` | Forgejo Actions patch/minor; every checksum-pinned installer under `scripts/ci-install-*.sh`; the semgrep and pip-audit pins; `.forgejo/renovate-version`; uv (binary pins **and** the `ghcr.io/astral-sh/uv` image, together); the rust toolchain (both halves); the pnpm pin |
-| `docker images` → `renovate/docker-images` | every docker patch/minor tag update, the python interpreter pin and images together (the `<3.15` hold still caps them) |
+| `docker images` → `renovate/docker-images` | every docker patch/minor tag update, the python interpreter pin and images together (the `<3.15` hold still caps them); **not Langfuse**, whose minors run prod migrations (ADR-0002) and keep a reviewed `langfuse` group outside the five |
 | `digest pins` → `renovate/digest-pins` | every `digest` / `pinDigest` refresh, across datasources |
 | `patch and minor` → `renovate/patch-and-minor` | npm, cargo and Python patch/minor, including the lockstep sets (nx + `@nx/*` + nx.json, `@playwright/test` + its image tag, Tamagui, the openwiki generator's tree) |
 | lock file maintenance → `renovate/lock-file-maintenance` | one branch, merged after the others |
@@ -1496,6 +1496,8 @@ group still carries `automerge: false`, and Renovate never merges anything.
   a major is never eligible, nor is a cargo `0.x` minor;
 - every changed file is under `allowedPaths` and none is under `neverAutomerge`: the controller never merges
   a change to itself, the policy, the workflow, the scripts it imports, `scripts/lib/**` or `security/**`;
+- no update row names a `neverPackages` package (both Langfuse images: a Langfuse minor runs prod migrations,
+  ADR-0002), whatever the branch, a security fix included;
 - the forge says it is mergeable, and the ledger has no `merged` record for it already.
 
 **Order and pacing.** One merge per pass, in the policy's `order`, with the lockfile refresh last (it waits

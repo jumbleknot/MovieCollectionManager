@@ -185,6 +185,11 @@ export function eligibility(pr, files, policy) {
   const rows = parseUpdateRows(pr.body);
   if (rows === null) return no('major', 'the update table cannot be read, so no row can be shown not to be a major');
   if (!rows.length && !lfm) return no('major', 'the body has no update table, so no row can be shown not to be a major');
+  // A package whose ordinary minor needs a person (ADR-0002: a Langfuse minor runs prod migrations) is refused by
+  // name, whatever branch carries it — a security fix included. Exact names: the cell's first word, links stripped.
+  const neverPkgs = new Set(policy.neverPackages ?? []);
+  const held = rows.map((r) => String(r.package).trim().split(/\s+/)[0]).filter((name) => neverPkgs.has(name));
+  if (held.length) return no('never-package', `updates ${[...new Set(held)].join(', ')}, which the policy's neverPackages holds for a person`);
   for (const r of rows) {
     let cls = rowClass(r);
     if (cls === 'zero-minor') cls = cargo ? 'major' : 'minor';
