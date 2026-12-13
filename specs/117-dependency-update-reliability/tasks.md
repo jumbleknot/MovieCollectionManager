@@ -786,7 +786,7 @@ automatic merges, the routine count and mobile freshness; the triage is written 
   controller uses, which is exported once, not copied (prerequisite: T058 verified RED).
   - **Fields**: data-model.md, Weekly digest additions: the New sections and the New trailer `<!-- renovate-health: waiting=<n> routine=<n> -->`
   - **Verify GREEN**: `node --test scripts/__tests__/renovate-health.test.mjs` → expected: 0 failures, `skipped 0`
-- [ ] T060 [US8] Write the weekly triage in `docs/runbooks/renovate.md`: a new section, about 15 minutes,
+- [X] T060 [US8] Write the weekly triage in `docs/runbooks/renovate.md`: a new section, about 15 minutes,
   that follows the #311 digest. It covers reading the digest; a shared failure (trace it, then fix on
   main, accept in `security/sast/allowlist.yaml`, or hold the member with the hold recipe); stopped (read
   the `deploy` record, fix forward, the controller clears stopped on the next good deploy); paused; and a

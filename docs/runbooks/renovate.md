@@ -1087,6 +1087,8 @@ any superseded verdict rather than dropping it.
 
 ## 6. Triage checklist
 
+This checklist is for a red or silent Renovate run. The weekly read of the #311 digest is §12.
+
 1. **Is it red, or did it never run?** Absence is the common case. Check **Repository Problems** first.
 2. **Is the failure about the change?** If unrelated gates fail together, look at the install step.
 3. **Is `main` the right baseline?** `app-e2e` is path-gated; a run of config-only commits skips it, so
@@ -1531,6 +1533,37 @@ resumes merging without that evidence: don't.
 **Dry run.** `MCM_FORGE_TOKEN=… node scripts/dependency-automerge.mjs pass --dry-run` reads everything, lists
 each open Renovate PR's verdict and writes nothing. A dry run needs no issue or write token.
 
+## 12. Weekly triage (about 15 minutes)
+
+Do this each week when the health digest lands on item #311 (after the Friday window). The digest names the
+problem; this section says what to do with it (spec 117 US8).
+
+1. **Read the digest top down.** A **Shared failure** line comes first because it explains every other red:
+   handle it before anything else. Then the **This week** block: waiting updates and their change since the
+   last digest, the pre-window advisory check, routine PRs against the cap of 5, mobile model-decision freshness,
+   and the week's automatic merges with their deploys.
+2. **A shared failure** (one required context failing on most open Renovate PRs). Trace it once:
+   `node scripts/ci-status.mjs failure --pr <n>` on one of them. Then one of:
+   - it is broken on `main` → fix it on `main`; the controller re-requests the affected PRs when `main` is green;
+   - it is an accepted advisory → add it to `security/sast/allowlist.yaml` with its reason and expiry, in a PR;
+   - one member of a group causes it → hold that member back (§1, "Hold one member back").
+3. **Automatic merging is stopped** (`automerge/stopped` on #1253). Read the newest `deploy` record on #1253
+   and the failing cd-deploy run, and fix forward on `main`. The controller clears the label on the next good
+   deploy; do not remove it by hand (§11).
+4. **Automatic merging is paused** (`automerge/paused`). Someone paused it on purpose: find out why on #1253,
+   and remove the label once that reason is gone. A pause that outlives its reason is how updates pile up.
+5. **The waiting count grows** week on week. Something is holding updates back: look at the dashboard's
+   Rate-Limited and Awaiting Schedule sections (§2), the Repository Problems section (§5), and whether the
+   routine PRs are merging. A count that grows with no red anywhere usually means PRs are not being merged.
+6. **Routine PRs over 5** names the branches outside the five groups: a new group or a split branch. Fix the
+   grouping in `renovate.json` (§1).
+7. **Pre-window advisory check not available**: the window run had no `advisory-check` result. Check the run
+   (§3); it is never a pass.
+8. **Mobile model-decision flows stale** (no result for over 14 days, or none in the last 8 `main` app-ci runs).
+   They run on `main` pushes and on dispatch, never on a pull request, so stale means those runs stopped
+   publishing `step:maestro-agent-results`: read the newest `main` app-e2e run, then dispatch app-ci with
+   `mobile_suite=agents` to refresh them.
+
 ## Related
 
 - `renovate.json` — grouping, version locks, cooldowns, and the reasoning for each
@@ -1544,7 +1577,10 @@ each open Renovate PR's verdict and writes nothing. A dry run needs no issue or 
 - `scripts/renovate-health.mjs` / item **#311** — the weekly health digest: channel liveness, stale
   branches, budget consumption, `stability-days` states, and (item #485) the **required**-context
   state of every open Renovate PR, the weekly CVE sweep's verdict on `main`, and (item #1124) whether
-  this week's window run happened. A finding is a comment; the job exits 1 only when it cannot produce
+  this week's window run happened, and (feature 117) a shared failure first, the waiting count and its change, the
+  pre-window advisory check, routine PRs against the cap of 5, mobile model-decision freshness and the week's
+  automatic merges, ending in a `renovate-health: waiting=… routine=…` trailer the next digest compares with (§12).
+  A finding is a comment; the job exits 1 only when it cannot produce
   the digest (item #1123) or the window run is absent. Close item #311 to stop it. **A bare run POSTS
   the digest** as a public comment, on any host (Windows included since PR #1029), so run it locally
   as `node scripts/renovate-health.mjs --dry-run`.
