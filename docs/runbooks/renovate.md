@@ -1142,10 +1142,21 @@ maintaining it trades a floating reference for a rotting one.** So every pin bel
 | **rustup-init** (every CI job) | `scripts/ci-install-rustup.sh` (`RUSTUP_VERSION=`, sha256 pinned beside it; items #1114, #1119) | one | customManager, `github-tags` `rust-lang/rustup` | no |
 | **pip-audit** | `scripts/sast-scan.mjs` (`PIP_AUDIT_PIN`, item #1120) | one | customManager, `pypi` | no — one manager, one depName |
 | **python** (the interpreter minor) | `agents/movie-assistant/.python-version` (3.14) — the images are held to it by a docker `allowedVersions` ceiling derived from that pin (`<3.15`) | **1 pin + 8 image refs + 4 `requires-python` floors + 4 lockfiles** | pyenv for the pin and docker for the images — **the same depName AND the same datasource**, so a rule keyed on datasource+packageName reaches both; pep621 sees the floors on the *python-version* datasource, deliberately out (see below); the locks ride `lockFileMaintenance` | **yes** — `python toolchain` (feature 067, item #366) |
-| **uv** | the version string, at every site | 3 install-script URLs + 5 `setup-uv` inputs + **4 image tags** (#308) | customManager (`github-releases`) for the first two shapes; the built-in **docker** manager for the image tags | **yes** — `uv pin`, which is what joins the two managers |
+| **uv** | the version string, at every site | 3 install-script URLs + 6 `setup-uv` inputs (renovate.yml's `advisory-check` job added the sixth, feature 117) + **4 image tags** (#308) | customManager (`github-releases`) for the first two shapes; the built-in **docker** manager for the image tags | **yes** — `uv pin`, which is what joins the two managers |
 | **docker compose** (dev container plugin) | `.devcontainer/toolchain.Dockerfile` (`DOCKER_COMPOSE_VERSION`) | one | the annotation-driven customManager (§10): `# renovate: datasource=github-releases depName=docker/compose` | no |
 | **PowerShell** (dev container) | `.devcontainer/toolchain.Dockerfile` (`POWERSHELL_VERSION`) | one | the annotation-driven customManager (§10), with `extractVersion` because the tags carry a `v` the ARG does not | no |
 | **gradle**, **Android command-line tools**, **Spec Kit**, **ccusage** | `.devcontainer/toolchain.Dockerfile` (`GRADLE_VERSION`, `ANDROID_CLT_VERSION`, `SPECKIT_VERSION`) and `scripts/lib/cc-usage/write-oracle.mjs` (`CCUSAGE_VERSION`) | one each | **deliberately not managed**: each has a written reason in `.forgejo/version-pin-exclusions.json` (§10) | — |
+
+**The advisory check runs first in every Renovate run (feature 117).** `renovate.yml` has two jobs.
+`advisory-check` runs `scripts/dependency-advisory-check.mjs`: the SCA scanners and the `sast` gate
+against the checked-out commit, the non-required `dependency-advisories` status, and one backlog item
+per blocking advisory (filed with `DEP_AUTOMERGE_TOKEN`; with no token it still posts its status and
+says `reason=no issue token`). `renovate` declares `needs: advisory-check` with `if: !cancelled()`, so
+an advisory never stops Renovate, and on the Friday run the check finishes minutes before the window
+opens. A red `advisory-check` turns the RUN red while Renovate itself succeeded, so `renovate-health.mjs`
+judges the window run by its `renovate` job (the `/actions/tasks` row whose `run_number` is the run's
+`index_in_repo`), and `renovate-verdict.mjs` only ever judged the `renovate` job's own log. A dispatch
+with `dryRun=true` makes the check print what it would post and file, writing nothing.
 
 **The checksum-pinned installers carry their checksum (feature 117).** Seven `scripts/ci-install-*.sh`
 pin a `(version, sha256)` pair with a `*_SHA256_FOR` line: Trivy, rustup-init, cargo-audit, Docker

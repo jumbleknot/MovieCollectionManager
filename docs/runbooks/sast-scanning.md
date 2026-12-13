@@ -320,6 +320,17 @@ half-bumps, because it parses `fast-uri@<3.1.5` as an opaque depName and cannot 
 `check-override-consistency.mjs` fails that by name, which is the accepted cost recorded in
 `renovate.json`.
 
+**Advisories are found on main first (feature 117).** Every scheduled Renovate run (03:00 and 15:00
+UTC daily, and the Friday window) starts with an `advisory-check` job:
+`scripts/dependency-advisory-check.mjs` runs `sast-scan.mjs --scope full --only
+cargo-audit,pnpm-audit,pip-audit` and this gate's `evaluate` with this allowlist, so it fails on
+exactly what would fail the next lockfile-touching PR. It posts the commit status
+`dependency-advisories` (success, failure, or error for "unable to check") on the commit it scanned,
+and files one backlog item per blocking advisory ID (`type/bug`, `priority/p1`, titled
+`Dependency advisory <ID> in <package> (<ecosystem>)`), unless an open item already carries the ID.
+The status is never a required check, so it blocks nothing; Renovate's own job runs whatever it
+concludes. Triage an item exactly as a red `sast` job: fix on main, or accept with a time-boxed entry.
+
 ## Non-obvious gotchas
 
 - **pip-audit audits the INSTALLED venv, not a requirements file.** `pip-audit -r <requirements>`
@@ -404,9 +415,23 @@ half-bumps, because it parses `fast-uri@<3.1.5` as an opaque depName and cannot 
   and you get an override that reads as remediated while no longer excluding the version its own key
   names. `scripts/check-override-consistency.mjs` enforces `key's exclusive upper bound == value's
   inclusive lower bound` on every pull request, scoped to keys carrying an `@<range>` suffix (the
-  plain pins `react-dom`, `postcss`, `@expo/dom-webview` have no key half and are out of scope).
+  plain pins `react-dom`, `postcss`, `@expo/dom-webview` have no key half and are out of that rule).
   Renovate produces exactly this mismatch when it proposes a floor raise, so expect bot PRs against
   this map to need their key half fixed by hand.
+- **Every override is bounded, or exempted with a reason (feature 117).** The same gate fails any
+  override that admits every future major: a keyed floor or a plain pin written `>=X` with no `<` cap,
+  or an `agents/*/pyproject.toml` `[tool.uv] override-dependencies` entry with no `<` or `==` bound.
+  Bounded means an exact version, a caret or tilde range, or `>=A <B`. It reads every override
+  location: both pnpm workspaces (the root and `tools/openwiki-generator/`) and each agent's
+  pyproject (`constraint-dependencies` only narrow, so they are not overrides). Uncapped floors used to
+  be named and passed; the 2026-12-11 catch-up took a breaking major (hono 5) through exactly such an
+  override. Cap a new override below its next major, and check that the lockfile resolution does not
+  move: pnpm and uv record overrides inside their lockfiles, so only those recorded lines change. When
+  one genuinely cannot be capped, list its `location` and `key` in `security/override-cap-exemptions.yaml`
+  with a `reason`, a `reviewed` ISO date and an `owner`. The gate fails an incomplete entry, and a stale
+  one (no uncapped override carries that key any more). `frontend/mcm-app/package.json` once carried
+  an npm-style `overrides` block; pnpm reads overrides only from the workspace root, so it was inert
+  and was removed.
 - **Remediate, do not re-date.** Deleting or extending an `expiry` is how a time-box becomes
   permanent. The legitimate exceptions — no published fix exists, or a fix exists only outside the
   range its consumers declare (step 4's third case, operator-approved) — require the evidence written into

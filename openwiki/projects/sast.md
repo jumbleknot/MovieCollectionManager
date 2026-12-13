@@ -4,9 +4,9 @@ title: SAST & SCA static security scanning
 description: Keyless, config-as-code Static Application Security Testing (SAST) and Software Composition Analysis (SCA) across four scanners — Semgrep, cargo-audit, pnpm-audit, and pip-audit — feeding one normalized allowlist-gated CI job (sast) in guardrails.yml, plus a pull-request-only gate that fails any package resolution moving into a known advisory in any scope.
 tags: [security, sast, sca, supply-chain, semgrep, ci, gates, dependency-management]
 resource: docs/runbooks/sast-scanning.md
-resource-sha256: 768aa7b10c609d1a3da6d0f06378633efb52293acbd4b7dd5574d2bea489088a
+resource-sha256: 155257169d79d535b8df716b28ac2eec16d5d2d6c55d96852ca757bd69650a82
 generated: { by: "openwiki/0.7.1", at: "2026-10-11T16:36:45.100Z" }
-timestamp: 2026-12-13T04:33:27.948Z
+timestamp: 2026-12-13T04:53:42.764Z
 ---
 
 # SAST & SCA static security scanning
@@ -576,9 +576,13 @@ a scan that happened to pass.
   untouched, so the rule above stays green and no advisory is any closer to closed — what the widening
   does is hand a dependent that resolved into the vulnerable span a *different major* than it declared
   (measured: js-yaml 5 arriving exactly this way). So for every keyed floor, **the value's exclusive
-  upper bound (its cap) must be at most `<key major + 1>`**; a tighter cap is fine. A value with no cap
-  at all admits every major already — four such floors pre-date the rule, and capping them would churn
-  the lockfile, so they are out of scope but **named on every run** rather than passed in silence. Any
+  upper bound (its cap) must be at most `<key major + 1>`**; a tighter cap is fine. **Since feature 117
+  every override must be bounded** (an exact version, a caret or tilde range, or `>=A <B`): an uncapped
+  keyed floor or `>=X` plain pin fails, as does an `agents/*/pyproject.toml` `override-dependencies`
+  entry with no `<` or `==` bound, unless `security/override-cap-exemptions.yaml` lists it with a
+  reason, a reviewed date and an owner (an incomplete or stale entry fails too). The gate reads both
+  pnpm workspaces and every agent's pyproject. Uncapped floors used to be named and passed; a breaking
+  hono major arrived through one in the 2026-12-11 catch-up. Any
   value not written as `>=A` or `>=A <B` (a `<=` cap, a `||` union, a caret) is refused with exit 2:
   the gate cannot say which majors such a cap admits, and guessing is how a widening gets through. The
   companion response is on the Renovate side — `major` updates for `pnpm-workspace.yaml` are disabled
@@ -589,19 +593,25 @@ a scan that happened to pass.
   ```mermaid
   flowchart TD
     R["read the overrides map from pnpm-workspace.yaml"] --> P{"key carries an at-range suffix?"}
-    P -->|"no: plain pin"| SK["out of scope, counted as skipped"]
+    P -->|"no: plain pin"| PB{"exact, caret, tilde, or capped?"}
+    PB -->|yes| SK["bounded: out of the floor and cap rules"]
+    PB -->|no| EX
     P -->|yes| U{"key has a less-than bound, value has an at-least bound, value is a readable form?"}
     U -->|no| E2["exit 2: refused out loud, never skipped"]
     U -->|yes| F{"key upper bound equals value lower bound?"}
     F -->|no| E1A["exit 1: half-bump, failed by name"]
     F -->|yes| C{"value cap at most one major above the key major?"}
     C -->|no| E1B["exit 1: cap widened past its major"]
-    C -->|yes| OK["exit 0: uncapped floors are named in the pass line"]
+    C -->|yes| CP{"value carries a cap?"}
+    CP -->|yes| OK["exit 0"]
+    CP -->|no| EX{"listed in override-cap-exemptions.yaml with reason, reviewed, owner?"}
+    EX -->|yes| OK
+    EX -->|no| E1C["exit 1: uncapped override"]
   ```
 
-  *The override-consistency gate's decision path: two failure modes on exit 1 (a half-moved floor, a
-  widened cap) and one refusal on exit 2 (a half it cannot read), with plain pins out of scope by
-  design.*
+  *The override-consistency gate's decision path: three failure modes on exit 1 (a half-moved floor, a
+  widened cap, an uncapped override with no exemption) and one refusal on exit 2 (a half it cannot
+  read). Plain pins are outside the floor and cap rules but must still be bounded (feature 117).*
 
   Three mechanical properties make the guard trustworthy rather than merely present. It is wired into
   `guardrails.yml`'s `naming` job as `--selftest` then scan with **no event guard**, because blocking a

@@ -3,10 +3,10 @@ type: Runbook
 title: Renovate dependency bot
 description: Operating the Renovate dependency bot — the security, lockfile-refresh, docker-base-image, docker-digest-pin and routine channels with their Friday-window versus 12-hourly security-cron cadences and the prPriority ranking (5/3/2/0, and -1 for the OpenWiki generator's lock refresh) that allocates the six in-window PR slots, the CVE sweep's Friday-and-Tuesday slots ordered strictly ahead of the window, the one-runner Friday cron ladder, the PR budget that binds before the schedule and blocks branch creation too, the dispatch-and-verify procedure with the renovate/mode status, the Dependency Dashboard tick reference, the version holds and approval gates (including the item 912 upload-artifact ceiling and the item 913 java-jdk regex hold), the pinned toolchains and the answered python re-lock question, the floating-tag cooldown treadmill, the uv lockfile cooldown (cargo an accepted residual), the silent failure modes (pinDigest collisions, timestamp-pending registries, unmatched files, rules with no extractor), the accepted residuals, and the two-place config validator that is deliberately not path-gated, and the version-pin guard that fails any pin no manager captures and no reasoned exclusion excuses.
 resource: docs/runbooks/renovate.md
-resource-sha256: 9ec0c64f3052285adae985414a0b721003b728c3103d445624087a6f5993dfea
+resource-sha256: f65d707b8ff6c0d2ee1896623d2d74e13afc4577dbedbd5480c75d3c92a25b95
 tags: [renovate, ci, dependencies, runbook]
 generated: { by: "openwiki/0.7.1", at: "2026-11-07T19:55:04.696Z" }
-timestamp: 2026-12-13T04:33:28.047Z
+timestamp: 2026-12-13T04:53:42.855Z
 ---
 
 # Renovate dependency bot
@@ -333,9 +333,15 @@ at every site, and tracked by something that will move it.
 | **rustup-init** (every CI job) | `scripts/ci-install-rustup.sh` (`RUSTUP_VERSION=`, sha256 beside it; items #1114, #1119) | customManager, `github-tags` | no |
 | **pip-audit** | `scripts/sast-scan.mjs` (`PIP_AUDIT_PIN`, item #1120) | customManager, `pypi` | no |
 | **python** (interpreter minor) | `agents/movie-assistant/.python-version` — docker `allowedVersions` ceiling is derived from it | 1 pin + 8 image refs share depName/datasource with pyenv; `requires-python` floors and 4 lockfiles ride other paths | yes — `python toolchain` (item #366) |
-| **uv** | one version string repeated at every site (3 install-script URLs + 5 `setup-uv` inputs + 4 image tags) | customManager (`github-releases`) for script/action shapes; built-in docker manager for image tags | yes — `uv pin` |
+| **uv** | one version string repeated at every site (3 install-script URLs + 6 `setup-uv` inputs + 4 image tags) | customManager (`github-releases`) for script/action shapes; built-in docker manager for image tags | yes — `uv pin` |
 | **docker compose**, **PowerShell** (dev container) | `.devcontainer/toolchain.Dockerfile` (`DOCKER_COMPOSE_VERSION`, `POWERSHELL_VERSION`) | the annotation-driven customManager reading `# renovate: datasource=… depName=…[ extractVersion=…]` | no |
 | **gradle**, **Android command-line tools**, **Spec Kit**, **ccusage** | `.devcontainer/toolchain.Dockerfile` and `scripts/lib/cc-usage/write-oracle.mjs` | deliberately not managed, each with a written reason in `.forgejo/version-pin-exclusions.json` | — |
+
+**The advisory check runs first (feature 117).** `renovate.yml`'s `advisory-check` job scans main with
+the SCA scanners and the `sast` gate, posts the non-required `dependency-advisories` status, and files
+one backlog item per blocking advisory. `renovate` needs it but runs whatever it concludes, so on the
+Friday run the check is minutes old when the window opens. A red advisory job reddens the run, so
+`renovate-health.mjs` judges the window run by its `renovate` job.
 
 **Checksum-pinned installers carry their checksum (feature 117).** Seven `scripts/ci-install-*.sh`
 (Trivy, rustup-init, cargo-audit, Docker Compose, Maestro, PowerShell, cargo-llvm-cov) pin a
@@ -396,7 +402,7 @@ evidence, which cannot distinguish "uv resolved N packages" from "a cached layer
 `--progress=plain`, and `--no-cache` when the layers are warm.
 
 **uv: one version string, one source of truth, deliberately not a shared file.** The string is
-repeated at every site (install-script URL path, five `setup-uv` inputs each marked with a
+repeated at every site (install-script URL path, six `setup-uv` inputs each marked with a
 `# uv-version` comment so the manager's matchString claims only that key, and four image tags), held
 together by one customManager plus the `uv pin` packageRule, and asserted equal across every site by
 `renovate-workflow.guard.test.mjs`. It is not a shared file because `astral-sh/setup-uv`'s `version:`
