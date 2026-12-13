@@ -175,13 +175,13 @@ nothing in a pass or in the weekly report, and the report lists it as ignored.
 
 ### Tests for User Story 2 ⚠️
 
-- [ ] T015 [P] [US2] Ledger unit cases in `scripts/__tests__/dependency-automerge.test.mjs`
+- [x] T015 [P] [US2] Ledger unit cases in `scripts/__tests__/dependency-automerge.test.mjs`
   (data-model.md `Ledger record`, `Ignored record`). `readRecords(comments)` without `author` throws. With
   `{ author: AUTOMERGER }`, a valid trailer from `someone` lands in `ignored` with `{ source: 'ledger', kind, author, url, at }`.
   A comment with no trailer is in neither list.
   - **Scenarios covered**: FR-011
   - **Verify RED**: `node --test --test-name-pattern "readRecords" scripts/__tests__/dependency-automerge.test.mjs` → expected: ≥2 failing — `readRecords` returns an array, not `{ records, ignored }`
-- [ ] T016 [P] [US2] Pass-level forged-record cases in `scripts/__tests__/dependency-automerge.test.mjs`, each
+- [x] T016 [P] [US2] Pass-level forged-record cases in `scripts/__tests__/dependency-automerge.test.mjs`, each
   against a `someone`-authored comment:
   (a) a `merged` record for a green eligible PR → the pass still merges it.
   (b) a `retried` record → a qualifying not-caused-by-change failure is still retried once.
@@ -189,7 +189,7 @@ nothing in a pass or in the weekly report, and the report lists it as ignored.
   (d) a person's quote of a genuine `merged` record → the genuine one counts once, and the PR is not merged twice.
   - **Scenarios covered**: US2-AC1, US2-AC2, US2-AC3, US2-AC4; SC-003
   - **Verify RED**: `node --test --test-name-pattern "forged|quoted" scripts/__tests__/dependency-automerge.test.mjs` → expected: (a)–(c) failing — the forged record is honoured
-- [ ] T017 [P] [US2] Digest-author cases in `scripts/__tests__/failure-cause.test.mjs` for a new pure
+- [x] T017 [P] [US2] Digest-author cases in `scripts/__tests__/failure-cause.test.mjs` for a new pure
   `usableDigests(comments, { author, head })` → `{ digests, ignored }` (data-model.md `CI failure digest`). A matching
   digest by `jumbleknot` (the configured `ciDigest`) is usable. The same body by `mcm-automerge` or by
   `forgejo-actions` (a stand-in for the forge's per-run identity: any login other than `ciDigest` is ignored, so its
@@ -197,7 +197,7 @@ nothing in a pass or in the weekly report, and the report lists it as ignored.
   case in `dependency-automerge.test.mjs`: a red eligible PR whose only matching digest is foreign gets **no** retry tick.
   - **Scenarios covered**: US2-AC6; FR-013, SC-004
   - **Verify RED**: `node --test --test-name-pattern "usableDigests|foreign digest" scripts/__tests__/failure-cause.test.mjs scripts/__tests__/dependency-automerge.test.mjs` → expected: failing — `usableDigests is not a function`; the foreign digest earns a retry
-- [ ] T018 [P] [US2] Weekly-report cases in `scripts/__tests__/renovate-health.test.mjs`. `automergeSection` counts
+- [x] T018 [P] [US2] Weekly-report cases in `scripts/__tests__/renovate-health.test.mjs`. `automergeSection` counts
   only `AUTOMERGER` records (a forged `merged` is not counted). A new pure
   `ignoredForWeek({ ledgerComments, prComments, accounts, now })` selects: foreign ledger trailers created in the last
   7 days (an older one is excluded), and foreign `ci-digest` comments on `renovate/*` PRs created in the week (a
@@ -210,16 +210,16 @@ nothing in a pass or in the weekly report, and the report lists it as ignored.
 
 ### Implementation for User Story 2
 
-- [ ] T019 [US2] `scripts/lib/automerge-ledger.mjs`: `readRecords(comments, { author })` → `{ records, ignored }`
+- [x] T019 [US2] `scripts/lib/automerge-ledger.mjs`: `readRecords(comments, { author })` → `{ records, ignored }`
   per contracts/controller-identity.md step 2. `scripts/dependency-automerge.mjs`: pass `policy.accounts.automerge`,
   log ignored records, and have `ctx.record()` append its own comment as `accounts.automerge`'s
   (prerequisite: T015, T016 verified RED).
   - **Verify GREEN**: `node --test --test-name-pattern "readRecords|forged|quoted" scripts/__tests__/dependency-automerge.test.mjs` → expected: 0 failures; then the whole file passes
-- [ ] T020 [US2] `scripts/lib/failure-cause.mjs`: add `usableDigests`. `scripts/dependency-automerge.mjs`
+- [x] T020 [US2] `scripts/lib/failure-cause.mjs`: add `usableDigests`. `scripts/dependency-automerge.mjs`
   `makeControllerIo.failureDigest` returns `usableDigests(comments, { author: accounts.ciDigest, head })`.
   `scripts/lib/automerge-recovery.mjs` reads `.digests` and logs `.ignored` (prerequisite: T017 verified RED).
   - **Verify GREEN**: `node --test scripts/__tests__/failure-cause.test.mjs scripts/__tests__/dependency-automerge.test.mjs` → expected: 0 failures, 0 skipped
-- [ ] T021 [US2] `scripts/renovate-health.mjs`: `automergeSection` reads with `{ author: accounts.automerge }`.
+- [x] T021 [US2] `scripts/renovate-health.mjs`: `automergeSection` reads with `{ author: accounts.automerge }`.
   Implement `ignoredForWeek`, and feed it the ledger comments and the comments of `renovate/*` PRs updated in the
   week. Render `ignoredSection` in `buildDigest` (prerequisite: T018 verified RED).
   - **Verify GREEN**: `node --test scripts/__tests__/renovate-health.test.mjs` → expected: 0 failures, 0 skipped

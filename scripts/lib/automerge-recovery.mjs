@@ -94,7 +94,11 @@ export async function recover(ctx, prs, main = {}) {
     }
     if (check.code !== 1) continue;
     const failed = check.failed ?? [];
-    const digests = ((await io.failureDigest(p.number, head)) ?? []).map(parseDigest).filter(Boolean);
+    // Feature 118 (FR-013): only digests posted by accounts.ciDigest count; the rest are logged and earn nothing.
+    const ciDigest = ctx.policy?.accounts?.ciDigest;
+    const found = (await io.failureDigest(p.number, head, { author: ciDigest })) ?? {};
+    if (found.ignored?.length) log(`#${p.number}: ignored ${found.ignored.length} CI failure digest(s) not posted by ${ciDigest}: ${found.ignored.map((r) => r.url ?? r.kind).join(' ')}`);
+    const digests = (found.digests ?? []).map(parseDigest).filter(Boolean);
     const verdict = classify(failed.length ? failed.map((c) => digests.find((d) => d.job === jobOf(c)) ?? null) : null);
     if (verdict.verdict !== 'not-caused-by-change') {
       log(`#${p.number}: red, and not a measured not-caused-by-change failure — no retry`);

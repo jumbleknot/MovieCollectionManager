@@ -32,7 +32,7 @@ import * as ledger from './lib/automerge-ledger.mjs';
 import { eligibility, loadSchema, parseUpdateRows, preCheck, readPolicyFile, updatesHash, validatePolicy } from './lib/automerge-policy.mjs';
 import { AuthError, makeRealIo, mergeWhenGreen, resolveTokens, waitForDeploy } from './dependency-batch.mjs';
 import { recover } from './lib/automerge-recovery.mjs';
-import { parseDigest } from './lib/failure-cause.mjs';
+import { usableDigests } from './lib/failure-cause.mjs';
 
 export const ACCEPTED_FLAGS = ['--dry-run', '--help', '-h'];
 export const USAGE = `Usage:
@@ -117,7 +117,10 @@ export async function pass({ dryRun = false } = {}, io) {
     return 0;
   }
   const labels = new Set((issue.labels ?? []).map((l) => l.name ?? l));
-  const records = ledger.readRecords(await io.listComments(item));
+  // Feature 118 (FR-011): only the automerge account's comments are records; anything else is logged, never counted.
+  const automerger = policy.accounts.automerge;
+  const { records, ignored } = ledger.readRecords(await io.listComments(item), { author: automerger });
+  log(`ledger #${item}: ${records.length} record(s); ignored ${ignored.length} not posted by ${automerger}${ignored.length ? `: ${ignored.map((r) => r.url ?? r.kind).join(' ')}` : ''}`);
   const ctx = {
     policy,
     records,
@@ -131,7 +134,8 @@ export async function pass({ dryRun = false } = {}, io) {
         return;
       }
       await io.postComment(item, body);
-      records.push(...ledger.readRecords([{ body }]));
+      // The comment this pass just posted is the automerge account's own.
+      records.push(...ledger.readRecords([{ body, user: { login: automerger } }], { author: automerger }).records);
     },
     async label(action, name) {
       if (dryRun) {
@@ -297,16 +301,13 @@ export function makeControllerIo(tokens, { log = console.log } = {}) {
     async prFiles(n) {
       return (await pages(`${R}/pulls/${n}/files`, `GET pulls/${n}/files`)).map((f) => f.filename);
     },
-    /** The failure digests ci-failure-digest.mjs posted on PR `n` for this head, newest first. */
-    async failureDigest(n, head) {
+    /**
+     * The failure digests ci-failure-digest.mjs posted on PR `n` for this head, newest first: `{ digests, ignored }`.
+     * Feature 118: only `author`'s (policy accounts.ciDigest) count; any other login's digest is ignored.
+     */
+    async failureDigest(n, head, { author } = {}) {
       const comments = await pages(`${R}/issues/${n}/comments`, `GET issues/${n}/comments`);
-      return comments
-        .map((c) => c.body ?? '')
-        .filter((body) => {
-          const d = parseDigest(body);
-          return d?.commit && String(head).startsWith(d.commit);
-        })
-        .reverse();
+      return usableDigests(comments, { author, head, pr: n });
     },
     async dispatchRenovate() {
       const w = forgeClient({ apiBase, token: tokens.write() });

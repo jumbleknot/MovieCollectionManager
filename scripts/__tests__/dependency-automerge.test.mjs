@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import * as am from '../dependency-automerge.mjs';
 import * as ledger from '../lib/automerge-ledger.mjs';
 import * as pol from '../lib/automerge-policy.mjs';
+import * as fc from '../lib/failure-cause.mjs';
 
 const sha = (c) => c.repeat(40);
 const MAIN = sha('d');
@@ -118,10 +119,7 @@ function forge({ prs = [], checks = {}, labels = [], state = 'open', comments = 
 const GREEN = { code: 0, settled: true, deploy: null, cd: null };
 const PENDING = { code: 3, settled: false, deploy: null, cd: null };
 const RED = { code: 1, settled: true, deploy: null, cd: null };
-const records = (f) => {
-  const read = ledger.readRecords(f.comments, { author: AUTOMERGER });
-  return Array.isArray(read) ? read : read.records;
-};
+const records = (f) => ledger.readRecords(f.comments, { author: AUTOMERGER }).records;
 
 // ── the ledger library ───────────────────────────────────────────────────────────────────────────
 
@@ -130,9 +128,78 @@ test('ledger: a record is a sentence then exactly one trailer, with every field 
   const lines = body.trim().split('\n');
   assert.equal(lines[0], 'Merged PR #7.');
   assert.equal(lines.at(-1), `<!-- dep-automerge: kind=merged pr=7 branch=renovate/ci-tooling head=${sha('a')} updates=- cause=- merge=${sha('m')} outcome=- run=- -->`);
-  assert.deepEqual(ledger.readRecords([{ body }]), [{ kind: 'merged', pr: '7', branch: 'renovate/ci-tooling', head: sha('a'), updates: null, cause: null, merge: sha('m'), outcome: null, run: null }]);
+  assert.deepEqual(ledger.readRecords([comment(body)], { author: AUTOMERGER }).records, [{ kind: 'merged', pr: '7', branch: 'renovate/ci-tooling', head: sha('a'), updates: null, cause: null, merge: sha('m'), outcome: null, run: null }]);
   assert.throws(() => ledger.formatRecord('merged', { pr: 7 }, 'x'), /requires/);
-  assert.deepEqual(ledger.readRecords([{ body: 'a person wrote <!-- dep-automerge: kind=bogus -->' }]), [], 'an unknown kind is not a record');
+  assert.deepEqual(ledger.readRecords([comment('a person wrote <!-- dep-automerge: kind=bogus -->')], { author: AUTOMERGER }).records, [], 'an unknown kind is not a record');
+});
+
+// ── feature 118, US2: a record counts only from the account named for it ─────────────────────────
+
+test('readRecords: called without an author it throws, so nothing reads the ledger unfiltered', () => {
+  const body = ledger.formatRecord('skipped', { outcome: 'paused' }, 's');
+  assert.throws(() => ledger.readRecords([comment(body)]), /author/);
+  assert.throws(() => ledger.readRecords([comment(body)], {}), /author/);
+});
+
+test('readRecords: another login\'s valid trailer is ignored with its source, kind, author, url and time; no trailer is in neither list', () => {
+  const genuine = comment(ledger.formatRecord('merged', { pr: 7, branch: 'renovate/ci-tooling', head: sha('a'), merge: sha('m') }, 'm'));
+  const forged = comment(ledger.formatRecord('deploy', { merge: sha('m'), outcome: 'success', run: 9 }, 'd'), 'someone');
+  const chatter = comment('just a comment', 'someone');
+  const { records: recs, ignored } = ledger.readRecords([genuine, forged, chatter], { author: AUTOMERGER });
+  assert.deepEqual(recs.map((r) => r.kind), ['merged']);
+  assert.deepEqual(ignored, [{ source: 'ledger', kind: 'deploy', author: 'someone', url: forged.html_url, at: forged.created_at }]);
+});
+
+const forgedBy = (body) => comment(body, 'someone');
+
+test('forged: a merged record by another login does not stop a green eligible PR from merging', async () => {
+  const f = forge({
+    prs: [pr(7, 'renovate/ci-tooling', sha('a'))],
+    checks: { [sha('a')]: GREEN },
+    comments: [forgedBy(ledger.formatRecord('merged', { pr: 7, branch: 'renovate/ci-tooling', head: sha('a'), merge: sha('m') }, 'm'))],
+  });
+  assert.equal(await am.pass({}, f.io), 0);
+  assert.deepEqual(f.calls.merge, [{ pr: 7, expectHead: sha('a') }]);
+});
+
+test('forged: a retried record by another login does not use up the one retry', async () => {
+  const head = sha('a');
+  const updates = pol.updatesHash(pol.parseUpdateRows(table([['lodash', 'patch', '4.17.20', '4.17.21']])));
+  const f = recoveryForge(
+    {
+      prs: [pr(7, 'renovate/ci-tooling', head)],
+      checks: { [head]: redOn(SAST) },
+      dashboard: DASH(['renovate/ci-tooling']),
+      comments: [forgedBy(ledger.formatRecord('retried', { pr: 7, branch: 'renovate/ci-tooling', head, updates, cause: 'advisory-source-unreachable' }, 'r'))],
+    },
+    { 7: [{ head, body: digestFor('sast', 'sast-static-scan', TRANSPORT, head) }] },
+  );
+  await am.pass({}, f.io);
+  assert.deepEqual(ticked(f), ['rebase-branch=renovate/ci-tooling'], 'the genuine retry still happens');
+});
+
+test('forged: a deploy success by another login does not hide a failed deploy after an automatic merge', async () => {
+  const f = forge({
+    comments: [
+      ledger.formatRecord('merged', { pr: 6, branch: 'renovate/ci-tooling', head: sha('9'), merge: MAIN }, 'm'),
+      forgedBy(ledger.formatRecord('deploy', { merge: MAIN, outcome: 'success', run: 2 }, 'fake')),
+    ],
+    checks: { [MAIN]: { code: 0, settled: true, deploy: { state: 'failed', runId: 2 }, cd: 'dispatch' } },
+  });
+  assert.equal(await am.pass({}, f.io), 1);
+  assert.deepEqual(f.calls.addLabel, [ledger.STOPPED]);
+});
+
+test('quoted: a person quoting a genuine merged record makes it count once, and the PR is not merged twice', async () => {
+  const merged = ledger.formatRecord('merged', { pr: 7, branch: 'renovate/ci-tooling', head: sha('a'), merge: sha('m') }, 'Merged PR #7.');
+  const f = forge({
+    prs: [pr(7, 'renovate/ci-tooling', sha('a'))],
+    checks: { [sha('a')]: GREEN },
+    comments: [merged, ledger.formatRecord('deploy', { merge: sha('m'), outcome: 'success', run: 3 }, 'd'), forgedBy(`> ${merged}\nWhy did this merge?`)],
+  });
+  await am.pass({}, f.io);
+  assert.equal(f.calls.merge.length, 0);
+  assert.equal(records(f).filter((r) => r.kind === 'merged').length, 1);
 });
 
 // ── steps 1-2: policy and ledger state ───────────────────────────────────────────────────────────
@@ -379,10 +446,16 @@ const DASH = (branches, waiting = []) => [
 ].join('\n');
 const redOn = (...contexts) => ({ code: 1, settled: true, deploy: null, cd: null, failed: contexts });
 const SAST = 'guardrails / sast (pull_request)';
-/** A forge whose PR comments carry the given digests (by PR number). */
+/**
+ * A forge whose PR comments carry the given digests (by PR number), posted by `author` (default: the CI digest
+ * account). The fake io filters them as the real one does (feature 118: only accounts.ciDigest's count).
+ */
 function recoveryForge(opts, digests = {}) {
   const f = forge(opts);
-  f.io.failureDigest = async (n, head) => (digests[n] ?? []).filter((d) => d.head === head).map((d) => d.body);
+  f.io.failureDigest = async (n, head) => fc.usableDigests(
+    (digests[n] ?? []).map((d) => ({ body: d.body, user: { login: d.author ?? DIGESTER }, html_url: `https://forge/pulls/${n}`, created_at: '2026-12-13T00:00:00Z' })),
+    { author: DIGESTER, head, pr: n },
+  );
   return f;
 }
 const ticked = (f) => f.calls.writes.length ? [...f.dashboard.matchAll(/- \[x\] <!-- ([a-z]+-branch=\S+) -->/g)].map((m) => m[1]) : [];
@@ -400,6 +473,20 @@ test('recovery: a not-caused-by-change failure gets a rebase-branch= tick, a ret
   assert.deepEqual([r.pr, r.branch, r.head, r.cause], ['7', 'renovate/ci-tooling', head, 'advisory-source-unreachable']);
   assert.deepEqual(f.calls.dispatch, ['renovate.yml']);
   assert.equal(f.calls.merge.length, 0);
+});
+
+test('recovery: a red eligible PR whose only matching digest is a foreign digest gets no retry tick (feature 118)', async () => {
+  const head = sha('a');
+  const f = recoveryForge(
+    { prs: [pr(7, 'renovate/ci-tooling', head)], checks: { [head]: redOn(SAST) }, dashboard: DASH(['renovate/ci-tooling']) },
+    { 7: [{ head, body: digestFor('sast', 'sast-static-scan', TRANSPORT, head), author: AUTOMERGER }] },
+  );
+  const lines = [];
+  f.io.log = (l) => lines.push(l);
+  await am.pass({}, f.io);
+  assert.deepEqual(ticked(f), [], 'a digest not posted by accounts.ciDigest earns nothing');
+  assert.equal(f.calls.dispatch.length, 0);
+  assert.ok(lines.some((l) => /ignored 1 CI failure digest/.test(l)), lines.join('\n'));
 });
 
 test('recovery: a second failure on a NEW head with the SAME update set is not retried (the key is the update set)', async () => {

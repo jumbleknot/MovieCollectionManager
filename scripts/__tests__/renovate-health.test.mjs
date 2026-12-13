@@ -452,6 +452,7 @@ test('a job row from another run or workflow is never read as this run\'s renova
 const rh = await import('../renovate-health.mjs');
 const DAY = 864e5;
 const NOW = new Date('2026-12-18T11:00:00Z');
+const ACCOUNTS = { dependencyBot: 'mcm-renovate', automerge: 'mcm-automerge', ciDigest: 'jumbleknot' };
 
 test('shared failure: >=2 PRs and more than half on one required context is named FIRST in the digest; absent otherwise', () => {
   const checks = [
@@ -497,21 +498,21 @@ test('pre-window: the Friday run\'s advisory-check result is success, failure or
 });
 
 test('automerge section: the week\'s merged and deploy records, and a paused or stopped line for as long as it lasts', () => {
-  const rec = (kind, fields, at) => ({ created_at: at, body: `x\n\n<!-- dep-automerge: kind=${kind} pr=${fields.pr ?? '-'} branch=${fields.branch ?? '-'} head=- updates=- cause=- merge=${fields.merge ?? '-'} outcome=${fields.outcome ?? '-'} run=${fields.run ?? '-'} -->` });
+  const rec = (kind, fields, at) => ({ created_at: at, user: { login: ACCOUNTS.automerge }, body: `x\n\n<!-- dep-automerge: kind=${kind} pr=${fields.pr ?? '-'} branch=${fields.branch ?? '-'} head=- updates=- cause=- merge=${fields.merge ?? '-'} outcome=${fields.outcome ?? '-'} run=${fields.run ?? '-'} -->` });
   const comments = [
     rec('merged', { pr: 5, branch: 'renovate/ci-tooling', merge: 'a'.repeat(40) }, new Date(NOW - 10 * DAY).toISOString()),
     rec('merged', { pr: 7, branch: 'renovate/patch-and-minor', merge: 'b'.repeat(40) }, new Date(NOW - 2 * DAY).toISOString()),
     rec('deploy', { merge: 'b'.repeat(40), outcome: 'success', run: 44 }, new Date(NOW - 2 * DAY).toISOString()),
   ];
-  const text = rh.automergeSection({ issue: { number: 1253, state: 'open', labels: [] }, comments, now: NOW }).join('\n');
+  const text = rh.automergeSection({ issue: { number: 1253, state: 'open', labels: [] }, comments, now: NOW, author: ACCOUNTS.automerge }).join('\n');
   assert.match(text, /#7/);
   assert.doesNotMatch(text, /#5\b/, 'last week\'s merge is not this week\'s');
   assert.match(text, /success/);
-  const paused = rh.automergeSection({ issue: { number: 1253, state: 'open', labels: [{ name: 'automerge/paused' }] }, comments: [], now: NOW }).join('\n');
+  const paused = rh.automergeSection({ issue: { number: 1253, state: 'open', labels: [{ name: 'automerge/paused' }] }, comments: [], now: NOW, author: ACCOUNTS.automerge }).join('\n');
   assert.match(paused, /paused/i);
-  const stopped = rh.automergeSection({ issue: { number: 1253, state: 'open', labels: [{ name: 'automerge/stopped' }] }, comments: [], now: NOW }).join('\n');
+  const stopped = rh.automergeSection({ issue: { number: 1253, state: 'open', labels: [{ name: 'automerge/stopped' }] }, comments: [], now: NOW, author: ACCOUNTS.automerge }).join('\n');
   assert.match(stopped, /stopped/i);
-  const off = rh.automergeSection({ issue: { number: 1253, state: 'closed', labels: [] }, comments: [], now: NOW }).join('\n');
+  const off = rh.automergeSection({ issue: { number: 1253, state: 'closed', labels: [] }, comments: [], now: NOW, author: ACCOUNTS.automerge }).join('\n');
   assert.match(off, /off|closed/i);
 });
 
@@ -531,4 +532,51 @@ test('mobile freshness: the newest main run with mobile model-decision results, 
   assert.equal(stale.state, 'stale');
   assert.match(stale.text, /15 days/);
   assert.equal(rh.mobileFreshness(null, NOW).state, 'unknown', 'none found is not fresh');
+});
+
+// ── Feature 118 (US2-AC5, US2-AC7, US2-AC8; FR-012, FR-014): what was ignored, and for whom ───────
+
+const trailer = (kind, pr = 7) => `x\n\n<!-- dep-automerge: kind=${kind} pr=${pr} branch=renovate/ci-tooling head=${'a'.repeat(40)} updates=- cause=- merge=${'m'.repeat(40)} outcome=- run=- -->`;
+const said = (body, login, daysAgo, n) => ({ body, user: { login }, created_at: new Date(NOW - daysAgo * DAY).toISOString(), html_url: `https://forge/c/${n}` });
+const ciDigestBody = (job) => `<!-- ci-digest:job=${job} -->\n| **Commit** | \`abcdef12\` |\n| **Failing step** | sast-static-scan |`;
+
+test('automergeSection: counts only the automerge account\'s records, so a forged merged record is not counted', () => {
+  const comments = [said(trailer('merged', 7), ACCOUNTS.automerge, 1, 1), said(trailer('merged', 8), 'someone', 1, 2)];
+  const text = rh.automergeSection({ issue: { number: 1253, state: 'open', labels: [] }, comments, now: NOW, author: ACCOUNTS.automerge }).join('\n');
+  assert.match(text, /Automatic merges this week\*\*: 1/);
+  assert.doesNotMatch(text, /#8\b/, 'the forged merge is not counted');
+});
+
+test('ignoredForWeek: foreign ledger trailers and foreign ci-digest comments on renovate/* PRs, from this week only', () => {
+  const ledgerComments = [
+    said(trailer('merged'), ACCOUNTS.automerge, 1, 1),
+    said(trailer('merged'), 'someone', 2, 2),
+    said(trailer('deploy'), 'someone', 9, 3), // last week
+    said('a person talking', 'someone', 1, 4),
+  ];
+  const prComments = [
+    { number: 1301, ref: 'renovate/ci-tooling', comments: [said(ciDigestBody('sast'), 'someone', 1, 5), said(ciDigestBody('sast'), ACCOUNTS.ciDigest, 1, 6), said(ciDigestBody('sast'), 'someone', 10, 7)] },
+    { number: 1400, ref: 'feature/x', comments: [said(ciDigestBody('sast'), 'someone', 1, 8)] },
+  ];
+  const ignored = rh.ignoredForWeek({ ledgerComments, prComments, accounts: ACCOUNTS, now: NOW });
+  assert.deepEqual(ignored, [
+    { source: 'ledger', kind: 'merged', author: 'someone', url: 'https://forge/c/2', at: new Date(NOW - 2 * DAY).toISOString() },
+    { source: 'ci-digest', kind: 'sast', author: 'someone', url: 'https://forge/c/5', at: new Date(NOW - 1 * DAY).toISOString(), pr: 1301 },
+  ]);
+});
+
+test('ignoredSection: a count by source and one linked line each, or exactly "none"; buildDigest always carries it', () => {
+  const ignored = [
+    { source: 'ledger', kind: 'merged', author: 'someone', url: 'https://forge/c/2', at: 'x' },
+    { source: 'ci-digest', kind: 'sast', author: 'someone', url: 'https://forge/c/5', at: 'x', pr: 1301 },
+  ];
+  const text = rh.ignoredSection(ignored).join('\n');
+  assert.match(text, /^Ignored for who posted them this week: 2 \(1 ledger record, 1 CI failure digest\)$/m);
+  assert.match(text, /^- ledger record `merged` by @someone: https:\/\/forge\/c\/2$/m);
+  assert.match(text, /^- CI failure digest `sast` on #1301 by @someone: https:\/\/forge\/c\/5$/m);
+  assert.ok(rh.ignoredSection([]).includes('Ignored for who posted them this week: none'));
+  const base = { problems: [], branches: { emptyPr: [], stale: [], unknown: [], active: [] }, budgetInfo: { open: 0, limit: 7, headroom: 7 }, rows: [], requiredGlobs: ['x'] };
+  assert.match(rh.buildDigest(base), /^Ignored for who posted them this week: none$/m, 'present even when nothing was ignored');
+  assert.match(rh.buildDigest({ ...base, ignored }), /Ignored for who posted them this week: 2/);
+  assert.match(rh.buildDigest({ ...base, ignored: null }), /Ignored for who posted them this week: UNKNOWN/, 'an unreadable source is never "none"');
 });
