@@ -16,7 +16,7 @@ export const SIGNATURES = Object.freeze([
   },
 ]);
 
-const DIGEST_MARKER = /<!--\s*ci-digest:job=([^\s>]+)\s*-->/;
+const DIGEST_MARKER = /<[!]--\s*ci-digest:job=([^\s>]+)\s*-->/;
 
 /** Read one posted digest comment: `{ job, commit, step, text }`, or null when the body is not a digest. */
 export function parseDigest(body) {

@@ -23,7 +23,7 @@ export const KINDS = Object.freeze({
 /** At most this many rebases per (pr, updates); after that the conflict is reported and left to a person. */
 export const REBASE_CAP = 3;
 
-const TRAILER = /<!-- dep-automerge: kind=(\S+)((?: [a-z]+=\S+)*) -->/;
+const TRAILER = /<[!]-- dep-automerge: kind=(\S+)((?: [a-z]+=\S+)*) -->/;
 const clean = (v) => String(v).replace(/\s+/g, '_').replace(/-->/g, '');
 
 /** One record: the sentence, a blank line, the trailer. Throws when a required field is missing. */
