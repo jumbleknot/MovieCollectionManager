@@ -75,6 +75,10 @@ export const TAXONOMY = [
   { name: 'status/ready-to-plan', color: '#0e8a16', description: 'Spec approved and published on its feature branch; pick up with /speckit-plan' },
   { name: 'status/in-engineering', color: '#5319e7', description: 'Planning has started; the spec is locked from Claude Desktop' },
   { name: 'status/merged', color: '#6f42c1', description: 'Feature branch merged into the default branch; the issue is closed' },
+  // Feature 117: the dependency automerge ledger's state (contracts/automerge-ledger.md). A person sets paused; the
+  // controller sets stopped after a failed deploy and clears it after the next good one.
+  { name: 'automerge/paused', color: '#fbca04', description: 'Dependency automerge ledger: no automatic merge, retry or tick until a person removes this' },
+  { name: 'automerge/stopped', color: '#b60205', description: 'Dependency automerge ledger: a deploy after an automatic merge failed; cleared by the next good deploy' },
 ];
 
 const PRIORITY_ORDER = ['priority/p1', 'priority/p2', 'priority/p3'];
