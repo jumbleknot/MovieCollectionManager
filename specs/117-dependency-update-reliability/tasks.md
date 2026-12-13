@@ -683,14 +683,14 @@ when a shared cause is fixed; never loop (research R7).
 
 ### Tests for User Story 6 (REQUIRED, TDD checkpoint format) ⚠️
 
-- [ ] T051 [P] [US6] Create `scripts/__tests__/failure-cause.test.mjs`. Each committed signature
+- [X] T051 [P] [US6] Create `scripts/__tests__/failure-cause.test.mjs`. Each committed signature
   matches its fixture digest: an interrupted download in an install step, a registry 5xx, `sast-scan`'s
   transient advisory-source class, and a lost runner. A real test failure, an unknown step, and an empty
   or unreadable digest each give `caused-by-change`. The table is ordered and every entry has an `id`.
   See data-model.md, Failure cause: table fields and verdict.
   - **Scenarios covered**: US6-AC1 (classification half), US6-AC3; edge case "a failure that cannot be told apart"
   - **Verify RED**: `node --test scripts/__tests__/failure-cause.test.mjs` → expected: fails — `Cannot find module '../lib/failure-cause.mjs'`
-- [ ] T052 [P] [US6] Extend `scripts/__tests__/dependency-automerge.test.mjs` with the recovery cases (step 5 of the controller contract):
+- [X] T052 [P] [US6] Extend `scripts/__tests__/dependency-automerge.test.mjs` with the recovery cases (step 5 of the controller contract):
   - a not-caused-by-change failure gives a `rebase-branch=` tick, a `retried` record and one Renovate dispatch with `dryRun=false`;
   - a second failure after the retry, on a NEW head with the SAME update set, stays red, is reported, and gets no tick (the key is the update set, not the head);
   - a changed update set (new versions) earns one fresh retry;
@@ -704,24 +704,45 @@ when a shared cause is fixed; never loop (research R7).
   - the controller never edits `renovate.json`, an allowlist or the policy, and never closes a PR (the injected `io` records the calls).
   - **Scenarios covered**: US6-AC1 to US6-AC6 (FR-036 to FR-039)
   - **Verify RED**: `node --test --test-name-pattern "recovery" scripts/__tests__/dependency-automerge.test.mjs` → expected: ≥8 failing — `expected a retried record`
+  - **Recorded (2026-12-13)**: RED as measured: 7 failing with real assertions (`expected a retried record` among them),
+    and 4 passing vacuously before recovery existed (they assert that nothing happens: a second failure, a
+    caused-by-change failure, no edits, a dry run). One short of the ≥8 estimate; the cases are all present.
 
 ### Implementation for User Story 6
 
-- [ ] T053 [US6] Collect the signatures before writing the table: read the failure digests of the
+- [X] T053 [US6] Collect the signatures before writing the table: read the failure digests of the
   catch-up's failed Renovate PR runs (2026-12-11 to 2026-12-13) with
   `node scripts/ci-status.mjs failure --pr <n>`, and record here each one that was not caused by the
   change, with its step and log tail. Only measured signatures go in the table. An unmeasured guess is
   not added.
   - **Done when**: the list (PR, step, log line) is recorded here.
-- [ ] T054 [US6] Implement `scripts/lib/failure-cause.mjs` with T053's signatures (prerequisite: T051 verified RED, T053 done).
+  - **Recorded (2026-12-13)**: every failure digest posted on the window's Renovate PRs (#1211 to #1242, all heads, from
+    the PR comments, not only the final heads) was read. **None was not caused by the change**:
+    - caused by the change: the checksum mismatch class US1 fixes (#1225 to #1229: `renovate-config-pinned-sha256`, and
+      the `install-maestro`, `install-trivy`, `install-llvm-cov`, `install-pwsh` steps and the script tests that follow
+      from it); `affected-nx` and `agent-gates-lint` mypy `Unexpected keyword argument "custom_headers"` (#1242);
+      `affected-nx` TS2322 (#1211); `affected-nx` `Unable to resolve module hono/vercel` (#1217, the lockfile refresh),
+      and its `dast-bring-up-auth-mcm` knock-on; #1239's coverage job, which failed in an un-instrumented `uses:` step
+      ("Failing step: _not reported_") on a PR bumping action majors; `app-image-scan-verify-tags` and `coverage-gate`,
+      knock-ons of a skipped app-e2e;
+    - a SHARED cause, not a retry class: `sast-gate` "4 un-allowlisted blocking finding(s)" on every PR opened on
+      2026-12-11 (#1211, #1216 to #1221), fixed on main; that is the shared-failure path (FR-038), not a retry.
+    - **So the table holds one signature, measured before this window**: `advisory-source-unreachable`, the exhaustion
+      message `scripts/lib/scanner-retry.mjs` prints ("TRANSPORT/SERVICE ERROR — the advisory service could not be
+      reached") after the measured osv.dev and trivy-DB outages (item #449, run 3328; item #495), on the steps whose
+      scanner uses it (`sast-static-scan`, `infra-image-scan`, `advisory-check`). R7's other examples (an interrupted
+      download, a registry 5xx in an install step, a lost runner) have no measured sample, so they are not in the table
+      and classify as caused-by-change until one is (T051 pins that). #1239 shows why a guess would be wrong: "failing
+      step not reported" looked like a lost runner and was a failure the change caused.
+- [X] T054 [US6] Implement `scripts/lib/failure-cause.mjs` with T053's signatures (prerequisite: T051 verified RED, T053 done).
   - **Fields**: data-model.md, Failure cause: the table fields `id`, `step`, `logTail` and the verdict (no match or an unreadable digest gives `caused-by-change`)
   - **Verify GREEN**: `node --test scripts/__tests__/failure-cause.test.mjs` → expected: 0 failures, `skipped 0`
-- [ ] T055 [US6] Implement step 5 (recovery) of `scripts/dependency-automerge.mjs`, using
+- [X] T055 [US6] Implement step 5 (recovery) of `scripts/dependency-automerge.mjs`, using
   `lib/failure-cause.mjs`, `lib/renovate-dashboard.mjs` and `lib/automerge-ledger.mjs`. Add both new
   `lib/` modules to the policy's `neverAutomerge` (prerequisite: T052 verified RED, T054 green).
   - **Fields**: data-model.md, Ledger: the Idempotency key (`retried` keyed on `(pr, branch, updates, cause)`, never on the head; `rebased` keyed on `(pr, head)`, capped at 3 per update set); Failure cause: the verdict
   - **Verify GREEN**: `node --test scripts/__tests__/dependency-automerge.test.mjs scripts/__tests__/dependency-automerge-policy.guard.test.mjs` → expected: 0 failures, `skipped 0`
-- [ ] T056 [US6] Update the header comment of `scripts/renovate-health.mjs`: the controller is the one
+- [X] T056 [US6] Update the header comment of `scripts/renovate-health.mjs`: the controller is the one
   automated ticker of #29, and this script still never ticks.
   - **Done when**: `node --test scripts/__tests__/renovate-health.test.mjs` still passes, and the header names `dependency-automerge.mjs`.
 - [ ] T057 [US5] [US6] [US7] **Open the PR** for slice 5 (`117-us5-automerge`, `[Partial Feature]`):

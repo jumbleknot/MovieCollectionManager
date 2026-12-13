@@ -29,9 +29,10 @@ import { isMain } from './lib/is-main.mjs';
 import { forgeClient } from './forge-pr.mjs';
 import { parseOrigin, readOrigin } from './lib/forge-credential.mjs';
 import * as ledger from './lib/automerge-ledger.mjs';
-import { eligibility, loadSchema, preCheck, readPolicyFile, validatePolicy } from './lib/automerge-policy.mjs';
+import { eligibility, loadSchema, parseUpdateRows, preCheck, readPolicyFile, updatesHash, validatePolicy } from './lib/automerge-policy.mjs';
 import { AuthError, makeRealIo, mergeWhenGreen, resolveTokens, waitForDeploy } from './dependency-batch.mjs';
 import { recover } from './lib/automerge-recovery.mjs';
+import { parseDigest } from './lib/failure-cause.mjs';
 
 export const ACCEPTED_FLAGS = ['--dry-run', '--help', '-h'];
 export const USAGE = `Usage:
@@ -66,20 +67,24 @@ function policyProblems(policy, schema) {
   return errs;
 }
 
-/** Judge every open Renovate PR, in policy order (files are fetched only for a PR that passes the cheap checks). */
+/**
+ * Judge every open Renovate PR (a renovate/ branch opened by policy.author with Renovate's marker). Files are fetched
+ * only for a PR that passes the cheap checks. Returns every Renovate PR with its check (recovery needs them all) and
+ * the eligible ones in policy order.
+ */
 async function judge(policy, io, log) {
-  const judged = [];
+  const renovate = [];
   for (const p of await io.openPrs()) {
+    if (!String(p.head?.ref ?? '').startsWith('renovate/')) continue;
     const pre = preCheck(p, policy);
-    if (pre && !String(p.head?.ref ?? '').startsWith('renovate/')) continue; // not a Renovate PR: not listed
     const v = pre ?? eligibility(p, await io.prFiles(p.number), policy);
     log(`#${p.number} ${p.head?.ref}: ${v.eligible ? `eligible (${v.entry.id})` : `ineligible — ${v.reason}: ${v.detail}`}`);
-    if (v.eligible) {
-      const { code } = await io.checkSha({ sha: p.head.sha, event: 'pull_request' });
-      judged.push({ p, v, code, rank: policy.order.indexOf(v.entry.id) });
-    }
+    if (v.reason === 'author') continue; // not opened by Renovate: neither merged nor counted
+    const check = await io.checkSha({ sha: p.head.sha, event: 'pull_request' });
+    renovate.push({ p, v, check, code: check.code, updates: v.updates ?? updatesHash(parseUpdateRows(p.body) ?? []), rank: v.eligible ? policy.order.indexOf(v.entry.id) : -1 });
   }
-  return judged.sort((a, b) => a.rank - b.rank || a.p.number - b.p.number);
+  const judged = renovate.filter((j) => j.v.eligible).sort((a, b) => a.rank - b.rank || a.p.number - b.p.number);
+  return { renovate, judged };
 }
 
 /** One controller pass. Returns the exit code. */
@@ -197,10 +202,10 @@ export async function pass({ dryRun = false } = {}, io) {
     }
   }
 
-  const judged = await judge(policy, io, log);
+  const { renovate, judged } = await judge(policy, io, log);
 
   // 5. Recover (Story 6).
-  await recover(ctx, judged);
+  await recover(ctx, renovate, main);
 
   // 6. Merge at most one.
   const othersBusy = judged.some((j) => !isLfm(j) && (j.code === 0 || j.code === 3));
@@ -291,6 +296,17 @@ export function makeControllerIo(tokens, { log = console.log } = {}) {
     openPrs: () => pages(`${R}/pulls?state=open`, 'GET pulls'),
     async prFiles(n) {
       return (await pages(`${R}/pulls/${n}/files`, `GET pulls/${n}/files`)).map((f) => f.filename);
+    },
+    /** The failure digests ci-failure-digest.mjs posted on PR `n` for this head, newest first. */
+    async failureDigest(n, head) {
+      const comments = await pages(`${R}/issues/${n}/comments`, `GET issues/${n}/comments`);
+      return comments
+        .map((c) => c.body ?? '')
+        .filter((body) => {
+          const d = parseDigest(body);
+          return d?.commit && String(head).startsWith(d.commit);
+        })
+        .reverse();
     },
     async dispatchRenovate() {
       const w = forgeClient({ apiBase, token: tokens.write() });

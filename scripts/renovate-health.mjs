@@ -22,8 +22,10 @@
 //   - always comments, even when healthy (one line). Its own silence is watched by the Renovate run's
 //     verdict step (renovate-verdict.mjs), which fails when the newest digest is older than 8 days
 //   - self-stopping: no-ops once item #311 is closed. CLOSING #311 IS THE KILL SWITCH.
-//   - reads the Dependency Dashboard (#29); NEVER writes it — ticking is the only sanctioned
-//     interaction with #29 and this script does not tick
+//   - reads the Dependency Dashboard (#29); NEVER writes it. Ticking is the only sanctioned
+//     interaction with #29, and since feature 117 the ONE automated ticker is
+//     scripts/dependency-automerge.mjs (recovery: rebase-branch= retries, re-requests after a fixed
+//     shared failure), keyed in its ledger so it never ticks twice. This script still never ticks
 //
 // Usage:
 //   node scripts/renovate-health.mjs             # post the digest to item #311

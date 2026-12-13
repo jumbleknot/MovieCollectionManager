@@ -103,3 +103,12 @@ test('a re-run does not double-tick, and nothing to tick is a failure, not a suc
   assert.equal(io.writes.length, 0);
   assert.deepEqual(await dash.tickCheckbox(fakeIo([BODY]), 'renovate/absent'), { status: 'absent', marker: null });
 });
+
+test('tickCheckbox with a key ticks only that key\'s box for the branch (feature 117 recovery: rebase-branch=)', async () => {
+  const body = `${BODY}\n## Open\n - [ ] <!-- rebase-branch=renovate/docker-images -->open docker images`;
+  const io = fakeIo([body]);
+  const r = await dash.tickCheckbox(io, 'renovate/docker-images', { key: 'rebase-branch' });
+  assert.deepEqual(r, { status: 'ticked', marker: 'rebase-branch=renovate/docker-images' });
+  assert.match(io.writes[0], /- \[ \] <!-- unlimit-branch=renovate\/docker-images -->/);
+  assert.deepEqual(await dash.tickCheckbox(fakeIo([BODY]), 'renovate/ci-tooling', { key: 'rebase-branch' }), { status: 'absent', marker: null });
+});

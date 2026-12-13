@@ -304,6 +304,13 @@ export async function selectWaiting({ sections = [], branches = [], dryRun = fal
 
 // ── the real forge ───────────────────────────────────────────────────────────────────────────────
 
+const ADVISORY_CONTEXT = 'dependency-advisories';
+function advisoryState(verdict) {
+  const c = (verdict.gate?.all ?? verdict.all ?? []).find((x) => String(x.context ?? '').startsWith(ADVISORY_CONTEXT));
+  if (!c) return null;
+  return c.state === 'passed' ? 'success' : c.state === 'failed' ? 'failure' : null;
+}
+
 /** The forge-backed `io`. Every call reads live state; nothing is cached between calls. */
 export function makeRealIo(tokens, { log = console.log } = {}) {
   const { apiBase, owner, repo } = parseOrigin(readOrigin());
@@ -326,6 +333,10 @@ export function makeRealIo(tokens, { log = console.log } = {}) {
         settled: outstandingContexts(verdict).settled,
         deploy: d ? { state: d.state, runId: d.runId } : null,
         cd: gate ? outcomeOfDescription(gate.description) : null,
+        // The required contexts that failed (recovery reads which jobs to classify, and the shared-failure rule).
+        failed: (verdict.gate?.blocking ?? verdict.blocking ?? []).map((c) => c.context),
+        // The daily dependency-advisories status, when this commit carries one (research R7: a fixed shared cause).
+        advisories: advisoryState(verdict),
       };
     } catch (err) {
       if (err instanceof CiStatusError && /\b40[13]\b/.test(err.message)) throw new AuthError(err.message);

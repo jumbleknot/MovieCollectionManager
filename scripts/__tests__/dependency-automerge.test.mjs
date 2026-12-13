@@ -299,3 +299,168 @@ test('a dry run that would stop at a deploy in flight still lists each PR\'s ver
   assert.ok(lines.some((l) => /listing only/.test(l)));
   assert.equal(f.calls.merge.length + f.calls.post.length, 0);
 });
+
+// ── step 5: recovery (Story 6, T052) ─────────────────────────────────────────────────────────────
+
+const TRANSPORT = 'TRANSPORT/SERVICE ERROR — the advisory service could not be reached, so this is NOT a security finding';
+const digestFor = (job, step, log, head) => `<!-- ci-digest:job=${job} -->\n| **Commit** | \`${head.slice(0, 8)}\` |\n| **Failing step** | ${step} |\n\n\`\`\`\n${log}\n\`\`\``;
+const DASH = (branches, waiting = []) => [
+  '## Rate-Limited',
+  ...waiting.map((b) => ` - [ ] <!-- unlimit-branch=${b} -->${b}`),
+  '## Open',
+  ...branches.map((b) => ` - [ ] <!-- rebase-branch=${b} -->[${b}](../pulls/1)`),
+].join('\n');
+const redOn = (...contexts) => ({ code: 1, settled: true, deploy: null, cd: null, failed: contexts });
+const SAST = 'guardrails / sast (pull_request)';
+/** A forge whose PR comments carry the given digests (by PR number). */
+function recoveryForge(opts, digests = {}) {
+  const f = forge(opts);
+  f.io.failureDigest = async (n, head) => (digests[n] ?? []).filter((d) => d.head === head).map((d) => d.body);
+  return f;
+}
+const ticked = (f) => f.calls.writes.length ? [...f.dashboard.matchAll(/- \[x\] <!-- ([a-z]+-branch=\S+) -->/g)].map((m) => m[1]) : [];
+
+test('recovery: a not-caused-by-change failure gets a rebase-branch= tick, a retried record and one dispatch', async () => {
+  const head = sha('a');
+  const f = recoveryForge(
+    { prs: [pr(7, 'renovate/ci-tooling', head)], checks: { [head]: redOn(SAST) }, dashboard: DASH(['renovate/ci-tooling']) },
+    { 7: [{ head, body: digestFor('sast', 'sast-static-scan', TRANSPORT, head) }] },
+  );
+  assert.equal(await am.pass({}, f.io), 0);
+  assert.deepEqual(ticked(f), ['rebase-branch=renovate/ci-tooling']);
+  const r = records(f).find((x) => x.kind === 'retried');
+  assert.ok(r, 'expected a retried record');
+  assert.deepEqual([r.pr, r.branch, r.head, r.cause], ['7', 'renovate/ci-tooling', head, 'advisory-source-unreachable']);
+  assert.deepEqual(f.calls.dispatch, ['renovate.yml']);
+  assert.equal(f.calls.merge.length, 0);
+});
+
+test('recovery: a second failure on a NEW head with the SAME update set is not retried (the key is the update set)', async () => {
+  const head2 = sha('b');
+  const first = ledger.formatRecord('retried', { pr: 7, branch: 'renovate/ci-tooling', head: sha('a'), updates: pol.updatesHash(pol.parseUpdateRows(table([['lodash', 'patch', '4.17.20', '4.17.21']]))), cause: 'advisory-source-unreachable' }, 'r');
+  const f = recoveryForge(
+    { comments: [first], prs: [pr(7, 'renovate/ci-tooling', head2)], checks: { [head2]: redOn(SAST) }, dashboard: DASH(['renovate/ci-tooling']) },
+    { 7: [{ head: head2, body: digestFor('sast', 'sast-static-scan', TRANSPORT, head2) }] },
+  );
+  await am.pass({}, f.io);
+  assert.deepEqual(ticked(f), []);
+  assert.equal(records(f).filter((x) => x.kind === 'retried').length, 1);
+  assert.equal(f.calls.dispatch.length, 0);
+});
+
+test('recovery: a changed update set earns one fresh retry', async () => {
+  const head2 = sha('b');
+  const old = ledger.formatRecord('retried', { pr: 7, branch: 'renovate/ci-tooling', head: sha('a'), updates: 'aaaaaaaaaaaa', cause: 'advisory-source-unreachable' }, 'r');
+  const f = recoveryForge(
+    { comments: [old], prs: [pr(7, 'renovate/ci-tooling', head2, { rows: [['lodash', 'patch', '4.17.20', '4.17.22']] })], checks: { [head2]: redOn(SAST) }, dashboard: DASH(['renovate/ci-tooling']) },
+    { 7: [{ head: head2, body: digestFor('sast', 'sast-static-scan', TRANSPORT, head2) }] },
+  );
+  await am.pass({}, f.io);
+  assert.equal(records(f).filter((x) => x.kind === 'retried').length, 2);
+});
+
+test('recovery: a caused-by-change failure (or one with no digest) gets no tick', async () => {
+  const head = sha('a');
+  for (const digests of [{ 7: [{ head, body: digestFor('sast', 'sast-gate', 'SAST gate FAILED: 4 un-allowlisted', head) }] }, {}]) {
+    const f = recoveryForge({ prs: [pr(7, 'renovate/ci-tooling', head)], checks: { [head]: redOn(SAST) }, dashboard: DASH(['renovate/ci-tooling']) }, digests);
+    await am.pass({}, f.io);
+    assert.deepEqual(ticked(f), []);
+    assert.equal(f.calls.dispatch.length, 0);
+  }
+});
+
+test('recovery: a conflict gets a tick and a rebased record; after 3 rebases of one update set it is reported, not rebased', async () => {
+  const head = sha('a');
+  const f = recoveryForge({ prs: [pr(7, 'renovate/ci-tooling', head, { mergeable: false })], checks: { [head]: GREEN }, dashboard: DASH(['renovate/ci-tooling']) });
+  await am.pass({}, f.io);
+  assert.deepEqual(ticked(f), ['rebase-branch=renovate/ci-tooling']);
+  assert.equal(records(f).filter((x) => x.kind === 'rebased').length, 1);
+
+  const updates = pol.updatesHash(pol.parseUpdateRows(table([['lodash', 'patch', '4.17.20', '4.17.21']])));
+  const three = [sha('1'), sha('2'), sha('3')].map((h) => ledger.formatRecord('rebased', { pr: 7, branch: 'renovate/ci-tooling', head: h, updates }, 'r'));
+  const capped = recoveryForge({ comments: three, prs: [pr(7, 'renovate/ci-tooling', head, { mergeable: false })], checks: { [head]: GREEN }, dashboard: DASH(['renovate/ci-tooling']) });
+  const lines = [];
+  capped.io.log = (l) => lines.push(l);
+  await am.pass({}, capped.io);
+  assert.deepEqual(ticked(capped), []);
+  assert.ok(lines.some((l) => /3 rebases/.test(l)), 'reported');
+});
+
+test('recovery: >=2 PRs and more than half failing one context give ONE shared-failure record; exactly half gives none', async () => {
+  const [a, b, c] = [sha('a'), sha('b'), sha('c')];
+  const mk = (third) => recoveryForge({
+    prs: [pr(7, 'renovate/ci-tooling', a), pr(8, 'renovate/patch-and-minor', b), ...(third ? [pr(9, 'renovate/docker-images', c)] : [])],
+    checks: { [a]: redOn(SAST), [b]: redOn(SAST), [c]: GREEN, [MAIN]: { code: 1, settled: true, deploy: { state: 'passed', runId: 1 }, cd: null, failed: ['guardrails / sast (push)'] } },
+  });
+  const f = mk(true);
+  await am.pass({}, f.io);
+  await am.pass({}, f.io);
+  assert.deepEqual(records(f).filter((x) => x.kind === 'shared-failure').map((x) => x.cause), ['guardrails/sast'], 'recorded once, keyed on the context');
+  const even = recoveryForge({
+    prs: [pr(7, 'renovate/ci-tooling', a), pr(8, 'renovate/patch-and-minor', b)],
+    checks: { [a]: redOn(SAST), [b]: GREEN, [MAIN]: { code: 1, settled: true, deploy: null, cd: null, failed: ['guardrails / sast (push)'] } },
+  });
+  await am.pass({}, even.io);
+  assert.equal(records(even).filter((x) => x.kind === 'shared-failure').length, 0, 'exactly half is not more than half');
+});
+
+test('recovery: once the shared context is green on main, the affected PRs and the waiting entries are ticked and re-requested', async () => {
+  const [a, b] = [sha('a'), sha('b')];
+  const shared = ledger.formatRecord('shared-failure', { cause: 'guardrails/sast', outcome: 'success' }, 's');
+  const f = recoveryForge({
+    comments: [shared],
+    prs: [pr(7, 'renovate/ci-tooling', a), pr(8, 'renovate/patch-and-minor', b)],
+    checks: { [a]: redOn(SAST), [b]: redOn(SAST) },
+    dashboard: DASH(['renovate/ci-tooling', 'renovate/patch-and-minor'], ['renovate/docker-images']),
+  });
+  await am.pass({}, f.io);
+  assert.deepEqual(ticked(f).sort(), ['rebase-branch=renovate/ci-tooling', 'rebase-branch=renovate/patch-and-minor', 'unlimit-branch=renovate/docker-images']);
+  assert.deepEqual(records(f).filter((x) => x.kind === 're-requested').map((x) => x.branch).sort(), ['renovate/ci-tooling', 'renovate/docker-images', 'renovate/patch-and-minor']);
+  assert.deepEqual(f.calls.dispatch, ['renovate.yml'], 'several ticks in one pass give exactly one dispatch');
+});
+
+test('recovery: dependency-advisories going from failure to success also counts as the shared cause fixed', async () => {
+  const [a, b] = [sha('a'), sha('b')];
+  const shared = ledger.formatRecord('shared-failure', { cause: 'guardrails/sast', outcome: 'failure' }, 's');
+  const f = recoveryForge({
+    comments: [shared],
+    prs: [pr(7, 'renovate/ci-tooling', a), pr(8, 'renovate/patch-and-minor', b)],
+    checks: { [a]: redOn(SAST), [b]: redOn(SAST), [MAIN]: { code: 0, settled: true, deploy: { state: 'passed', runId: 1 }, cd: null, failed: [], advisories: 'success' } },
+    dashboard: DASH(['renovate/ci-tooling', 'renovate/patch-and-minor']),
+  });
+  await am.pass({}, f.io);
+  assert.equal(records(f).filter((x) => x.kind === 're-requested').length, 2);
+});
+
+test('recovery: no fix yet gives no tick and no loop across 3 consecutive passes', async () => {
+  const [a, b] = [sha('a'), sha('b')];
+  const f = recoveryForge({
+    prs: [pr(7, 'renovate/ci-tooling', a), pr(8, 'renovate/patch-and-minor', b)],
+    checks: { [a]: redOn(SAST), [b]: redOn(SAST), [MAIN]: { code: 1, settled: true, deploy: null, cd: null, failed: ['guardrails / sast (push)'], advisories: 'failure' } },
+    dashboard: DASH(['renovate/ci-tooling', 'renovate/patch-and-minor'], ['renovate/docker-images']),
+  });
+  for (let i = 0; i < 3; i += 1) await am.pass({}, f.io);
+  assert.deepEqual(ticked(f), []);
+  assert.equal(f.calls.dispatch.length, 0);
+  assert.deepEqual(records(f).map((r) => r.kind), ['shared-failure']);
+});
+
+test('recovery: the controller never edits renovate.json, an allowlist or the policy, and never closes a PR', async () => {
+  const head = sha('a');
+  const f = recoveryForge(
+    { prs: [pr(7, 'renovate/ci-tooling', head, { mergeable: false }), pr(8, 'renovate/patch-and-minor', sha('b'))], checks: { [head]: redOn(SAST), [sha('b')]: redOn(SAST) }, dashboard: DASH(['renovate/ci-tooling']) },
+    { 7: [{ head, body: digestFor('sast', 'sast-static-scan', TRANSPORT, head) }] },
+  );
+  for (let i = 0; i < 3; i += 1) await am.pass({}, f.io);
+  assert.deepEqual(f.calls.edits, []);
+});
+
+test('recovery: a dry run ticks, records and dispatches nothing', async () => {
+  const head = sha('a');
+  const f = recoveryForge(
+    { prs: [pr(7, 'renovate/ci-tooling', head)], checks: { [head]: redOn(SAST) }, dashboard: DASH(['renovate/ci-tooling']) },
+    { 7: [{ head, body: digestFor('sast', 'sast-static-scan', TRANSPORT, head) }] },
+  );
+  await am.pass({ dryRun: true }, f.io);
+  assert.equal(f.calls.writes.length + f.calls.post.length + f.calls.dispatch.length, 0);
+});

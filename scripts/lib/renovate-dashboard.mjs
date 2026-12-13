@@ -70,12 +70,13 @@ export function tickBody(body, marker) {
 }
 
 /**
- * Re-read the live body, then tick `branch`'s box. `io` is `{ readBody(): Promise<string>, writeBody(body) }`.
+ * Re-read the live body, then tick `branch`'s box (only its `key` box, when a key is given).
+ * `io` is `{ readBody(): Promise<string>, writeBody(body) }`.
  * Returns `{ status: 'ticked' | 'already-ticked' | 'absent' | 'ambiguous', marker }`; only `ticked` wrote.
  */
-export async function tickCheckbox(io, branch) {
+export async function tickCheckbox(io, branch, { key = null } = {}) {
   const body = await io.readBody();
-  const boxes = parseCheckboxes(body).filter((b) => b.branch === branch);
+  const boxes = parseCheckboxes(body).filter((b) => b.branch === branch && (!key || b.key === key));
   if (boxes.length === 0) return { status: 'absent', marker: null };
   const open = boxes.filter((b) => !b.checked);
   if (open.length === 0) return { status: 'already-ticked', marker: null };
