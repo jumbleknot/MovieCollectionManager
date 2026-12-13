@@ -55,7 +55,9 @@ exclude-newer = "3 days"
 # filelock: transitive only (huggingface-hub, litellm), capped <4 by a dependent, but CVE-2026-112940
 # (ReadWriteLock SQLite symlink/journal planting) is fixed only on the 4.x line. Forced to 4.2.4
 # (operator-approved 2026-10-23); drop this override once the dependents' cap admits 4.
-override-dependencies = ["pillow>=13.0.0", "filelock>=4.2.4"]
+# Both capped below their next major (feature 117): an uncapped override would take a breaking major
+# unasked. scripts/check-override-consistency.mjs fails an uncapped one.
+override-dependencies = ["pillow>=13.0.0,<14", "filelock>=4.2.4,<5"]
 # anthropic: transitive only (langchain-anthropic -> anthropic). SDK 2.x breaks `temperature`:
 # with anthropic 2.3.0 + langchain-anthropic 1.7.7, ChatAnthropic(temperature=0) on
 # claude-haiku-4-5 is a hard 400 `temperature: Extra inputs are not permitted` on EVERY call, while

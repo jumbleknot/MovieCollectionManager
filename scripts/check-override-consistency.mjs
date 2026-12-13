@@ -47,11 +47,22 @@
 //     the value's exclusive upper bound (its cap)   must be   <=  (the key's major) + 1
 //
 // where the key's major is the major of the key's own `<` bound (equal to the floor, by the rule
-// above). A cap TIGHTER than the next major is fine. A value with NO cap admits every major already;
-// four such floors pre-date this rule, and capping them would churn the lockfile, so they are out of
-// scope but NAMED on every run rather than passed in silence. A value not written as `>=A` or
-// `>=A <B` (a `<=` cap, a `||` union, a caret) is refused with exit 2: the gate cannot say what such a
-// cap admits, and guessing is how a widening gets through.
+// above). A cap TIGHTER than the next major is fine. A value not written as `>=A` or `>=A <B` (a `<=`
+// cap, a `||` union, a caret) is refused with exit 2: the gate cannot say what such a cap admits, and
+// guessing is how a widening gets through.
+//
+// EVERY OVERRIDE IS BOUNDED (feature 117, research R4). A value with NO cap admits every future major.
+// Such floors used to be NAMED and passed; the catch-up of 2026-12-11 took a breaking major (hono 5,
+// PR #1222) through exactly that kind of override. Now an uncapped override FAILS (exit 1), unless
+// security/override-cap-exemptions.yaml lists its location and key with a `reason`, a `reviewed` ISO
+// date and an `owner`. Bounded means: an exact version, a caret or tilde range (neither admits another
+// major), or a range with an exclusive `<` cap. That applies to keyed floors, to plain pins written
+// `>=X`, and to every override location:
+//   - pnpm-workspace.yaml `overrides:` (the root workspace);
+//   - tools/openwiki-generator/pnpm-workspace.yaml `overrides:` (its own workspace);
+//   - agents/*/pyproject.toml `[tool.uv] override-dependencies` (a `<` or `==` bound, PEP 508).
+//     `constraint-dependencies` only narrow, so they are not overrides.
+// An exemption that is incomplete, or that matches no uncapped override (stale), fails too.
 //
 // Usage:
 //   node scripts/check-override-consistency.mjs             # scan; exit 0 clean / 1 mismatch
@@ -60,13 +71,15 @@
 //
 // Exit codes: 0 clean · 1 mismatch found / selftest broken · 2 bad args, unreadable or unparseable.
 
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse as parseYaml } from 'yaml';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const WORKSPACE_FILE = 'pnpm-workspace.yaml';
+const GENERATOR_WORKSPACE_FILE = 'tools/openwiki-generator/pnpm-workspace.yaml';
+const EXEMPTIONS_FILE = 'security/override-cap-exemptions.yaml';
 
 /**
  * Split an override key into its package name and its vulnerable-range suffix.
@@ -151,7 +164,10 @@ export function findOverrideMismatches(overrides) {
   for (const [key, value] of Object.entries(overrides ?? {})) {
     const parsed = parseOverrideKey(key);
     if (!parsed) {
-      skipped += 1; // plain pin — no key half, out of scope by design
+      skipped += 1; // plain pin — no key half, so out of the floor and cap rules by design
+      const bound = plainPinBound(value);
+      if (bound === 'unbounded') uncapped.push({ name: key, key, value });
+      else if (bound === null) unparseable.push({ key, value, problem: `the plain pin '${value}' is not an exact version, a caret or tilde range, or '>=A [<B]', so the gate cannot say whether it is bounded` });
       continue;
     }
 
@@ -192,9 +208,101 @@ export function findOverrideMismatches(overrides) {
   return { mismatches, unparseable, capViolations, uncapped, checked, skipped };
 }
 
+/**
+ * Is a PLAIN pin bounded (feature 117)? 'bounded' for an exact version, a caret or tilde range, or
+ * `>=A <B`; 'unbounded' for `>=A` with no cap; null for any other form (refused, never guessed).
+ */
+export function plainPinBound(value) {
+  const v = String(value).trim();
+  if (/^v?\d+(?:\.\d+){0,2}(?:-[0-9A-Za-z.-]+)?$/.test(v)) return 'bounded';
+  if (/^[\^~]\s*\d+(?:\.\d+){0,2}(?:-[0-9A-Za-z.-]+)?$/.test(v)) return 'bounded';
+  if (VALUE_FORM.test(v)) return exclusiveUpperBound(v) === null ? 'unbounded' : 'bounded';
+  return null;
+}
+
+/**
+ * The `[tool.uv] override-dependencies` of a pyproject.toml, as `{ key, value }` (key = the package
+ * name, value = its PEP 508 specifier). A minimal reader: this repository writes the array on one line
+ * or across lines of double-quoted strings, which is all it accepts.
+ */
+export function readPythonOverrides(text) {
+  const section = /^\[tool\.uv\]\s*$([\s\S]*?)(?=^\[|(?![\s\S]))/m.exec(text)?.[1] ?? '';
+  const arr = /^override-dependencies\s*=\s*\[([\s\S]*?)\]/m.exec(section)?.[1];
+  if (arr === undefined) return [];
+  return [...arr.matchAll(/"([^"]+)"/g)].map(([, dep]) => {
+    const m = /^\s*([A-Za-z0-9][A-Za-z0-9._-]*)(?:\[[^\]]*\])?\s*(.*)$/.exec(dep);
+    return { key: m ? m[1] : dep, value: m ? m[2].trim() : '' };
+  });
+}
+
+/** A Python override is bounded when its specifier carries a `<` cap (not `<=`) or an exact `==`. */
+export function pythonBounded(specifier) {
+  const parts = String(specifier).split(',').map((p) => p.trim());
+  return parts.some((p) => /^<(?!=)\s*\d/.test(p) || /^===?\s*\d/.test(p));
+}
+
+/** Every override location present under a root: [{ location, overrides|python }]. */
+export function readAllOverrideLocations(root) {
+  const out = [{ location: WORKSPACE_FILE, overrides: readOverrides(root) }];
+  if (existsSync(join(root, GENERATOR_WORKSPACE_FILE))) {
+    out.push({ location: GENERATOR_WORKSPACE_FILE, overrides: readOverrides(root, GENERATOR_WORKSPACE_FILE) });
+  }
+  const agents = join(root, 'agents');
+  if (existsSync(agents)) {
+    for (const e of readdirSync(agents, { withFileTypes: true })) {
+      const rel = `agents/${e.name}/pyproject.toml`;
+      if (!e.isDirectory() || !existsSync(join(root, rel))) continue;
+      out.push({ location: rel, python: readPythonOverrides(readFileSync(join(root, rel), 'utf8')) });
+    }
+  }
+  return out;
+}
+
+/**
+ * The exemptions file, validated. Returns { entries, invalid } where invalid lists readable problems.
+ * An absent file is no exemptions.
+ */
+export function readExemptions(root) {
+  const path = join(root, EXEMPTIONS_FILE);
+  if (!existsSync(path)) return { entries: [], invalid: [] };
+  let doc;
+  try {
+    doc = parseYaml(readFileSync(path, 'utf8'));
+  } catch (e) {
+    throw new Error(`could not parse ${path}: ${e.message}`);
+  }
+  const list = doc?.exemptions ?? [];
+  if (!Array.isArray(list)) throw new Error(`${path}: \`exemptions\` must be a list`);
+  const entries = [];
+  const invalid = [];
+  list.forEach((e, i) => {
+    const where = `${EXEMPTIONS_FILE} entry #${i + 1} (${e?.location ?? '?'} ${e?.key ?? '?'})`;
+    const missing = ['location', 'key', 'reason', 'reviewed', 'owner'].filter((f) => typeof e?.[f] !== 'string' || e[f].trim() === '');
+    if (missing.length) invalid.push(`${where} is missing ${missing.join(', ')} — every exemption needs a location, key, reason, reviewed date and owner`);
+    else if (!/^\d{4}-\d{2}-\d{2}$/.test(e.reviewed)) invalid.push(`${where} has reviewed '${e.reviewed}', which is not an ISO YYYY-MM-DD date`);
+    else entries.push(e);
+  });
+  return { entries, invalid };
+}
+
+/**
+ * Split the uncapped overrides by the exemptions: { unexempted, exempted, stale }. An exemption is
+ * stale when no uncapped override at its location carries its key (removed, or now bounded).
+ */
+export function applyExemptions(uncapped, exemptions) {
+  const id = (location, key) => `${location}\u0000${key}`;
+  const exemptIds = new Set(exemptions.map((e) => id(e.location, e.key)));
+  const uncappedIds = new Set(uncapped.map((u) => id(u.location, u.key)));
+  return {
+    unexempted: uncapped.filter((u) => !exemptIds.has(id(u.location, u.key))),
+    exempted: uncapped.filter((u) => exemptIds.has(id(u.location, u.key))),
+    stale: exemptions.filter((e) => !uncappedIds.has(id(e.location, e.key))),
+  };
+}
+
 /** Read and parse the `overrides` map from a repository root. Throws with a readable message. */
-export function readOverrides(root) {
-  const path = join(root, WORKSPACE_FILE);
+export function readOverrides(root, file = WORKSPACE_FILE) {
+  const path = join(root, file);
   let text;
   try {
     text = readFileSync(path, 'utf8');
@@ -233,41 +341,80 @@ function reportCap(c) {
 }
 
 function runScan(root) {
-  let overrides;
+  let locations;
+  let exemptions;
   try {
-    overrides = readOverrides(root);
+    locations = readAllOverrideLocations(root);
+    exemptions = readExemptions(root);
   } catch (e) {
     console.error(`✗ override-consistency gate could not run: ${e.message}`);
     process.exit(2);
   }
 
-  const { mismatches, unparseable, capViolations, uncapped, checked, skipped } = findOverrideMismatches(overrides);
+  const mismatches = [];
+  const unparseable = [];
+  const capViolations = [];
+  const uncapped = [];
+  let checked = 0;
+  let skipped = 0;
+  let python = 0;
+  for (const loc of locations) {
+    if (loc.python) {
+      for (const o of loc.python) {
+        python += 1;
+        if (!pythonBounded(o.value)) uncapped.push({ location: loc.location, name: o.key, key: o.key, value: o.value });
+      }
+      continue;
+    }
+    const r = findOverrideMismatches(loc.overrides);
+    const at = (x) => ({ ...x, location: loc.location });
+    mismatches.push(...r.mismatches.map(at));
+    unparseable.push(...r.unparseable.map(at));
+    capViolations.push(...r.capViolations.map(at));
+    uncapped.push(...r.uncapped.map(at));
+    checked += r.checked;
+    skipped += r.skipped;
+  }
 
   if (unparseable.length) {
-    console.error(`✗ override-consistency gate could not run: ${unparseable.length} keyed floor(s) could not be read:`);
-    for (const u of unparseable) console.error(`  ${u.key}: ${JSON.stringify(u.value)} — ${u.problem}`);
+    console.error(`✗ override-consistency gate could not run: ${unparseable.length} override(s) could not be read:`);
+    for (const u of unparseable) console.error(`  ${u.location}: ${u.key}: ${JSON.stringify(u.value)} — ${u.problem}`);
     console.error('\nA half this gate cannot parse is refused rather than skipped: silently passing over it would leave the control unguarded.');
     process.exit(2);
   }
 
-  if (mismatches.length || capViolations.length) {
+  const { unexempted, exempted, stale } = applyExemptions(uncapped, exemptions.entries);
+  if (mismatches.length || capViolations.length || unexempted.length || stale.length || exemptions.invalid.length) {
     if (mismatches.length) {
       console.error(`✗ override-consistency gate FAILED: ${mismatches.length} of ${checked} keyed floor(s) disagree:`);
-      for (const m of mismatches) console.error(reportMismatch(m));
+      for (const m of mismatches) console.error(`[${m.location}] ${reportMismatch(m)}`);
     }
     if (capViolations.length) {
       console.error(`✗ override-consistency gate FAILED: ${capViolations.length} of ${checked} keyed floor(s) cap past their major:`);
-      for (const c of capViolations) console.error(reportCap(c));
+      for (const c of capViolations) console.error(`[${c.location}] ${reportCap(c)}`);
+    }
+    if (unexempted.length) {
+      console.error(`✗ override-consistency gate FAILED: ${unexempted.length} uncapped override(s) admit every future major:`);
+      for (const u of unexempted) {
+        console.error(`✗ uncapped override: ${u.location}: ${u.key} = ${JSON.stringify(u.value)}`);
+      }
+      console.error(
+        '  Cap each below its next major (`>=A <B`, or a `<` bound in a Python specifier), checking that the lockfile ' +
+          `resolution is unchanged — or, when it cannot be capped, list its location and key in ${EXEMPTIONS_FILE} ` +
+          'with a reason, a reviewed date and an owner. An uncapped override is how a breaking major arrives unasked (feature 117).',
+      );
+    }
+    for (const msg of exemptions.invalid) console.error(`✗ invalid exemption: ${msg}`);
+    for (const e of stale) {
+      console.error(`✗ stale exemption: ${EXEMPTIONS_FILE} lists ${e.location} ${e.key}, but no uncapped override there carries that key — remove the entry`);
     }
     process.exit(1);
   }
 
-  const uncappedNote = uncapped.length
-    ? `; ${uncapped.length} uncapped floor(s) admit every major and are outside the cap rule: ${uncapped.map((u) => u.key).join(', ')}`
-    : '';
+  const exemptNote = exempted.length ? `; ${exempted.length} uncapped override(s) exempt by ${EXEMPTIONS_FILE}: ${exempted.map((u) => `${u.location} ${u.key}`).join(', ')}` : '';
   console.log(
     `✓ override-consistency gate passed (${checked} keyed floor(s) agree and none caps past its major; ` +
-      `${skipped} plain pin(s) carry no key half and are out of scope${uncappedNote})`,
+      `${skipped} plain pin(s) and ${python} Python override(s) are bounded; ${locations.length} location(s) read${exemptNote})`,
   );
 }
 
@@ -315,8 +462,18 @@ function selftest() {
   t('(cap) the major-bounded value is clean', only({ 'undici@<6.27.0': '>=6.27.0 <7' }).capViolations?.length === 0);
   t('(cap) a floor raise inside the major is clean', only({ 'undici@<6.28.0': '>=6.28.0 <7' }).capViolations?.length === 0);
   t('(cap) a plain pin is out of scope', only({ 'react-dom': '19.2.3' }).capViolations?.length === 0);
+  // Feature 117: an uncapped floor is no longer passed; findOverrideMismatches reports it as uncapped and
+  // runScan fails it unless exempted.
   const uncapped = only({ 'form-data@<4.0.6': '>=4.0.6' });
-  t('(cap) an uncapped floor is named, not flagged', uncapped.capViolations?.length === 0 && uncapped.uncapped?.length === 1);
+  t('(117) an uncapped floor is reported uncapped (no cap violation)', uncapped.capViolations?.length === 0 && uncapped.uncapped?.length === 1);
+  t('(117) an uncapped `>=X` plain pin is reported uncapped', only({ postcss: '>=8.5.18' }).uncapped?.length === 1);
+  t('(117) exact, caret, tilde and capped plain pins are bounded', only({ a: '19.3.0', b: '^58.0.2', c: '~1.2.3', d: '>=8.5.18 <9' }).uncapped.length === 0);
+  t('(117) an unreadable plain pin is refused', only({ a: '*' }).unparseable.length === 1);
+  t('(117) Python: `>=X` is uncapped, `<` and `==` are bounded', !pythonBounded('>=13.0.0') && pythonBounded('>=13.0.0,<14') && pythonBounded('==4.2.4') && !pythonBounded('<=5'));
+  const py = readPythonOverrides('[project]\nname="x"\n\n[tool.uv]\noverride-dependencies = ["pillow>=13.0.0", "filelock>=4.2.4"]\nconstraint-dependencies = ["anthropic<2"]\n');
+  t('(117) Python override-dependencies are read; constraint-dependencies are not', py.length === 2 && py[0].key === 'pillow' && py[0].value === '>=13.0.0');
+  const ex = applyExemptions([{ location: 'L', key: 'a' }, { location: 'L', key: 'b' }], [{ location: 'L', key: 'a' }, { location: 'L', key: 'gone' }]);
+  t('(117) exemptions split uncapped into exempted / unexempted, and name a stale one', ex.exempted.length === 1 && ex.unexempted.length === 1 && ex.stale.length === 1 && ex.stale[0].key === 'gone');
   t('(cap) a `<=` cap is refused as unparseable', only({ 'undici@<6.27.0': '>=6.27.0 <=8.0.0' }).unparseable.length === 1);
   t('(cap) a `||` value is refused as unparseable', only({ 'undici@<6.27.0': '>=6.27.0 <7 || >=8.0.0' }).unparseable.length === 1);
 
@@ -324,7 +481,7 @@ function selftest() {
     console.error('✗ check-override-consistency --selftest FAILED:\n  - ' + fails.join('\n  - '));
     process.exit(1);
   }
-  console.log('✓ check-override-consistency --selftest passed (half-bump detection in both directions, plain-pin scoping, scoped names, unparseable halves, the major cap)');
+  console.log('✓ check-override-consistency --selftest passed (half-bump detection in both directions, plain-pin scoping, scoped names, unparseable halves, the major cap, uncapped overrides, Python overrides, exemptions)');
 }
 
 function main() {

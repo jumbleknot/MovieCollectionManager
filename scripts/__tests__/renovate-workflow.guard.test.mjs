@@ -4131,3 +4131,53 @@ test('(117 US1) allowed commands: the Run Renovate step allows exactly the refre
   assert.equal(run.env?.RENOVATE_ALLOW_SHELL, undefined, 'postUpgradeTasks must not run in a shell');
   assert.equal(run.env?.RENOVATE_ALLOW_COMMAND_TEMPLATING, undefined, 'the allowed command is a literal, never a template');
 });
+
+// ── Feature 117 US2 (research R3): the advisory check runs first in every Renovate run ─────────────────
+//
+// `advisory-check` scans main's dependencies before Renovate acts, twice daily and so always minutes
+// before the Friday window. It never stops Renovate (`needs` + `if: !cancelled()`), and its status
+// `dependency-advisories` is ADVISORY: it must never match a required-status glob, or a new advisory
+// would block every unrelated PR.
+
+const advisoryJob = workflow?.jobs?.['advisory-check'];
+
+test('(117 US2) renovate.yml has an advisory-check job that runs the advisory check and publishes its digest', () => {
+  assert.ok(advisoryJob, 'no advisory-check job in renovate.yml');
+  const runs = (advisoryJob.steps ?? []).map((s) => String(s.run ?? ''));
+  assert.ok(runs.some((r) => r.includes('node scripts/dependency-advisory-check.mjs')), 'advisory-check does not run scripts/dependency-advisory-check.mjs');
+  assert.ok(runs.some((r) => r.includes('pnpm install --frozen-lockfile')), 'advisory-check must install the root deps (yaml, ajv) the scanners import');
+  assert.ok(runs.some((r) => r.includes('scripts/ci-install-rust-audit.sh')), 'advisory-check must install the pinned cargo-audit');
+  assert.ok((advisoryJob.steps ?? []).some((s) => String(s.uses ?? '').startsWith('astral-sh/setup-uv@')), 'advisory-check must set up uv for pip-audit');
+  const last = (advisoryJob.steps ?? []).at(-1);
+  assert.match(String(last?.run ?? ''), /ci-failure-digest\.mjs/, 'the failure digest must be the last step of advisory-check');
+  assert.equal(String(last?.if ?? ''), 'always()', 'the digest step must run always()');
+  const check = (advisoryJob.steps ?? []).find((s) => String(s.run ?? '').includes('dependency-advisory-check.mjs'));
+  assert.equal(check?.env?.MCM_FORGE_ISSUE_TOKEN, '${{ secrets.DEP_AUTOMERGE_TOKEN }}', 'items are filed with DEP_AUTOMERGE_TOKEN, passed by env');
+  assert.equal(check?.env?.CI_DIGEST_TOKEN, '${{ secrets.CI_DIGEST_TOKEN }}', 'the status is posted with CI_DIGEST_TOKEN, passed by env');
+  assert.ok(!String(check?.run).includes('--dry-run') || String(check?.run).includes('inputs.dryRun'), 'a scheduled run must post for real');
+});
+
+test('(117 US2) the renovate job needs advisory-check and still runs when it fails', () => {
+  const job = workflow?.jobs?.renovate;
+  const needs = [].concat(job?.needs ?? []);
+  assert.ok(needs.includes('advisory-check'), 'renovate does not need advisory-check');
+  assert.equal(String(job?.if ?? '').replace(/\s+/g, ''), '${{!cancelled()}}', 'renovate must run unless cancelled, so a red advisory check never stops it');
+});
+
+test('(117 US2) advisory-check runs on both schedules and on dispatch (the workflow triggers, no job-level filter)', () => {
+  const on = workflow?.on ?? {};
+  assert.ok(Array.isArray(on.schedule) && on.schedule.length >= 2, 'renovate.yml lost a schedule');
+  assert.ok('workflow_dispatch' in on, 'renovate.yml lost workflow_dispatch');
+  assert.equal(advisoryJob?.if, undefined, 'advisory-check must not filter events: it runs on every Renovate run');
+});
+
+test('(117 US2) dependency-advisories matches no required-status glob, in the built-in list or the protection fixture', async () => {
+  const { REQUIRED_CONTEXT_GLOBS } = await import('../ci-status.mjs');
+  const fixture = JSON.parse(readFileSync(resolve(REPO_ROOT, 'scripts/__tests__/fixtures/ci/branch-protections.json'), 'utf8'));
+  const globs = [...REQUIRED_CONTEXT_GLOBS, ...fixture.flatMap((p) => p.status_check_contexts ?? [])];
+  const toRe = (g) => new RegExp(`^${g.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*')}$`);
+  for (const context of ['dependency-advisories', 'renovate / advisory-check (schedule)', 'renovate / advisory-check (workflow_dispatch)']) {
+    const hit = globs.find((g) => toRe(g).test(context));
+    assert.equal(hit, undefined, `${context} matches the required glob ${hit}: the advisory check would block unrelated work`);
+  }
+});
