@@ -1,30 +1,33 @@
 #!/usr/bin/env node
 // Item #1127 — the (version, sha256) pins in the CI installers, verified against their publishers.
 //
-// SIX INSTALLERS pin a downloaded binary by version AND sha256: Trivy, rustup-init, cargo-audit,
-// since item #1147 Docker Compose and Maestro, and since feature 108 PowerShell (guardrails' naming job).
-// Renovate moves the `*_VERSION` alone (its managers match nothing else), and the `*_SHA256_FOR` beside
-// the checksum names the version it was taken for — so a bump arrives RED until the checksum follows.
-// Before this script, following meant a human reading a hash off a release page and pasting it.
+// SEVEN INSTALLERS pin a downloaded binary by version AND sha256: Trivy, rustup-init, cargo-audit,
+// since item #1147 Docker Compose and Maestro, since feature 108 PowerShell (guardrails' naming job),
+// and since feature 117 cargo-llvm-cov. Renovate's managers move the `*_VERSION` alone, and the
+// `*_SHA256_FOR` beside the checksum names the version it was taken for. Since feature 117 Renovate
+// runs `--write` itself (a postUpgradeTasks command on the installer pin rules in renovate.json), so a
+// bump arrives with its checksum. Before, a human read a hash off a release page and pasted it.
 //
 //   --check   (CI, guardrails' renovate-config job) for every pin: `*_SHA256_FOR` equals the version,
 //             and each pinned sha256 equals what the PUBLISHER states for that version. Cheap: it
-//             reads the publisher's checksum, never the artifact. Exit 1 names every disagreement.
+//             reads the publisher's checksum, never the artifact. It also fails on any `scripts/` shell
+//             file that assigns a `*_SHA256_FOR=` and has no PINS entry, so a new pinned installer
+//             cannot go unrefreshed. Exit 1 names every disagreement.
 //   --write   for every pin whose `*_SHA256_FOR` is stale (or every pin, with --all): DOWNLOAD the
 //             artifact, hash it, REQUIRE the hash to equal the publisher's stated one, then rewrite
 //             the checksum lines and `*_SHA256_FOR`. A download that disagrees with its publisher
 //             writes nothing and exits 1 — the hash is never taken on the download's word alone.
 //
 // Publishers: Trivy's `trivy_<v>_checksums.txt`; rustup's `rustup-init.sha256` beside the binary;
-// cargo-audit's release-asset `digest` from the GitHub releases API; Compose's `checksums.txt` and
+// cargo-audit's and cargo-llvm-cov's release-asset `digest` from the GitHub releases API; Compose's `checksums.txt` and
 // Maestro's `checksums_sha256.txt`, each beside its release assets; PowerShell's `hashes.sha256` (UTF-16LE,
 // `<SHA256> *<asset>`, measured 2026-11-29).
 //
 // Node built-ins only: guardrails runs this before any `pnpm install`.
 
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { dirname, resolve } from 'node:path';
+import { dirname, resolve, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ArgvError, partitionArgs, wantsHelp, dieOnArgvError } from './lib/argv-contract.mjs';
 import { isMain } from './lib/is-main.mjs';
@@ -37,6 +40,16 @@ const RUSTSEC = 'https://github.com/rustsec/rustsec/releases/download';
 const COMPOSE = 'https://github.com/docker/compose/releases/download';
 const MAESTRO = 'https://github.com/mobile-dev-inc/maestro/releases/download';
 const PWSH = 'https://github.com/PowerShell/PowerShell/releases/download';
+const LLVM_COV = 'https://github.com/taiki-e/cargo-llvm-cov/releases/download';
+
+/** The sha256 GitHub states for one release asset (the releases API's `digest`), or a thrown error. */
+async function githubAssetDigest(io, repo, tag, name, what) {
+  const rel = await io.json(`https://api.github.com/repos/${repo}/releases/tags/${tag}`);
+  const asset = (rel?.assets ?? []).find((a) => a?.name === name);
+  const digest = /^sha256:([0-9a-f]{64})$/.exec(asset?.digest ?? '')?.[1];
+  if (!digest) throw new Error(`the ${what} release states no sha256 digest for ${name}`);
+  return digest;
+}
 
 /**
  * Every pinned (version, sha256) pair. `assets(version)` lists each checksum line with the URL of the
@@ -87,12 +100,24 @@ export const PINS = [
       return [{ variable: 'CARGO_AUDIT_SHA256', name: asset, url: `${RUSTSEC}/cargo-audit%2Fv${v}/${asset}` }];
     },
     async published(v, io) {
-      const rel = await io.json(`https://api.github.com/repos/rustsec/rustsec/releases/tags/cargo-audit%2Fv${v}`);
       const [{ name }] = this.assets(v);
-      const asset = (rel?.assets ?? []).find((a) => a?.name === name);
-      const digest = /^sha256:([0-9a-f]{64})$/.exec(asset?.digest ?? '')?.[1];
-      if (!digest) throw new Error(`the cargo-audit v${v} release states no sha256 digest for ${name}`);
-      return { CARGO_AUDIT_SHA256: digest };
+      return { CARGO_AUDIT_SHA256: await githubAssetDigest(io, 'rustsec/rustsec', `cargo-audit%2Fv${v}`, name, `cargo-audit v${v}`) };
+    },
+  },
+  {
+    // Feature 117 (research R1): the one guarded installer the refresh did not cover. The toolchain
+    // image installs cargo-llvm-cov with `cargo install` and pins no sha256, so this is its only file.
+    name: 'cargo-llvm-cov',
+    file: 'scripts/ci-install-cargo-llvm-cov.sh',
+    version: 'CARGO_LLVM_COV_VERSION',
+    shaFor: 'CARGO_LLVM_COV_SHA256_FOR',
+    assets: (v) => {
+      const asset = 'cargo-llvm-cov-x86_64-unknown-linux-musl.tar.gz';
+      return [{ variable: 'CARGO_LLVM_COV_SHA256', name: asset, url: `${LLVM_COV}/v${v}/${asset}` }];
+    },
+    async published(v, io) {
+      const [{ name }] = this.assets(v);
+      return { CARGO_LLVM_COV_SHA256: await githubAssetDigest(io, 'taiki-e/cargo-llvm-cov', `v${v}`, name, `cargo-llvm-cov v${v}`) };
     },
   },
   {
@@ -250,29 +275,64 @@ export const NET_IO = {
   bytes: async (url) => new Uint8Array(await (await get(url)).arrayBuffer()),
 };
 
-async function main(command, { all }) {
+/**
+ * Every shell file under `<root>/scripts` (tests excluded) that assigns a `*_SHA256_FOR=` on a line of
+ * its own and has no PINS entry, as repository-relative paths. Such a file pins a checksum nothing
+ * refreshes: the gap cargo-llvm-cov was in until feature 117.
+ */
+export function unlistedPinnedInstallers(root, pins = PINS) {
+  const listed = new Set(pins.map((p) => p.file));
+  const out = [];
+  const walk = (dir) => {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      if (e.isDirectory()) {
+        if (e.name !== '__tests__' && e.name !== 'node_modules') walk(resolve(dir, e.name));
+        continue;
+      }
+      if (!e.name.endsWith('.sh')) continue;
+      const path = resolve(dir, e.name);
+      const file = relative(root, path).split(sep).join('/');
+      if (!listed.has(file) && /^[A-Z0-9_]+_SHA256_FOR=/m.test(readFileSync(path, 'utf8'))) out.push(file);
+    }
+  };
+  walk(resolve(root, 'scripts'));
+  return out.sort();
+}
+
+/**
+ * One run of --check or --write. Every seam is injectable for tests; the defaults are the repository,
+ * PINS, the network and the console. Resolves to the exit code.
+ */
+export async function run(command, { all = false, root = REPO_ROOT, pins = PINS, io = NET_IO, out = console.log, err = console.error } = {}) {
   let failed = 0;
-  for (const pin of PINS) {
-    const path = resolve(REPO_ROOT, pin.file);
+  if (command === 'check') {
+    for (const file of unlistedPinnedInstallers(root, pins)) {
+      const shaFor = /^([A-Z0-9_]+_SHA256_FOR)=/m.exec(readFileSync(resolve(root, file), 'utf8'))[1];
+      err(`✗ ${file} assigns ${shaFor}= but has no PINS entry in scripts/refresh-pinned-sha256.mjs — add one, or nothing refreshes its checksum`);
+      failed++;
+    }
+  }
+  for (const pin of pins) {
+    const path = resolve(root, pin.file);
     const text = readFileSync(path, 'utf8');
     try {
       if (command === 'check') {
-        const problems = await checkPin(pin, text, NET_IO);
-        for (const p of problems) console.error(`✗ ${p}`);
+        const problems = await checkPin(pin, text, io);
+        for (const p of problems) err(`✗ ${p}`);
         if (problems.length) failed++;
-        else console.log(`✓ ${pin.name} ${readPin(pin, text).version}: every pinned sha256 matches its publisher`);
+        else out(`✓ ${pin.name} ${readPin(pin, text).version}: every pinned sha256 matches its publisher`);
       } else {
-        const next = await refreshPin(pin, text, NET_IO, { all });
-        if (next === null) console.log(`= ${pin.name}: checksums already taken for ${readPin(pin, text).version}`);
-        else if (next === text) console.log(`= ${pin.name}: unchanged`);
+        const next = await refreshPin(pin, text, io, { all });
+        if (next === null) out(`= ${pin.name}: checksums already taken for ${readPin(pin, text).version}`);
+        else if (next === text) out(`= ${pin.name}: unchanged`);
         else {
           writeFileSync(path, next);
-          console.log(`✎ ${pin.name} ${readPin(pin, next).version}: checksums refreshed (downloaded, hashed, matched the publisher)`);
+          out(`✎ ${pin.name} ${readPin(pin, next).version}: checksums refreshed (downloaded, hashed, matched the publisher)`);
         }
       }
-    } catch (err) {
+    } catch (e) {
       failed++;
-      console.error(`✗ ${pin.name}: ${err.message}`);
+      err(`✗ ${pin.name}: ${e.message}`);
     }
   }
   return failed ? 1 : 0;
@@ -316,7 +376,7 @@ if (isMain(import.meta.url)) {
   }
   if (cmd.command === 'help') console.log(USAGE);
   else {
-    main(cmd.command, cmd)
+    run(cmd.command, cmd)
       .then((code) => {
         process.exitCode = code;
       })

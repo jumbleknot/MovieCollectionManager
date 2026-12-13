@@ -42,6 +42,9 @@ export function ruleMatches(rule, dep) {
     // refresh cannot split. It changes how Renovate WRITES a specifier, never which rule matches, so
     // modelling it adds no matching semantics — it only stops the fail-closed check above throwing.
     'rangeStrategy',
+    // Feature 117 US1. The checksum refresh Renovate runs on installer-pin branches. Like rangeStrategy it
+    // changes what Renovate does to a branch, never which rule matches.
+    'postUpgradeTasks',
   ]);
   for (const key of Object.keys(rule)) {
     if (!known.has(key)) {
