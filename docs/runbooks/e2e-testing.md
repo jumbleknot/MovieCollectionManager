@@ -835,7 +835,8 @@ node scripts/check-toolchain-consistency.mjs --selftest # proves the check can s
 
 A **partial** bump fails too — the gate scans for occurrences rather than assuming the count, so
 moving one of the two is rejected exactly like moving neither. Renovate now proposes both halves in
-one PR (the `playwright pin` group in `renovate.json`), so the drift should not arrive at all.
+one PR (the `patch and minor` group in `renovate.json`, or `playwright major` for a major; feature 117), so the drift
+should not arrive at all.
 
 > **DIAGNOSTIC — `failed=0 flaky=0 passed=0` means check the image pin FIRST.** A drifted tag does
 > not present as a test failure. It presents as the *absence* of results, and the e2e result gate's

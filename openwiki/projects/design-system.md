@@ -124,9 +124,10 @@ is a measured decision, not a leftover:
   than bounded to the installed major (`>=3.0.0 <4`), if the lock holds more than one `@tamagui/core`
   or `@tamagui/web`, if any `@tamagui/*` entry in the lock drifts off the manifests' version, if the
   removed v2 `@tamagui/babel-plugin` is named by a manifest or `babel.config.js` again, or if any
-  Tamagui update escapes the single Renovate `tamagui` group — a range lets a partial lock refresh split
-  the set and leave two style registries behind. That group rule carries `rangeStrategy: pin` and sits
-  *after* the broad `js patch/minor` / `js majors` rules, because the last matching `groupName` wins.
+  Tamagui update escapes its one Renovate group on each track (`patch and minor`, or `tamagui major`; feature
+  117) — a range lets a partial lock refresh split
+  the set and leave two style registries behind. A member-level rule keeps `rangeStrategy: pin`, and the
+  `tamagui major` rule sits *after* the broad `js majors` rule, because the last matching `groupName` wins.
 - **One version is not one instance.** The version tests stop at the `@` of a lock key, so two **peer
   contexts** of the same version count as one — but pnpm gives each `snapshots:` key its own directory,
   which is two physical copies of the library at runtime. That was the SDK 58 spike's failure: `expo
@@ -254,7 +255,7 @@ Renovate change — it goes through `expo install` / the expo upgrade skill toge
 the two manifests move as one. Separately, the **toolchain major** this package shares with the app
 (`typescript`, pinned by typescript-eslint's compiler peer range) is held behind an explicit
 dependency-dashboard tick rather than a version ceiling, in its own group so one tick releases one
-blocker, while patch and minor updates stay ungated in `js patch/minor`; the
+blocker, while patch and minor updates stay ungated in `patch and minor`; the
 `@babel/core`/`@babel/runtime` and `@react-native-async-storage/async-storage` holds cover only the
 app manifest. The `jest` hold that used to sit beside `typescript` was **lifted at SDK 58**:
 `jest-expo` 58 depends on the jest 30 family, so `jest`, `babel-jest` and `@types/jest` majors now

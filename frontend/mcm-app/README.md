@@ -24,7 +24,7 @@ Outfit headings / Inter body, Cinematic-Blue primary, restrained orange accent).
   "US10" before re-adding one.
 - **Tamagui is pinned to ONE exact 3.x version** across both manifests
   (`@tamagui/core`, `@tamagui/stacks`, `@tamagui/shorthands`),
-  grouped as one Renovate `tamagui` branch, and guarded by
+  kept in one Renovate group on each update track (`patch and minor`, or `tamagui major`), and guarded by
   `scripts/__tests__/tamagui-version-lockstep.guard.test.mjs`. Never add a range.
 - **Tamagui 3 spelling.** Token and theme names have no `$` (`fontFamily="body"`,
   `outlineColor="primary"`); a state is a clause on the property it modifies

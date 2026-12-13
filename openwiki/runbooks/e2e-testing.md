@@ -3,10 +3,10 @@ type: Runbook
 title: E2E testing (BFF container modes & flakiness diagnosis)
 description: The three BFF-fronting modes for end-to-end tests (Metro dev, dev-container HTTP, prod-container HTTPS), the CI integration-tier gate with its per-suite skip-escalation flags, the two agent-test tiers that decide what blocks a merge, the security-policy walk that only the browser can see, why the dev-container run is the deterministic baseline for flaky-vs-broken triage, and the shared-state, instrument and Playwright-image-pin traps that make a green run prove less than it looks.
 resource: docs/runbooks/e2e-testing.md
-resource-sha256: 8899119ff666dc92f4dd73d5cccb38ceab06c394182f3b9f1984bf214c651f1f
+resource-sha256: ed148c946cde5151c2e65451e22c4842a663b888acdc6e51917c94177ebcaefc
 tags: [e2e, testing, playwright, ci, flakiness, runbook, integration, keycloak, backups]
 generated: { by: "openwiki/0.7.1", at: "2026-11-07T19:55:04.696Z" }
-timestamp: 2026-12-10T11:27:36.635Z
+timestamp: 2026-12-13T06:53:00.662Z
 ---
 
 # E2E testing (BFF container modes & flakiness diagnosis)
@@ -322,7 +322,7 @@ For mobile-specific tunneling and APK-rebuild decisions, see
   resolves and compares it against every occurrence of the tag in `app-ci.yml`, failing the `naming`
   guardrails job in ~0.4 s — before `app-e2e` starts. A partial bump (only one of the two occurrences
   moved) fails exactly like moving neither. Renovate now proposes both halves in one PR (the
-  `playwright pin` group in `renovate.json`). Run it before you push:
+  `patch and minor` group in `renovate.json`, or `playwright major`; feature 117). Run it before you push:
   ```bash
   node scripts/check-toolchain-consistency.mjs
   ```

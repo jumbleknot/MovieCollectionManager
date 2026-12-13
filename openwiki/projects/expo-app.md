@@ -3,10 +3,10 @@ type: Service
 title: Expo/React Native universal app
 description: The universal (web + Android) client for MovieCollectionManager, built on Expo Router (Expo SDK 58 with React Native 0.88 and React 19.3), a runtime-only Tamagui 3 and an ESLint 10 flat-config lint setup. Covers the client-side app shape, the SDK 58 static web output whose pages are prerendered at build time while the 38 API routes keep running in the same Node process, the settings destination and its area registry, the client network layer that never holds a token, the expo-server express hosting layer this process serves (the trusted-proxy scheme fix, the strict web security headers whose one-zod-engine arrangement removed the blocked eval probe, and the two-surface container healthcheck), the BFF image's pruned runtime closure with the bare-specifier build gate that keeps it honest, the five feature-087 failure modes that each look healthy but now have their own gate (a second copy of the styling library, a split bundle over budget, an unlisted inline script, a browser CSP violation, a release APK that does not launch), the cold-load web bundle budget's four assertions, the Jest worker/memory bounds and the Jest 30 / RNTL 14 client test traps, and the other client-facing build and test traps.
 resource: frontend/mcm-app/README.md
-resource-sha256: 28a0896995f7a4e4822d0fb995a5869435c4e240d0c9e610a9c319cf130d7698
+resource-sha256: 8d49de51780ef1d28738cf7c591413fde2640b436530da9572508acf24a34045
 tags: [expo, react-native, tamagui, eslint, jest, frontend, metro, csp]
 generated: { by: "openwiki/0.7.1", at: "2026-11-07T23:36:11.840Z" }
-timestamp: 2026-11-11T00:45:01.463Z
+timestamp: 2026-12-13T06:53:00.489Z
 ---
 
 # Expo/React Native universal app
@@ -372,7 +372,7 @@ assert `accessibilityState` (RN folds `aria-*` into it); the web DOM is proven b
   changing this area: the exact pin is enforced by
   `scripts/__tests__/tamagui-version-lockstep.guard.test.mjs`, which also fails if
   `@tamagui/babel-plugin` is named by either manifest or by `babel.config.js` again (a leftover v2
-  compiler over v3 sources), and which keeps every Tamagui update in one Renovate `tamagui` group so a
+  compiler over v3 sources), and which keeps every Tamagui update in one Renovate group per update track so a
   partial lock refresh cannot split the set. Its version tests stop the captured version at `(`, so
   two peer contexts of the **same** version count as one copy — which is why the guard also counts
   distinct `snapshots:` keys per package, peer suffix included, for `@tamagui/core` and

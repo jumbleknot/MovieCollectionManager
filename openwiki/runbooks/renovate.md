@@ -3,10 +3,10 @@ type: Runbook
 title: Renovate dependency bot
 description: Operating the Renovate dependency bot — the security, lockfile-refresh, docker-base-image, docker-digest-pin and routine channels with their Friday-window versus 12-hourly security-cron cadences and the prPriority ranking (5/3/2/0, and -1 for the OpenWiki generator's lock refresh) that allocates the six in-window PR slots, the CVE sweep's Friday-and-Tuesday slots ordered strictly ahead of the window, the one-runner Friday cron ladder, the PR budget that binds before the schedule and blocks branch creation too, the dispatch-and-verify procedure with the renovate/mode status, the Dependency Dashboard tick reference, the version holds and approval gates (including the item 912 upload-artifact ceiling and the item 913 java-jdk regex hold), the pinned toolchains and the answered python re-lock question, the floating-tag cooldown treadmill, the uv lockfile cooldown (cargo an accepted residual), the silent failure modes (pinDigest collisions, timestamp-pending registries, unmatched files, rules with no extractor), the accepted residuals, and the two-place config validator that is deliberately not path-gated, and the version-pin guard that fails any pin no manager captures and no reasoned exclusion excuses.
 resource: docs/runbooks/renovate.md
-resource-sha256: f65d707b8ff6c0d2ee1896623d2d74e13afc4577dbedbd5480c75d3c92a25b95
+resource-sha256: 31f6092f536af0bd369185a4fb8d406ad31f9bf4464b0a697c08f4a7d57a3ae4
 tags: [renovate, ci, dependencies, runbook]
 generated: { by: "openwiki/0.7.1", at: "2026-11-07T19:55:04.696Z" }
-timestamp: 2026-12-13T04:53:42.855Z
+timestamp: 2026-12-13T06:53:00.755Z
 ---
 
 # Renovate dependency bot
@@ -22,10 +22,20 @@ procedures, measured evidence, and code citations behind every claim below.
 | channel | trigger | cadence / rank |
 | --- | --- | --- |
 | **security** — `vulnerabilityAlerts` + OSV | 12-hourly cron `0 3,15 * * *`, 12 h wait | schedule-exempt, unbudgeted |
-| **lockfile refresh** — `lockFileMaintenance` (pnpm, cargo-deps, python-deps; the OpenWiki generator's at -1) | the window run | Friday, `prPriority: 5` |
-| **docker base images** | the window run | Friday, `prPriority: 3` |
-| **docker digest pins** — `pinDigest` + `digest` updates | the window run | Friday, `prPriority: 2` |
-| **routine** — every other grouped package rule | the window run | Friday only, `prPriority` 0 (default) |
+| **lockfile refresh** — `lockFileMaintenance`, one branch | the window run | Friday, `prPriority: 5`, merged last |
+| **routine** — `ci tooling` / `docker images` / `digest pins` / `patch and minor` | the window run | Friday only, `prPriority` 3 / 2 / 2 / 1 |
+| **majors** — never in a routine group; the lockstep sets keep a major group each | the window run | Friday, `prPriority` 0; held ones need a tick |
+
+**Since feature 117 (2026-12), routine work is at most five PRs a week**: the four groups above plus the lockfile
+refresh. `ci tooling` takes Actions patch/minor, the checksum-pinned installers, the scanner pins, the renovate
+version, uv (binary and image together), the rust toolchain and the pnpm pin. `docker images` takes docker patch/minor,
+with the python pin and images together. `patch and minor` takes npm, cargo and Python patch/minor, with each lockstep
+set (nx, Playwright, Tamagui, the openwiki generator) in one PR. Digests keep their own `digest pins` group because a
+digest sharing a branch with the same image's version update is silently dropped (items #308, #350); that is why it
+is five, not research R5's four. The group rules come before every approval or `enabled: false` rule, so a hold wins.
+To hold one member of a failing group, add an `allowedVersions`, `enabled: false` or dashboard-approval rule after the
+group rules; the next run regenerates the group without it. The slot-allocation history below predates feature 117
+and names the groups of that time.
 
 Nothing auto-merges — every group carries `automerge: false`. A tick or a dispatch gets you a PR,
 never a merge.
@@ -34,7 +44,7 @@ never a merge.
 flowchart TD
     A[Friday window run starts] --> B{Is it security-class work}
     B -- yes --> C[Schedule-exempt and unbudgeted, lands on the 12-hourly security cron]
-    B -- no --> D["Sorted by prPriority — lockfile 5, base images 3, digest pins 2, routine 0"]
+    B -- no --> D["Sorted by prPriority — lockfile 5, ci tooling 3, docker images and digest pins 2, patch and minor 1, majors 0"]
     D --> E{Is the hourly PR budget still unspent}
     E -- no --> F[No branch and no PR, nothing left behind to resume later]
     E -- yes --> G[Branch created inside the window]

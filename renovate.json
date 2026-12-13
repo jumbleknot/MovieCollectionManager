@@ -13,8 +13,9 @@
     "runner. THREE CHANNELS, THREE CADENCES. (1) SECURITY — vulnerabilityAlerts + OSV, schedule-EXEMPT,",
     "runs on the nightly cron, unbudgeted: a known-vulnerable dep gets a PR within a day. (2) LOCKFILE",
     "REFRESH — lockFileMaintenance, the Friday window, but RANKED AHEAD of routine work, because it is",
-    "the only channel that clears a CVE finding the manifest range already permits. (3) ROUTINE — base",
-    "images, Actions, Cargo, Python, non-RN npm; the Friday window, on a budget.",
+    "the only channel that clears a CVE finding the manifest range already permits. (3) ROUTINE — four",
+    "groups since feature 117 (ci tooling, docker images, patch and minor, lock file maintenance); the Friday window.",
+    "Eligible routine groups merge under .forgejo/dependency-automerge-policy.json once it exists (feature 117 US5).",
     "AND THE REQUIREMENT THAT WAS MISSING UNTIL #218: the routine queue must DRAIN. Throughput has to",
     "exceed arrival, or the tail is not deferred — it is INVISIBLE, and nothing reports it. Because",
     "there is one in-window run per week, prHourlyLimit IS that weekly throughput; prConcurrentLimit is",
@@ -559,6 +560,135 @@
       "minimumReleaseAge": "3 days"
     },
     {
+      "description": [
+        "Feature 117 US3 (research R5): ROUTINE GROUP `docker images` (renovate/docker-images). Every docker non-major tag",
+        "update in ONE branch. It absorbs the former `docker base images` and `python toolchain` groups and the langfuse",
+        "pair's non-major track. Majors are not routine: they stay ungrouped, and the database / opensearch / langfuse /",
+        "vault majors are approval-gated below. The python image is still capped by the `<3.15` allowedVersions rule.",
+        "Digest and pinDigest updates are NOT here: they ride `digest pins` (see that rule for the measured collision).",
+        "prPriority 2: behind `ci tooling` (3) and lock file maintenance (5)."
+      ],
+      "matchDatasources": ["docker"],
+      "matchUpdateTypes": ["patch", "minor"],
+      "groupName": "docker images",
+      "prPriority": 2,
+      "automerge": false
+    },
+    {
+      "description": [
+        "Feature 117 US3 (R5): ROUTINE GROUP 3 of 3, `patch and minor`. npm, cargo and Python patch and minor updates,",
+        "in ONE branch (renovate/patch-and-minor). It replaces `js patch/minor`, `cargo deps`, `python deps`, `nx monorepo`,",
+        "`playwright pin`, `tamagui` and `openwiki generator` on the non-major tracks, so each lockstep set (nx + @nx/*,",
+        "@playwright/test with its image pin, Tamagui, the openwiki generator) lands in one PR by construction.",
+        "The approval rules below (cargo 0.x minors, copilotkit) still win: they come later, and the last match wins."
+      ],
+      "matchManagers": ["npm", "cargo", "pep621", "pip_requirements", "poetry"],
+      "matchUpdateTypes": ["patch", "minor"],
+      "groupName": "patch and minor",
+      "prPriority": 1,
+      "automerge": false
+    },
+    {
+      "description": [
+        "Feature 117 US3: the custom-regex halves of the patch-and-minor lockstep sets — nx.json's `installation.version`,",
+        "the Playwright container image tag in app-ci.yml, and the devcontainer's global openwiki install. They must",
+        "share their npm half's group on every track, or a bump lands one half (check-toolchain-consistency.mjs)."
+      ],
+      "matchManagers": ["custom.regex"],
+      "matchPackageNames": ["nx", "/^@nx//", "@playwright/test", "openwiki"],
+      "matchUpdateTypes": ["patch", "minor"],
+      "groupName": "patch and minor",
+      "prPriority": 1,
+      "automerge": false
+    },
+    {
+      "description": [
+        "Feature 117 US3 (R5): ROUTINE GROUP `ci tooling` (renovate/ci-tooling). Forgejo Actions patch and minor updates.",
+        "Replaces `ci actions`; Actions majors are no longer routine, and digest refreshes ride `digest pins`. The two",
+        "allowedVersions ceilings below (java 17, upload/download-artifact <4) come after this rule, so they still apply."
+      ],
+      "matchManagers": ["github-actions"],
+      "matchUpdateTypes": ["patch", "minor"],
+      "groupName": "ci tooling",
+      "prPriority": 3,
+      "automerge": false
+    },
+    {
+      "description": [
+        "Feature 117 US3: the checksum-pinned CI installers, the sast scanner pins, the renovate version file and the",
+        "devcontainer's rust toolchain join `ci tooling`. Their postUpgradeTasks rule (below) still refreshes each",
+        "installer's sha256 in the same branch, once per branch."
+      ],
+      "matchManagers": ["custom.regex"],
+      "matchPackageNames": [
+        "aquasecurity/trivy",
+        "PowerShell/PowerShell",
+        "mobile-dev-inc/maestro",
+        "docker/compose",
+        "rust",
+        "semgrep",
+        "pip-audit",
+        "cargo-audit",
+        "rust-lang/rustup",
+        "taiki-e/cargo-llvm-cov",
+        "astral-sh/uv",
+        "renovate"
+      ],
+      "matchUpdateTypes": ["patch", "minor"],
+      "groupName": "ci tooling",
+      "prPriority": 3,
+      "automerge": false
+    },
+    {
+      "description": [
+        "Feature 117 US3: rust-toolchain.toml rides `ci tooling` with the devcontainer's rust pin (replaces `rust toolchain`)."
+      ],
+      "matchManagers": ["rust-toolchain"],
+      "matchUpdateTypes": ["patch", "minor"],
+      "groupName": "ci tooling",
+      "prPriority": 3,
+      "automerge": false
+    },
+    {
+      "description": [
+        "Feature 117 US3: uv's binary pins and its ghcr.io/astral-sh/uv image move TOGETHER in `ci tooling` (replaces",
+        "`uv pin`). After the docker rule, so the image half does not land in `docker images`. minimumReleaseAge null,",
+        "as before: uv's release cadence and the scanner's pins were measured to need it (docs/runbooks/renovate.md)."
+      ],
+      "matchPackageNames": ["astral-sh/uv", "/^ghcr\\.io/astral-sh/uv$/"],
+      "matchUpdateTypes": ["patch", "minor"],
+      "groupName": "ci tooling",
+      "prPriority": 3,
+      "minimumReleaseAge": null,
+      "automerge": false
+    },
+    {
+      "description": [
+        "Feature 117 US3: the pnpm pin (root packageManager) rides `ci tooling` (replaces `pnpm pin`). After the npm",
+        "patch-and-minor rule, so it does not land there."
+      ],
+      "matchManagers": ["npm"],
+      "matchPackageNames": ["pnpm"],
+      "matchUpdateTypes": ["patch", "minor"],
+      "groupName": "ci tooling",
+      "prPriority": 3,
+      "automerge": false
+    },
+    {
+      "description": [
+        "Feature 117 US3: ROUTINE GROUP `digest pins` (renovate/digest-pins), the fifth routine group (SC-005 allows five).",
+        "Research R5 proposed folding digests into `docker images`; that would reintroduce a MEASURED loss. Renovate's",
+        "branchify de-duplicates on `${packageFile}:${depName}:${currentValue}`, so a pinDigest or digest refresh sharing a",
+        "branch with the same image's version update is dropped with an INFO log (items #308 and #350: eight collisions",
+        "per run until digests had their own branch). Last of the group rules, across every datasource, so Actions and",
+        "the uv image refresh here too. renovate-workflow.guard.test.mjs pins the separation."
+      ],
+      "matchUpdateTypes": ["pinDigest", "digest"],
+      "groupName": "digest pins",
+      "prPriority": 2,
+      "automerge": false
+    },
+    {
       "description": "Never bump our OWN registry images — cd-deploy owns those digests (digest-by-git promotion). Matched by the jumbleknot namespace, NOT the forge host literal (topology-scrub gate forbids the host in git).",
       "matchDatasources": ["docker"],
       "matchPackageNames": ["/(^|/)jumbleknot//"],
@@ -653,73 +783,6 @@
     },
     {
       "description": [
-        "Group Docker base-image updates into one PR per image (postgres, keycloak, mongo, opensearch,",
-        "vault, node, caddy, langfuse, clickhouse…). This is the main security win.",
-        "",
-        "HOW THE FOUR WEEKLY SLOTS ARE ALLOCATED (item #486). `prHourlyLimit` is 4 and there is ONE",
-        "in-window run a week, so prHourlyLimit IS the weekly throughput. `lockFileMaintenance` carries",
-        "prPriority 5 and this repository has THREE lockfile channels (pnpm, cargo-deps, python-deps) —",
-        "so three of the four slots are spoken for before anything else is considered, every week, by",
-        "construction. Measured over three consecutive windows, each one exactly at the limit:",
-        "  2026-09-04  #344 #345 #346 #347   3 lockFileMaintenance",
-        "  2026-09-11  #414 #415 #416 #419   3 lockFileMaintenance",
-        "  2026-09-18  #475 #476 #477 #478   3 lockFileMaintenance",
-        "The single remaining slot went to whichever routine channel sorted first, and THIS channel —",
-        "the one carrying base-image security bumps, for the same images `infra-image-scan` blocks",
-        "merges over — was SIXTH in the rate-limited queue. It had not received a window slot since",
-        "PR #289 (2026-08-30); #362 existed only because a dispatch force-created it. At one",
-        "non-lockfile slot a week and five channels ahead, that is a ~SIX-WEEK wait for a base-image",
-        "bump while the weekly CVE sweep gates merges on those same images.",
-        "",
-        "THE DECISION: prPriority 3 here. Routine channels all default to 0, so this sorts ahead of",
-        "every one of them and deterministically takes the fourth slot each week instead of roughly",
-        "one week in six. It stays BELOW lockFileMaintenance's 5 deliberately — that ranking is not an",
-        "accident to be inverted, lockfile refresh is ranked first precisely because it is the channel",
-        "that keeps the gates green, and raising docker above it would trade one starvation for",
-        "another. The rejected alternatives, recorded so they are not re-derived: grouping the three",
-        "lockfile channels into one PR frees two slots but makes a red pnpm refresh block the cargo and",
-        "python ones, which is exactly the ambiguity openwiki/process/pull-request-batching.md says to",
-        "SPLIT for; raising prHourlyLimit costs runner time on a capacity-1 forge and is spent on",
-        "branch creation too, so it is real throughput rather than noise.",
-        "",
-        "WHAT THIS WEEK DOES AND DOES NOT PROVE. The 2026-09-18 sweep went red on",
-        "grafana/otel-lgtm:0.32.1 and the waiting bump would NOT have helped — 0.33.1@sha256:d6c52678",
-        "carries the same amqp091-go v1.12.0, so PR #483 allowlisted instead. The harm was nil; the",
-        "SHAPE is the finding, and it will not stay nil.",
-        "",
-        "AMENDED 2026-10-02: A FIFTH SLOT. prHourlyLimit 4 -> 5 (prConcurrentLimit 5 -> 6, kept above it).",
-        "The rejected alternative above is taken now, for a reason that did not exist at #486: with 3",
-        "lockfile + 1 base-images, `docker digest pins` had NO slot at all, and the 2026-10-02 dashboard",
-        "showed it Rate-Limited while carrying the caddy rebuild for its curl/c-ares Highs. The cost is",
-        "one more PR's CI per week on the capacity-1 runner; the ranking above is NOT changed \u2014",
-        "digest pins is 2, below this rule's 3, so the fifth slot goes to it ahead of routine work.",
-        "",
-        "AMENDED 2026-11-12: A SIXTH SLOT, AND THE FOURTH LOCKFILE CHANNEL DEMOTED. prHourlyLimit 5 -> 6",
-        "(prConcurrentLimit 6 -> 7). The OpenWiki generator's workspace had become a fourth",
-        "lockFileMaintenance channel at 5, and the 2026-11-06 window went 4 lockfile + 1 base images,",
-        "leaving digest pins slotless again. Its refresh now sits at -1 (see the rule beside the openwiki",
-        "generator groups), and the extra slot goes to the ROUTINE channels, which had received none",
-        "since 2026-10-02 \u2014 nx, playwright, pnpm, tamagui and the rest reached a PR only by dispatch.",
-        "Allocation now: 3 lockfile + base images + digest pins + 1 routine.",
-        "",
-        "THE PRIORITY MUST BE RESET TO 0 ON EVERY LATER RULE THAT TAKES A DIFFERENT groupName. Renovate",
-        "merges packageRules in order and a later rule only overrides keys it SETS, so an unreset later",
-        "docker rule would inherit 3 and compete with this channel for the very slot this change exists",
-        "to secure. Today that is `python toolchain` and `langfuse` (explicit prPriority 0) and `docker",
-        "digest pins` (explicit 2, see that rule) and `uv pin` (explicit 0), each with a pointer back here.",
-        "MAJORS ARE RESET TOO (2026-11-12, the rule directly below). The 3 exists to fast-track the",
-        "base-image SECURITY patch stream; a major tag move is a migration, not a patch. Separated into",
-        "its own `renovate/major-docker-base-images` branch it still inherited 3 — the 2026-11-12",
-        "dashboard had it carrying node 24 -> 26 — and would have taken a slot ahead of digest pins.",
-        "`renovate-workflow.guard.test.mjs` asserts the ranking."
-      ],
-      "matchDatasources": ["docker"],
-      "groupName": "docker base images",
-      "prPriority": 3,
-      "automerge": false
-    },
-    {
-      "description": [
         "Docker MAJORS sort with routine work (prPriority 0), not with the base-image security stream.",
         "See `docker base images` directly above: its 3 is for patch/minor/digest refreshes of images we",
         "already run. A major still needs no tick unless a later held-major rule gates it; it simply waits",
@@ -730,12 +793,6 @@
       "matchDatasources": ["docker"],
       "matchUpdateTypes": ["major"],
       "prPriority": 0
-    },
-    {
-      "description": "Group Forgejo/GitHub Actions bumps.",
-      "matchManagers": ["github-actions"],
-      "groupName": "ci actions",
-      "automerge": false
     },
     {
       "description": [
@@ -819,12 +876,6 @@
       }
     },
     {
-      "description": "Group Rust (Cargo) updates.",
-      "matchManagers": ["cargo"],
-      "groupName": "cargo deps",
-      "automerge": false
-    },
-    {
       "description": [
         "A 0.x crate's MINOR bump is a semver-MAJOR in effect, but Renovate classifies it as `minor`,",
         "so it rides in the routine `cargo deps` group above. This rule must stay AFTER that one: the",
@@ -848,12 +899,6 @@
       "dependencyDashboardApproval": true
     },
     {
-      "description": "Group Python (uv / pyproject) updates.",
-      "matchManagers": ["pep621", "pip_requirements", "poetry"],
-      "groupName": "python deps",
-      "automerge": false
-    },
-    {
       "description": "Non-app JS/TS deps (scripts, mcm-app NON-RN deps, workspace tooling): majors separate + never auto-merged.",
       "matchManagers": ["npm"],
       "matchUpdateTypes": ["major"],
@@ -861,63 +906,95 @@
       "automerge": false
     },
     {
-      "description": "Non-app JS/TS patch + minor updates grouped into ONE PR to cut churn — the majors rule above long CLAIMED this but no rule implemented it, so each npm patch/minor opened its own PR. Majors stay separate (rule above); the RN/Expo/react disables above still win (they set enabled:false and this rule doesn't override that).",
-      "matchManagers": ["npm"],
-      "matchUpdateTypes": ["patch", "minor"],
-      "groupName": "js patch/minor",
-      "automerge": false
-    },
-    {
       "description": [
-        "nx MOVES AS ONE UNIT — item #194. nx lives in TWO files: package.json's `nx` devDependency",
-        "(built-in `npm` manager) and nx.json's `installation.version` (the customManagers regex entry",
-        "above, whose manager is `custom.regex`). The Nx WRAPPER wins at runtime, so if only one half",
-        "moves the manifest is fiction: PR #141 moved package.json and not nx.json, PR #193 moved",
-        "nx.json and not package.json, and check-toolchain-consistency.mjs correctly reds the `naming`",
-        "job on both shapes.",
-        "config:recommended's `group:monorepos` already groups both halves as `nx monorepo`. The two",
-        "`matchManagers: [\"npm\"]` rules ABOVE were splitting that apart, because a customManager is not",
-        "the npm manager and later rules override earlier ones. THIS RULE MUST THEREFORE STAY LAST of",
-        "the three: it re-joins both halves by matching BOTH managers, and it deliberately carries no",
-        "matchUpdateTypes so it also covers the MAJOR track (nx v23 split identically —",
-        "`major-js-majors-(review-individually)` vs `major-nx-monorepo`). Major and minor still get",
-        "their own branches via the standard `major-` branch prefix; what is shared is the GROUP.",
-        "Verified against renovate@44's own package-rule matcher, not by reading the docs.",
-        "THE `@nx/` PATTERN IS NOT PADDING. The root package.json also carries @nx/expo and",
-        "@nx/playwright, which `group:monorepos` puts in this same group by sourceUrl and which the two",
-        "npm rules above pull out alongside `nx` itself. Grouping ONLY `nx` would fix the nx.json half",
-        "and split the Nx CORE from its PLUGINS instead — core in `nx monorepo`, plugins in",
-        "`js patch/minor`, two PRs — trading one skew for another. All of them move together."
+        "Feature 117 US3: nx + @nx/* majors stay together, outside the routine groups. After the `js majors` rule so",
+        "both halves (npm and nx.json) share this group."
       ],
       "matchManagers": ["npm", "custom.regex"],
       "matchPackageNames": ["nx", "/^@nx//"],
-      "groupName": "nx monorepo",
+      "matchUpdateTypes": ["major"],
+      "groupName": "nx major",
       "automerge": false
     },
     {
       "description": [
-        "Item #704. The OpenWiki generator's locked dependency tree (tools/openwiki-generator/) moves as ONE",
-        "unit: openwiki plus its optional Mermaid peers (mermaid, jsdom), and the dev container's openwiki pin",
-        "(the customManagers entry, manager `custom.regex`). Two rules because a packageRule ANDs its matchers:",
-        "this one takes everything declared in the generator manifest, the next takes `openwiki` wherever it is",
-        "declared. Both must stay AFTER the generic `js patch/minor` and `js majors` rules \u2014 the last",
-        "matching groupName wins.",
-        "The catch-all `minimumReleaseAge: 3 days` gates what Renovate PROPOSES here as everywhere. What a",
-        "lockfile regeneration drags in TRANSITIVELY is gated by pnpm itself: the directory's own",
-        "pnpm-workspace.yaml sets `minimumReleaseAge: 4320`, so resolution cannot choose a transitive younger",
-        "than three days \u2014 the item #271 gap, closed for this directory. A bump changes what writes the",
-        "knowledge bundle: review it with a wiki-plan and one dispatched run, never on CI alone",
-        "(docs/runbooks/wiki-maintenance.md)."
+        "Feature 117 US3: @playwright/test and its container image move together on the major track too."
       ],
-      "matchFileNames": ["tools/openwiki-generator/package.json"],
-      "groupName": "openwiki generator",
+      "matchManagers": ["npm", "custom.regex"],
+      "matchPackageNames": ["@playwright/test"],
+      "matchUpdateTypes": ["major"],
+      "groupName": "playwright major",
       "automerge": false
     },
     {
-      "description": ["Item #704 \u2014 see the rule above. Joins the dev container's `custom.regex` openwiki pin to the manifest's."],
-      "matchManagers": ["npm", "custom.regex"],
+      "description": ["Feature 117 US3: the Tamagui set moves together on the major track too."],
+      "matchManagers": ["npm"],
+      "matchPackageNames": ["tamagui", "/^@tamagui//"],
+      "matchUpdateTypes": ["major"],
+      "groupName": "tamagui major",
+      "automerge": false
+    },
+    {
+      "description": [
+        "Feature 117 US3: the generator manifest's majors, by FILE (see the next rule)."
+      ],
+      "matchFileNames": ["tools/openwiki-generator/package.json"],
+      "matchUpdateTypes": ["major"],
+      "groupName": "openwiki generator major",
+      "automerge": false
+    },
+    {
+      "description": [
+        "Feature 117 US3: the openwiki generator's locked tree (openwiki, mermaid, jsdom in its manifest) and the devcontainer's",
+        "global openwiki install move together on the major track too (item #704); off it they ride `patch and minor`."
+      ],
+      "matchManagers": ["custom.regex"],
       "matchPackageNames": ["openwiki"],
-      "groupName": "openwiki generator",
+      "matchUpdateTypes": ["major"],
+      "groupName": "openwiki generator major",
+      "automerge": false
+    },
+    {
+      "description": [
+        "Feature 117 US3: a pnpm major is its own PR, never batched with other JS majors whose red it would be confused with (PR #263)."
+      ],
+      "matchManagers": ["npm"],
+      "matchPackageNames": ["pnpm"],
+      "matchUpdateTypes": ["major"],
+      "groupName": "pnpm major",
+      "automerge": false
+    },
+    {
+      "description": [
+        "Feature 117 US3: the interpreter pin (.python-version, pyenv manager, docker datasource) and every python image move",
+        "together on the major track too (feature 067). Off the major track both ride `docker images`; the `<3.15` hold below still caps them."
+      ],
+      "matchDatasources": ["docker"],
+      "matchPackageNames": ["python"],
+      "matchUpdateTypes": ["major"],
+      "groupName": "python major",
+      "automerge": false
+    },
+    {
+      "description": [
+        "Feature 117 US3: rust-toolchain.toml and the devcontainer's rust pin (both `rust-version`) move together on the",
+        "major track too; off it both ride `ci tooling`. The mc-service `rust` DOCKER image is a different dependency and stays out."
+      ],
+      "matchDatasources": ["rust-version"],
+      "matchPackageNames": ["rust"],
+      "matchUpdateTypes": ["major"],
+      "groupName": "rust major",
+      "automerge": false
+    },
+    {
+      "description": [
+        "Feature 117 US3: uv's binary pins and its ghcr image move together on the major track too; off it both ride `ci tooling`.",
+        "prPriority 0 explicitly: a major sorts with routine work (item #486's inheritance rule)."
+      ],
+      "matchPackageNames": ["astral-sh/uv", "/^ghcr\\.io/astral-sh/uv$/"],
+      "matchUpdateTypes": ["major"],
+      "groupName": "uv major",
+      "prPriority": 0,
       "automerge": false
     },
     {
@@ -944,60 +1021,22 @@
     },
     {
       "description": [
-        "PLAYWRIGHT MOVES AS ONE UNIT — item #204, the same shape as the nx rule above and for the",
-        "same measured reason. @playwright/test lives in pnpm-lock.yaml (built-in `npm` manager) and",
-        "the mcr.microsoft.com/playwright:v<x>-noble tag lives in app-ci.yml (the customManagers",
-        "regex entry above, manager `custom.regex`). The tag selects the baked browser build, so a",
-        "PR that moves only the lockfile runs ZERO tests and reports no counts at all — PR #199,",
-        "~35 minutes to surface, and it presented as a generic 'app-e2e failed'.",
-        "THIS RULE MUST STAY AFTER `js patch/minor` AND `js majors`. Both match",
-        "matchManagers: [\"npm\"], a customManager's manager is `custom.regex`, and LATER rules",
-        "override earlier ones — so placed any earlier, those two would pull the lockfile half back",
-        "out onto its own branch and leave the tag half alone. That is exactly how the nx pair",
-        "half-bumped on PR #141 and PR #193, from the manager that existed to prevent it.",
-        "NO matchUpdateTypes, deliberately: restricting it would let at least one track fall through",
-        "to the broad npm rules, and the major track splits identically to patch/minor.",
-        "THE EXACT NAME, NEVER A /playwright/ PATTERN. A substring match would also capture",
-        "@nx/playwright and steal it from the `nx monorepo` group — splitting the Nx core from its",
-        "own plugins, i.e. trading one skew for another. renovate-workflow.guard.test.mjs asserts",
-        "both halves share a group on all three tracks, that this rule matches BOTH managers and is",
-        "ordered last, and — as the control — that @nx/playwright still lands in `nx monorepo`.",
-        "THIS RULE CANNOT SEE `lockFileMaintenance`, which is why both package.json files pin",
-        "@playwright/test EXACTLY. A lockfile refresh re-resolves within the manifest RANGE and is not",
-        "an update of this package, so no groupName applies to it. With the old `^1.36.0` / `^1.59.1`",
-        "ranges, PR #695 (2026-10-09) moved the lockfile to 1.64.0 alone and app-e2e ran zero tests",
-        "— the PR #199 shape again, from the one channel this rule does not govern. An exact pin",
-        "leaves the refresh nothing to move, and turns the next version into an ordinary update",
-        "that this rule DOES group with the image tag. Do not loosen either pin back to a range.",
-        "THE IMAGE ALSO CARRIES A NODE MAJOR \u2014 item #992. v1.65.0-noble moved from Node 24 to 26 (with no",
-        "corepack), and web-e2e ran zero tests on PR #1013. app-ci passes `EXPECTED_NODE_MAJOR` into the container,",
-        "scripts/run-playwright-in-image.sh fails by name when the image's Node differs, and",
-        "check-toolchain-consistency.mjs holds that literal to every `FROM node:` and `node-version:` pin. So a",
-        "Playwright bump whose image moves Node arrives red ON PURPOSE: move the Node images and setup-node with it."
-      ],
-      "matchManagers": ["npm", "custom.regex"],
-      "matchPackageNames": ["@playwright/test"],
-      "groupName": "playwright pin",
-      "automerge": false
-    },
-    {
-      "description": [
-        "TAMAGUI MOVES AS ONE VERSION \u2014 feature 081 US10 (research R12). Every `tamagui` / `@tamagui/*` package must sit",
+        "TAMAGUI MOVES AS ONE VERSION — feature 081 US10 (research R12). Every `tamagui` / `@tamagui/*` package must sit",
         "at the same exact version: Tamagui's upgrade guide requires a single @tamagui/core, @tamagui/web and tamagui in",
         "the lock, and @tamagui/static runs its own version-consistency check. Upstream publishes several patches a day",
-        "(19 stable 3.0.x patches in six days), so a range lets a partial lock refresh split the set \u2014 MEASURED: the open",
+        "(19 stable 3.0.x patches in six days), so a range lets a partial lock refresh split the set — MEASURED: the open",
         "`@tamagui/font-inter >=2.0.0` range pulled @tamagui/core 3.0.13 into the lock beside 2.7.7 on 2026-10-16 with no",
         "PR at all. Both manifests therefore pin EXACT versions, and this rule groups every update type into one `tamagui`",
         "branch; `rangeStrategy: pin` keeps a proposal writing exact pins.",
         "NO matchUpdateTypes, deliberately, and ORDERED AFTER `js patch/minor` and `js majors` (the last matching groupName",
-        "wins): restricted or placed earlier, those two pull part of the set back onto its own branch \u2014 the nx half-bump",
+        "wins): restricted or placed earlier, those two pull part of the set back onto its own branch — the nx half-bump",
         "of PR #141 / PR #193. tamagui-version-lockstep.guard.test.mjs asserts the RESOLVED group on all three tracks, the",
         "exact pins, the single core/web in the lock, and that no @tamagui/babel-plugin (no 3.x) comes back.",
-        "A major still gets its own `major-` branch; prove it with the design-system tiers and the full mobile suite (US10)."
+        "A major still gets its own `major-` branch; prove it with the design-system tiers and the full mobile suite (US10).",
+        "Feature 117 US3: no groupName here any more: Tamagui rides `patch and minor` (and `tamagui major`). This rule keeps only the exact pins."
       ],
       "matchManagers": ["npm"],
       "matchPackageNames": ["tamagui", "/^@tamagui//"],
-      "groupName": "tamagui",
       "rangeStrategy": "pin",
       "automerge": false
     },
@@ -1342,65 +1381,26 @@
     },
     {
       "description": [
-        "LANGFUSE IS PINNED BY VERSION, NOT BY `:4` \u2014 the floating-tag cooldown treadmill (2026-10-02, item #642).",
+        "LANGFUSE IS PINNED BY VERSION, NOT BY `:4` — the floating-tag cooldown treadmill (2026-10-02, item #642).",
         "On `:4@sha256` Renovate can only offer the CURRENT digest of `:4`, aged against `:4`'s own",
         "tag_last_pushed. Langfuse re-pushed `:4` on 2026-09-23, 09-24, 09-25, 09-29, 09-30 and 10-01, so the",
-        "3-day minimumReleaseAge never expired at a Friday window and no bump was ever proposed \u2014 while",
+        "3-day minimumReleaseAge never expired at a Friday window and no bump was ever proposed — while",
         "GHSA-vcvr-r3jv-pc5j sat on the 4.35.0 pin and reddened `infra-image-scan` for every PR. Same shape",
         "as node:24-bookworm on #360. With `4.35.0@sha256` each release ages on its OWN tag, and Renovate",
         "offers the newest one that has cleared the cooldown (4.47.0, pushed 09-29, had by 10-02).",
         "OWN GROUP, deliberately out of `docker base images`: a Langfuse minor runs Postgres and ClickHouse",
         "migrations on a prod stack (ADR-0002), and riding inside the base-image security channel would",
         "make that channel unmergeable whenever the migration needs a slower look. Web and worker stay one",
-        "group \u2014 they are one deployment sharing one database.",
+        "group — they are one deployment sharing one database.",
         "prPriority 0 is the item #486 reset: this rule takes a groupName away from `docker base images`",
-        "and must not inherit its 3."
+        "and must not inherit its 3.",
+        "Feature 117 US3: non-major langfuse updates ride `docker images` together; this keeps the pair together on the major track."
       ],
       "matchDatasources": ["docker"],
       "matchPackageNames": ["langfuse/langfuse", "langfuse/langfuse-worker"],
-      "groupName": "langfuse",
-      "prPriority": 0
-    },
-    {
-      "description": [
-        "pnpm HAS ONE SOURCE \u2014 item #225, resolved structurally by item #992. pnpm's version lives ONLY in",
-              "the root package.json `packageManager` (built-in `npm` manager). Until item #992 it ALSO lived in",
-              "frontend/mcm-app/Dockerfile's `corepack prepare pnpm@X` pins, extracted by a customManager, and a",
-              "half-bump red `guardrails / naming` twice (PR #217, PR #263). Node 26 bundles no corepack, so every",
-              "image and CI job now runs scripts/install-pnpm.sh, which installs exactly what `packageManager`",
-              "names: no second copy, no customManager, nothing for a bump to leave behind. The paragraphs below",
-              "are the history of the two-half era and the reasons the rule still stands on its own.",
-              "THIS RULE IS WHAT ACTUALLY HOLDS THEM TOGETHER. The customManager only EXTRACTS. Without this,",
-              "`js patch/minor` (matchManagers: [npm]) claims the manifest half and, because later rules override",
-              "earlier ones, strands the Dockerfile half on its own branch \u2014 exactly how the nx pair half-bumped",
-              "twice with its manager already in place (PR #141, PR #193).",
-              "ORDERED LAST for that reason. matchUpdateTypes is deliberately UNRESTRICTED so it covers patch,",
-              "minor and major alike; restricting it would let one track fall through to the broad npm rules and",
-              "half-bump, which is the trap the Playwright rule's own guard test asserts against.",
-              "SIDE EFFECT, INTENDED: this takes pnpm OUT of the `js patch/minor` group. A pnpm bump now arrives",
-              "as its own PR carrying every half, instead of riding with unrelated packages whose red it would",
-              "then be confused with \u2014 PR #263 carried exactly that confusion, a pnpm half-bump reddening `naming`",
-              "alongside an unrelated CopilotKit break reddening `affected`.",
-              "renovate-workflow.guard.test.mjs asserts that no image names a pnpm version (each runs",
-              "scripts/install-pnpm.sh), that pnpm resolves to this group on all three tracks, and \u2014 as the",
-              "control \u2014 that unrelated npm packages still land in `js patch/minor`.",
-              "THERE WERE THREE HALVES UNTIL 2026-08-29, NOT TWO \u2014 item #286. frontend/mcm-app/package.json carried",
-              "its OWN `packageManager`, which this rule silently grouped alongside the root's because the npm manager",
-              "extracts the field from EVERY manifest. The migration (a19962b9) wrote pnpm@10.33.0 into both; every",
-              "later bump moved the root only, and Renovate maintained the app copy on its own track \u2014 871d79aa took",
-              "it 10.33.0 -> 10.34.5 while the root reached 11.22.0, and the dashboard was offering a `pnpm to v11`",
-              "MAJOR (`renovate/major-pnpm-pin`) against the shadow copy. That branch is not a real update; it is this",
-              "rule correctly grouping a pin that should never have existed.",
-              "THE FIELD IS NOW DECLARED ONCE, in the root manifest, and check-toolchain-consistency.mjs FAILS any",
-              "non-root package.json that declares it \u2014 including one whose value agrees, because corepack and pnpm",
-              "resolve `packageManager` from the NEAREST package.json above the cwd, so a second copy silently wins",
-              "inside that directory. Do not re-add one to make a workspace package 'self-contained': it re-creates a",
-              "second Renovate dependency on a separate major track, which is exactly what went unnoticed for months."
-      ],
-      "matchManagers": ["npm"],
-      "matchPackageNames": ["pnpm"],
-      "groupName": "pnpm pin",
-      "automerge": false
+      "groupName": "langfuse major",
+      "prPriority": 0,
+      "matchUpdateTypes": ["major"]
     },
     {
       "description": [
@@ -1455,175 +1455,6 @@
       "matchDatasources": ["docker"],
       "matchPackageNames": ["rustfs/rustfs"],
       "minimumReleaseAge": "3 days"
-    },
-    {
-      "description": [
-        "Item #307 — hold the two halves of the Rust pin in ONE branch. rust-toolchain.toml is read",
-        "by the built-in `rust-toolchain` manager and the devcontainer's baked copy by the custom",
-        "manager above; both emit depName `rust` on the `rust-version` datasource. Without this rule",
-        "nothing states that they belong together, and this repository has paid three times for",
-        "assuming extraction implies grouping (nx #141/#193, Playwright #204, pnpm #225).",
-        "matchDatasources is what keeps this OFF backend/mc-service/Dockerfile's `rust:alpine3.21`,",
-        "which is depName `rust` on the DOCKER datasource — a different dependency with a different",
-        "version grammar, and an ACCEPTED DIVERGENCE (item #307 criterion 1): `alpine3.21` carries no",
-        "version, so Renovate can only churn its digest, and re-tagging it is a change under",
-        "`backend/`, which is SDD-gated. Recorded rather than done silently.",
-        "Ordered last, because a LATER packageRule overrides an earlier one."
-      ],
-      "matchManagers": ["rust-toolchain", "custom.regex"],
-      "matchDatasources": ["rust-version"],
-      "matchPackageNames": ["rust"],
-      "groupName": "rust toolchain",
-      "automerge": false
-    },
-    {
-      "description": [
-        "Item #307/#308 — hold EVERY uv reference in one branch. The custom manager above sees the",
-        "install-script URLs and the setup-uv inputs as `astral-sh/uv` on github-releases; item",
-        "#308's re-tagged image refs are seen by the BUILT-IN docker manager as",
-        "`ghcr.io/astral-sh/uv` on the docker datasource. Different manager AND different datasource,",
-        "so `docker base images` (above) would claim the image half and strand the rest.",
-        "The docker packageName is matched HERE, before #308 lands, so that item is a re-tag rather",
-        "than a re-think — and so this rule is wrong-and-loud rather than silently absent if the",
-        "re-tag ever arrives without it.",
-        "Ordered last, after `docker base images` and after the broad js rules, because a LATER",
-        "packageRule overrides an earlier one.",
-        "NO RELEASE-AGE COOLDOWN FOR uv — DECIDED 2026-09-04 (PR #347), and the null below is the",
-        "whole decision. The group half-bumped WITH this rule in place: the eight github-releases sites",
-        "moved to 0.12.8, the four ghcr.io image tags stayed at 0.12.7, and the guard test went red.",
-        "MECHANISM, from renovate@44.62.0's own dist and a local `RENOVATE_DRY_RUN=lookup`:",
-        "`minimumReleaseAgeBehaviour` defaults to `timestamp-required`; the docker datasource has a",
-        "releaseTimestamp ONLY for Docker Hub (`tag_last_pushed`), so under ANY cooldown a ghcr.io tag",
-        "is `pendingChecks: true` for ever (util/minimum-release-age.js: no timestamp + required =",
-        "pending); and updates/generate.js `generateBranchConfig` REMOVES pending upgrades from a branch",
-        "that has non-pending ones ('Branch is not pending, removing pending upgrades'). So the two",
-        "halves can only agree when neither waits: github-releases picks the newest release past",
-        "3 days, ghcr.io can never pass 3 days. `null` here overrides the 3-day catch-all for BOTH",
-        "halves — it MUST live on this rule (the one that groups both) and not on a separate one, or a",
-        "later re-grouping inherits the catch-all and re-opens the half-bump; the guard test asserts",
-        "both. The trade: uv bumps skip the supply-chain cooldown (feature 034). Accepted because uv is a",
-        "CI/build tool whose only merged output — the uv.lock files — still passes every gate, and the",
-        "alternative (tracking the image tags via github-releases too) drops the image digests and is",
-        "SDD-gated under agents/ and mcp-servers/. Same class as the keycloak (quay.io) and",
-        "`docker digest pins` stalls recorded in docs/runbooks/renovate.md §5 — they are NOT fixed here.",
-        "prPriority 0 (2026-11-12): this rule takes the image half away from `docker base images` and so",
-        "must reset the 3 it would otherwise inherit (see that rule). Today the branch happens to sort at",
-        "0 anyway — generateBranchConfig takes branch-level keys from upgrades[0] after sorting by",
-        "depName, and `astral-sh/uv` sorts before `ghcr.io/astral-sh/uv` — but a week in which only the",
-        "image half moves would carry 3. Explicit, so the priority does not depend on that sort."
-      ],
-      "matchPackageNames": ["astral-sh/uv", "/^ghcr\\.io/astral-sh/uv$/"],
-      "groupName": "uv pin",
-      "prPriority": 0,
-      "minimumReleaseAge": null,
-      "automerge": false
-    },
-    {
-      "description": [
-        "Item #366 (feature 067) — the interpreter is ONE dependency and moves in ONE branch, the",
-        "`rust toolchain` / `uv pin` shape. WHAT THIS FIXES IS THE DESTINATION, NOT DIVERGENCE. The pin",
-        "and the eight image refs were ALREADY one dependency: renovate's built-in pyenv manager emits",
-        "depName `python` on the DOCKER datasource (44.69.3 modules/manager/pyenv/extract.js), the same",
-        "pair the dockerfile manager emits, so `docker base images` above already claimed both. They",
-        "were never going to drift apart — they were going to move TOGETHER, inside a pull request",
-        "titled after unrelated infrastructure images. That is PR #362 (2026-09-05), where a base-image",
-        "sweep moved all eight `FROM python:3.13-slim` lines to 3.14 for four production services.",
-        "NO `matchManagers`, DELIBERATELY, for two reasons. (1) This is the SAME match set as the",
-        "`allowedVersions` ceiling rule above, so the group and the ceiling cannot drift into matching",
-        "different sites — the failure this whole feature exists to prevent, applied to the config",
-        "itself. (2) A python image added to a compose file later joins the interpreter group instead of",
-        "falling back into the sweep; the guard asserts that docker-compose row even though no such site",
-        "exists yet. Unlike `rust toolchain`, no manager narrowing is needed to EXCLUDE anything: `rust`",
-        "on the docker datasource is `rust:alpine3.21`, a different dependency, whereas every",
-        "docker-datasource `python` here IS the interpreter.",
-        "THE FOURTH SITE IS DELIBERATELY OUT. Each pyproject.toml's `requires-python = \">=3.13\"` is",
-        "depName `python` on the PYTHON-VERSION datasource — a FLOOR, not a pin. `>=3.13` already admits",
-        "3.14, so it needs no change when the interpreter moves, and joining it would turn a statement",
-        "about what the code SUPPORTS into a deployment decision. It is excluded by the datasource",
-        "difference alone, which is why the guard asserts it: an exclusion holding by coincidence is one",
-        "edit to `matchDatasources` away from not holding, and nothing would report it.",
-        "POSITION IS LOAD-BEARING — MEASURED 2026-09-07, three local `RENOVATE_DRY_RUN=lookup` runs",
-        "differing only in this rule. It must sit AFTER `docker base images` (to win the version update)",
-        "and BEFORE `docker digest pins` (matchUpdateTypes pinDigest+digest, below). Placed AFTER that",
-        "rule instead, all EIGHT digest refreshes migrate off `renovate/docker-digest-pins` (tally 37 ->",
-        "29) onto `renovate/python-toolchain` (9 -> 17), where they share a branch AND the",
-        "`${packageFile}:${depName}:${currentValue}` de-duplication key with the eight minor updates —",
-        "the exact condition items #308 and #350 measured as a silent drop, which left the python base",
-        "image digest never refreshing at all.",
-        "SO DO NOT MOVE THIS RULE LAST. `rust toolchain` and `uv pin` above say 'ordered last', meaning",
-        "last among the GROUPING rules, not last in the file — both also precede `docker digest pins`.",
-        "The guard test asserts the digest track still resolves to `docker digest pins`, so a reorder",
-        "reddens the gate instead of going quiet: it is invisible to the config validator, to CI, and to",
-        "a reading of the diff.",
-        "PRPRIORITY 0 IS A RESET, NOT A DEFAULT (item #486). This rule takes a groupName AWAY from",
-        "`docker base images`, which now carries prPriority 3 — and Renovate merges packageRules in",
-        "order, a later rule overriding only the keys it SETS. Without this line the toolchain channel",
-        "would silently inherit 3 and compete for the very slot that change exists to secure for",
-        "base-image security bumps. See the `docker base images` rule for the whole allocation."
-      ],
-      "matchDatasources": ["docker"],
-      "matchPackageNames": ["python"],
-      "groupName": "python toolchain",
-      "prPriority": 0,
-      "automerge": false
-    },
-    {
-      "description": [
-        "Item #308 — give pinDigest its OWN branch, or the initial pin of a tag that also has a",
-        "version update is discarded on every run, for ever, and reports nothing.",
-        "MEASURED 2026-08-30 with `RENOVATE_PLATFORM=local RENOVATE_DRY_RUN=lookup` over the four app",
-        "Dockerfiles. Renovate logged, EIGHT times — once per `python:3.13-slim` reference:",
-        "  INFO: Ignoring upgrade collision (branch=renovate/docker-base-images)",
-        "        depName=python currentValue=3.13-slim previousNewValue=3.14-slim thisNewValue=3.13-slim",
-        "THE MECHANISM, from renovate@44.52.0's own dist (workers/repository/updates/branchify.js,",
-        "branchifyUpgrades): upgrades are de-duplicated PER BRANCH on the key",
-        "`${packageFile}:${depName}:${currentValue}`, and a second update for that key with a",
-        "different newValue is DROPPED — `logger.info(..., 'Ignoring upgrade collision'); return false`.",
-        "The `docker base images` rule above puts every docker update on ONE branch, so the version",
-        "update (3.13-slim -> 3.14-slim) and the pinDigest update (3.13-slim -> 3.13-slim@sha256:...)",
-        "collide there and the PIN loses.",
-        "That is exactly why the 2026-08-30 docker PR added digests to `rust:alpine3.21` and",
-        "`ghcr.io/astral-sh/uv:latest` while leaving `python:3.13-slim` bare IN THE SAME FILES: neither",
-        "of those tags carries a parseable version, so neither has a competing version update to",
-        "collide with. The asymmetry was the tell, and it was not a budget deferral — a deferred",
-        "update comes back, and this one could not.",
-        "It is INFO, not WARN, and it never reaches the Dependency Dashboard, so this is the §5",
-        "'absence reads as health' shape once more: `docker:pinDigests` was in `extends`, doing",
-        "nothing for this dep, reporting nothing.",
-        "VERIFIED, not assumed: re-running the same lookup with this rule present took the collision",
-        "count from EIGHT to ZERO. A separate branch means a separate upgradeKey namespace.",
-        "Ordered last so it wins over `docker base images`.",
-        "WIDENED TO `digest` 2026-09-04 (item #350). This rule originally separated ONLY the initial pin",
-        "and let a digest REFRESH of an already-pinned image ride `docker base images`, reasoning that",
-        "splitting routine churn out was pointless. Then `python:3.13-slim` got its pin (feature 063), its",
-        "weekly refresh became an updateType `digest`, and the SAME collision came back: the refresh",
-        "(3.13-slim -> 3.13-slim@<new digest>) and the version update (3.13-slim -> 3.14-slim) share the",
-        "`${packageFile}:${depName}:${currentValue}` key, and the refresh lost — EIGHT times per run,",
-        "measured with the same local lookup, while the version update it lost to sat pending. Net",
-        "effect: the python base image digest NEVER refreshed, which is the #303 class (advisories a",
-        "refresh would clear) reopened for python. A refresh is the one docker update that ALWAYS shares",
-        "its key with any version update of the same image, so it needs its own namespace exactly as the",
-        "initial pin does. The guard test's control was reversed to assert this.",
-        "PRPRIORITY 0 IS A RESET, NOT A DEFAULT (item #486). This rule takes a groupName AWAY from",
-        "`docker base images`, which now carries prPriority 3, and it matches docker-datasource digest",
-        "updates — so without this line the digest channel would inherit 3 and compete for the very",
-        "slot that change exists to secure. It is also what stops the LAST rule in this file",
-        "(matchDatasources docker + matchUpdateTypes digest, which sets no groupName and no",
-        "prPriority) from carrying 3 through: it inherits this 0 instead, being the later of the two.",
-        "See the `docker base images` rule for the whole allocation.",
-        "RAISED 0 -> 2 on 2026-10-02 \u2014 STILL BELOW `docker base images` (3) AND lockFileMaintenance (5), so",
-        "the item #486 ranking is untouched. What changed is that this channel now has a slot to rank for:",
-        "prHourlyLimit went 4 -> 5 the same day. At 4 the allocation was 3 lockfile + 1 base images, which",
-        "left digest refreshes NO slot at all \u2014 the 2026-10-02 dashboard listed `docker digest pins`",
-        "(alpine, caddy, httpd, node, postgres, redis, rust) under Rate-Limited, carrying the caddy rebuild",
-        "that clears its curl/c-ares Highs. A digest refresh is an upstream REBUILD of the version we already",
-        "run, i.e. the lowest-risk security fix there is; it should not wait behind every routine channel.",
-        "Still an explicit number, so the reset role above (nothing later inherits 3) is unchanged."
-      ],
-      "matchUpdateTypes": ["pinDigest", "digest"],
-      "groupName": "docker digest pins",
-      "prPriority": 2,
-      "automerge": false
     },
     {
       "description": [

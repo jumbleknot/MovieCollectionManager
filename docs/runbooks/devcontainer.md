@@ -952,8 +952,8 @@ before you push:
 node scripts/check-toolchain-consistency.mjs
 ```
 
-Renovate also proposes both halves in a single PR (the `playwright pin` group in
-`renovate.json`), so the drift should not arrive in the first place. Note that the gate covers the
+Renovate also proposes both halves in a single PR (the `patch and minor` group in
+`renovate.json`, or `playwright major` for a major; feature 117), so the drift should not arrive in the first place. Note that the gate covers the
 **workflow** only: the operator copies in this file are not checked, because `specs/**` and the
 runbooks carry old tags as point-in-time records. Keeping this recipe current is still manual.
 

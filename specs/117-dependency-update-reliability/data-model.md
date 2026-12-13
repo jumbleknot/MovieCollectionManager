@@ -51,7 +51,7 @@ rules that validate it, and its state transitions where it has them. Decisions c
 ## Renovate routine group
 
 - **Lives in**: `renovate.json` `packageRules`.
-- **Values**: `ci tooling`, `docker images`, `patch and minor`, plus `lockFileMaintenance` (R5).
+- **Values**: `ci tooling`, `docker images`, `patch and minor`, `digest pins`, plus `lockFileMaintenance` (R5, as amended at T027: digests keep their own group).
 - **Rules** (guarded by `renovate-workflow.guard.test.mjs`):
   - group rules come before every `dependencyDashboardApproval` and `enabled: false` rule;
   - every rule keeps `automerge: false`;
