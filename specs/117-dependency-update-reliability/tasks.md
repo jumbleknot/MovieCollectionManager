@@ -404,7 +404,7 @@ dispatched app-ci run, a model-decision failure is published while `app-e2e` and
 
 ### Tests for User Story 4 (REQUIRED, TDD checkpoint format) ⚠️
 
-- [ ] T030 [P] [US4] Create `scripts/__tests__/mobile-flows-tiers.test.mjs`:
+- [X] T030 [P] [US4] Create `scripts/__tests__/mobile-flows-tiers.test.mjs`:
   - `node scripts/mobile-flows.mjs ci-agent` prints `flow<TAB>tier` rows in run order (gating → enable → … → disable → `admin-settings-access` last);
   - every flow the agent runner runs is in exactly one tier;
   - a flow in neither tier fails, and so does a flow in both;
@@ -413,7 +413,8 @@ dispatched app-ci run, a model-decision failure is published while `app-e2e` and
   See data-model.md, Mobile assistant flow classification: Tier and Rules.
   - **Scenarios covered**: US4-AC1
   - **Verify RED**: `node --test scripts/__tests__/mobile-flows-tiers.test.mjs` → expected: fails — `unknown subcommand ci-agent` (exit 2)
-- [ ] T031 [P] [US4] Create `scripts/__tests__/app-ci-mobile-tiers.guard.test.mjs`. Leave
+  - **Result (RED)**: 4 of 5 failing; `ci-agent` exited 2 with `usage: node scripts/mobile-flows.mjs ci-full|ci-non-blocking` (the CLI's unknown-subcommand path), `skipped 0`.
+- [X] T031 [P] [US4] Create `scripts/__tests__/app-ci-mobile-tiers.guard.test.mjs`. Leave
   `mobile-agent-branch-tolerance.guard.test.mjs` untouched; T034's GREEN still runs it:
   - `ci-mobile-agent-flows.sh` reads its list from `mobile-flows.mjs ci-agent` and has no `flows=(` literal;
   - a model-decision row's final failure is recorded with `tier=model-decision` in the results file and does not change the script's exit code;
@@ -423,38 +424,58 @@ dispatched app-ci run, a model-decision failure is published while `app-e2e` and
   Drive the script with a stub `maestro-run.sh`, as the existing guard does.
   - **Scenarios covered**: US4-AC2, US4-AC3, US4-AC4, US4-AC6
   - **Verify RED**: `node --test scripts/__tests__/app-ci-mobile-tiers.guard.test.mjs` → expected: ≥3 failing — `flows=( literal still present`
+  - **Result (RED)**: 6 of 6 failing, the first with `flows=( literal still present`, `skipped 0`. The stub also drains stdin, as Maestro does, and creates Maestro's output directory; a runner loop that read its rows from stdin was confirmed to fail the clean-run case.
 
 ### Implementation for User Story 4
 
-- [ ] T032 [US4] Classify each agent flow by the web rule (an assertion on content that a live model or
+- [X] T032 [US4] Classify each agent flow by the web rule (an assertion on content that a live model or
   the movie database decides → `model-decision`, otherwise `gate`). Read each flow's YAML under
   `frontend/mcm-app/tests/e2e/mobile/`, and record one line per flow here with its tier and the
   assertion that decided it. Include the flow that turned main red in the catch-up: find it through
   `node scripts/ci-status.mjs failure --branch main` history, or the 2026-12-11 to 2026-12-13 main runs.
   - **Done when**: every flow in the current `flows=(` list has a tier and a reason recorded here.
-- [ ] T033 [US4] Add the ordered `{ flow, tier }` table and the `ci-agent` subcommand to
+  - **Result**: the flow that turned main red is `agent-disambiguation`: main push run 9004 (5dc4ebe9, 2026-12-12), `Assert that id: render-movie-card is visible... FAILED` after a disambiguation pick. Each tier agrees with the mirrored web spec's tag:
+    - `assistant-config-gating`: gate. Config UI only; toggle off, save, assert the dock is gone; no turn is sent.
+    - `assistant-config-enable-anthropic`: gate. Config UI; its one turn waits for any `assistant-msg-assistant`, never its content (web `assistant-config` @gate).
+    - `assistant-keyboard`: gate. Waits only on the user's own `assistant-msg-user`.
+    - `agent-search`: model-decision. Which copy and group come back for the seeded duplicates is the model's route and the movie data (web @model-decision).
+    - `agent-card-navigate`: gate. Both branches end on the same `movie-detail-title` + Epsilon; the branch wait is optional (web @gate).
+    - `agent-disambiguation`: model-decision. `render-movie-card` after a pick is a model + TMDB answer; run 9004 (web @model-decision).
+    - `agent-navigate-movie`: model-decision. Reaching the Epsilon detail screen needs the model to resolve the movie (web @model-decision).
+    - `agent-navigate-collection`: gate. PROVABLE ROUTE: the navigator cannot resolve "my E2E collection", so code offers the buttons (web @gate).
+    - `agent-add-ownership`: model-decision. The ownership question and approval card follow the classifier's route and a TMDB lookup (web @model-decision).
+    - `assistant-config-disable`: gate. Config UI teardown; no turn.
+    - `admin-settings-access`: gate. Non-agent navigation as the seeded mc-admin.
+- [X] T033 [US4] Add the ordered `{ flow, tier }` table and the `ci-agent` subcommand to
   `scripts/mobile-flows.mjs`, using T032's tiers (prerequisite: T030 verified RED).
   - **Fields**: data-model.md, Mobile assistant flow classification: the Tier (`gate | model-decision`) and the Rules (exactly one tier per flow, order preserved)
   - **Verify GREEN**: `node --test scripts/__tests__/mobile-flows-tiers.test.mjs` → expected: 0 failures, `skipped 0`
-- [ ] T034 [US4] Make `scripts/ci-mobile-agent-flows.sh` read `ci-agent` instead of its own array.
+  - **Result (GREEN)**: 5 pass, 0 fail, `skipped 0`. Each row carries its reason (`why`).
+- [X] T034 [US4] Make `scripts/ci-mobile-agent-flows.sh` read `ci-agent` instead of its own array.
   Model-decision rows are skipped on `pull_request`, and a final model-decision failure is written with
   `tier=model-decision` and never sets the exit code. Gate behaviour and the 3-attempt retry are
   unchanged (prerequisite: T031 verified RED, T033 green).
   - **Fields**: data-model.md, Mobile assistant flow classification: the Run rule (model-decision skips `pull_request`, never fails the step, rows written with `tier=model-decision`)
   - **Verify GREEN**: `node --test scripts/__tests__/app-ci-mobile-tiers.guard.test.mjs scripts/__tests__/mobile-agent-branch-tolerance.guard.test.mjs scripts/__tests__/app-ci-mobile-full.guard.test.mjs` → expected: 0 failures, `skipped 0`
-- [ ] T035 [US4] Publish the mobile model-decision counts in `.forgejo/workflows/app-ci.yml` the way the
+  - **Result (GREEN)**: 23 pass, 0 fail, `skipped 0` (T035's publish case was the only one still red). The rows are read on fd 3, because Maestro reads stdin. `admin-settings-access` is the table's last row, and its Chrome SSO reset runs before each attempt. `app-ci-mobile-full.guard`'s `agentScriptFlows()` was updated at the cause: it now asserts that the runner reads `ci-agent` and has no list of its own, then reads `AGENT_FLOW_TIERS`.
+- [X] T035 [US4] Publish the mobile model-decision counts in `.forgejo/workflows/app-ci.yml` the way the
   web model tier's are (read and asserted, not merely printed; the step after `maestro-agent-flows`),
   and pass `GITHUB_EVENT_NAME` to the script. Do not touch any `if:` that decides whether the emulator
   half runs (FR-015).
   - **Done when**: `node --test scripts/__tests__/app-ci-mobile-tiers.guard.test.mjs` passes with a case asserting the publish step exists, and the guard still shows no path-filter change.
-- [ ] T036 [US4] Live check: dispatch `app-ci.yml` on the slice branch (`--input mobile_suite=agents
+  - **Result**: done. 29 pass, 0 fail, `skipped 0` across the four guards. The new step `Mobile agent flow results` runs `scripts/mobile-agent-results.mjs` and is wrapped as `maestro-agent-results`. It has the emulator step's gate plus `always()`, and `continue-on-error`. It exits 1 when there are no counts. The step is added to `COUNTS_SOURCES` and recorded on the backstop in `ci-step-ceilings.tsv`. The emulator step passes `GITHUB_EVENT_NAME`. No `if:` and no path filter changed.
+  - Rows carry a fourth `tier=` column. `maestro-tsv.mjs` reads it, and a target that names a tier reads only that tier's rows. `feature-outcomes.config.json` now lists `maestro-agent-flows` twice, once as gate and once as model-decision, so a model-decision failure is never counted as a gate failure. Tests: `test-results.test.mjs` +2 and `mobile-agent-results.test.mjs` 4 new.
+  - The full `scripts/__tests__` suite: 2978 tests, 2 failing before the ceilings fix, `skipped 0`. One was `ci-log-step` #338n, a new step not on the backstop; it is fixed. The other is `check-pnpm-version` on the real tree, failing only because this dev container's global pnpm is 12.25.1 against the 12.28.0 pin.
+- [X] T036 [US4] Live check: dispatch `app-ci.yml` on the slice branch (`--input mobile_suite=agents
   --input provider=anthropic`). Confirm in the published counts that model-decision flows ran, and that
   `app-e2e` reflects only gate flows. A dispatch posts no commit status, so read `/actions/tasks` (see
   [[app-ci-dispatch-no-statuses]]).
   - **Done when**: the run id, the gate counts and the model-decision counts are recorded here.
-- [ ] T037 [US4] **Open the PR** for slice 3 (`117-us4-mobile-tiers`, `[Partial Feature]`). The diff
+  - **Result**: `forge-pr.mjs dispatch app-ci.yml --ref 117-us4-mobile-tiers --input provider=anthropic` (`mobile_suite` defaults to `agents`; the script takes one `--input`) ran as run #9210, run id 9776, on 9a8e6547. In `/actions/tasks`, `app-e2e` succeeded, and `trigger-cd` was skipped, as it is on any dispatch. Bundle `9776--app-e2e`, `step:maestro-agent-results`: `gate: passed=7 failed=0 flaky=0` and `model-decision (non-blocking): passed=4 failed=0 flaky=0`, with 11 per-flow rows carrying `tier=`. The dispatch event ran the model-decision flows, and the counts reach a green run's bundle. The web tiers on the same run: gate 199 passed, model 33 passed, 0 skipped.
+- [X] T037 [US4] **Open the PR** for slice 3 (`117-us4-mobile-tiers`, `[Partial Feature]`). The diff
   touches the mobile paths, so the PR runs the emulator half: that is the PR's own E2E evidence. Tick
   this task in the branch's last commit and quote the branch, the PR number and the commit sha.
+  - **Result**: PR #1251 from `117-us4-mobile-tiers`. The implementation and T036 record are at head 498e97ec, and this tick is the branch's last commit.
 
 **Checkpoint**: a varying model answer can no longer turn main red through a mobile flow (SC-006).
 

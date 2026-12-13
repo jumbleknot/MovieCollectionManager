@@ -232,7 +232,8 @@ The mobile win is concrete: `ci-mobile-agent-flows.sh` retries each flow 3x with
 unluckily-branched turn cost ~7.5 minutes and, on 2026-09-02, let `maestro-agent-flows` burn **45
 minutes** before item #326's step ceiling killed it. After the split, the branch wait is seconds and
 `agent-disambiguation.yaml` no longer fails at all when the curator resolves directly — it asserts
-the rendered card, which both branches reach.
+the rendered card, which both branches reach. (It still failed on main in run 9004, when the card did not render
+after a pick. Feature 117 made it a `model-decision` flow, which is non-blocking.)
 
 `KNOWN_BRANCH_WAITS` is now **empty**. It is still asserted EXACT, so it can only shrink, and
 `agent-send-path.test.mjs` fails the build if any component outside `useAssistantRun` drives the
@@ -274,6 +275,26 @@ running, keep publishing counts through the same bundle channel the gate uses, a
 stop — a tier that quietly stopped running would read as one that is passing, which is the failure
 this arrangement exists to avoid. **Nothing leaves the gate without a tier that runs it** (051 SC-001,
 054 FR-017).
+
+### The mobile agent flows have the same two tiers (feature 117)
+
+Every flow `scripts/ci-mobile-agent-flows.sh` runs has a row in `AGENT_FLOW_TIERS` in
+`scripts/mobile-flows.mjs`: `gate` or `model-decision`, chosen by the web rule. A flow that asserts on
+content a live model or the movie database decides is `model-decision`. Each row records the assertion
+that decided its tier, and agrees with the mirrored web spec's tag. `node scripts/mobile-flows.mjs ci-agent`
+prints the table in run order, and the runner reads it, so there is no second list.
+`mobile-flows-tiers.test.mjs` fails on a flow that is in neither tier or in both.
+
+Model-decision flows follow the web model tier's event rule, inside the existing `mobile` path filter.
+They are skipped on `pull_request`, and they run on every main push and dispatch. A final failure is
+written to the results file with `tier=model-decision` and never sets the step's exit code. app-ci's
+`maestro-agent-results` step publishes the per-tier counts as a counts source, so they show on a green
+run too. Gate flows still fail the step. The setup and teardown flows (gating, enable, disable,
+admin) are gate flows, so skipping the model-decision rows never breaks the run order. The trigger was
+main push run 9004 (2026-12-12): `agent-disambiguation`'s card did not render after a pick, which
+turned main red and stopped the deploy. Reporting staleness is the weekly digest's job, and arrives in a later
+slice of feature 117 (US8): it flags the mobile model-decision results once 14 days pass without a
+main run that published them.
 
 ## Gotchas
 

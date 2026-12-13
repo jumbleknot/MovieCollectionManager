@@ -12,7 +12,8 @@
 //
 // CLI:  node scripts/mobile-flows.mjs ci-full          → one flow basename (no .yaml) per line, in run order.
 //       node scripts/mobile-flows.mjs ci-non-blocking  → the subset of those that run but cannot fail the step.
-import { readdirSync } from 'node:fs';
+//       node scripts/mobile-flows.mjs ci-agent         → `flow<TAB>tier` per line: the agent half, in run order.
+import { existsSync, readdirSync } from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -29,6 +30,65 @@ export const MANUAL_FLOWS = new Set(['session-timeout.yaml', 'session-timeout-ab
 // never runs one — the agent half already ran, and an agent flow outside that curated list either
 // needs a local Ollama provider or a per-run fixture the agent script does not mint.
 export const isAgentFlow = (name) => /^(agent|assistant)-/.test(name.replace(/\.yaml$/, ''));
+
+// The AGENT half (feature 117 US4): the flows scripts/ci-mobile-agent-flows.sh runs, in run order, each
+// in exactly one tier. The tiers are the web suite's (openwiki/invariants/testing-tiers.md):
+//   * `model-decision` — the flow asserts on content a live model or the movie database decides. It is
+//     skipped on `pull_request`, runs on every main push and dispatch, and its failure is recorded and
+//     published but never fails the step — a varying answer must not turn main red (FR-017).
+//   * `gate`           — everything else. It fails the step, as every flow did before.
+// Each row's reason names the assertion that decided it; a mobile flow mirrors a web spec, and its tier
+// agrees with that spec's tag unless the reason says why not.
+//
+// ORDER IS LOAD-BEARING: gating asserts the no-dock state on a clean user → enable-anthropic seeds a
+// runnable config → the dock flows → disable tears down → admin-settings-access LAST, after a Chrome SSO
+// reset, as the seeded mc-admin. The setup and teardown rows are gate rows, so skipping the
+// model-decision rows on a PR never leaves the order broken.
+export const AGENT_TIERS = Object.freeze(['gate', 'model-decision']);
+export const AGENT_FLOW_TIERS = Object.freeze([
+  { flow: 'assistant-config-gating', tier: 'gate',
+    why: 'config UI only: toggle off, save, assert the banner and that the dock is gone; no turn is sent' },
+  { flow: 'assistant-config-enable-anthropic', tier: 'gate',
+    why: 'config UI; its one turn waits for ANY assistant reply (assistant-msg-assistant), never its content (web: assistant-config @gate)' },
+  { flow: 'assistant-keyboard', tier: 'gate',
+    why: 'waits only on the user\'s OWN message (assistant-msg-user) above the keyboard; no model content' },
+  { flow: 'agent-search', tier: 'model-decision',
+    why: 'which copy and group the search returns for the seeded duplicates is the model\'s routing and the movie data (web: agent-search @model-decision)' },
+  { flow: 'agent-card-navigate', tier: 'gate',
+    why: 'both branches of the turn end on the same detail screen (movie-detail-title + Epsilon); the branch is optional (web: agent-card-navigate @gate)' },
+  { flow: 'agent-disambiguation', tier: 'model-decision',
+    why: 'render-movie-card after picking a disambiguation option is a model + TMDB answer; it failed on main in app-ci run 9004 (web: agent-disambiguation @model-decision)' },
+  { flow: 'agent-navigate-movie', tier: 'model-decision',
+    why: 'reaching the Epsilon detail screen needs the model to resolve and navigate to the movie (web: agent-navigate-movie @model-decision)' },
+  { flow: 'agent-navigate-collection', tier: 'gate',
+    why: 'PROVABLE ROUTE: the navigator cannot resolve "my E2E collection", so code we control offers the collection buttons (web: agent-navigate-collection @gate)' },
+  { flow: 'agent-add-ownership', tier: 'model-decision',
+    why: 'the ownership question and approval card follow the classifier\'s route and a TMDB lookup (web: agent-add-ownership @model-decision)' },
+  { flow: 'assistant-config-disable', tier: 'gate',
+    why: 'config UI teardown: toggle off, save, assert the dock is gone; no turn is sent' },
+  { flow: 'admin-settings-access', tier: 'gate',
+    why: 'a non-agent nav flow as the seeded mc-admin: the Admin entry and screen render; no model' },
+]);
+
+/** Why a tier table is invalid: a flow in neither tier or in both, or a flow file that does not exist. */
+export function agentTierProblems(rows, dir = FLOWS_DIR) {
+  const out = [];
+  const seen = new Map();
+  for (const { flow, tier } of rows) {
+    if (!AGENT_TIERS.includes(tier)) out.push(`${flow}: in neither tier (tier ${JSON.stringify(tier ?? null)})`);
+    if (seen.has(flow)) out.push(`${flow}: in both tiers or listed twice (${seen.get(flow)}, ${tier})`);
+    else seen.set(flow, tier);
+    if (!existsSync(resolve(dir, `${flow}.yaml`))) out.push(`${flow}: ${flow}.yaml does not exist in ${dir}`);
+  }
+  return out;
+}
+
+/** The agent half's `flow<TAB>tier` rows; throws rather than print an invalid table. */
+export function ciAgentRows(rows = AGENT_FLOW_TIERS) {
+  const problems = agentTierProblems(rows);
+  if (problems.length) throw new Error(`invalid AGENT_FLOW_TIERS:\n  ${problems.join('\n  ')}`);
+  return rows.map(({ flow, tier }) => `${flow}\t${tier}`);
+}
 
 // Non-agent flows the full mode deliberately does NOT run, each with its reason. A flow belongs here
 // only for an ENVIRONMENTAL reason (it assumes Metro / a dev-only setup) or because CI already runs
@@ -72,10 +132,11 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const commands = {
     'ci-full': () => ciFullFlows(),
     'ci-non-blocking': () => [...CI_FULL_NON_BLOCKING.keys()],
+    'ci-agent': () => ciAgentRows(),
   };
   if (!commands[cmd] || rest.length > 0) {
     // Reject rather than guess (AGENTS.md: an argument a tool does not recognise must not be ignored).
-    console.error('usage: node scripts/mobile-flows.mjs ci-full|ci-non-blocking');
+    console.error('usage: node scripts/mobile-flows.mjs ci-full|ci-non-blocking|ci-agent');
     process.exit(2);
   }
   process.stdout.write(`${commands[cmd]().join('\n')}\n`);

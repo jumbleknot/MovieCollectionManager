@@ -36,7 +36,15 @@ Maestro and the readers use `~/.maestro` as before.
 
 1. **Agent half — always** (`MOBILE_SUITE=agents`, the default): `scripts/ci-mobile-agent-flows.sh` —
    gating → enable-anthropic → the agent flows → disable, then `admin-settings-access` last after a
-   Chrome SSO reset (it logs in as the seeded mc-admin). Up to 3 attempts per flow.
+   Chrome SSO reset (it logs in as the seeded mc-admin). Up to 3 attempts per flow. The list and each
+   flow's tier live in `AGENT_FLOW_TIERS` in `scripts/mobile-flows.mjs` (`node scripts/mobile-flows.mjs
+   ci-agent` prints them; feature 117). **Gate** flows fail the step, as every flow did before.
+   **Model-decision** flows assert on what a live model or the movie database answers. They are skipped
+   on `pull_request`, and they run on main pushes and dispatches. A final failure is recorded with
+   `tier=model-decision` and never fails the step: one varying answer (`agent-disambiguation`, main
+   run 9004) used to turn main red and stop the deploy. The `Mobile agent flow results` step
+   (`maestro-agent-results`) publishes the per-tier counts, green runs included. The tier rule is in
+   [testing tiers](../../openwiki/invariants/testing-tiers.md).
 2. **Full suite — opt-in only** (`MOBILE_SUITE=full`): `scripts/ci-mobile-full-flows.sh`, after the
    agent half, on a **second emulator with a phone-sized AVD (`profile: pixel_6`)**. The agent step
    boots the action's default 320x640 device; the non-agent flows were written against a Pixel 7, and

@@ -3,9 +3,9 @@ type: Runbook
 title: Android emulator & APK builds (mobile E2E)
 description: The decision rule for where each mobile E2E flow runs — agent flows in the always-on agent half of CI's app-e2e job on the kvm host runner, non-agent flows for a native-layer change in the opt-in full suite on a second phone-sized AVD, everything else on a local or dev-container emulator — plus the Metro-less standalone release APK with its in-bundle localhost guard and explicit Gradle heap, the launch check that must pass before any flow and the app-ci / android-launch commit status that reports it, the per-service address split between Metro and Keycloak/BFF, why the job is a host job, the dev-container emulator that can emulate but not build, the Windows CMAKE_OBJECT_PATH_MAX wall, the job and per-step ceilings, the in-script device-evidence capture with its per-run maestro-debug staging, and the emulator-state traps that mimic app bugs.
 resource: docs/runbooks/android-emulator.md
-resource-sha256: 2503884be638767913c3ffbc9eeee1fbdbbbbf3ad470cb20a7aed2a244a00759
+resource-sha256: 14c006d1dd50573f173512f20a78ad2bc5a0f53fb6948994029527c73bbad62e
 tags: [android, mobile, emulator, apk, ci, runbook]
-timestamp: 2026-12-10T11:27:36.585Z
+timestamp: 2026-12-13T05:12:10.688Z
 ---
 
 # Android emulator & APK builds (mobile E2E)
@@ -17,7 +17,10 @@ ported from the GitHub-era `android-e2e.yml`, a filename that no longer exists i
 `app-e2e` builds a **Metro-less, standalone embedded-bundle APK** (`APK_VARIANT=release`,
 `APK_ABI=x86_64`), runs it on a KVM emulator on the `kvm` runner label (which executes the job
 directly on the ci host — see below), and drives the flows per-file through
-`scripts/ci-mobile-agent-flows.sh`. The reason for the split is not the emulator: the local Windows
+`scripts/ci-mobile-agent-flows.sh`. Each agent flow is `gate` or `model-decision` (`AGENT_FLOW_TIERS` in
+`scripts/mobile-flows.mjs`, printed by `node scripts/mobile-flows.mjs ci-agent`; feature 117).
+Model-decision flows are skipped on `pull_request`, and their final failure never fails the step. The
+`maestro-agent-results` step publishes the per-tier counts, green runs included. The reason for the split is not the emulator: the local Windows
 path runs agent flows against the **Metro dev server**, which OOM-crashes after only one or two agent
 `/run` calls (V8 heap dump in Metro's log) and then shows a black screen / `status 0` "RN networking
 issue" that reads as an app bug.
@@ -244,7 +247,8 @@ the agent half, on a **second emulator**.
   `google_apis_playstore` Chrome-bearing image. Re-profiling the agent step's AVD would change every
   default run, so the second boot (~2-3 min) is paid only by the opt-in run.
 - **One flow selection, shared with the local suite.** `scripts/mobile-flows.mjs` is the single place
-  that decides which flows run where: `node scripts/mobile-flows.mjs ci-full` prints the full-mode list,
+  that decides which flows run where: `node scripts/mobile-flows.mjs ci-agent` prints the agent half's
+  flows with their tiers, `node scripts/mobile-flows.mjs ci-full` prints the full-mode list,
   and the local `e2e:mobile` suite (`frontend/mcm-app/scripts/maestro-e2e.mjs`) imports the same
   `localSuiteFlows` — so a new non-agent flow in `tests/e2e/mobile/` is picked up by both and there is
   no second, hand-maintained list to drift. Full mode = the local suite minus the agent flows (the

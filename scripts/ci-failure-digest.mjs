@@ -286,6 +286,9 @@ export const COUNTS_SOURCES = Object.freeze([
   // on a `mobile-e2e-full` / mobile_suite=full run; absent otherwise, and an absent source is not
   // collected — so ordinary runs publish exactly what they did before.
   'step:maestro-full-results',
+  // Feature 117 US4: the agent flows' per-tier counts. A model-decision flow's failure never fails the job, so on a
+  // green run this is the only place it is visible.
+  'step:maestro-agent-results',
 ]);
 
 /**

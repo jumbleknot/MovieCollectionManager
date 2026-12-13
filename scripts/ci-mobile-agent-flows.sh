@@ -62,24 +62,15 @@ for _ in 1 2 3; do
   maestro test frontend/mcm-app/tests/e2e/mobile/_chrome-skip-fre.yaml && break || true
 done
 
-flows=(
-  assistant-config-gating
-  assistant-config-enable-anthropic
-  # 098 US2: the dock + panel stay above the on-screen keyboard (edge-to-edge Android does not resize
-  # for the IME). Needs the dock enabled, so it follows enable. It waits only on the user's OWN message
-  # (client-rendered), never on a model choice, so it adds no model nondeterminism to this list.
-  assistant-keyboard
-  agent-search
-  agent-card-navigate
-  agent-disambiguation
-  agent-navigate-movie
-  # 040 — navigate-to-collection reliability (US1) + TMDB-add ownership & detail nav (US4).
-  # agent-add-ownership needs a unique COLLECTION_NAME per run (create-if-missing), passed via
-  # MAESTRO_-prefixed env by maestro-run.sh — never on argv (feature 027).
-  agent-navigate-collection
-  agent-add-ownership
-  assistant-config-disable
-)
+# The flow list and each flow's tier live in scripts/mobile-flows.mjs (AGENT_FLOW_TIERS, feature 117 US4):
+# one ordered table, with the reasons, so this script cannot drift into a second list. `gate` flows fail
+# the step as before. `model-decision` flows assert on what a live model or the movie database answers:
+# like the web model tier they are skipped on `pull_request`, and their final failure is recorded and
+# published but never sets the exit code — a varying answer must not turn main red or stop the deploy.
+# 098 US2: assistant-keyboard needs the dock enabled, so it follows enable.
+# 040: agent-add-ownership needs a unique COLLECTION_NAME per attempt — see run_flow.
+agent_rows="$(node scripts/mobile-flows.mjs ci-agent)"
+[ -n "$agent_rows" ] || { echo "::error::mobile-flows.mjs ci-agent printed no flows"; exit 1; }
 
 # Each flow starts with `launchApp clearState: true` and logs in via the real Keycloak SSO Custom
 # Tab. That CCT is flaky on a headless emulator (Chrome renderer can crash mid-load — logcat
@@ -111,31 +102,16 @@ run_flow() {
 source "$(dirname "${BASH_SOURCE[0]}")/ci-mobile-lib.sh"
 prepare_device_log
 
-# Feature 108: one `flow<TAB>result<TAB>attempts` row per flow for app-e2e's outcomes step, in the file the workflow
-# names (MCM_OUTCOMES_TSV); unset (every local run), nothing is written. Recorded AFTER a flow's retry loop decides,
-# so the flows, the retries and the exit code are exactly as before; a failed write never fails the run.
+# Feature 108: one `flow<TAB>result<TAB>attempts<TAB>tier=<tier>` row per flow for app-e2e's outcomes step, in the
+# file the workflow names (MCM_OUTCOMES_TSV); unset (every local run), nothing is written. Recorded AFTER a flow's
+# retry loop decides; a failed write never fails the run. Feature 117 added the tier column, read by
+# scripts/mobile-agent-results.mjs (the published counts) and scripts/lib/test-results/maestro-tsv.mjs.
 record_outcome() {
   [ -n "${MCM_OUTCOMES_TSV:-}" ] || return 0
-  printf '%s\t%s\t%s\n' "$1" "$2" "$3" >> "$MCM_OUTCOMES_TSV" 2>/dev/null || true
+  printf '%s\t%s\t%s\ttier=%s\n' "$1" "$2" "$3" "$4" >> "$MCM_OUTCOMES_TSV" 2>/dev/null || true
 }
 
-for flow in "${flows[@]}"; do
-  echo "=== flow: $flow ==="
-  attempt=1; max=3
-  until run_flow "$flow"; do
-    capture_mobile_diagnostics "$flow" "$attempt"
-    if [ "$attempt" -ge "$max" ]; then
-      echo "::error::flow $flow failed after $max attempts"
-      record_outcome "$flow" FAIL "$attempt"
-      exit 1
-    fi
-    echo "flow $flow failed (attempt $attempt/$max) — retrying"
-    attempt=$((attempt + 1))
-  done
-  record_outcome "$flow" PASS "$attempt"
-done
-
-# ── admin-settings-access (040 follow-on, 062 rename) — NON-agent nav flow, run LAST and specially ───
+# ── admin-settings-access (040 follow-on, 062 rename) — NON-agent nav flow, the table's LAST row, run specially
 # It logs in as a DIFFERENT user (the seeded mc-admin `e2e-admin-user`) than every agent flow above
 # (`e2e-test-user`). Those flows leave a persistent e2e-test-user Keycloak SSO session in Chrome — flows
 # 2+ SKIP the credential form and re-auth silently via that session (visible in the CI log). Without
@@ -147,18 +123,40 @@ done
 # credentials actually get used. That also resets Chrome's First-Run Experience, so we re-skip the FRE
 # right after (and again on each retry, since a prior attempt re-establishes the SSO session) —
 # reset_chrome_sso, in ci-mobile-lib.sh.
-echo "=== flow: admin-settings-access (fresh Chrome SSO — logs in as the seeded mc-admin) ==="
-attempt=1; max=3
-reset_chrome_sso
-until run_flow admin-settings-access; do
-  capture_mobile_diagnostics admin-settings-access "$attempt"
-  if [ "$attempt" -ge "$max" ]; then
-    echo "::error::flow admin-settings-access failed after $max attempts"
-    record_outcome admin-settings-access FAIL "$attempt"
-    exit 1
+prepare_attempt() {
+  if [ "$1" = "admin-settings-access" ]; then reset_chrome_sso; fi
+}
+
+model_failed=()
+# The rows come in on fd 3, not stdin: maestro reads stdin, and would swallow the rows still to run.
+while IFS=$'\t' read -r flow tier <&3; do
+  if [ "$tier" = "model-decision" ] && [ "${GITHUB_EVENT_NAME:-}" = "pull_request" ]; then
+    echo "=== flow: $flow — SKIPPED (model-decision; runs on main pushes and dispatches, not on a PR) ==="
+    continue
   fi
-  echo "flow admin-settings-access failed (attempt $attempt/$max) — retrying"
-  attempt=$((attempt + 1))
-  reset_chrome_sso
-done
-record_outcome admin-settings-access PASS "$attempt"
+  echo "=== flow: $flow ($tier) ==="
+  attempt=1; max=3
+  prepare_attempt "$flow"
+  until run_flow "$flow"; do
+    capture_mobile_diagnostics "$flow" "$attempt"
+    if [ "$attempt" -ge "$max" ]; then
+      record_outcome "$flow" FAIL "$attempt" "$tier"
+      if [ "$tier" = "model-decision" ]; then
+        # Reported, never blocking: the counts step publishes it (app-ci "Mobile agent flow results").
+        echo "::warning::model-decision flow $flow failed after $max attempts (non-blocking)"
+        model_failed+=("$flow")
+        continue 2
+      fi
+      echo "::error::flow $flow failed after $max attempts"
+      exit 1
+    fi
+    echo "flow $flow failed (attempt $attempt/$max) — retrying"
+    attempt=$((attempt + 1))
+    prepare_attempt "$flow"
+  done
+  record_outcome "$flow" PASS "$attempt" "$tier"
+done 3<<< "$agent_rows"
+
+if [ "${#model_failed[@]}" -gt 0 ]; then
+  echo "model-decision flows that failed (non-blocking): ${model_failed[*]}"
+fi

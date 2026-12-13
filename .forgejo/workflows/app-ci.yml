@@ -1828,8 +1828,12 @@ jobs:
         if: ${{ github.event_name != 'pull_request' || needs.changes.outputs.mobile == 'true' || contains(github.event.pull_request.labels.*.name, 'mobile-e2e') || contains(github.event.pull_request.labels.*.name, 'mobile-e2e-full') }}
         # Feature 108: ci-mobile-agent-flows.sh appends one `flow<TAB>result<TAB>attempts` row per flow here, after
         # its existing retry loop, for the outcomes step; the flows, retries and exit code are unchanged.
+        # Feature 117 US4: each row carries its tier, and the runner skips the model-decision flows when
+        # GITHUB_EVENT_NAME is pull_request (the web model tier's rule); passed explicitly so the rule does
+        # not rest on what the emulator action forwards.
         env:
           MCM_OUTCOMES_TSV: ${{ runner.temp }}/mcm-outcomes-maestro-agent-flows.tsv
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         with:
           api-level: 34
@@ -1873,6 +1877,16 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           MEASURED_JOB_STATUS: ${{ job.status }}
         run: bash scripts/ci-log-step.sh android-launch-publish node scripts/publish-android-launch.mjs
+
+      # Feature 117 US4 (US4-AC3): the agent flows' counts per tier, READ and published like the web model tier's.
+      # A model-decision flow's failure never fails the emulator step, so this is the one place it shows on a green
+      # run: the output is a counts source (COUNTS_SOURCES in scripts/ci-failure-digest.mjs). Same gate as the
+      # emulator step, so a PR that skips the emulator reports nothing. `continue-on-error`: it reports, never gates;
+      # it exits 1 when there are no counts to read, because no counts must not read as good counts.
+      - name: Mobile agent flow results (per tier; model-decision never blocks)
+        if: ${{ always() && (github.event_name != 'pull_request' || needs.changes.outputs.mobile == 'true' || contains(github.event.pull_request.labels.*.name, 'mobile-e2e') || contains(github.event.pull_request.labels.*.name, 'mobile-e2e-full')) }}
+        continue-on-error: true
+        run: bash scripts/ci-log-step.sh maestro-agent-results node scripts/mobile-agent-results.mjs "${{ runner.temp }}/mcm-outcomes-maestro-agent-flows.tsv"
 
       # ── OPT-IN full mobile suite: the non-agent flows (MOBILE_SUITE=full only) ──────────────────
       # A SEPARATE emulator, on a phone-sized AVD, for a measured reason. The agent step above boots

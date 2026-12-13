@@ -21,7 +21,7 @@ import { fileURLToPath } from 'node:url';
 import { parse as parseYaml } from 'yaml';
 
 import {
-  CI_FULL_EXCLUDED, CI_FULL_NON_BLOCKING, FLOWS_DIR, MANUAL_FLOWS, ciFullFlows, isAgentFlow, localSuiteFlows,
+  AGENT_FLOW_TIERS, CI_FULL_EXCLUDED, CI_FULL_NON_BLOCKING, FLOWS_DIR, MANUAL_FLOWS, ciFullFlows, isAgentFlow, localSuiteFlows,
 } from '../mobile-flows.mjs';
 import { COUNTS_SOURCES } from '../ci-failure-digest.mjs';
 
@@ -67,14 +67,16 @@ const EVENTS = {
 
 const mobileSuite = (ctx) => evaluate(job.env.MOBILE_SUITE, ctx);
 
-/** The flows ci-mobile-agent-flows.sh runs: its `flows=( … )` array plus the trailing admin flow. */
+/**
+ * The flows ci-mobile-agent-flows.sh runs. Since feature 117 the script has no list of its own: it runs
+ * `mobile-flows.mjs ci-agent`, the AGENT_FLOW_TIERS table (admin-settings-access is its last row).
+ */
 function agentScriptFlows() {
-  const arr = AGENT_SCRIPT.match(/^flows=\(\n([\s\S]*?)\n\)/m);
-  assert.ok(arr, 'could not find the flows=( … ) array in ci-mobile-agent-flows.sh');
-  const listed = arr[1].split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
-  const extra = [...AGENT_SCRIPT.matchAll(/^until run_flow ([a-z0-9-]+);/gm)].map((x) => x[1]);
-  assert.ok(listed.length >= 5 && extra.length >= 1, `agent-script parse looks wrong: ${listed} + ${extra}`);
-  return [...listed, ...extra];
+  assert.match(AGENT_SCRIPT, /node scripts\/mobile-flows\.mjs ci-agent/, 'the agent runner no longer reads the shared table');
+  assert.doesNotMatch(AGENT_SCRIPT, /^flows=\(/m, 'the agent runner has its own flows=( … ) list again');
+  const listed = AGENT_FLOW_TIERS.map((r) => r.flow);
+  assert.ok(listed.length >= 6, `agent table looks wrong: ${listed}`);
+  return listed;
 }
 
 test('a workflow_dispatch input selects the suite, defaulting to agents', () => {
@@ -181,7 +183,7 @@ test('no flow is run by BOTH the agent half and the full suite', () => {
 test('the keyboard-inset flow runs in the agent half, while the assistant is enabled', () => {
   const f = agentScriptFlows();
   const k = f.indexOf('assistant-keyboard');
-  assert.ok(k >= 0, 'assistant-keyboard is run by no CI mode — add it to ci-mobile-agent-flows.sh');
+  assert.ok(k >= 0, 'assistant-keyboard is run by no CI mode — add it to AGENT_FLOW_TIERS in scripts/mobile-flows.mjs');
   assert.ok(k > f.indexOf('assistant-config-enable-anthropic'), 'assistant-keyboard runs before the dock is enabled');
   assert.ok(k < f.indexOf('assistant-config-disable'), 'assistant-keyboard runs after the dock is disabled');
 });
