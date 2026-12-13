@@ -502,7 +502,7 @@ one five-way exit contract (research R12, contracts/dependency-batch-cli.md).
 
 ### Tests for User Story 7 (REQUIRED, TDD checkpoint format) ⚠️
 
-- [ ] T038 [P] [US7] Create `scripts/__tests__/dependency-batch.test.mjs` (injected `io` standing in for
+- [X] T038 [P] [US7] Create `scripts/__tests__/dependency-batch.test.mjs` (injected `io` standing in for
   the forge, `ci-status` verdicts and the `forge-pr` merge checks). Cases:
   - `merge-when-green`: merged gives 0; nothing merged gives 1 with `reason=nothing merged: …`; the head moved gives 1 with `reason=head moved`; a PR already merged at the same head gives 0 without a second merge; the wait running out gives 4.
   - `wait-for-deploy`: deploy success gives 0; deploy failed (ci-status exit 4) gives 1; still waiting at the timeout gives 4; harmless formatting changes in the run output do not flip the verdict, because only the structured verdict is read; `--pr` resolves the merge sha; a newer main head is named.
@@ -515,23 +515,43 @@ one five-way exit contract (research R12, contracts/dependency-batch-cli.md).
 
 ### Implementation for User Story 7
 
-- [ ] T039 [US7] Measure first (research R6, "To measure"): list the import graph of `scripts/ci-status.mjs`
+- [X] T039 [US7] Measure first (research R6, "To measure"): list the import graph of `scripts/ci-status.mjs`
   and `scripts/forge-pr.mjs`, and record here whether either imports a non-built-in package. If one does,
   the pieces the helpers need are moved into `scripts/lib/` (behaviour-preserving, with their existing
   tests still green) before T040.
   - **Done when**: the import list and the decision are recorded here, plus the move commit if one was needed.
-- [ ] T040 [US7] Implement `scripts/dependency-batch.mjs`, with exported functions `selectWaiting`,
+  - **Recorded (2026-12-13)**: `ci-status.mjs` imports `node:fs`, `node:path`, `node:url`, `node:child_process`,
+    `node:os`, `node:zlib`, `./ci-digest-redact.mjs` (→ `./secret-scan.mjs`, built-ins only), `./ci-failure-digest.mjs`
+    and `./ci-evidence-files.mjs` (→ built-ins and `./lib/argv-contract.mjs`). `forge-pr.mjs` imports `node:fs`,
+    `node:child_process`, `node:path`, `node:url`, `./lib/argv-contract.mjs`, `./lib/forge-credential.mjs`
+    (→ `node:child_process`), `./lib/feature-locator.mjs` (→ `./proposal-marker.mjs`, `./spec-for-branch.mjs`, no
+    imports), `./lib/spec-for-branch.mjs` and `./lib/is-main.mjs`. **No non-built-in package, transitively: nothing
+    moved.** Two behaviour-preserving edits instead: `ci-status.mjs` exports `loadVerdict` (the structured verdict, read
+    in-process), and `forge-pr.mjs` `cmdMerge` awaits its `ciStatus` hook (the default stays synchronous).
+- [X] T040 [US7] Implement `scripts/dependency-batch.mjs`, with exported functions `selectWaiting`,
   `mergeWhenGreen` and `waitForDeploy` and a CLI through `lib/argv-contract.mjs` and `lib/is-main.mjs`,
   built on `lib/renovate-dashboard.mjs` (T005), the `forge-pr.mjs` merge checks and the `ci-status.mjs`
   verdicts. Pass `argv-mutating-default.guard.test.mjs`. Read credentials from env only, which
   `check-no-argv-secrets.mjs` enforces (prerequisite: T038 verified RED, T039 done).
   - **Fields**: data-model.md, Batch helper outcome: the five values `achieved (0) | failed (1) | usage (2) | auth (3) | timed-out (4)` and the final `outcome=… reason=…` line
   - **Verify GREEN**: `node --test scripts/__tests__/dependency-batch.test.mjs scripts/__tests__/argv-mutating-default.guard.test.mjs` and `node scripts/check-no-argv-secrets.mjs` → expected: 0 failures, `skipped 0`
-- [ ] T041 [US7] Live, read-only check against the forge:
+- [X] T041 [US7] Live, read-only check against the forge:
   `node scripts/dependency-batch.mjs merge-when-green 999999 --dry-run; echo $?` gives 1 with `outcome=failed`;
   `node scripts/dependency-batch.mjs wait-for-deploy --sha <a recent main sha with a finished deploy> --timeout 30; echo $?` gives 0 or 1, matching that deploy;
   `node scripts/dependency-batch.mjs select-waiting --dry-run` lists the live dashboard's boxes.
   - **Done when**: the three outputs and their exit codes are recorded here.
+  - **Recorded (2026-12-13)**:
+    - `merge-when-green 999999 --dry-run` → `outcome=failed reason=nothing merged: PR #999999 not found`, exit 1.
+    - `wait-for-deploy --sha 18734446c165… --timeout 30` → `outcome=achieved reason=deploy succeeded: cd-deploy run 9745
+      for 18734446c165 (main has moved on to 9d513853f380; …)`, exit 0. `--sha 3678f41b42d6…` → `outcome=achieved
+      reason=no deploy needed: the cd-dispatch gate found nothing deployable changed at 3678f41b42d6 (…)`, exit 0.
+      `--sha 9d513853f380…` (main's push run still queued) → `outcome=timed-out`, exit 4.
+    - `select-waiting --dry-run` → 11 `would tick unschedule-branch=renovate/…  [Awaiting Schedule]` lines, then
+      `outcome=failed reason=nothing ticked: dry run (11 box(es) would be ticked)`, exit 1.
+    - **Found by the first live run, fixed with a test**: a docs-only merge gets no cd-deploy run at all, so the first
+      cut timed out on it. The cd-dispatch gate publishes its decision as the `cd-dispatch / trigger-cd` status; it is now
+      read back through `cd-dispatch-gate.mjs` `outcomeOfDescription` (tested against every reason `decide()` writes):
+      nothing deployable → achieved `no deploy needed`, superseded → follow main's tip, refused → failed.
 
 **Checkpoint**: the helpers are permanent and tested. US5 and US6 import them (SC-007).
 

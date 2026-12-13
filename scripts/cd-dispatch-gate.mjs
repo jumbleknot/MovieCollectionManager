@@ -213,6 +213,21 @@ export function decide({ sha, effectiveTipSha, guardrails, deployableChanged }) 
  * `guardrails / sast (push)=waiting`, one reading, fatal, no deploy; sast passed minutes later.
  * `guardrails-missing` is the same race one step earlier: the run has not posted its statuses yet.
  */
+/**
+ * Read a published decision back from the `cd-dispatch / trigger-cd` status description (feature 117: the batch
+ * helpers and the automerge controller ask "is a deploy coming for this commit?"). Kept HERE, beside the reasons
+ * decide() writes, and tested against them, so a reworded reason cannot silently change what a reader concludes.
+ * @returns {'dispatch'|'nothing-to-deploy'|'superseded'|'refused'|'unknown'}
+ */
+export function outcomeOfDescription(description) {
+  const d = String(description ?? '').trim();
+  if (d.startsWith('superseded — ')) return 'superseded';
+  if (d.startsWith('nothing deployable changed since the last deploy')) return 'nothing-to-deploy';
+  if (d.includes(' — dispatching cd-deploy')) return 'dispatch';
+  if (/^(guardrails failed|no guardrails status|guardrails neither passed nor skipped)/.test(d)) return 'refused';
+  return 'unknown';
+}
+
 export const UNSETTLED_OUTCOMES = new Set(['guardrails-inconclusive', 'guardrails-missing']);
 
 /** How long the gate waits for guardrails to settle, and how often it looks. */

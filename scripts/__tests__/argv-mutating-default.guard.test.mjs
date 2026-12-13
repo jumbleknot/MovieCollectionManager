@@ -26,6 +26,7 @@ import { usageNamesEveryFlag } from '../lib/argv-contract.mjs';
 import * as renovateHealth from '../renovate-health.mjs';
 import * as prune from '../prune-bff-runtime-modules.mjs';
 import * as ciDigest from '../ci-failure-digest.mjs';
+import * as depBatch from '../dependency-batch.mjs';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 
@@ -337,4 +338,23 @@ test('(#504) EVERY workflow call site carries continue-on-error — the second b
     }
   }
   assert.deepEqual(uncovered, [], 'these digest steps could red their job if the digest ever exits non-zero');
+});
+
+// ── dependency-batch.mjs — merges PRs and ticks the Dependency Dashboard (feature 117, T040) ────────
+
+test('(#500) dependency-batch REJECTS a mis-typed --dry-run on every subcommand instead of acting', () => {
+  for (const sub of [['merge-when-green', '7'], ['select-waiting']]) {
+    for (const flag of TYPOS) {
+      assert.throws(() => depBatch.resolveCommand([...sub, flag]), /unrecognised|needs a value|positional/i, `${sub[0]} ${flag}`);
+    }
+  }
+  assert.equal(depBatch.resolveCommand(['merge-when-green', '7', '--dry-run']).dryRun, true, 'the CONTROL');
+  assert.equal(depBatch.resolveCommand(['select-waiting', '--dry-run']).dryRun, true, 'the CONTROL');
+});
+
+test('(#500) dependency-batch --help reports usage and does NOTHING; USAGE names every accepted flag', () => {
+  for (const argv of [['--help'], ['-h'], [], ['merge-when-green', '7', '--help']]) {
+    assert.equal(depBatch.resolveCommand(argv).command, 'help');
+  }
+  assert.deepEqual(usageNamesEveryFlag(depBatch.USAGE, depBatch.ACCEPTED_FLAGS), []);
 });

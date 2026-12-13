@@ -1619,7 +1619,7 @@ export function watchExitCode(verdict) {
   return code === EXIT.OK && verdict.deploy?.state === 'failed' ? EXIT.DEPLOY_FAILED : code;
 }
 
-async function loadVerdict(target, conn) {
+export async function loadVerdict(target, conn) {
   const { sha, pr, base, headRef, prState, run } = await resolveSha(target, conn);
   const statuses = await fetchCached(
     `/repos/${conn.owner}/${conn.repo}/commits/${sha}/status`, conn, `status-${sha.slice(0, 8)}`,
