@@ -84,7 +84,7 @@ test('an allowlisted (time-boxed accepted) advisory does not fail the check — 
   const dir = mkdtempSync(join(tmpdir(), 'adv-allow-'));
   try {
     const path = join(dir, 'allowlist.yaml');
-    writeFileSync(path, `entries:\n  - scanner: pnpm-audit\n    id: GHSA-aaaa-bbbb-cccc\n    locationPattern: '^left-pad@'\n    justification: accepted until the fix ships\n    addedBy: owner\n    expiry: '2999-01-01'\n`);
+    writeFileSync(path, `- scanner: pnpm-audit\n  id: GHSA-aaaa-bbbb-cccc\n  locationPattern: '^left-pad@'\n  justification: accepted until the fix ships\n  addedBy: owner\n  expiry: '2999-01-01'\n`);
     const io = fakeIo({ scan: { exitCode: 0, report: report([finding()]) }, allowlist: () => loadAllowlist(path) });
     const r = await runAdvisoryCheck({ io });
     assert.equal(r.verdict, 'success', JSON.stringify(io.calls.lines));

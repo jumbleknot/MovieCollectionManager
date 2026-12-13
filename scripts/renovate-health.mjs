@@ -267,11 +267,17 @@ export function sweepVerdict(run, superseded = null) {
  * the run can never report is that it DID NOT RUN — a disabled schedule, a dead runner, a workflow
  * error before the first step. Only a job that runs after the window can see that absence.
  *
+ * Feature 117 (research R3): renovate.yml runs an `advisory-check` job before `renovate`, and a known
+ * advisory turns that job, and so the RUN, red while Renovate ran fine. So the verdict is the
+ * `renovate` JOB's outcome when `jobs` (rows of /actions/tasks) carry it: same workflow, run_number
+ * equal to the run's index_in_repo, name `renovate`. Without such a row the run status stands.
+ *
  * @param {object[]} runs a page of workflow_runs for renovate.yml (newest-first, but re-sorted)
  * @param {{timezone: string, hours: Set<number>, dow: Set<number>}} window parseWindow(renovate.json)
+ * @param {object[]|null} jobs rows of /actions/tasks, or null when they could not be read
  * @returns {{state: 'success'|'failure'|'absent'|'unknown', text: string, run?: object}}
  */
-export function windowRunVerdict(runs, window, now = new Date(), maxAgeDays = WINDOW_RUN_MAX_AGE_DAYS) {
+export function windowRunVerdict(runs, window, now = new Date(), maxAgeDays = WINDOW_RUN_MAX_AGE_DAYS, jobs = null) {
   const cutoff = now.getTime() - maxAgeDays * 864e5;
   const inside = (runs ?? []).filter(
     (r) => r?.workflow_id === RENOVATE_WORKFLOW
@@ -287,8 +293,16 @@ export function windowRunVerdict(runs, window, now = new Date(), maxAgeDays = WI
     };
   }
   const run = inside[0];
-  const status = String(run.status ?? '').toLowerCase();
-  const where = `run ${run.id} (${run.started})`;
+  const ofRun = (name) => (jobs ?? []).find(
+    (j) => j?.name === name && j?.workflow_id === RENOVATE_WORKFLOW && run.index_in_repo !== undefined && j?.run_number === run.index_in_repo,
+  );
+  const renovateJob = ofRun('renovate');
+  const advisoryJob = ofRun('advisory-check');
+  const status = String(renovateJob?.status ?? run.status ?? '').toLowerCase();
+  const advisoryNote = advisoryJob && String(advisoryJob.status).toLowerCase() !== 'success'
+    ? ` (its advisory-check job is ${String(advisoryJob.status).toUpperCase()}: a dependency advisory on main, not a Renovate failure)`
+    : '';
+  const where = `run ${run.id} (${run.started})${renovateJob ? ', judged by its renovate job' : ''}${advisoryNote}`;
   if (status === 'success') return { state: 'success', text: `${where} succeeded — its verdict step passed, lock-file channel included`, run };
   if (status === 'failure') return { state: 'failure', text: `${where} FAILED — its verdict step names why (lock-file channel, repository result or an ERROR)`, run };
   return { state: 'unknown', text: `${where} reports status=${run.status ?? '<unset>'}`, run };
@@ -531,9 +545,20 @@ async function main(command = 'post') {
   // ── Item #1124: did the weekly window run happen? ─────────────────────────────────────────────
   // NOT degraded on a failed read, unlike the two reads above: "I could not tell whether Renovate
   // ran this week" is the absence itself, so it fails the job rather than becoming a digest line.
+  // Feature 117: the job rows, so a red advisory-check is not read as Renovate failing. A failed read
+  // costs only that refinement (the run status stands), never the absence check itself.
+  let jobs = null;
+  try {
+    jobs = (await call('GET', `/repos/${owner}/${repo}/actions/tasks?page=1&limit=50`)).workflow_runs ?? null;
+  } catch (err) {
+    console.error(`[renovate-health] could not read the job rows, judging the window run by its run status: ${err.message}`);
+  }
   const windowRun = windowRunVerdict(
     (await call('GET', `/repos/${owner}/${repo}/actions/runs?workflow_id=${RENOVATE_WORKFLOW}&page=1&limit=50`)).workflow_runs ?? [],
     parseWindow(config),
+    undefined,
+    undefined,
+    jobs,
   );
 
   const body = buildDigest({

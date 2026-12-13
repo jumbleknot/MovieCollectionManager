@@ -77,7 +77,64 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Feature 117 (US2, research R2/R3): main's dependency advisories, found on main FIRST. It runs the
+  # existing SCA scanners (cargo-audit, pnpm audit, pip-audit) and the existing gate against the commit
+  # this run checked out, posts the NON-required `dependency-advisories` status, and files one backlog
+  # item per blocking advisory (scripts/dependency-advisory-check.mjs). As a job of THIS workflow it runs
+  # on every scheduled run, twice daily, and so always finishes minutes before the Friday window: the
+  # freshness is a property of job order, not of two crons racing for one runner. `renovate` needs it
+  # but runs whatever it concludes (`if: !cancelled()`), so an advisory never stops Renovate.
+  # A dispatch with dryRun=true scans and prints, posting and filing nothing.
+  advisory-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 26.14.0
+      - name: Install pnpm (version from package.json packageManager; Node 26 has no corepack)
+        run: bash scripts/ci-log-step.sh advisory-install-pnpm sh scripts/install-pnpm.sh
+      - name: Install JS dependencies (yaml for the scanners and gate; pnpm audit reads the lockfiles)
+        run: bash scripts/ci-log-step.sh advisory-install-js-dependencies pnpm install --frozen-lockfile
+      - name: Install Rust + cargo-audit (the pinned, sha256-verified release binary)
+        run: |
+          bash scripts/ci-log-step.sh advisory-install-rust-cargo-audit bash -e /dev/stdin <<'CI_LOG_STEP'
+          bash scripts/ci-install-rust-audit.sh
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          CI_LOG_STEP
+      - name: Set up uv (pip-audit audits the synced venvs)
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: '0.13.14' # uv-version
+          github-token: ${{ secrets.RENOVATE_GITHUB_COM_TOKEN }}
+      - name: Sync the four Python envs pip-audit audits
+        run: |
+          bash scripts/ci-log-step.sh advisory-sync-python-envs bash -e /dev/stdin <<'CI_LOG_STEP'
+          for d in agents/movie-assistant mcp-servers/movie-mcp mcp-servers/spreadsheet-mcp mcp-servers/web-api-mcp; do
+            (cd "$d" && uv sync --frozen)
+          done
+          CI_LOG_STEP
+      - name: Dependency advisory check (status dependency-advisories + one item per advisory)
+        env:
+          CI_DIGEST_TOKEN: ${{ secrets.CI_DIGEST_TOKEN }}
+          MCM_FORGE_ISSUE_TOKEN: ${{ secrets.DEP_AUTOMERGE_TOKEN }}
+          ADVISORY_DRY_RUN: ${{ (github.event_name == 'workflow_dispatch' && inputs.dryRun) && '--dry-run' || '' }}
+        run: bash scripts/ci-log-step.sh advisory-check node scripts/dependency-advisory-check.mjs $ADVISORY_DRY_RUN
+      - name: Publish failure digest
+        if: always()
+        continue-on-error: true
+        env:
+          CI_DIGEST_TOKEN: ${{ secrets.CI_DIGEST_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
+          CI_DIGEST_JOB_STATUS: ${{ job.status }}
+        run: node scripts/ci-failure-digest.mjs
+
   renovate:
+    needs: advisory-check
+    # Runs whatever advisory-check concludes: a known advisory never stops Renovate (feature 117, FR-028).
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     env:
       # THE ONE ASSIGNMENT OF THE RUN'S MODE — job-level so the 'Publish dispatch mode' step and the
