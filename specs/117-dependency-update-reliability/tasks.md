@@ -745,11 +745,14 @@ when a shared cause is fixed; never loop (research R7).
 - [X] T056 [US6] Update the header comment of `scripts/renovate-health.mjs`: the controller is the one
   automated ticker of #29, and this script still never ticks.
   - **Done when**: `node --test scripts/__tests__/renovate-health.test.mjs` still passes, and the header names `dependency-automerge.mjs`.
-- [ ] T057 [US5] [US6] [US7] **Open the PR** for slice 5 (`117-us5-automerge`, `[Partial Feature]`):
+- [X] T057 [US5] [US6] [US7] **Open the PR** for slice 5 (`117-us5-automerge`, `[Partial Feature]`):
   helpers, controller, policy, ledger and recovery. Before pushing, run `node --test scripts/__tests__/*.test.mjs`
   and `node scripts/check-no-argv-secrets.mjs`. The workflow ships, but it acts only once
   `DEP_AUTOMERGE_TOKEN` exists and the ledger is open, and its first live passes are watched in T071.
   Tick this task in the branch's last commit and quote the branch, the PR number and the commit sha.
+  - **Opened**: `117-us5-automerge`, PR #1254, at `1024d0fd9d9e` (before this tick). Before the push: `node --test
+    scripts/__tests__/*.test.mjs` ran 3096 tests, 1 fail (the local PATH pnpm 12.25.1 against the 12.28.0 pin),
+    `skipped 0`; `check-no-argv-secrets.mjs` ✅.
 
 **Checkpoint**: a failed batch gets going again without a person (SC-010, SC-011).
 
