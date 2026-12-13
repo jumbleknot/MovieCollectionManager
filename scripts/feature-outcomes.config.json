@@ -128,6 +128,14 @@
         },
         {
           "target": "maestro-agent-flows",
+          "tier": "gate",
+          "runner": "maestro",
+          "report": "mcm-outcomes-maestro-agent-flows.tsv",
+          "step": "Run agent E2E flows on emulator"
+        },
+        {
+          "target": "maestro-agent-flows",
+          "tier": "model-decision",
           "runner": "maestro",
           "report": "mcm-outcomes-maestro-agent-flows.tsv",
           "step": "Run agent E2E flows on emulator"

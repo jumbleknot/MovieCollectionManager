@@ -159,6 +159,21 @@ describe('Maestro: the TSV the mobile script appends after its retry loop', () =
   test('a row with an unknown result throws', () => {
     assert.throws(() => convertReport({ runner: 'maestro', report: 'm.tsv', text: 'flow\tresult\tattempts\na.yaml\tMAYBE\t1\n', target: 'x' }), /result/);
   });
+  // Feature 117 US4: a fourth `tier=` column; a target that names a tier reads only its own rows, so a
+  // model-decision failure is never counted in the gate tier's numbers.
+  const TIERED = 'a\tPASS\t1\ttier=gate\nb\tFAIL\t3\ttier=model-decision\nc\tPASS\t2\ttier=model-decision\n';
+  test('a tier column splits the rows by tier', () => {
+    const conv = (tier) => convertReport({ runner: 'maestro', report: 'm.tsv', text: TIERED, target: 'm', tier });
+    assert.deepEqual(conv('gate').map((r) => [r.name, r.outcome, r.tier]), [['a', 'pass', 'gate']]);
+    assert.deepEqual(conv('model-decision').map((r) => [r.name, r.outcome, r.flaky, r.tier]),
+      [['b', 'fail', false, 'model-decision'], ['c', 'pass', true, 'model-decision']]);
+    assert.deepEqual(conv(null).map((r) => r.tier), ['gate', 'model-decision', 'model-decision']);
+  });
+
+  test('an unknown tier column throws; a row without one keeps the target tier', () => {
+    assert.throws(() => convertReport({ runner: 'maestro', report: 'm.tsv', text: 'a\tPASS\t1\ttier=flaky\n', target: 'x' }), /tier/);
+    assert.deepEqual(convertReport({ runner: 'maestro', report: 'm.tsv', text: 'a\tPASS\t1\n', target: 'x', tier: 'gate' }).map((r) => r.tier), ['gate']);
+  });
 });
 
 describe('converterFor and tally', () => {
