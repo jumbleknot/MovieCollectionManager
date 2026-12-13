@@ -767,7 +767,7 @@ automatic merges, the routine count and mobile freshness; the triage is written 
 
 ### Tests for User Story 8 (REQUIRED, TDD checkpoint format) ⚠️
 
-- [ ] T058 [P] [US8] Extend `scripts/__tests__/renovate-health.test.mjs` with pure-function cases:
+- [X] T058 [P] [US8] Extend `scripts/__tests__/renovate-health.test.mjs` with pure-function cases:
   - shared failure (≥2 PRs and more than half on one required context) is named first, and is absent otherwise;
   - the waiting count over the four dashboard sections, with its delta from the previous digest's `<!-- renovate-health: waiting=<n> routine=<n> -->` trailer, including the first digest (no previous trailer);
   - the pre-window advisory result from the Friday run's `advisory-check` job: success, failure or error; "not available" when the job is missing or unfinished, never shown as a pass;
@@ -778,6 +778,8 @@ automatic merges, the routine count and mobile freshness; the triage is written 
   See data-model.md, Weekly digest additions.
   - **Scenarios covered**: US8-AC1, US8-AC2, US8-AC4; edge cases "pre-window check not available", "more than 5 routine updates", "automatic merging paused for a long time", "non-blocking mobile flows stay red", US4-AC5 (stale)
   - **Verify RED**: `node --test --test-name-pattern "shared failure|waiting delta|pre-window|automerge section|routine count|mobile freshness" scripts/__tests__/renovate-health.test.mjs` → expected: ≥6 failing
+  - **Result (RED, 2026-12-13)**: 6 failing (`rh.sharedFailureSection is not a function` and the like), before any of
+    T059's code existed; 40 earlier tests still passing, `skipped 0`.
 
 ### Implementation for User Story 8
 
@@ -942,10 +944,13 @@ are listed here once for tracking.
       classified … protected passages intact`.
     - `git diff dbe798d1^1 HEAD -- .forgejo/workflows/app-ci.yml`: 16 changed lines (slice 3's mobile tier
       steps), none of them a `paths` filter entry (FR-015, US3-AC6).
-- [ ] T069 **Record the test count** (feature 108, FR-027), after the last code commit and immediately
+- [X] T069 **Record the test count** (feature 108, FR-027), after the last code commit and immediately
   before opening the final PR: run `node scripts/backlog.mjs record-tests --spec specs/117-dependency-update-reliability --point close-out`
   and record here the count, the delta since the merge base and the exit code. On a non-zero exit, record
   the counts and the exit code, say so, and continue.
+  - **Result (2026-12-13)**: at `491fa8c`, 6878 test declarations (nodeTest 2889, jest 2157, playwright 214,
+    pytest 1212, rust 348, maestro 47, rego 9, shell 2); at the merge base `867b037` (main with slices 1 to 5
+    merged), 6872, so +6 for this slice; exit 0, posted on proposal #1248.
 - [ ] T070 **Open the PR** for slice 6, the one that completes the feature (`117-us8-weekly-report`):
   `git push origin HEAD:117-us8-weekly-report`, then `node scripts/forge-pr.mjs open` titled
   `feat(117): weekly dependency report and triage [Full Feature]`. `forge-pr.mjs open` refuses that title
