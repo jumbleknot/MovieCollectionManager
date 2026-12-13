@@ -472,9 +472,10 @@ dispatched app-ci run, a model-decision failure is published while `app-e2e` and
   [[app-ci-dispatch-no-statuses]]).
   - **Done when**: the run id, the gate counts and the model-decision counts are recorded here.
   - **Result**: `forge-pr.mjs dispatch app-ci.yml --ref 117-us4-mobile-tiers --input provider=anthropic` (`mobile_suite` defaults to `agents`; the script takes one `--input`) ran as run #9210, run id 9776, on 9a8e6547. In `/actions/tasks`, `app-e2e` succeeded, and `trigger-cd` was skipped, as it is on any dispatch. Bundle `9776--app-e2e`, `step:maestro-agent-results`: `gate: passed=7 failed=0 flaky=0` and `model-decision (non-blocking): passed=4 failed=0 flaky=0`, with 11 per-flow rows carrying `tier=`. The dispatch event ran the model-decision flows, and the counts reach a green run's bundle. The web tiers on the same run: gate 199 passed, model 33 passed, 0 skipped.
-- [ ] T037 [US4] **Open the PR** for slice 3 (`117-us4-mobile-tiers`, `[Partial Feature]`). The diff
+- [X] T037 [US4] **Open the PR** for slice 3 (`117-us4-mobile-tiers`, `[Partial Feature]`). The diff
   touches the mobile paths, so the PR runs the emulator half: that is the PR's own E2E evidence. Tick
   this task in the branch's last commit and quote the branch, the PR number and the commit sha.
+  - **Result**: PR #1251 from `117-us4-mobile-tiers`. The implementation and T036 record are at head 498e97ec, and this tick is the branch's last commit.
 
 **Checkpoint**: a varying model answer can no longer turn main red through a mobile flow (SC-006).
 
