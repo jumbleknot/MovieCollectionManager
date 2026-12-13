@@ -738,12 +738,15 @@ describe('proposal labels', () => {
   test('the six new labels are exactly type/proposal and the five proposal stages, and nothing else was added', () => {
     const before = ['type/bug', 'type/feature', 'type/tech-debt', 'type/chore', 'priority/p1', 'priority/p2', 'priority/p3',
       'status/blocked', 'status/needs-spec', 'status/bot-managed'];
-    // Feature 117 later added the two automerge ledger labels, and nothing else; both sets stay pinned.
+    // Feature 117 later added the two automerge ledger labels, and feature 118 the non-bot-work label, and nothing
+    // else; every set stays pinned.
     const feature117 = ['automerge/paused', 'automerge/stopped'];
-    const added = TAXONOMY.map((l) => l.name).filter((n) => !before.includes(n) && !feature117.includes(n)).sort();
+    const feature118 = ['automerge/non-bot-work'];
+    const automerge = [...feature117, ...feature118].sort();
+    const added = TAXONOMY.map((l) => l.name).filter((n) => !before.includes(n) && !automerge.includes(n)).sort();
     assert.deepEqual(added, ['status/in-engineering', 'status/merged', 'status/proposal-draft', 'status/ready-to-plan',
       'status/spec-in-progress', 'type/proposal']);
-    assert.deepEqual(TAXONOMY.map((l) => l.name).filter((n) => n.startsWith('automerge/')).sort(), feature117);
+    assert.deepEqual(TAXONOMY.map((l) => l.name).filter((n) => n.startsWith('automerge/')).sort(), automerge);
   });
 
   test('resolveNames resolves type/proposal and refuses the typo type/proposa', () => {
@@ -904,4 +907,11 @@ describe('validate-form', () => {
 test('feature 117: setup-labels creates the automerge ledger labels', () => {
   const names = TAXONOMY.map((l) => l.name);
   assert.ok(names.includes('automerge/paused') && names.includes('automerge/stopped'));
+});
+
+test('feature 118: setup-labels creates the automerge/non-bot-work label, with a colour and its meaning', () => {
+  const label = TAXONOMY.find((l) => l.name === 'automerge/non-bot-work');
+  assert.ok(label, 'automerge/non-bot-work missing from the label set');
+  assert.match(label.color, /^#[0-9a-f]{6}$/);
+  assert.match(label.description, /never rebased automatically, merges when green/);
 });

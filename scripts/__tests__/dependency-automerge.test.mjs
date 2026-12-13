@@ -618,3 +618,88 @@ test('recovery: a dry run ticks, records and dispatches nothing', async () => {
   await am.pass({ dryRun: true }, f.io);
   assert.equal(f.calls.writes.length + f.calls.post.length + f.calls.dispatch.length, 0);
 });
+
+// ── feature 118, US3: a person's fix survives and still merges ───────────────────────────────────
+
+const NBW = 'automerge/non-bot-work';
+
+test('carriesNonBotWork: only commits authored AND committed by the bot are bot work', () => {
+  assert.equal(pol.carriesNonBotWork([commit(BOT), commit(BOT)], BOT), false, 'all bot commits');
+  assert.equal(pol.carriesNonBotWork([commit(BOT), commit(OWNER)], BOT), true, 'one commit by the owner');
+  assert.equal(pol.carriesNonBotWork([commit(BOT, OWNER)], BOT), true, 'bot author, owner committer');
+  assert.equal(pol.carriesNonBotWork([commit(null, BOT)], BOT), true, 'an unmapped author is not the bot');
+});
+
+test('non-bot-work label: added to a bot PR carrying a non-bot commit, removed once none is left, re-added after a hand removal', async () => {
+  const f = forge({ prs: [pr(7, 'renovate/ci-tooling', sha('a'), { commits: [commit(BOT), commit(OWNER)] })], checks: { [sha('a')]: PENDING } });
+  await am.pass({}, f.io);
+  assert.deepEqual(f.calls.prLabel, [['add', 7, NBW]]);
+  await am.pass({}, f.io);
+  assert.deepEqual(f.calls.prLabel, [['add', 7, NBW]], 'present and still true: no call');
+  f.prs[0].labels = []; // a person removed it while the commit is still there
+  await am.pass({}, f.io);
+  assert.deepEqual(f.calls.prLabel.at(-1), ['add', 7, NBW], 'added again');
+  f.prs[0].commits = [commit(BOT)]; // the person's commit left the branch
+  await am.pass({}, f.io);
+  assert.deepEqual(f.calls.prLabel.at(-1), ['remove', 7, NBW]);
+});
+
+test('non-bot-work label: a PR not opened by the bot is never labelled, and a dry run only says what it would do', async () => {
+  const f = forge({ prs: [pr(7, 'renovate/ci-tooling', sha('a'), { author: OWNER, commits: [commit(OWNER)] })], checks: { [sha('a')]: PENDING } });
+  await am.pass({}, f.io);
+  assert.deepEqual(f.calls.prLabel, []);
+  const dry = forge({ prs: [pr(7, 'renovate/ci-tooling', sha('a'), { commits: [commit(OWNER)] })], checks: { [sha('a')]: PENDING } });
+  const lines = [];
+  dry.io.log = (l) => lines.push(l);
+  await am.pass({ dryRun: true }, dry.io);
+  assert.deepEqual(dry.calls.prLabel, []);
+  assert.ok(lines.some((l) => /would add label automerge\/non-bot-work to #7/.test(l)), lines.join('\n'));
+});
+
+test('recovery, non-bot work: a conflict gets no rebase tick, and the log says why', async () => {
+  const head = sha('a');
+  const f = recoveryForge({ prs: [pr(7, 'renovate/ci-tooling', head, { mergeable: false, commits: [commit(OWNER)] })], checks: { [head]: GREEN }, dashboard: DASH(['renovate/ci-tooling']) });
+  const lines = [];
+  f.io.log = (l) => lines.push(l);
+  await am.pass({}, f.io);
+  assert.deepEqual(ticked(f), []);
+  assert.equal(records(f).filter((x) => x.kind === 'rebased').length, 0);
+  assert.ok(lines.some((l) => /#7: carries non-bot work — no rebase, retry or re-request; left to a person/.test(l)), lines.join('\n'));
+});
+
+test('recovery, non-bot work: a measured not-caused-by-change failure gets no retry tick', async () => {
+  const head = sha('a');
+  const f = recoveryForge(
+    { prs: [pr(7, 'renovate/ci-tooling', head, { commits: [commit(BOT), commit(OWNER)] })], checks: { [head]: redOn(SAST) }, dashboard: DASH(['renovate/ci-tooling']) },
+    { 7: [{ head, body: digestFor('sast', 'sast-static-scan', TRANSPORT, head) }] },
+  );
+  await am.pass({}, f.io);
+  assert.deepEqual(ticked(f), []);
+  assert.equal(f.calls.dispatch.length, 0);
+});
+
+test('recovery, non-bot work: a fixed shared failure re-requests the other PRs but not the one carrying non-bot work', async () => {
+  const [a, b] = [sha('a'), sha('b')];
+  const shared = ledger.formatRecord('shared-failure', { cause: 'guardrails/sast', outcome: 'success' }, 's');
+  const f = recoveryForge({
+    comments: [shared],
+    prs: [pr(7, 'renovate/ci-tooling', a, { commits: [commit(OWNER)] }), pr(8, 'renovate/patch-and-minor', b)],
+    checks: { [a]: redOn(SAST), [b]: redOn(SAST) },
+    dashboard: DASH(['renovate/ci-tooling', 'renovate/patch-and-minor']),
+  });
+  await am.pass({}, f.io);
+  assert.deepEqual(ticked(f), ['rebase-branch=renovate/patch-and-minor']);
+  assert.deepEqual(records(f).filter((x) => x.kind === 're-requested').map((x) => x.branch), ['renovate/patch-and-minor']);
+});
+
+test('merge, non-bot work: a green PR carrying a person\'s fix merges; a red one does not; a conflict without non-bot work is still rebased', async () => {
+  const green = forge({ prs: [pr(7, 'renovate/ci-tooling', sha('a'), { commits: [commit(BOT), commit(OWNER)] })], checks: { [sha('a')]: GREEN } });
+  await am.pass({}, green.io);
+  assert.deepEqual(green.calls.merge, [{ pr: 7, expectHead: sha('a') }]);
+  const red = forge({ prs: [pr(7, 'renovate/ci-tooling', sha('a'), { commits: [commit(OWNER)] })], checks: { [sha('a')]: RED } });
+  await am.pass({}, red.io);
+  assert.equal(red.calls.merge.length, 0);
+  const plain = recoveryForge({ prs: [pr(7, 'renovate/ci-tooling', sha('a'), { mergeable: false })], checks: { [sha('a')]: GREEN }, dashboard: DASH(['renovate/ci-tooling']) });
+  await am.pass({}, plain.io);
+  assert.deepEqual(ticked(plain), ['rebase-branch=renovate/ci-tooling']);
+});

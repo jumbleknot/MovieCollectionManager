@@ -13,6 +13,10 @@
 //
 // Recovery never edits renovate.json, an allowlist, an exemption or the policy, and never closes a PR (FR-039): its
 // only writes are dashboard ticks, ledger records and one dispatch. Node built-ins only.
+//
+// Feature 118 (FR-017, research R6): a PR carrying non-bot work gets NO `rebase-branch=` tick of any kind (rebase,
+// retry or re-request): Renovate regenerates a ticked branch and drops the person's commit. It still merges when
+// green (step 6), and it still counts toward a shared failure, whose check is real.
 
 import * as ledger from './automerge-ledger.mjs';
 import { classify, parseDigest } from './failure-cause.mjs';
@@ -75,9 +79,15 @@ export async function recover(ctx, prs, main = {}) {
     return false;
   };
 
+  const leftToAPerson = (p) => log(`#${p.number}: carries non-bot work — no rebase, retry or re-request; left to a person`);
+
   // Retry and rebase: eligible PRs only, so recovery acts on nothing the policy does not cover.
-  for (const { p, v, check, updates } of prs) {
+  for (const { p, v, check, updates, nonBotWork } of prs) {
     if (!v.eligible) continue;
+    if (nonBotWork && (p.mergeable === false || check.code === 1)) {
+      leftToAPerson(p);
+      continue;
+    }
     const branch = p.head.ref;
     const head = p.head.sha;
     if (p.mergeable === false) {
@@ -130,8 +140,10 @@ export async function recover(ctx, prs, main = {}) {
       log(`shared failure ${cause}: not fixed on main yet — nothing re-requested`);
       continue;
     }
-    const targets = prs
-      .filter(({ check }) => check.code === 1 && (check.failed ?? []).map(contextKey).includes(cause))
+    const affected = prs.filter(({ check }) => check.code === 1 && (check.failed ?? []).map(contextKey).includes(cause));
+    for (const { p } of affected.filter((x) => x.nonBotWork)) leftToAPerson(p);
+    const targets = affected
+      .filter((x) => !x.nonBotWork)
       .map(({ p, updates }) => ({ branch: p.head.ref, key: 'rebase-branch', updates }));
     const waiting = parseCheckboxes(await io.readBody())
       .filter((b) => !b.checked && (b.section === 'Rate-Limited' || b.section === 'Awaiting Schedule'))

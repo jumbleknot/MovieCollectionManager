@@ -170,6 +170,15 @@ export function preCheck(pr, policy) {
   return null;
 }
 
+/**
+ * Feature 118 (FR-015, research R5): does a bot PR carry work the dependency bot did not make? A commit is bot work
+ * only when the bot both authored and committed it; an unmapped author or committer (null) is not the bot. Any
+ * Renovate rebuild of such a branch would drop that work, so recovery never ticks it (FR-017).
+ */
+export function carriesNonBotWork(commits, dependencyBot) {
+  return (commits ?? []).some((c) => c?.author !== dependencyBot || c?.committer !== dependencyBot);
+}
+
 export function eligibility(pr, files, policy) {
   const pre = preCheck(pr, policy);
   if (pre) return pre;

@@ -580,3 +580,20 @@ test('ignoredSection: a count by source and one linked line each, or exactly "no
   assert.match(rh.buildDigest({ ...base, ignored }), /Ignored for who posted them this week: 2/);
   assert.match(rh.buildDigest({ ...base, ignored: null }), /Ignored for who posted them this week: UNKNOWN/, 'an unreadable source is never "none"');
 });
+
+test('nonBotWorkSection: open bot PRs carrying automerge/non-bot-work, listed by number and branch, or exactly "none"', () => {
+  const p = (number, ref, login, labels, state = 'open') => ({ number, state, head: { ref }, user: { login }, labels: labels.map((name) => ({ name })) });
+  const prs = [
+    p(1302, 'renovate/patch-and-minor', ACCOUNTS.dependencyBot, ['automerge/non-bot-work']),
+    p(1303, 'renovate/ci-tooling', 'jumbleknot', ['automerge/non-bot-work']), // labelled, but not a bot PR
+    p(1304, 'renovate/docker-images', ACCOUNTS.dependencyBot, ['automerge/non-bot-work'], 'closed'),
+    p(1305, 'renovate/digest-pins', ACCOUNTS.dependencyBot, []),
+  ];
+  const text = rh.nonBotWorkSection(prs, ACCOUNTS).join('\n');
+  assert.match(text, /^- #1302 renovate\/patch-and-minor$/m);
+  assert.doesNotMatch(text, /#1303|#1304|#1305/);
+  assert.ok(rh.nonBotWorkSection([], ACCOUNTS).includes('Bot pull requests carrying non-bot work: none'));
+  const base = { problems: [], branches: { emptyPr: [], stale: [], unknown: [], active: [] }, budgetInfo: { open: 0, limit: 7, headroom: 7 }, rows: [], requiredGlobs: ['x'] };
+  assert.match(rh.buildDigest(base), /^Bot pull requests carrying non-bot work: none$/m, 'always present');
+  assert.match(rh.buildDigest({ ...base, nonBotWork: rh.nonBotWorkSection(prs, ACCOUNTS) }), /^- #1302 renovate\/patch-and-minor$/m);
+});

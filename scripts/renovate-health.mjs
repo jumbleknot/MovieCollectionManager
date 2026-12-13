@@ -450,6 +450,18 @@ export function ignoredSection(ignored) {
   return lines;
 }
 
+/**
+ * Feature 118 (FR-020): open PRs opened by accounts.dependencyBot that carry the automerge/non-bot-work label: a
+ * person's fix is on them, so nothing rebuilds them and a person decides. Always present: `none` when empty.
+ */
+export function nonBotWorkSection(prs, accounts) {
+  const head = '### Bot pull requests carrying non-bot work';
+  const hits = (prs ?? []).filter((p) => p?.state !== 'closed' && p?.user?.login === accounts?.dependencyBot
+    && (p.labels ?? []).some((l) => (l?.name ?? l) === ledger.NON_BOT_WORK));
+  if (!hits.length) return [head, 'Bot pull requests carrying non-bot work: none'];
+  return [head, ...hits.map((p) => `- #${p.number} ${p.head?.ref ?? ''}`)];
+}
+
 /** The routine branches (research R5): four groups and the lockfile refresh. */
 export const ROUTINE_BRANCHES = ['renovate/ci-tooling', 'renovate/docker-images', 'renovate/digest-pins', 'renovate/patch-and-minor', 'renovate/lock-file-maintenance'];
 export const ROUTINE_CAP = 5;
@@ -488,7 +500,7 @@ export function mobileFreshness(newest, now = new Date()) {
     : { state: 'fresh', text: `the newest mobile model-decision results are from ${where}` };
 }
 
-export function buildDigest({ problems, branches, budgetInfo, rows, blocked = [], sweep = null, requiredGlobs = null, windowRun = null, sharedFailure = [], weekly = null, ignored = [] }) {
+export function buildDigest({ problems, branches, budgetInfo, rows, blocked = [], sweep = null, requiredGlobs = null, windowRun = null, sharedFailure = [], weekly = null, ignored = [], nonBotWork = null }) {
   // Item #485. `✅ Healthy` used to be decided by four branch/dashboard counters alone, so it could
   // be — and on 2026-09-18 was — printed while `main` was five hours into failing a required gate
   // and a listed PR was unmergeable on it. Every signal the line claims to cover must now be in
@@ -619,6 +631,7 @@ export function buildDigest({ problems, branches, budgetInfo, rows, blocked = []
   }
   // Feature 118: always present, so an empty week says so rather than vanishing (AS 2.8).
   lines.push('', ...ignoredSection(ignored));
+  lines.push('', ...(nonBotWork ?? nonBotWorkSection([], {})));
 
   lines.push('', '_`scripts/renovate-health.mjs` — close item #311 to stop this digest._');
   if (weekly?.trailer) lines.push('', weekly.trailer);
@@ -877,6 +890,7 @@ async function main(command = 'post') {
     requiredGlobs,
     windowRun,
     ignored,
+    nonBotWork: nonBotWorkSection(openPrs, policy.accounts),
   });
 
   console.log(`[renovate-health] problems=${problems.length} emptyPr=${branches.emptyPr.length} stale=${branches.stale.length} unknown=${branches.unknown.length} openPrs=${openPrs.length} blocked=${blocked.length} sweep=${sweep.state} required=${requiredGlobs?.length ?? 'unreadable'} windowRun=${windowRun.state} shared=${sharedFailure.length ? 'yes' : 'no'} waiting=${waiting} advisory=${advisory.state} routine=${routine.count} mobile=${mobile.state}`);

@@ -237,52 +237,52 @@ merges when green (research R5, R6, R10; contracts/controller-identity.md).
 
 ### Tests for User Story 3 ⚠️
 
-- [ ] T022 [P] [US3] Pure detection cases in `scripts/__tests__/dependency-automerge.test.mjs` for
+- [x] T022 [P] [US3] Pure detection cases in `scripts/__tests__/dependency-automerge.test.mjs` for
   `carriesNonBotWork(commits, dependencyBot)` (data-model.md `Bot PR … non-bot work`). All commits by `BOT` → false.
   One commit with author `jumbleknot` → true. A commit with author `BOT` but committer `jumbleknot` → true. A commit
   with `author: null` → true.
   - **Scenarios covered**: FR-015 detection; spec edge case "a coding-agent session signing as the owner counts"
   - **Verify RED**: `node --test --test-name-pattern "carriesNonBotWork" scripts/__tests__/dependency-automerge.test.mjs` → expected: 4 failing — `carriesNonBotWork is not a function`
-- [ ] T023 [P] [US3] Label reconciliation pass cases in `scripts/__tests__/dependency-automerge.test.mjs`. A bot PR
+- [x] T023 [P] [US3] Label reconciliation pass cases in `scripts/__tests__/dependency-automerge.test.mjs`. A bot PR
   with a non-bot commit and no label → `addPrLabel(n, 'automerge/non-bot-work')`. The label present and no non-bot
   commit left → `removePrLabel`. The label removed by hand while non-bot commits remain → added again. A PR not by
   `BOT` is never labelled. `--dry-run` logs `would add` and calls nothing.
   - **Scenarios covered**: US3-AC1, US3-AC6; FR-015, FR-016, SC-007
   - **Verify RED**: `node --test --test-name-pattern "non-bot-work label" scripts/__tests__/dependency-automerge.test.mjs` → expected: ≥4 failing — no label call recorded
-- [ ] T024 [P] [US3] Recovery and merge cases in `scripts/__tests__/dependency-automerge.test.mjs`. A conflicting
+- [x] T024 [P] [US3] Recovery and merge cases in `scripts/__tests__/dependency-automerge.test.mjs`. A conflicting
   bot PR with non-bot work → no `rebase-branch=` tick, and the log says `carries non-bot work`. A red one whose
   failure matches a measured signature → no retry tick. A shared-failure fix on main → it is not re-requested (others
   are). A green one → merged. A red one → not merged. A conflicting bot PR **without** non-bot work → rebase tick as
   today.
   - **Scenarios covered**: US3-AC2, US3-AC3, US3-AC4, US3-AC5; FR-017, FR-018, FR-019, SC-006; research R6 extension
   - **Verify RED**: `node --test --test-name-pattern "non-bot work" scripts/__tests__/dependency-automerge.test.mjs` → expected: the three "no tick" cases failing — a tick is recorded
-- [ ] T025 [P] [US3] Weekly-report case in `scripts/__tests__/renovate-health.test.mjs` for `nonBotWorkSection(prs, accounts)`.
+- [x] T025 [P] [US3] Weekly-report case in `scripts/__tests__/renovate-health.test.mjs` for `nonBotWorkSection(prs, accounts)`.
   It selects open PRs authored by `accounts.dependencyBot` that carry `automerge/non-bot-work` (a labelled PR by
   another author, a closed one and an unlabelled bot PR are excluded). It lists them as `#N branch`, or renders exactly
   `Bot pull requests carrying non-bot work: none`. `buildDigest` always includes it.
   - **Scenarios covered**: US3-AC7; FR-020
   - **Verify RED**: `node --test --test-name-pattern "nonBotWork" scripts/__tests__/renovate-health.test.mjs` → expected: failing — `nonBotWorkSection is not a function`
-- [ ] T026 [P] [US3] Label-list case in `scripts/__tests__/backlog.test.mjs`. The `feature117` label list near
+- [x] T026 [P] [US3] Label-list case in `scripts/__tests__/backlog.test.mjs`. The `feature117` label list near
   line 742 and the `setup-labels` assertion near line 906 also include `automerge/non-bot-work`.
   - **Scenarios covered**: research R10 (the label exists before the controller needs it)
   - **Verify RED**: `node --test --test-name-pattern "label" scripts/__tests__/backlog.test.mjs` → expected: failing — `automerge/non-bot-work` missing
 
 ### Implementation for User Story 3
 
-- [ ] T027 [US3] `scripts/lib/automerge-ledger.mjs` exports `NON_BOT_WORK = 'automerge/non-bot-work'`.
+- [x] T027 [US3] `scripts/lib/automerge-ledger.mjs` exports `NON_BOT_WORK = 'automerge/non-bot-work'`.
   `scripts/lib/automerge-policy.mjs` exports `carriesNonBotWork`. `scripts/dependency-automerge.mjs`: real-io
   `prCommits` (paginated `GET /pulls/{n}/commits` → `{ sha, author, committer }` logins), `addPrLabel` and
   `removePrLabel` on the PR's issue labels. `judge()` computes `nonBotWork` for each bot PR and reconciles the label
   (live passes only) (prerequisite: T022, T023 verified RED).
   - **Verify GREEN**: `node --test --test-name-pattern "carriesNonBotWork|non-bot-work label" scripts/__tests__/dependency-automerge.test.mjs` → expected: 0 failures
-- [ ] T028 [US3] `scripts/lib/automerge-recovery.mjs`: skip every `rebase-branch=` tick (rebase, retry, re-request)
+- [x] T028 [US3] `scripts/lib/automerge-recovery.mjs`: skip every `rebase-branch=` tick (rebase, retry, re-request)
   for a PR with `nonBotWork`, logging `#N: carries non-bot work — no rebase, retry or re-request; left to a person`.
   Shared-failure counting is unchanged (prerequisite: T024 verified RED).
   - **Verify GREEN**: `node --test scripts/__tests__/dependency-automerge.test.mjs` → expected: 0 failures, 0 skipped
-- [ ] T029 [US3] `scripts/renovate-health.mjs`: add `nonBotWorkSection`, fed by open PRs authored by
+- [x] T029 [US3] `scripts/renovate-health.mjs`: add `nonBotWorkSection`, fed by open PRs authored by
   `accounts.dependencyBot` that carry `automerge/non-bot-work` (prerequisite: T025 verified RED).
   - **Verify GREEN**: `node --test scripts/__tests__/renovate-health.test.mjs` → expected: 0 failures, 0 skipped
-- [ ] T030 [US3] `scripts/backlog.mjs`: add `automerge/non-bot-work` to the label set beside `automerge/paused` and
+- [x] T030 [US3] `scripts/backlog.mjs`: add `automerge/non-bot-work` to the label set beside `automerge/paused` and
   `automerge/stopped` (line ~80), with a colour and the description "A bot PR carrying a commit not made by the
   dependency bot: never rebased automatically, merges when green" (prerequisite: T026 verified RED).
   - **Verify GREEN**: `node --test scripts/__tests__/backlog.test.mjs` → expected: 0 failures, 0 skipped
