@@ -830,9 +830,9 @@ are listed here once for tracking.
     row and single-source paragraph name `ci tooling` / `uv major`, the `python toolchain` position block is
     marked history, and the digest-track lines name `digest pins`. The grep's remaining 22 hits are all history:
     the 2026-10/11 slot-allocation history (:136 to :171, introduced as history by slice 4), the 2026-09-04
-    pending-release investigation (:778 to :864), the 2026-09-07 python measurement (:1235 to :1241), and the
-    item #308 record (:1342); three say so explicitly (:136 "Before feature 117", :1193 "the `uv pin` group
-    before feature 117", :1321 "the `uv pin` group until feature 117").
+    pending-release investigation (:778 to :864), the 2026-09-07 python measurement (:1237 to :1243), and the
+    item #308 record (:1344); three say so explicitly (:136 "Before feature 117", :1195 "the `uv pin` group
+    before feature 117", :1323 "the `uv pin` group until feature 117").
 - [X] T063 [P] Wiki: refresh `openwiki/runbooks/renovate.md` in each slice PR that changes its resource:
   `node scripts/wiki-refresh.mjs --stale`, then for each page `--diff`, edit only what the diff
   invalidates, and `--record` (the wiki-refresh skill).
