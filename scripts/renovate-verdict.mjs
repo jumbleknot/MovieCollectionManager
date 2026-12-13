@@ -12,7 +12,9 @@
 //   preflight            BEFORE the run: the token can read the user, the repository, its pulls and
 //                        its issues. A missing scope fails here, naming it, instead of as a 403 deep
 //                        inside a run that then "succeeds". Write scopes cannot be probed without
-//                        writing, so they are not; the run's own result covers them.
+//                        writing, so they are not; the run's own result covers them. Feature 118: the
+//                        token must also BE the dependency bot account (policy accounts.dependencyBot);
+//                        any other account's token, the owner's included, fails here (FR-008, FR-010).
 //   verdict --log <f>    AFTER the run. Fails on: no `Repository finished`, a result other than
 //                        `done`, any ERROR/FATAL entry, and — on a LIVE run inside the
 //                        lockFileMaintenance window — a lock-file channel that was not scheduled,
@@ -31,6 +33,7 @@ import { fileURLToPath } from 'node:url';
 import { ArgvError, partitionArgsWithValues, wantsHelp, dieOnArgvError } from './lib/argv-contract.mjs';
 import { isMain } from './lib/is-main.mjs';
 import { parseWindow, inWindow } from './lib/renovate-window.mjs';
+import { POLICY_PATH, readPolicyFile } from './lib/automerge-policy.mjs';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const DIGEST_ITEM = 311;
@@ -187,11 +190,19 @@ export function digestStaleness(item, comments, now = new Date(), maxAgeDays = D
   return null;
 }
 
+/** The dependency bot's login from the automerge policy (feature 118). Throws, naming the file, when it has none. */
+export function dependencyBotFrom(policy) {
+  const login = policy?.accounts?.dependencyBot;
+  if (typeof login !== 'string' || !login) throw new Error(`${POLICY_PATH} names no accounts.dependencyBot — cannot tell whose token RENOVATE_TOKEN must be`);
+  return login;
+}
+
 /**
- * The token preflight. Each probe names the scope a 401/403 means is missing.
- * @param {(path: string) => Promise<{status: number}>} get
+ * The token preflight. Each probe names the scope a 401/403 means is missing. With `dependencyBot`, the `/user`
+ * answer's login must be that account (feature 118): a token of any other account is refused before Renovate runs.
+ * @param {(path: string) => Promise<{status: number, body?: any}>} get
  */
-export async function preflight(get, repo) {
+export async function preflight(get, repo, { dependencyBot } = {}) {
   const probes = [
     ['/user', 'read:user'],
     [`/repos/${repo}`, 'read:repository'],
@@ -201,11 +212,17 @@ export async function preflight(get, repo) {
   const problems = [];
   for (const [path, scope] of probes) {
     let status;
+    let login;
     try {
-      status = (await get(path)).status;
+      const res = await get(path);
+      status = res.status;
+      login = res.body?.login;
     } catch (err) {
       problems.push(`GET ${path} did not answer (${err.message}) — the forge is unreachable from this job`);
       continue;
+    }
+    if (dependencyBot && path === '/user' && status === 200 && login !== dependencyBot) {
+      problems.push(`RENOVATE_TOKEN belongs to ${login ?? 'an unreadable login'}, not the dependency bot account ${dependencyBot} (${POLICY_PATH} accounts.dependencyBot)`);
     }
     if (status === 401) problems.push(`GET ${path} → 401: RENOVATE_TOKEN is missing, expired or wrong`);
     else if (status === 403) problems.push(`GET ${path} → 403: RENOVATE_TOKEN lacks the ${scope} scope`);
@@ -228,10 +245,25 @@ async function runPreflight() {
     console.error('✗ RENOVATE_TOKEN is empty — the Actions secret is missing, or this run has no secrets (an AGit head)');
     return 1;
   }
+  let dependencyBot;
+  try {
+    dependencyBot = dependencyBotFrom(readPolicyFile(REPO_ROOT));
+  } catch (err) {
+    console.error(`✗ ${err.message}`);
+    return 1;
+  }
   const { base, repo } = forge();
-  const problems = await preflight((path) => fetch(`${base}${path}`, { headers: { Authorization: `token ${token}` } }), repo);
+  // Only the /user body is read (its login); the token itself is never printed.
+  const get = async (path) => {
+    const res = await fetch(`${base}${path}`, { headers: { Authorization: `token ${token}` } });
+    return { status: res.status, body: path === '/user' && res.status === 200 ? await res.json().catch(() => null) : null };
+  };
+  const problems = await preflight(get, repo, { dependencyBot });
   for (const p of problems) console.error(`✗ ${p}`);
-  if (!problems.length) console.log('✓ RENOVATE_TOKEN reads the user, the repository, its pulls and its issues');
+  if (!problems.length) {
+    console.log('✓ RENOVATE_TOKEN reads the user, the repository, its pulls and its issues');
+    console.log(`✓ RENOVATE_TOKEN is ${dependencyBot}, the dependency bot account`);
+  }
   return problems.length ? 1 : 0;
 }
 

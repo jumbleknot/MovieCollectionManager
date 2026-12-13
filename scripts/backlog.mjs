@@ -79,6 +79,8 @@ export const TAXONOMY = [
   // controller sets stopped after a failed deploy and clears it after the next good one.
   { name: 'automerge/paused', color: '#fbca04', description: 'Dependency automerge ledger: no automatic merge, retry or tick until a person removes this' },
   { name: 'automerge/stopped', color: '#b60205', description: 'Dependency automerge ledger: a deploy after an automatic merge failed; cleared by the next good deploy' },
+  // Feature 118 (research R10): set and cleared by the controller on a bot PR, never on the ledger item.
+  { name: 'automerge/non-bot-work', color: '#d93f0b', description: 'A bot PR carrying a commit not made by the dependency bot: never rebased automatically, merges when green' },
 ];
 
 const PRIORITY_ORDER = ['priority/p1', 'priority/p2', 'priority/p3'];

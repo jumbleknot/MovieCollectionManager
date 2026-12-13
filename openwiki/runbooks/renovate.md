@@ -3,10 +3,10 @@ type: Runbook
 title: Renovate dependency bot
 description: Operating the Renovate dependency bot — the security, lockfile-refresh, docker-base-image, docker-digest-pin and routine channels with their Friday-window versus 12-hourly security-cron cadences and the prPriority ranking (5/3/2/0, and -1 for the OpenWiki generator's lock refresh) that allocates the six in-window PR slots, the CVE sweep's Friday-and-Tuesday slots ordered strictly ahead of the window, the one-runner Friday cron ladder, the PR budget that binds before the schedule and blocks branch creation too, the dispatch-and-verify procedure with the renovate/mode status, the Dependency Dashboard tick reference, the version holds and approval gates (including the item 912 upload-artifact ceiling and the item 913 java-jdk regex hold), the pinned toolchains and the answered python re-lock question, the floating-tag cooldown treadmill, the uv lockfile cooldown (cargo an accepted residual), the silent failure modes (pinDigest collisions, timestamp-pending registries, unmatched files, rules with no extractor), the accepted residuals, and the two-place config validator that is deliberately not path-gated, and the version-pin guard that fails any pin no manager captures and no reasoned exclusion excuses, and the feature 117 automerge controller with its policy, ledger, pause and stop, and the weekly triage of the #311 digest's feature 117 sections.
 resource: docs/runbooks/renovate.md
-resource-sha256: 36d693382ddf5026245ad76da819b41cf371d71577c791530da72ecf72b605f2
+resource-sha256: 03fdd392b53efe7210b9330ab83c75cb30bc991b52ae91d6a89d74a8ff50bbb5
 tags: [renovate, ci, dependencies, runbook]
 generated: { by: "openwiki/0.7.1", at: "2026-11-07T19:55:04.696Z" }
-timestamp: 2026-12-13T16:12:28.779Z
+timestamp: 2026-12-13T18:51:36.013Z
 ---
 
 # Renovate dependency bot
@@ -101,7 +101,8 @@ branch exists.
   writes the log at debug level to `RENOVATE_LOG_FILE` — a **lowercase** path, because Renovate
   lower-cases every `LOG_*` value it reads — and `scripts/renovate-verdict.mjs` runs a token
   **preflight** before the run (a `401`/`403` on the user, repository, pulls or issues read names the
-  missing scope; write scopes cannot be probed without writing) and a **verdict** after it. The verdict
+  missing scope; write scopes cannot be probed without writing; and since feature 118 a token whose `GET /user`
+  login is not the policy's `accounts.dependencyBot` stops the job before Renovate runs) and a **verdict** after it. The verdict
   fails on no `Repository finished`, a result other than `done`, or any ERROR entry; on a live run
   inside the lockFileMaintenance window, on a lock-file branch that is `not-scheduled`, starved by a
   limit (a refresh `renovate.json` demotes below routine work, today the OpenWiki generator's, is
@@ -336,6 +337,13 @@ issue-scoped token (`MCM_FORGE_ISSUE_TOKEN`). The `git credential fill` token an
 have at least one of required scope(s): [read:issue]`, and through `jq .body` that reads as a `null`
 dashboard rather than a refusal. That second token is the one that dispatches `renovate.yml` and merges
 PRs. One session, two tokens: pick by endpoint.
+
+**Whose token is whose (feature 118).** The automated side has three accounts, each named once in the
+automerge policy's `accounts`: `mcm-renovate` (`accounts.dependencyBot`, secret `RENOVATE_TOKEN`: a restricted
+account, Write on this repository only, off `main`'s push whitelist, a token with `read:user`,
+`read:organization`, `write:repository`, `write:issue`), `mcm-automerge` (`accounts.automerge`,
+`DEP_AUTOMERGE_TOKEN`) and the CI digest poster (`accounts.ciDigest`, `CI_DIGEST_TOKEN`, still the owner: item
+#1260). A session's own tokens are the owner's, not any of these.
 
 ## Pinned toolchains (item #307)
 
@@ -700,8 +708,8 @@ prints every pin with its manager or reason, on green runs too.
 `.forgejo/workflows/dependency-automerge.yml` as the `mcm-automerge` bot (`DEP_AUTOMERGE_TOKEN`, Write, not on
 the push whitelist), merges at most one PR per pass:
 
-- **Eligible** only when the PR is Renovate's (the policy's `author` *and* Renovate's footer, because Renovate
-  runs on the owner's token), its branch and every update row match an `eligible` entry of
+- **Eligible** only when the PR is authored by `accounts.dependencyBot` (`mcm-renovate`) *and* carries
+  Renovate's footer; a look-alike by anyone else, the owner included, never is. Its branch and every update row match an `eligible` entry of
   `.forgejo/dependency-automerge-policy.json` (security fixes and the routine groups; never a major, nor a cargo
   `0.x` minor), no update row names a `neverPackages` package (both Langfuse images, ADR-0002, plus Keycloak
   and Unleash: each minor migrates a prod database, so their non-majors also keep reviewed `langfuse`,
@@ -717,6 +725,14 @@ the push whitelist), merges at most one PR per pass:
 - **Ledger** item #1253 records every act as a comment with a `dep-automerge` trailer. Label it
   `automerge/paused` to pause, close it to switch the controller off; the policy itself only changes through a
   human-merged PR.
+- **Trusts by author (feature 118).** A trailer counts only from `accounts.automerge`, a CI failure digest
+  only from `accounts.ciDigest`; anything else is logged and listed as ignored, never counted. The policy
+  (version 2) refuses a `dependencyBot` that doubles as either, and also holds `dashboardItem` (29).
+- **Keeps a person's fix (feature 118).** A bot PR carrying any commit `mcm-renovate` did not both author and
+  commit is labelled `automerge/non-bot-work` and gets no `rebase-branch=` tick of any kind (a Renovate
+  rebuild would drop the commit); it still merges when green. The runbook §11 covers clearing the label and
+  rotating `RENOVATE_TOKEN` (new four-scope token, swap the secret, read the preflight's identity line,
+  revoke the old).
 
 ## Weekly triage (feature 117)
 
@@ -728,6 +744,9 @@ model-decision freshness (stale after 14 days), and the week's automatic merges 
 stopped included. The runbook's weekly triage (about 15 minutes) says what to do with each: trace a shared failure
 once, then fix it on `main`, accept it in `security/sast/allowlist.yaml`, or hold the group member back; fix
 forward on a stop; find the reason for a pause; and treat a growing waiting count as updates not being merged.
+Since feature 118 two lines are always present: **Ignored for who posted them this week** (ledger records and
+digests from the wrong account; anything but `none` means someone wrote in the controller's voice) and **Bot
+pull requests carrying non-bot work** (nothing rebuilds them, so a conflict there needs a person).
 
 ## Accepted residuals — decided, not overlooked
 

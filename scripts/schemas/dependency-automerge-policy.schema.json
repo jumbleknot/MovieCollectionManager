@@ -1,14 +1,15 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "mcm/dependency-automerge-policy",
-  "title": "Dependency automerge policy (feature 117)",
+  "title": "Dependency automerge policy (feature 117; accounts since feature 118)",
   "description": "Which dependency update PRs scripts/dependency-automerge.mjs may merge without a person, and in what order. Changed only by a PR a person merges: this file is always in its own neverAutomerge list.",
   "type": "object",
   "additionalProperties": false,
   "required": [
     "version",
-    "author",
+    "accounts",
     "ledgerItem",
+    "dashboardItem",
     "eligible",
     "order",
     "allowedPaths",
@@ -17,17 +18,45 @@
   ],
   "properties": {
     "version": {
-      "const": 1
+      "const": 2,
+      "description": "2 since feature 118: author replaced by accounts; dashboardItem added."
     },
-    "author": {
-      "type": "string",
-      "minLength": 1,
-      "description": "Forge login of the Renovate bot. A PR opened by anyone else is never eligible."
+    "accounts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "dependencyBot",
+        "automerge",
+        "ciDigest"
+      ],
+      "description": "The one place each account is named (feature 118). dependencyBot must differ from automerge and from ciDigest (checked by policyProblems and the guard test, not expressible here).",
+      "properties": {
+        "dependencyBot": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$",
+          "description": "Forge login of the dependency bot (Renovate). Only its PRs can be eligible; only its commits are bot work."
+        },
+        "automerge": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$",
+          "description": "Forge login of the automerge controller. Only its ledger comments are records."
+        },
+        "ciDigest": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$",
+          "description": "Forge login that posts CI failure digests. Only its digests count toward a retry."
+        }
+      }
     },
     "ledgerItem": {
       "type": "integer",
       "minimum": 1,
       "description": "Number of the 'Dependency automerge ledger' backlog item. The controller never creates it: if it is missing or closed, the controller is off."
+    },
+    "dashboardItem": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Number of the Dependency Dashboard item Renovate rewrites and the controller ticks."
     },
     "eligible": {
       "type": "array",

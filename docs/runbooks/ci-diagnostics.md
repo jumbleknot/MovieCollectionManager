@@ -790,6 +790,14 @@ secret**, never in git.
 Deliberately **not** `CD_PUSH_TOKEN` — that is a whitelisted-user PAT able to push protected `main`,
 and spreading it across ~20 jobs to publish diagnostics would be a real privilege expansion.
 
+**Whose digest counts (feature 118).** The dependency automerge controller retries a red Renovate PR only
+when its failure digest was posted by the account the automerge policy names as `accounts.ciDigest`: the
+account that holds `CI_DIGEST_TOKEN` (the owner, today; a dedicated account is item #1260). A digest-shaped
+comment from any other login is ignored, and so is a digest posted on the degraded per-run-token channel
+below, because the forge's Actions identity is not that account. The effect is only that the PR is not
+retried and stays red for a person. Ignored digests are listed on the weekly health digest's
+`Ignored for who posted them this week` line. See [renovate.md §11](renovate.md#11-automatic-merging-feature-117).
+
 Not the run-provisioned `GITHUB_TOKEN` either, for the primary channel: it cannot write issues or
 packages. It **can** write commit statuses, which is why the degraded fallback below uses it — measured
 by a temporary probe on guardrails run #1627 (feature 051 T034), which left a real `probe-051-t034`

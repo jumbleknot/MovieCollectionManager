@@ -160,12 +160,23 @@ const no = (reason, detail) => ({ eligible: false, reason, detail });
 /** The checks that need no file list (draft, author, branch). Returns the rejection, or null to go on. */
 export function preCheck(pr, policy) {
   if (pr.draft) return no('draft', 'the PR is a draft');
+  // Feature 118 (FR-002, FR-004): the author is the one identity check; marker, branch and table never stand in for it.
   const login = pr.user?.login ?? '';
-  if (login !== policy.author) return no('author', `opened by ${login || 'unknown'}, not ${policy.author}`);
+  const bot = policy.accounts?.dependencyBot;
+  if (!bot || login !== bot) return no('author', `opened by ${login || 'unknown'}, not the dependency bot ${bot ?? '(unset)'}`);
   if (!RENOVATE_MARKER.test(pr.body ?? '')) return no('author', 'the body has no Renovate marker');
   const branch = pr.head?.ref ?? '';
   if (!entryFor(branch, policy)) return no('branch', `${branch} is not in the policy`);
   return null;
+}
+
+/**
+ * Feature 118 (FR-015, research R5): does a bot PR carry work the dependency bot did not make? A commit is bot work
+ * only when the bot both authored and committed it; an unmapped author or committer (null) is not the bot. Any
+ * Renovate rebuild of such a branch would drop that work, so recovery never ticks it (FR-017).
+ */
+export function carriesNonBotWork(commits, dependencyBot) {
+  return (commits ?? []).some((c) => c?.author !== dependencyBot || c?.committer !== dependencyBot);
 }
 
 export function eligibility(pr, files, policy) {

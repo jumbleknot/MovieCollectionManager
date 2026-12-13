@@ -87,3 +87,28 @@ test('parseDigest reads the job, the short commit and the failing step from a po
   );
   assert.equal(fc.parseDigest(digest({ job: 'coverage', step: null, log: 'x' })).step, null, '_not reported_ is no step');
 });
+
+// ── Feature 118 (US2-AC6, FR-013): a digest counts only from the CI digest account ────────────────
+
+const posted = (body, login, n = 1) => ({ body, user: { login }, html_url: `https://forge/pulls/1#issuecomment-${n}`, created_at: `2026-12-1${n}T00:00:00Z` });
+
+test('usableDigests: a matching digest by the configured ciDigest is usable; the same body by any other login is ignored', () => {
+  const body = digest({ job: 'sast', commit: 'f55aa07d', step: 'sast-static-scan', log: TRANSPORT });
+  const head = 'f55aa07d'.padEnd(40, '0');
+  const mine = posted(body, 'jumbleknot', 1);
+  const automerger = posted(body, 'mcm-automerge', 2);
+  const runToken = posted(body, 'forgejo-actions', 3); // a stand-in for the forge's per-run identity: any other login
+  const { digests, ignored } = fc.usableDigests([mine, automerger, runToken], { author: 'jumbleknot', head, pr: 1301 });
+  assert.deepEqual(digests, [body]);
+  assert.deepEqual(ignored, [
+    { source: 'ci-digest', kind: 'sast', author: 'mcm-automerge', url: automerger.html_url, at: automerger.created_at, pr: 1301 },
+    { source: 'ci-digest', kind: 'sast', author: 'forgejo-actions', url: runToken.html_url, at: runToken.created_at, pr: 1301 },
+  ]);
+});
+
+test('usableDigests: a digest for another head, and a comment that is not a digest, are in neither list; author is required', () => {
+  const other = posted(digest({ job: 'sast', commit: 'abcdef12', step: 'sast-static-scan', log: TRANSPORT }), 'someone');
+  const chatter = posted('looks flaky to me', 'someone');
+  assert.deepEqual(fc.usableDigests([other, chatter], { author: 'jumbleknot', head: 'f55aa07d'.padEnd(40, '0') }), { digests: [], ignored: [] });
+  assert.throws(() => fc.usableDigests([], { head: 'x' }), /author/);
+});

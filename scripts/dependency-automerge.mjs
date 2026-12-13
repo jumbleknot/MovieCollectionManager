@@ -15,7 +15,7 @@
 //      head, through dependency-batch.mjs mergeWhenGreen (forge-pr.mjs's merge checks); lock file maintenance only
 //      when no other eligible PR is green or pending
 //
-// Never: merge a red, pending or missing check; a major or 0.x minor; a PR not opened by policy.author; a PR touching
+// Never: merge a red, pending or missing check; a major or 0.x minor; a PR not opened by policy.accounts.dependencyBot; a PR touching
 // a neverAutomerge path or a path outside allowedPaths; two PRs in one pass. Never edit renovate.json, an allowlist,
 // an exemption or the policy, and never close a PR (FR-039). Every act is keyed in the ledger, so an interrupted pass
 // re-run does not act twice. `--dry-run` reads everything and writes nothing.
@@ -29,10 +29,10 @@ import { isMain } from './lib/is-main.mjs';
 import { forgeClient } from './forge-pr.mjs';
 import { parseOrigin, readOrigin } from './lib/forge-credential.mjs';
 import * as ledger from './lib/automerge-ledger.mjs';
-import { eligibility, loadSchema, parseUpdateRows, preCheck, readPolicyFile, updatesHash, validatePolicy } from './lib/automerge-policy.mjs';
+import { carriesNonBotWork, eligibility, loadSchema, parseUpdateRows, preCheck, readPolicyFile, updatesHash, validatePolicy } from './lib/automerge-policy.mjs';
 import { AuthError, makeRealIo, mergeWhenGreen, resolveTokens, waitForDeploy } from './dependency-batch.mjs';
 import { recover } from './lib/automerge-recovery.mjs';
-import { parseDigest } from './lib/failure-cause.mjs';
+import { usableDigests } from './lib/failure-cause.mjs';
 
 export const ACCEPTED_FLAGS = ['--dry-run', '--help', '-h'];
 export const USAGE = `Usage:
@@ -55,10 +55,16 @@ export function resolveCommand(argv) {
 const short = (s) => String(s ?? '').slice(0, 12);
 const isLfm = (j) => j.v.entry.updateTypes.includes('lockFileMaintenance');
 
-/** Policy checks the schema cannot express: order names exactly the eligible ids. */
+/**
+ * Policy checks the schema cannot express: order names exactly the eligible ids, and (feature 118, FR-022) the
+ * dependency bot doubles as no other account. automerge and ciDigest may be one account.
+ */
 function policyProblems(policy, schema) {
   const errs = validatePolicy(policy, schema);
   if (errs.length) return errs;
+  const { dependencyBot, automerge, ciDigest } = policy.accounts;
+  if (dependencyBot === automerge) errs.push(`accounts.dependencyBot and accounts.automerge name the same account (${dependencyBot})`);
+  if (dependencyBot === ciDigest) errs.push(`accounts.dependencyBot and accounts.ciDigest name the same account (${dependencyBot})`);
   const ids = policy.eligible.map((e) => e.id);
   if (new Set(ids).size !== ids.length) errs.push('eligible ids are not unique');
   const missing = policy.order.filter((o) => !ids.includes(o));
@@ -68,20 +74,41 @@ function policyProblems(policy, schema) {
 }
 
 /**
- * Judge every open Renovate PR (a renovate/ branch opened by policy.author with Renovate's marker). Files are fetched
- * only for a PR that passes the cheap checks. Returns every Renovate PR with its check (recovery needs them all) and
- * the eligible ones in policy order.
+ * Feature 118 (FR-015, FR-016): project "carries non-bot work" onto the PR's label. Live passes only; a dry run says
+ * what it would do. Only ever called for a bot PR.
  */
-async function judge(policy, io, log) {
+async function reconcileNonBotLabel(p, nonBotWork, io, log, dryRun) {
+  const has = (p.labels ?? []).some((l) => (l?.name ?? l) === ledger.NON_BOT_WORK);
+  const action = nonBotWork && !has ? 'add' : !nonBotWork && has ? 'remove' : null;
+  if (!action) return;
+  const what = `${action} label ${ledger.NON_BOT_WORK} ${action === 'add' ? 'to' : 'from'} #${p.number}`;
+  if (dryRun) {
+    log(`[dry-run] would ${what}`);
+    return;
+  }
+  if (action === 'add') await io.addPrLabel(p.number, ledger.NON_BOT_WORK);
+  else await io.removePrLabel(p.number, ledger.NON_BOT_WORK);
+  log(`${action === 'add' ? 'added' : 'removed'} ${ledger.NON_BOT_WORK} ${action === 'add' ? 'to' : 'from'} #${p.number}: ${nonBotWork ? 'it carries a commit the dependency bot did not make' : 'no commit by anyone else is left'}`);
+}
+
+/**
+ * Judge every open Renovate PR (a renovate/ branch opened by policy.accounts.dependencyBot with Renovate's marker).
+ * Files are fetched only for a PR that passes the cheap checks. For each bot PR the pass also reads its commits and
+ * reconciles the non-bot-work label (feature 118). Returns every Renovate PR with its check (recovery needs them
+ * all) and the eligible ones in policy order.
+ */
+async function judge(policy, io, log, { dryRun = false } = {}) {
   const renovate = [];
   for (const p of await io.openPrs()) {
     if (!String(p.head?.ref ?? '').startsWith('renovate/')) continue;
     const pre = preCheck(p, policy);
     const v = pre ?? eligibility(p, await io.prFiles(p.number), policy);
     log(`#${p.number} ${p.head?.ref}: ${v.eligible ? `eligible (${v.entry.id})` : `ineligible — ${v.reason}: ${v.detail}`}`);
-    if (v.reason === 'author') continue; // not opened by Renovate: neither merged nor counted
+    if (v.reason === 'author') continue; // not opened by Renovate: neither merged, counted nor labelled
+    const nonBotWork = carriesNonBotWork(await io.prCommits(p.number), policy.accounts.dependencyBot);
+    await reconcileNonBotLabel(p, nonBotWork, io, log, dryRun);
     const check = await io.checkSha({ sha: p.head.sha, event: 'pull_request' });
-    renovate.push({ p, v, check, code: check.code, updates: v.updates ?? updatesHash(parseUpdateRows(p.body) ?? []), rank: v.eligible ? policy.order.indexOf(v.entry.id) : -1 });
+    renovate.push({ p, v, check, nonBotWork, code: check.code, updates: v.updates ?? updatesHash(parseUpdateRows(p.body) ?? []), rank: v.eligible ? policy.order.indexOf(v.entry.id) : -1 });
   }
   const judged = renovate.filter((j) => j.v.eligible).sort((a, b) => a.rank - b.rank || a.p.number - b.p.number);
   return { renovate, judged };
@@ -117,7 +144,10 @@ export async function pass({ dryRun = false } = {}, io) {
     return 0;
   }
   const labels = new Set((issue.labels ?? []).map((l) => l.name ?? l));
-  const records = ledger.readRecords(await io.listComments(item));
+  // Feature 118 (FR-011): only the automerge account's comments are records; anything else is logged, never counted.
+  const automerger = policy.accounts.automerge;
+  const { records, ignored } = ledger.readRecords(await io.listComments(item), { author: automerger });
+  log(`ledger #${item}: ${records.length} record(s); ignored ${ignored.length} not posted by ${automerger}${ignored.length ? `: ${ignored.map((r) => r.url ?? r.kind).join(' ')}` : ''}`);
   const ctx = {
     policy,
     records,
@@ -131,7 +161,8 @@ export async function pass({ dryRun = false } = {}, io) {
         return;
       }
       await io.postComment(item, body);
-      records.push(...ledger.readRecords([{ body }]));
+      // The comment this pass just posted is the automerge account's own.
+      records.push(...ledger.readRecords([{ body, user: { login: automerger } }], { author: automerger }).records);
     },
     async label(action, name) {
       if (dryRun) {
@@ -165,7 +196,7 @@ export async function pass({ dryRun = false } = {}, io) {
     log(`main ${short(head)} is still running CI or its deploy — no merge while a deploy is in flight`);
     if (dryRun) {
       log('[dry-run] listing only: a live pass would stop here');
-      await judge(policy, io, log);
+      await judge(policy, io, log, { dryRun });
     }
     return 0;
   }
@@ -178,7 +209,7 @@ export async function pass({ dryRun = false } = {}, io) {
       log(`the deploy for PR #${m.pr}'s merge ${short(m.merge)} has not finished — waiting`);
       if (dryRun) {
         log('[dry-run] listing only: a live pass would stop here');
-        await judge(policy, io, log);
+        await judge(policy, io, log, { dryRun });
       }
       return 0;
     }
@@ -202,7 +233,7 @@ export async function pass({ dryRun = false } = {}, io) {
     }
   }
 
-  const { renovate, judged } = await judge(policy, io, log);
+  const { renovate, judged } = await judge(policy, io, log, { dryRun });
 
   // 5. Recover (Story 6).
   await recover(ctx, renovate, main);
@@ -297,16 +328,24 @@ export function makeControllerIo(tokens, { log = console.log } = {}) {
     async prFiles(n) {
       return (await pages(`${R}/pulls/${n}/files`, `GET pulls/${n}/files`)).map((f) => f.filename);
     },
-    /** The failure digests ci-failure-digest.mjs posted on PR `n` for this head, newest first. */
-    async failureDigest(n, head) {
+    /** Feature 118 (research R5): each commit's author and committer forge logins; null when the forge maps none. */
+    async prCommits(n) {
+      return (await pages(`${R}/pulls/${n}/commits`, `GET pulls/${n}/commits`)).map((c) => ({ sha: c.sha, author: c.author?.login ?? null, committer: c.committer?.login ?? null }));
+    },
+    /** A PR's labels are its issue's labels; written with the issue token, like the ledger's. */
+    async addPrLabel(n, name) {
+      ok(await writer().request('POST', `${R}/issues/${n}/labels`, { labels: [await labelId(name)] }), `POST issues/${n}/labels`, [200, 201]);
+    },
+    async removePrLabel(n, name) {
+      ok(await writer().request('DELETE', `${R}/issues/${n}/labels/${await labelId(name)}`), `DELETE issues/${n}/labels`, [200, 204]);
+    },
+    /**
+     * The failure digests ci-failure-digest.mjs posted on PR `n` for this head, newest first: `{ digests, ignored }`.
+     * Feature 118: only `author`'s (policy accounts.ciDigest) count; any other login's digest is ignored.
+     */
+    async failureDigest(n, head, { author } = {}) {
       const comments = await pages(`${R}/issues/${n}/comments`, `GET issues/${n}/comments`);
-      return comments
-        .map((c) => c.body ?? '')
-        .filter((body) => {
-          const d = parseDigest(body);
-          return d?.commit && String(head).startsWith(d.commit);
-        })
-        .reverse();
+      return usableDigests(comments, { author, head, pr: n });
     },
     async dispatchRenovate() {
       const w = forgeClient({ apiBase, token: tokens.write() });

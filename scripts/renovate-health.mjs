@@ -48,13 +48,13 @@ import { parseWindow, inWindow } from './lib/renovate-window.mjs';
 import { parseCheckboxes } from './lib/renovate-dashboard.mjs';
 import * as ledger from './lib/automerge-ledger.mjs';
 import { sharedFailures } from './lib/automerge-recovery.mjs';
+import { readPolicyFile } from './lib/automerge-policy.mjs';
+import { parseDigest } from './lib/failure-cause.mjs';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const RENOVATE_WORKFLOW = 'renovate.yml';
 export const WINDOW_RUN_MAX_AGE_DAYS = 8;
 const ITEM = 311; // the digest's home — close it to stop the digest
-const DASHBOARD = 29; // Renovate's Dependency Dashboard — READ ONLY here
-const AUTOMERGE_POLICY = '.forgejo/dependency-automerge-policy.json'; // names the automerge ledger item
 const MOBILE_SCAN_RUNS = 8; // main app-ci runs scanned for mobile model-decision results
 const STABILITY_CONTEXT = 'renovate/stability-days';
 const BRANCH_PREFIX = 'renovate/';
@@ -382,14 +382,17 @@ export function preWindowAdvisory({ job, status }) {
   return { state: status, text };
 }
 
-/** The week's automatic merges and deploys from the ledger, and its state (FR-040). */
-export function automergeSection({ issue, comments, now = new Date() }) {
+/**
+ * The week's automatic merges and deploys from the ledger, and its state (FR-040). Feature 118 (FR-012): only
+ * `author`'s (policy accounts.automerge) records are counted.
+ */
+export function automergeSection({ issue, comments, now = new Date(), author }) {
   if (!issue) return ['**Automatic merging**: the ledger item could not be read — UNKNOWN.'];
   if (issue.state !== 'open') return [`**Automatic merging**: off — ledger #${issue.number} is ${issue.state} (the kill switch).`];
   const labels = new Set((issue.labels ?? []).map((l) => l.name ?? l));
   const since = now.getTime() - 7 * 864e5;
   const week = (comments ?? []).filter((c) => Date.parse(c.created_at ?? '') >= since);
-  const recs = ledger.readRecords(week);
+  const recs = ledger.readRecords(week, { author }).records;
   const merged = recs.filter((r) => r.kind === 'merged');
   const deploys = new Map(recs.filter((r) => r.kind === 'deploy').map((r) => [r.merge, r]));
   const lines = [];
@@ -401,6 +404,62 @@ export function automergeSection({ issue, comments, now = new Date() }) {
     lines.push(`- #${m.pr} \`${m.branch}\` → \`${String(m.merge).slice(0, 12)}\`, deploy: ${d ? `${d.outcome}${d.run ? ` (run ${d.run})` : ''}` : 'not recorded yet'}`);
   }
   return lines;
+}
+
+const inWeek = (at, now) => {
+  const t = Date.parse(at ?? '');
+  return Number.isFinite(t) && t >= now.getTime() - 7 * 864e5 && t <= now.getTime();
+};
+
+/**
+ * Feature 118 (FR-014): the week's records ignored for who posted them. Ledger trailers not posted by
+ * accounts.automerge, and ci-digest comments on renovate/* PRs not posted by accounts.ciDigest, created in the
+ * last 7 days. `prComments` is one `{ number, ref, comments }` per renovate/* PR updated in the week.
+ * @returns data-model "Ignored record" entries, ledger first
+ */
+export function ignoredForWeek({ ledgerComments = [], prComments = [], accounts, now = new Date() }) {
+  const out = ledger.readRecords(ledgerComments, { author: accounts.automerge }).ignored.filter((r) => inWeek(r.at, now));
+  for (const { number, ref, comments } of prComments) {
+    if (!String(ref ?? '').startsWith(BRANCH_PREFIX)) continue;
+    for (const c of comments ?? []) {
+      const d = parseDigest(c?.body);
+      const login = c?.user?.login ?? null;
+      if (!d || login === accounts.ciDigest || !inWeek(c?.created_at, now)) continue;
+      out.push({ source: 'ci-digest', kind: d.job, author: login, url: c?.html_url ?? null, at: c?.created_at ?? null, pr: number });
+    }
+  }
+  return out;
+}
+
+const plural = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
+
+/** The ignored-records section (always present): a count by source and a linked line each, `none`, or UNKNOWN. */
+export function ignoredSection(ignored) {
+  const head = '### Ignored records';
+  if (!Array.isArray(ignored)) return [head, 'Ignored for who posted them this week: UNKNOWN — the ledger or the PR comments could not be read.'];
+  if (!ignored.length) return [head, 'Ignored for who posted them this week: none'];
+  const ledgerN = ignored.filter((r) => r.source === 'ledger').length;
+  const digestN = ignored.length - ledgerN;
+  const parts = [ledgerN ? plural(ledgerN, 'ledger record') : null, digestN ? plural(digestN, 'CI failure digest') : null].filter(Boolean);
+  const lines = [head, `Ignored for who posted them this week: ${ignored.length} (${parts.join(', ')})`];
+  for (const r of ignored) {
+    lines.push(r.source === 'ledger'
+      ? `- ledger record \`${r.kind}\` by @${r.author ?? 'unknown'}: ${r.url ?? '(no link)'}`
+      : `- CI failure digest \`${r.kind}\` on #${r.pr} by @${r.author ?? 'unknown'}: ${r.url ?? '(no link)'}`);
+  }
+  return lines;
+}
+
+/**
+ * Feature 118 (FR-020): open PRs opened by accounts.dependencyBot that carry the automerge/non-bot-work label: a
+ * person's fix is on them, so nothing rebuilds them and a person decides. Always present: `none` when empty.
+ */
+export function nonBotWorkSection(prs, accounts) {
+  const head = '### Bot pull requests carrying non-bot work';
+  const hits = (prs ?? []).filter((p) => p?.state !== 'closed' && p?.user?.login === accounts?.dependencyBot
+    && (p.labels ?? []).some((l) => (l?.name ?? l) === ledger.NON_BOT_WORK));
+  if (!hits.length) return [head, 'Bot pull requests carrying non-bot work: none'];
+  return [head, ...hits.map((p) => `- #${p.number} ${p.head?.ref ?? ''}`)];
 }
 
 /** The routine branches (research R5): four groups and the lockfile refresh. */
@@ -441,7 +500,7 @@ export function mobileFreshness(newest, now = new Date()) {
     : { state: 'fresh', text: `the newest mobile model-decision results are from ${where}` };
 }
 
-export function buildDigest({ problems, branches, budgetInfo, rows, blocked = [], sweep = null, requiredGlobs = null, windowRun = null, sharedFailure = [], weekly = null }) {
+export function buildDigest({ problems, branches, budgetInfo, rows, blocked = [], sweep = null, requiredGlobs = null, windowRun = null, sharedFailure = [], weekly = null, ignored = [], nonBotWork = null }) {
   // Item #485. `✅ Healthy` used to be decided by four branch/dashboard counters alone, so it could
   // be — and on 2026-09-18 was — printed while `main` was five hours into failing a required gate
   // and a listed PR was unmergeable on it. Every signal the line claims to cover must now be in
@@ -570,6 +629,9 @@ export function buildDigest({ problems, branches, budgetInfo, rows, blocked = []
     lines.push(`- **Mobile model-decision flows**: ${weekly.mobile.state === 'fresh' ? '' : '⚠️ '}${weekly.mobile.text}.`);
     lines.push('', ...weekly.automerge);
   }
+  // Feature 118: always present, so an empty week says so rather than vanishing (AS 2.8).
+  lines.push('', ...ignoredSection(ignored));
+  lines.push('', ...(nonBotWork ?? nonBotWorkSection([], {})));
 
   lines.push('', '_`scripts/renovate-health.mjs` — close item #311 to stop this digest._');
   if (weekly?.trailer) lines.push('', weekly.trailer);
@@ -629,7 +691,10 @@ async function main(command = 'post') {
   }
 
   const config = JSON.parse(readFileSync(resolve(REPO_ROOT, 'renovate.json'), 'utf8'));
-  const dashboard = await call('GET', `/repos/${owner}/${repo}/issues/${DASHBOARD}`);
+  // The automerge policy names the Dependency Dashboard (READ ONLY here), the ledger item and the accounts
+  // (feature 118). Unreadable → the job fails: no digest can be written without the dashboard.
+  const policy = readPolicyFile(REPO_ROOT);
+  const dashboard = await call('GET', `/repos/${owner}/${repo}/issues/${policy.dashboardItem}`);
   const problems = parseRepositoryProblems(dashboard.body);
 
   const openPrs = (await call('GET', `/repos/${owner}/${repo}/pulls?state=open&limit=50`)).filter(isRenovatePr);
@@ -736,8 +801,9 @@ async function main(command = 'post') {
   const advisory = preWindowAdvisory({ job: windowRun.advisoryJob ?? null, status: advisoryStatus });
 
   let automerge;
+  let ledgerComments = null;
   try {
-    const ledgerItem = JSON.parse(readFileSync(resolve(REPO_ROOT, AUTOMERGE_POLICY), 'utf8')).ledgerItem;
+    const { ledgerItem } = policy;
     const issue = await call('GET', `/repos/${owner}/${repo}/issues/${ledgerItem}`);
     const since = new Date(Date.now() - 7 * 864e5).toISOString();
     const comments = [];
@@ -746,7 +812,8 @@ async function main(command = 'post') {
       comments.push(...batch);
       if (batch.length < 50) break;
     }
-    automerge = automergeSection({ issue, comments });
+    automerge = automergeSection({ issue, comments, author: policy.accounts.automerge });
+    ledgerComments = comments;
   } catch (err) {
     console.error(`[renovate-health] could not read the automerge ledger: ${err.message}`);
     automerge = automergeSection({ issue: null });
@@ -762,6 +829,21 @@ async function main(command = 'post') {
     console.error(`[renovate-health] could not read this week's closed PRs, counting open ones only: ${err.message}`);
   }
   const routine = routineCount(weekPrs);
+
+  // Feature 118 (FR-014): records ignored for who posted them. An unreadable source makes the section UNKNOWN.
+  let ignored = null;
+  if (ledgerComments) {
+    try {
+      const cutoff = Date.now() - 7 * 864e5;
+      const prComments = [];
+      for (const p of weekPrs.filter((x) => String(x.head?.ref ?? '').startsWith(BRANCH_PREFIX) && Date.parse(x.updated_at ?? x.closed_at ?? '') >= cutoff)) {
+        prComments.push({ number: p.number, ref: p.head.ref, comments: await call('GET', `/repos/${owner}/${repo}/issues/${p.number}/comments?since=${new Date(cutoff).toISOString()}&limit=50&page=1`) });
+      }
+      ignored = ignoredForWeek({ ledgerComments, prComments, accounts: policy.accounts });
+    } catch (err) {
+      console.error(`[renovate-health] could not read the PR comments for ignored digests: ${err.message}`);
+    }
+  }
 
   let newestMobile = null;
   try {
@@ -807,6 +889,8 @@ async function main(command = 'post') {
     sweep,
     requiredGlobs,
     windowRun,
+    ignored,
+    nonBotWork: nonBotWorkSection(openPrs, policy.accounts),
   });
 
   console.log(`[renovate-health] problems=${problems.length} emptyPr=${branches.emptyPr.length} stale=${branches.stale.length} unknown=${branches.unknown.length} openPrs=${openPrs.length} blocked=${blocked.length} sweep=${sweep.state} required=${requiredGlobs?.length ?? 'unreadable'} windowRun=${windowRun.state} shared=${sharedFailure.length ? 'yes' : 'no'} waiting=${waiting} advisory=${advisory.state} routine=${routine.count} mobile=${mobile.state}`);

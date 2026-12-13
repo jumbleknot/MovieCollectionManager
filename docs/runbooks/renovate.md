@@ -234,6 +234,17 @@ required scope(s): [read:issue]`, and through `jq .body` that reads as a `null` 
 refusal. The credential token is the one that dispatches `renovate.yml` (§3) and merges PRs. One
 session, two tokens: pick by endpoint.
 
+**Whose token is whose (feature 118).** Three automated accounts touch dependency updates, each with one job,
+named once in `.forgejo/dependency-automerge-policy.json` `accounts` (§11):
+
+| account (policy key) | Actions secret | its job |
+| --- | --- | --- |
+| `mcm-renovate` (`accounts.dependencyBot`) | `RENOVATE_TOKEN` | Renovate: opens and rebuilds the `renovate/*` PRs and rewrites item #29. A restricted account, Write on this repository only, not on `main`'s push whitelist; its token has `read:user`, `read:organization`, `write:repository`, `write:issue` |
+| `mcm-automerge` (`accounts.automerge`) | `DEP_AUTOMERGE_TOKEN` | the automerge controller: merges, writes the ledger #1253, ticks item #29, dispatches `renovate.yml` |
+| the owner, today (`accounts.ciDigest`) | `CI_DIGEST_TOKEN` | posts CI failure digests and the weekly health digest. A dedicated account is item #1260 |
+
+Your session's `MCM_FORGE_ISSUE_TOKEN` and credential token are the owner's, not any of these.
+
 **A database MAJOR waits in Pending Approval, and ticking it is the migration decision.** Majors of
 `postgres`, `mongodb/mongodb-community-server`, `redis`, `clickhouse/clickhouse-server`,
 `opensearchproject/opensearch` and `langfuse/*` all carry `dependencyDashboardApproval`. The last two
@@ -1377,7 +1388,7 @@ verdict. `renovate.yml` writes Renovate's JSON log at debug level (`RENOVATE_LOG
 
 | step | fails on |
 | --- | --- |
-| `preflight`, before the run | `RENOVATE_TOKEN` empty, `401`, or a `403` on the user / repository / pulls / issues reads — naming the missing scope. Write scopes cannot be probed without writing |
+| `preflight`, before the run | `RENOVATE_TOKEN` empty, `401`, or a `403` on the user / repository / pulls / issues reads — naming the missing scope. Write scopes cannot be probed without writing. Since feature 118 also a token that is **not the dependency bot account's**: `GET /user`'s login must equal the policy's `accounts.dependencyBot`, or the step prints `✗ RENOVATE_TOKEN belongs to <login>, not the dependency bot account mcm-renovate` and Renovate does not run. On success it prints `✓ RENOVATE_TOKEN is mcm-renovate, the dependency bot account` |
 | `verdict --log`, after the run | no `Repository finished`, a result other than `done`, any ERROR/FATAL entry; on a **live run inside the lockFileMaintenance window**, a lock-file branch that is `not-scheduled`, starved (`pr-limit-reached`, `branch-limit-reached`, `commit-*-limit-reached`) — unless `renovate.json` demotes it below routine work (below) — rejected (`already-existed` — a closed PR), `error`, or **absent**; on a **scheduled** run, a health digest on item #311 older than 8 days |
 
 **A demoted lock refresh that starves is deferred, not dead.** The OpenWiki generator's lock refresh
@@ -1495,15 +1506,16 @@ group still carries `automerge: false`, and Renovate never merges anything.
 | piece | where |
 | --- | --- |
 | the controller | `scripts/dependency-automerge.mjs pass`, run by `.forgejo/workflows/dependency-automerge.yml` every 30 minutes (`*/30 * * * *`) and on dispatch, from `main` only, one pass at a time |
-| the policy | `.forgejo/dependency-automerge-policy.json`, validated against `scripts/schemas/dependency-automerge-policy.schema.json` on every pass and by `dependency-automerge-policy.guard.test.mjs` |
+| the policy | `.forgejo/dependency-automerge-policy.json` (version 2), validated against `scripts/schemas/dependency-automerge-policy.schema.json` on every pass and by `dependency-automerge-policy.guard.test.mjs`. It also names the three `accounts` and the Dependency Dashboard (`dashboardItem`: 29), which no script hard-codes |
 | the ledger | item **#1253**: every act is one comment with a `<!-- dep-automerge: … -->` trailer |
-| the identity | the `mcm-automerge` bot (Write, not on the push whitelist) through the Actions secret `DEP_AUTOMERGE_TOKEN` |
+| the identity | the `mcm-automerge` bot (`accounts.automerge`; Write, not on the push whitelist) through the Actions secret `DEP_AUTOMERGE_TOKEN`. The three accounts: "Accounts, the non-bot-work label and rotating the bot's credential" below |
 | the batch helpers | `scripts/dependency-batch.mjs` (`merge-when-green`, `wait-for-deploy`, `select-waiting`), which the controller and a person share |
 
 **Eligibility.** A PR is merged only when all of these hold:
 
-- it is not a draft, it is authored by the policy's `author` (Renovate's login) **and** its body carries
-  Renovate's footer: Renovate runs on the owner's token here, so the login alone cannot tell it from a person;
+- it is not a draft, it is authored by `accounts.dependencyBot` (`mcm-renovate`) **and** its body carries
+  Renovate's footer. The author is the identity check: a PR by anyone else, the owner included, is never
+  eligible, however exactly its footer, branch and table copy Renovate's;
 - its branch matches one of the policy's `eligible` entries (security fixes, `ci tooling`, `docker images`,
   `digest pins`, `patch and minor`, lock file maintenance) and every update row is a class that entry allows;
   a major is never eligible, nor is a cargo `0.x` minor;
@@ -1532,6 +1544,7 @@ resumes merging without that evidence: don't.
 - a failure whose every digest matches a measured not-caused-by-the-change signature
   (`scripts/lib/failure-cause.mjs`) is retried once per update set: `rebase-branch=` is ticked;
 - a conflicting eligible PR is rebased the same way, at most 3 times per update set, then left to a person;
+- none of these ticks ever reaches a PR labelled `automerge/non-bot-work` (below);
 - a required context failing on more than half of 2 or more open Renovate PRs is recorded as a
   `shared-failure`. When it is green on `main` again, the affected PRs and the waiting Rate-Limited and
   Awaiting Schedule boxes are ticked, and Renovate is dispatched once (`dryRun: false`).
@@ -1544,9 +1557,48 @@ resumes merging without that evidence: don't.
 | resume | remove `automerge/paused` |
 | off (kill switch) | close #1253: the controller treats a closed or missing ledger as off |
 | narrow it | edit the policy in a PR: a person merges it, because the policy is in `neverAutomerge` |
+| keep a person's fix on a bot PR | nothing to do: the controller labels it `automerge/non-bot-work` at the next pass and never rebuilds it (below) |
 
 **Dry run.** `MCM_FORGE_TOKEN=… node scripts/dependency-automerge.mjs pass --dry-run` reads everything, lists
 each open Renovate PR's verdict and writes nothing. A dry run needs no issue or write token.
+
+### Accounts, the non-bot-work label and rotating the bot's credential (feature 118)
+
+**Three accounts, one job each.** `accounts` in the policy is the one place each is named; rename one there, in
+a PR, and no code changes.
+
+| key | today | the only account whose … |
+| --- | --- | --- |
+| `accounts.dependencyBot` | `mcm-renovate` | PRs can merge automatically, and whose commits are bot work |
+| `accounts.automerge` | `mcm-automerge` | ledger comments on #1253 are records |
+| `accounts.ciDigest` | `jumbleknot` (the owner, a known limit: item #1260) | CI failure digests count toward a retry |
+
+A pass refuses a policy whose `dependencyBot` is also `automerge` or `ciDigest` (exit 1, nothing done), and the
+guard test refuses one whose `dependencyBot` is the repository owner. `automerge` and `ciDigest` may be one
+account. A trailer or digest posted by any other login is **ignored**: logged in the pass
+(`ledger #1253: N record(s); ignored M not posted by mcm-automerge`) and listed in the weekly digest (§12),
+never counted, never deleted.
+
+**The non-bot-work label.** A bot PR carrying any commit that `mcm-renovate` did not both author and commit (a
+person's fix, a coding session signing as the owner, an unmapped email) gets `automerge/non-bot-work`, set and
+cleared by the controller each pass. While it is there, the PR gets **no** `rebase-branch=` tick of any kind:
+not for a conflict, a retry or a shared-failure re-request, because Renovate regenerates a ticked branch from
+`main` and drops the commit. The PR still **merges when green**, under the same eligibility rules, the person's
+files included. To clear it, either the person's commits leave the branch (the label goes at the next pass), or a
+person ticks the PR's box on item #29 themselves, accepting that the rebuild **discards** their commits. Removing
+the label by hand does nothing: the next pass puts it back.
+
+**Rotating `RENOVATE_TOKEN`.**
+
+1. Sign in as `mcm-renovate` and create a new token with exactly `read:user`, `read:organization`,
+   `write:repository` and `write:issue`.
+2. Replace the Actions secret `RENOVATE_TOKEN` with it.
+3. Dispatch `renovate.yml` (dry run is enough) and read the preflight step: it must print
+   `✓ RENOVATE_TOKEN is mcm-renovate, the dependency bot account`. Any other login fails the step.
+4. Revoke the old token. Record the date in the Server-Setup-Runbook §6.5 token inventory.
+
+Never store the owner's token as `RENOVATE_TOKEN`, even briefly: the preflight refuses it, so Renovate does not
+run at all until the right token is back.
 
 ## 12. Weekly triage (about 15 minutes)
 
@@ -1556,7 +1608,11 @@ problem; this section says what to do with it (spec 117 US8).
 1. **Read the digest top down.** A **Shared failure** line comes first because it explains every other red:
    handle it before anything else. Then the **This week** block: waiting updates and their change since the
    last digest, the pre-window advisory check, routine PRs against the cap of 5, mobile model-decision freshness,
-   and the week's automatic merges with their deploys.
+   and the week's automatic merges with their deploys. Then the two feature 118 lines, which are always there.
+   **Ignored for who posted them this week** lists ledger records and CI failure digests posted by an account
+   other than the one named for them (§11). `none` is normal; anything else is someone writing in the
+   controller's voice: read each linked comment and find out who. **Bot pull requests carrying non-bot work**
+   lists the bot PRs a person has a fix on: nothing rebuilds them, so a conflict there needs a person.
 2. **A shared failure** (one required context failing on most open Renovate PRs). Trace it once:
    `node scripts/ci-status.mjs failure --pr <n>` on one of them. Then one of:
    - it is broken on `main` → fix it on `main`; the controller re-requests the affected PRs when `main` is green;

@@ -44,3 +44,24 @@ export function classify(digests) {
   }
   return { verdict: 'not-caused-by-change', id };
 }
+
+/**
+ * Feature 118 (FR-013): the digests on one PR that may count toward a retry. A digest for `head` counts only when
+ * `author` (policy accounts.ciDigest) posted it; the same body from any other login is an ignored record. Comments
+ * that are not digests, or are digests for another head, are in neither list. `digests` are bodies, newest first.
+ * @returns {{digests: string[], ignored: {source: 'ci-digest', kind: string, author: string|null, url: string|null, at: string|null, pr?: number}[]}}
+ */
+export function usableDigests(comments, { author, head, pr } = {}) {
+  if (typeof author !== 'string' || !author) throw new Error('usableDigests needs the author whose digests count (policy accounts.ciDigest)');
+  const digests = [];
+  const ignored = [];
+  for (const c of comments ?? []) {
+    const body = c?.body ?? '';
+    const d = parseDigest(body);
+    if (!d?.commit || !String(head).startsWith(d.commit)) continue;
+    const login = c?.user?.login ?? null;
+    if (login === author) digests.push(body);
+    else ignored.push({ source: 'ci-digest', kind: d.job, author: login, url: c?.html_url ?? null, at: c?.created_at ?? null, ...(pr === undefined ? {} : { pr }) });
+  }
+  return { digests: digests.reverse(), ignored };
+}

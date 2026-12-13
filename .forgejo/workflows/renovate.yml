@@ -7,13 +7,18 @@
 # upgrade skill, not raw bumps).
 #
 # OPERATOR PREREQUISITE (one-time, NOT in git — same pattern as CD_PUSH_TOKEN / REGISTRY_TOKEN):
-#   Create a Forgejo PAT `renovate` and add it as the Forgejo Actions secret RENOVATE_TOKEN. Scopes
-#     (all six — Renovate needs each; a missing one surfaces as a 403 for that specific call):
-#       read:user          — GET /user at init to identify the bot account
+#   Feature 118: Renovate runs as its OWN account, never the owner's. The account is the restricted forge
+#   user named in .forgejo/dependency-automerge-policy.json `accounts.dependencyBot` (mcm-renovate): its
+#   own primary email, a Write collaborator on this repository only, and NOT on main's push whitelist.
+#   Sign in as that account, create ONE token with exactly these four scopes, and store it as the Forgejo
+#   Actions secret RENOVATE_TOKEN (a missing scope surfaces as a 403 for that specific call):
+#       read:user          — GET /user at init to identify the bot account (and the preflight's identity probe)
 #       read:organization  — org/preset lookups
-#       read:repository + write:repository — read repo + open PR branches
-#       read:issue + write:issue           — manage the Dependency Dashboard issue (and PRs, which
-#                                            Forgejo models as issues)
+#       write:repository   — read the repository and push PR branches (write includes read)
+#       write:issue        — manage the Dependency Dashboard issue and the PRs (Forgejo models PRs as issues)
+#   The preflight step REFUSES a token of any other account, the owner's included: it compares GET /user's
+#   login with accounts.dependencyBot and stops the job before Renovate runs. Rotation and the token
+#   inventory: docs/runbooks/renovate.md §11, docs/runbooks/Server-Setup-Runbook.md §6.5.
 #   OPTIONAL: add a read-only github.com PAT (no scopes needed) as secret RENOVATE_GITHUB_COM_TOKEN so
 #   Renovate can look up github-actions versions + changelogs without hitting api.github.com's anon rate
 #   limit. NB the secret is named with the RENOVATE_ prefix (NOT GITHUB_): Forgejo reserves the GITHUB_/
@@ -268,8 +273,9 @@ jobs:
         run: bash scripts/ci-log-step.sh renovate-validate-config npx --yes --before="$(node -e 'process.stdout.write(new Date(Date.now()-3*864e5).toISOString())')" --package renovate@"$(cat .forgejo/renovate-version)" -- renovate-config-validator --strict --no-global renovate.json
       # Item #1125 — the token, probed BEFORE a run that would otherwise meet a missing scope as a 403
       # deep inside itself and still exit 0. Read scopes only; write scopes cannot be probed without
-      # writing, and the verdict step below covers them through the run's own result.
-      - name: 'Preflight RENOVATE_TOKEN (item #1125)'
+      # writing, and the verdict step below covers them through the run's own result. Feature 118: it
+      # also refuses a token that is not the dependency bot account's (policy accounts.dependencyBot).
+      - name: 'Preflight RENOVATE_TOKEN: scopes, and that it is the dependency bot account (item #1125, feature 118)'
         env:
           RENOVATE_TOKEN: ${{ secrets.RENOVATE_TOKEN }}
         run: bash scripts/ci-log-step.sh renovate-preflight node scripts/renovate-verdict.mjs preflight

@@ -1,22 +1,29 @@
 // Feature 117 (T043, T052): the automerge controller, one case per contract rule
 // (contracts/dependency-automerge-controller.md, contracts/automerge-ledger.md, data-model "Eligibility verdict",
 // "Ledger"). The forge, the verdicts and the merge are injected: no network.
+// Feature 118: the policy names three accounts (`accounts`), and the fake forge carries who posted each comment and
+// who made each PR commit, so every identity rule can be expressed (specs/118-dependency-bot-identity).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import * as am from '../dependency-automerge.mjs';
 import * as ledger from '../lib/automerge-ledger.mjs';
 import * as pol from '../lib/automerge-policy.mjs';
+import * as fc from '../lib/failure-cause.mjs';
 
 const sha = (c) => c.repeat(40);
 const MAIN = sha('d');
 const LEDGER = 900;
-const AUTHOR = 'renovate-login';
+const BOT = 'renovate-login';
+const AUTOMERGER = 'automerge-login';
+const DIGESTER = 'digest-login';
+const OWNER = 'jumbleknot';
 
 const POLICY = {
-  version: 1,
-  author: AUTHOR,
+  version: 2,
+  accounts: { dependencyBot: BOT, automerge: AUTOMERGER, ciDigest: DIGESTER },
   ledgerItem: LEDGER,
+  dashboardItem: 29,
   eligible: [
     { id: 'security', branchPattern: 'renovate/*-vulnerability', updateTypes: ['patch', 'minor'] },
     { id: 'ci-tooling', branch: 'renovate/ci-tooling', updateTypes: ['patch', 'minor'] },
@@ -36,19 +43,29 @@ const table = (rows, typed = true) =>
     : `| Package | Change | Age |\n|---|---|---|\n${rows.map(([p, , f, to]) => `| [${p}](https://x) | [\`${f}\` → \`${to}\`](https://d) | x |`).join('\n')}${MARK}`;
 const LFM_BODY = `This Pull Request updates lock files to use the latest dependency versions.${MARK}`;
 
-function pr(number, branch, head, { rows = [['lodash', 'patch', '4.17.20', '4.17.21']], body, author = AUTHOR, files = ['pnpm-lock.yaml'], draft = false, mergeable = true } = {}) {
-  return { number, state: 'open', merged: false, draft, mergeable, user: { login: author }, head: { ref: branch, sha: head }, body: body ?? table(rows), files };
+function pr(number, branch, head, { rows = [['lodash', 'patch', '4.17.20', '4.17.21']], body, author = BOT, files = ['pnpm-lock.yaml'], draft = false, mergeable = true, commits, labels = [] } = {}) {
+  return { number, state: 'open', merged: false, draft, mergeable, user: { login: author }, head: { ref: branch, sha: head }, body: body ?? table(rows), files, commits, labels: labels.map((name) => ({ name })) };
 }
+
+/** A forge comment. A bare string is a comment by the automerge account (the ledger's only valid author). */
+let commentSeq = 0;
+const comment = (c, login = AUTOMERGER) => {
+  if (typeof c !== 'string') return c;
+  commentSeq += 1;
+  return { body: c, user: { login }, html_url: `https://forge/issues/${LEDGER}#issuecomment-${commentSeq}`, created_at: new Date(commentSeq * 1000).toISOString() };
+};
+/** One PR commit, as io.prCommits returns it: author and committer logins (null when the forge maps no user). */
+const commit = (author = BOT, committer = author) => ({ sha: sha(String(commentSeq % 10)), author, committer });
 
 /** A fake forge for one or more passes. `checks` maps a sha to a verdict (or a list of successive verdicts). */
 function forge({ prs = [], checks = {}, labels = [], state = 'open', comments = [], mainHead = MAIN, policy = POLICY, dashboard = '' } = {}) {
   const f = {
     prs: prs.map((p) => ({ ...p })),
     issue: { state, labels: [...labels] },
-    comments: [...comments],
+    comments: comments.map((c) => comment(c)),
     mainHead,
     dashboard,
-    calls: { merge: [], post: [], addLabel: [], removeLabel: [], dispatch: [], writes: [], edits: [] },
+    calls: { merge: [], post: [], addLabel: [], removeLabel: [], dispatch: [], writes: [], edits: [], prLabel: [] },
   };
   const q = Object.fromEntries(Object.entries(checks).map(([k, v]) => [k, Array.isArray(v) ? [...v] : [v]]));
   if (!q[MAIN]) q[MAIN] = [{ code: 0, settled: true, deploy: { state: 'passed', runId: 1 }, cd: 'dispatch' }];
@@ -58,13 +75,24 @@ function forge({ prs = [], checks = {}, labels = [], state = 'open', comments = 
     log: () => {},
     readPolicy: async () => policy,
     getIssue: async (n) => (n === LEDGER ? { number: n, state: f.issue.state, labels: f.issue.labels.map((name) => ({ name })) } : null),
-    listComments: async () => f.comments.map((body) => ({ body })),
-    postComment: async (_n, body) => { f.calls.post.push(body); f.comments.push(body); },
+    listComments: async () => f.comments.map((c) => ({ ...c })),
+    postComment: async (_n, body) => { f.calls.post.push(body); f.comments.push(comment(body)); },
     addLabel: async (_n, name) => { f.calls.addLabel.push(name); f.issue.labels.push(name); },
     removeLabel: async (_n, name) => { f.calls.removeLabel.push(name); f.issue.labels = f.issue.labels.filter((l) => l !== name); },
     mainHead: async () => f.mainHead,
     openPrs: async () => f.prs.filter((p) => p.state === 'open'),
     prFiles: async (n) => f.prs.find((p) => p.number === n)?.files ?? [],
+    prCommits: async (n) => f.prs.find((p) => p.number === n)?.commits ?? [commit(BOT)],
+    addPrLabel: async (n, name) => {
+      f.calls.prLabel.push(['add', n, name]);
+      const p = f.prs.find((x) => x.number === n);
+      p.labels = [...(p.labels ?? []), { name }];
+    },
+    removePrLabel: async (n, name) => {
+      f.calls.prLabel.push(['remove', n, name]);
+      const p = f.prs.find((x) => x.number === n);
+      p.labels = (p.labels ?? []).filter((l) => l.name !== name);
+    },
     getPr: async (n) => f.prs.find((p) => p.number === n) ?? null,
     checkSha: async ({ sha: s }) => {
       const list = q[s];
@@ -91,7 +119,7 @@ function forge({ prs = [], checks = {}, labels = [], state = 'open', comments = 
 const GREEN = { code: 0, settled: true, deploy: null, cd: null };
 const PENDING = { code: 3, settled: false, deploy: null, cd: null };
 const RED = { code: 1, settled: true, deploy: null, cd: null };
-const records = (f) => ledger.readRecords(f.comments.map((body) => ({ body })));
+const records = (f) => ledger.readRecords(f.comments, { author: AUTOMERGER }).records;
 
 // ── the ledger library ───────────────────────────────────────────────────────────────────────────
 
@@ -100,9 +128,78 @@ test('ledger: a record is a sentence then exactly one trailer, with every field 
   const lines = body.trim().split('\n');
   assert.equal(lines[0], 'Merged PR #7.');
   assert.equal(lines.at(-1), `<!-- dep-automerge: kind=merged pr=7 branch=renovate/ci-tooling head=${sha('a')} updates=- cause=- merge=${sha('m')} outcome=- run=- -->`);
-  assert.deepEqual(ledger.readRecords([{ body }]), [{ kind: 'merged', pr: '7', branch: 'renovate/ci-tooling', head: sha('a'), updates: null, cause: null, merge: sha('m'), outcome: null, run: null }]);
+  assert.deepEqual(ledger.readRecords([comment(body)], { author: AUTOMERGER }).records, [{ kind: 'merged', pr: '7', branch: 'renovate/ci-tooling', head: sha('a'), updates: null, cause: null, merge: sha('m'), outcome: null, run: null }]);
   assert.throws(() => ledger.formatRecord('merged', { pr: 7 }, 'x'), /requires/);
-  assert.deepEqual(ledger.readRecords([{ body: 'a person wrote <!-- dep-automerge: kind=bogus -->' }]), [], 'an unknown kind is not a record');
+  assert.deepEqual(ledger.readRecords([comment('a person wrote <!-- dep-automerge: kind=bogus -->')], { author: AUTOMERGER }).records, [], 'an unknown kind is not a record');
+});
+
+// ── feature 118, US2: a record counts only from the account named for it ─────────────────────────
+
+test('readRecords: called without an author it throws, so nothing reads the ledger unfiltered', () => {
+  const body = ledger.formatRecord('skipped', { outcome: 'paused' }, 's');
+  assert.throws(() => ledger.readRecords([comment(body)]), /author/);
+  assert.throws(() => ledger.readRecords([comment(body)], {}), /author/);
+});
+
+test('readRecords: another login\'s valid trailer is ignored with its source, kind, author, url and time; no trailer is in neither list', () => {
+  const genuine = comment(ledger.formatRecord('merged', { pr: 7, branch: 'renovate/ci-tooling', head: sha('a'), merge: sha('m') }, 'm'));
+  const forged = comment(ledger.formatRecord('deploy', { merge: sha('m'), outcome: 'success', run: 9 }, 'd'), 'someone');
+  const chatter = comment('just a comment', 'someone');
+  const { records: recs, ignored } = ledger.readRecords([genuine, forged, chatter], { author: AUTOMERGER });
+  assert.deepEqual(recs.map((r) => r.kind), ['merged']);
+  assert.deepEqual(ignored, [{ source: 'ledger', kind: 'deploy', author: 'someone', url: forged.html_url, at: forged.created_at }]);
+});
+
+const forgedBy = (body) => comment(body, 'someone');
+
+test('forged: a merged record by another login does not stop a green eligible PR from merging', async () => {
+  const f = forge({
+    prs: [pr(7, 'renovate/ci-tooling', sha('a'))],
+    checks: { [sha('a')]: GREEN },
+    comments: [forgedBy(ledger.formatRecord('merged', { pr: 7, branch: 'renovate/ci-tooling', head: sha('a'), merge: sha('m') }, 'm'))],
+  });
+  assert.equal(await am.pass({}, f.io), 0);
+  assert.deepEqual(f.calls.merge, [{ pr: 7, expectHead: sha('a') }]);
+});
+
+test('forged: a retried record by another login does not use up the one retry', async () => {
+  const head = sha('a');
+  const updates = pol.updatesHash(pol.parseUpdateRows(table([['lodash', 'patch', '4.17.20', '4.17.21']])));
+  const f = recoveryForge(
+    {
+      prs: [pr(7, 'renovate/ci-tooling', head)],
+      checks: { [head]: redOn(SAST) },
+      dashboard: DASH(['renovate/ci-tooling']),
+      comments: [forgedBy(ledger.formatRecord('retried', { pr: 7, branch: 'renovate/ci-tooling', head, updates, cause: 'advisory-source-unreachable' }, 'r'))],
+    },
+    { 7: [{ head, body: digestFor('sast', 'sast-static-scan', TRANSPORT, head) }] },
+  );
+  await am.pass({}, f.io);
+  assert.deepEqual(ticked(f), ['rebase-branch=renovate/ci-tooling'], 'the genuine retry still happens');
+});
+
+test('forged: a deploy success by another login does not hide a failed deploy after an automatic merge', async () => {
+  const f = forge({
+    comments: [
+      ledger.formatRecord('merged', { pr: 6, branch: 'renovate/ci-tooling', head: sha('9'), merge: MAIN }, 'm'),
+      forgedBy(ledger.formatRecord('deploy', { merge: MAIN, outcome: 'success', run: 2 }, 'fake')),
+    ],
+    checks: { [MAIN]: { code: 0, settled: true, deploy: { state: 'failed', runId: 2 }, cd: 'dispatch' } },
+  });
+  assert.equal(await am.pass({}, f.io), 1);
+  assert.deepEqual(f.calls.addLabel, [ledger.STOPPED]);
+});
+
+test('quoted: a person quoting a genuine merged record makes it count once, and the PR is not merged twice', async () => {
+  const merged = ledger.formatRecord('merged', { pr: 7, branch: 'renovate/ci-tooling', head: sha('a'), merge: sha('m') }, 'Merged PR #7.');
+  const f = forge({
+    prs: [pr(7, 'renovate/ci-tooling', sha('a'))],
+    checks: { [sha('a')]: GREEN },
+    comments: [merged, ledger.formatRecord('deploy', { merge: sha('m'), outcome: 'success', run: 3 }, 'd'), forgedBy(`> ${merged}\nWhy did this merge?`)],
+  });
+  await am.pass({}, f.io);
+  assert.equal(f.calls.merge.length, 0);
+  assert.equal(records(f).filter((r) => r.kind === 'merged').length, 1);
 });
 
 // ── steps 1-2: policy and ledger state ───────────────────────────────────────────────────────────
@@ -231,6 +328,30 @@ test('no merge when a required check failed, is missing or is pending; ineligibl
   assert.equal(f.calls.merge.length, 0);
 });
 
+// ── feature 118, US1: identity is the author, never the appearance ───────────────────────────────
+
+test('author: a green bot PR with the Renovate marker is merged', async () => {
+  const f = forge({ prs: [pr(7, 'renovate/ci-tooling', sha('a'))], checks: { [sha('a')]: GREEN } });
+  assert.equal(await am.pass({}, f.io), 0);
+  assert.deepEqual(f.calls.merge, [{ pr: 7, expectHead: sha('a') }]);
+});
+
+test('author: an owner PR copying the marker, the branch and a valid table is not merged (reason author)', async () => {
+  const lookalike = pr(7, 'renovate/ci-tooling', sha('a'), { author: OWNER });
+  assert.equal(pol.eligibility(lookalike, lookalike.files, POLICY).reason, 'author');
+  const f = forge({ prs: [lookalike], checks: { [sha('a')]: GREEN } });
+  assert.equal(await am.pass({}, f.io), 0);
+  assert.equal(f.calls.merge.length, 0, 'the owner look-alike must not merge');
+});
+
+test('author: a green bot PR without the Renovate marker is not merged (reason author)', async () => {
+  const bare = pr(7, 'renovate/ci-tooling', sha('a'), { body: table([['lodash', 'patch', '4.17.20', '4.17.21']]).replace(MARK, '') });
+  assert.equal(pol.eligibility(bare, bare.files, POLICY).reason, 'author');
+  const f = forge({ prs: [bare], checks: { [sha('a')]: GREEN } });
+  await am.pass({}, f.io);
+  assert.equal(f.calls.merge.length, 0);
+});
+
 // ── step 6: order, one merge, idempotency ────────────────────────────────────────────────────────
 
 test('order is followed: the earlier policy class merges first, one merge per pass, --expect-head is the head read', async () => {
@@ -325,10 +446,16 @@ const DASH = (branches, waiting = []) => [
 ].join('\n');
 const redOn = (...contexts) => ({ code: 1, settled: true, deploy: null, cd: null, failed: contexts });
 const SAST = 'guardrails / sast (pull_request)';
-/** A forge whose PR comments carry the given digests (by PR number). */
+/**
+ * A forge whose PR comments carry the given digests (by PR number), posted by `author` (default: the CI digest
+ * account). The fake io filters them as the real one does (feature 118: only accounts.ciDigest's count).
+ */
 function recoveryForge(opts, digests = {}) {
   const f = forge(opts);
-  f.io.failureDigest = async (n, head) => (digests[n] ?? []).filter((d) => d.head === head).map((d) => d.body);
+  f.io.failureDigest = async (n, head) => fc.usableDigests(
+    (digests[n] ?? []).map((d) => ({ body: d.body, user: { login: d.author ?? DIGESTER }, html_url: `https://forge/pulls/${n}`, created_at: '2026-12-13T00:00:00Z' })),
+    { author: DIGESTER, head, pr: n },
+  );
   return f;
 }
 const ticked = (f) => f.calls.writes.length ? [...f.dashboard.matchAll(/- \[x\] <!-- ([a-z]+-branch=\S+) -->/g)].map((m) => m[1]) : [];
@@ -346,6 +473,20 @@ test('recovery: a not-caused-by-change failure gets a rebase-branch= tick, a ret
   assert.deepEqual([r.pr, r.branch, r.head, r.cause], ['7', 'renovate/ci-tooling', head, 'advisory-source-unreachable']);
   assert.deepEqual(f.calls.dispatch, ['renovate.yml']);
   assert.equal(f.calls.merge.length, 0);
+});
+
+test('recovery: a red eligible PR whose only matching digest is a foreign digest gets no retry tick (feature 118)', async () => {
+  const head = sha('a');
+  const f = recoveryForge(
+    { prs: [pr(7, 'renovate/ci-tooling', head)], checks: { [head]: redOn(SAST) }, dashboard: DASH(['renovate/ci-tooling']) },
+    { 7: [{ head, body: digestFor('sast', 'sast-static-scan', TRANSPORT, head), author: AUTOMERGER }] },
+  );
+  const lines = [];
+  f.io.log = (l) => lines.push(l);
+  await am.pass({}, f.io);
+  assert.deepEqual(ticked(f), [], 'a digest not posted by accounts.ciDigest earns nothing');
+  assert.equal(f.calls.dispatch.length, 0);
+  assert.ok(lines.some((l) => /ignored 1 CI failure digest/.test(l)), lines.join('\n'));
 });
 
 test('recovery: a second failure on a NEW head with the SAME update set is not retried (the key is the update set)', async () => {
@@ -476,4 +617,117 @@ test('recovery: a dry run ticks, records and dispatches nothing', async () => {
   );
   await am.pass({ dryRun: true }, f.io);
   assert.equal(f.calls.writes.length + f.calls.post.length + f.calls.dispatch.length, 0);
+});
+
+// ── feature 118, US3: a person's fix survives and still merges ───────────────────────────────────
+
+const NBW = 'automerge/non-bot-work';
+
+test('carriesNonBotWork: only commits authored AND committed by the bot are bot work', () => {
+  assert.equal(pol.carriesNonBotWork([commit(BOT), commit(BOT)], BOT), false, 'all bot commits');
+  assert.equal(pol.carriesNonBotWork([commit(BOT), commit(OWNER)], BOT), true, 'one commit by the owner');
+  assert.equal(pol.carriesNonBotWork([commit(BOT, OWNER)], BOT), true, 'bot author, owner committer');
+  assert.equal(pol.carriesNonBotWork([commit(null, BOT)], BOT), true, 'an unmapped author is not the bot');
+});
+
+test('non-bot-work label: added to a bot PR carrying a non-bot commit, removed once none is left, re-added after a hand removal', async () => {
+  const f = forge({ prs: [pr(7, 'renovate/ci-tooling', sha('a'), { commits: [commit(BOT), commit(OWNER)] })], checks: { [sha('a')]: PENDING } });
+  await am.pass({}, f.io);
+  assert.deepEqual(f.calls.prLabel, [['add', 7, NBW]]);
+  await am.pass({}, f.io);
+  assert.deepEqual(f.calls.prLabel, [['add', 7, NBW]], 'present and still true: no call');
+  f.prs[0].labels = []; // a person removed it while the commit is still there
+  await am.pass({}, f.io);
+  assert.deepEqual(f.calls.prLabel.at(-1), ['add', 7, NBW], 'added again');
+  f.prs[0].commits = [commit(BOT)]; // the person's commit left the branch
+  await am.pass({}, f.io);
+  assert.deepEqual(f.calls.prLabel.at(-1), ['remove', 7, NBW]);
+});
+
+test('non-bot-work label: a PR not opened by the bot is never labelled, and a dry run only says what it would do', async () => {
+  const f = forge({ prs: [pr(7, 'renovate/ci-tooling', sha('a'), { author: OWNER, commits: [commit(OWNER)] })], checks: { [sha('a')]: PENDING } });
+  await am.pass({}, f.io);
+  assert.deepEqual(f.calls.prLabel, []);
+  const dry = forge({ prs: [pr(7, 'renovate/ci-tooling', sha('a'), { commits: [commit(OWNER)] })], checks: { [sha('a')]: PENDING } });
+  const lines = [];
+  dry.io.log = (l) => lines.push(l);
+  await am.pass({ dryRun: true }, dry.io);
+  assert.deepEqual(dry.calls.prLabel, []);
+  assert.ok(lines.some((l) => /would add label automerge\/non-bot-work to #7/.test(l)), lines.join('\n'));
+});
+
+test('recovery, non-bot work: a conflict gets no rebase tick, and the log says why', async () => {
+  const head = sha('a');
+  const f = recoveryForge({ prs: [pr(7, 'renovate/ci-tooling', head, { mergeable: false, commits: [commit(OWNER)] })], checks: { [head]: GREEN }, dashboard: DASH(['renovate/ci-tooling']) });
+  const lines = [];
+  f.io.log = (l) => lines.push(l);
+  await am.pass({}, f.io);
+  assert.deepEqual(ticked(f), []);
+  assert.equal(records(f).filter((x) => x.kind === 'rebased').length, 0);
+  assert.ok(lines.some((l) => /#7: carries non-bot work — no rebase, retry or re-request; left to a person/.test(l)), lines.join('\n'));
+});
+
+test('recovery, non-bot work: a measured not-caused-by-change failure gets no retry tick', async () => {
+  const head = sha('a');
+  const f = recoveryForge(
+    { prs: [pr(7, 'renovate/ci-tooling', head, { commits: [commit(BOT), commit(OWNER)] })], checks: { [head]: redOn(SAST) }, dashboard: DASH(['renovate/ci-tooling']) },
+    { 7: [{ head, body: digestFor('sast', 'sast-static-scan', TRANSPORT, head) }] },
+  );
+  await am.pass({}, f.io);
+  assert.deepEqual(ticked(f), []);
+  assert.equal(f.calls.dispatch.length, 0);
+});
+
+test('recovery, non-bot work: a fixed shared failure re-requests the other PRs but not the one carrying non-bot work', async () => {
+  const [a, b] = [sha('a'), sha('b')];
+  const shared = ledger.formatRecord('shared-failure', { cause: 'guardrails/sast', outcome: 'success' }, 's');
+  const f = recoveryForge({
+    comments: [shared],
+    prs: [pr(7, 'renovate/ci-tooling', a, { commits: [commit(OWNER)] }), pr(8, 'renovate/patch-and-minor', b)],
+    checks: { [a]: redOn(SAST), [b]: redOn(SAST) },
+    dashboard: DASH(['renovate/ci-tooling', 'renovate/patch-and-minor']),
+  });
+  await am.pass({}, f.io);
+  assert.deepEqual(ticked(f), ['rebase-branch=renovate/patch-and-minor']);
+  assert.deepEqual(records(f).filter((x) => x.kind === 're-requested').map((x) => x.branch), ['renovate/patch-and-minor']);
+});
+
+test('merge, non-bot work: a green PR carrying a person\'s fix merges; a red one does not; a conflict without non-bot work is still rebased', async () => {
+  const green = forge({ prs: [pr(7, 'renovate/ci-tooling', sha('a'), { commits: [commit(BOT), commit(OWNER)] })], checks: { [sha('a')]: GREEN } });
+  await am.pass({}, green.io);
+  assert.deepEqual(green.calls.merge, [{ pr: 7, expectHead: sha('a') }]);
+  const red = forge({ prs: [pr(7, 'renovate/ci-tooling', sha('a'), { commits: [commit(OWNER)] })], checks: { [sha('a')]: RED } });
+  await am.pass({}, red.io);
+  assert.equal(red.calls.merge.length, 0);
+  const plain = recoveryForge({ prs: [pr(7, 'renovate/ci-tooling', sha('a'), { mergeable: false })], checks: { [sha('a')]: GREEN }, dashboard: DASH(['renovate/ci-tooling']) });
+  await am.pass({}, plain.io);
+  assert.deepEqual(ticked(plain), ['rebase-branch=renovate/ci-tooling']);
+});
+
+// ── feature 118, US4: one job per account, each a named setting ──────────────────────────────────
+
+for (const other of ['automerge', 'ciDigest']) {
+  test(`same account: a policy whose dependencyBot is also ${other} is refused before any act`, async () => {
+    const policy = { ...POLICY, accounts: { ...POLICY.accounts, [other]: BOT } };
+    const f = forge({ policy, prs: [pr(7, 'renovate/ci-tooling', sha('a'))], checks: { [sha('a')]: GREEN } });
+    const lines = [];
+    f.io.log = (l) => lines.push(l);
+    assert.equal(await am.pass({}, f.io), 1);
+    assert.ok(lines.some((l) => new RegExp(`accounts\\.dependencyBot and accounts\\.${other} name the same account \\(${BOT}\\)`).test(l)), lines.join('\n'));
+    assert.equal(f.calls.merge.length + f.calls.post.length + f.calls.addLabel.length + f.calls.prLabel.length + f.calls.writes.length, 0);
+  });
+}
+
+test('same account: automerge and ciDigest may be one account', async () => {
+  const policy = { ...POLICY, accounts: { ...POLICY.accounts, ciDigest: AUTOMERGER } };
+  const f = forge({ policy, prs: [pr(7, 'renovate/ci-tooling', sha('a'))], checks: { [sha('a')]: GREEN } });
+  assert.equal(await am.pass({}, f.io), 0);
+  assert.equal(f.calls.merge.length, 1);
+});
+
+test('renamed bot: renaming accounts.dependencyBot changes whose PRs are eligible, with no code change', async () => {
+  const policy = { ...POLICY, accounts: { ...POLICY.accounts, dependencyBot: 'other-bot' } };
+  const v = (p) => pol.eligibility(p, p.files, policy);
+  assert.equal(v(pr(1, 'renovate/ci-tooling', sha('a'), { author: 'other-bot' })).eligible, true);
+  assert.equal(v(pr(1, 'renovate/ci-tooling', sha('a'))).reason, 'author', 'the old bot is no longer the bot');
 });

@@ -2,9 +2,13 @@
 // comments are its record (research R8, contracts/automerge-ledger.md). Each automated act posts one comment: a
 // sentence, then exactly one trailer line. Before acting, the controller reads every trailer, and an act whose
 // idempotency key is already recorded is not repeated (FR-021, FR-036, AS 6.6). Node built-ins only.
+// Feature 118 (FR-011): a comment is a record only when the automerge account posted it. A valid trailer from anyone
+// else is an IGNORED record: returned for the pass log and the weekly report, never counted.
 
 export const PAUSED = 'automerge/paused';
 export const STOPPED = 'automerge/stopped';
+/** Feature 118: on a bot PR carrying a commit not made by the dependency bot. Never rebuilt automatically; merges when green. */
+export const NON_BOT_WORK = 'automerge/non-bot-work';
 
 /** Trailer fields, in contract order. */
 export const FIELDS = ['pr', 'branch', 'head', 'updates', 'cause', 'merge', 'outcome', 'run'];
@@ -36,12 +40,23 @@ export function formatRecord(kind, fields, sentence) {
   return `${String(sentence).trim()}\n\n<!-- dep-automerge: kind=${kind} ${parts.join(' ')} -->\n`;
 }
 
-/** Every record in the ledger's comments, oldest first. A comment without a valid trailer is not a record. */
-export function readRecords(comments) {
+/**
+ * The ledger's records, oldest first, counted only from `author` (policy accounts.automerge). A comment without a
+ * valid trailer is in neither list; a valid trailer from any other login is in `ignored`.
+ * @returns {{records: object[], ignored: {source: 'ledger', kind: string, author: string|null, url: string|null, at: string|null}[]}}
+ */
+export function readRecords(comments, { author } = {}) {
+  if (typeof author !== 'string' || !author) throw new Error('readRecords needs the author whose records count (policy accounts.automerge): nothing reads the ledger unfiltered');
   const out = [];
+  const ignored = [];
   for (const c of comments ?? []) {
     const m = TRAILER.exec(c?.body ?? '');
     if (!m || !KINDS[m[1]]) continue;
+    const login = c?.user?.login ?? null;
+    if (login !== author) {
+      ignored.push({ source: 'ledger', kind: m[1], author: login, url: c?.html_url ?? null, at: c?.created_at ?? null });
+      continue;
+    }
     const rec = { kind: m[1] };
     for (const f of FIELDS) rec[f] = null;
     for (const kv of m[2].trim().split(' ').filter(Boolean)) {
@@ -52,7 +67,7 @@ export function readRecords(comments) {
     }
     out.push(rec);
   }
-  return out;
+  return { records: out, ignored };
 }
 
 const KEYS = {
