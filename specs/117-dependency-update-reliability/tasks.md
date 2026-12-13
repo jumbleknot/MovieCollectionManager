@@ -186,11 +186,12 @@ human commit.
     `RENOVATE_ALLOWED_COMMANDS`, at startup and exits non-zero on a value it rejects, so exit 0 means
     no rejection. The run judged main's renovate.json (Renovate reads repo config from the default
     branch), so the installer-pin rule itself is exercised only after merge (T072).
-- [ ] T012 [US1] **Open the PR** for slice 1: `git push origin HEAD:117-us1-complete-tool-bumps`, then
+- [x] T012 [US1] **Open the PR** for slice 1: `git push origin HEAD:117-us1-complete-tool-bumps`, then
   `node scripts/forge-pr.mjs open` titled `feat(117): tool bumps carry their checksum [Partial Feature]`.
   Before pushing, run the CI targets this diff touches: `node --test scripts/__tests__/*.test.mjs` and
   `node scripts/check-toolchain-consistency.mjs`. Tick this task in the branch's last commit and quote
   the branch, the PR number and the commit sha. CI evidence goes in the PR's closing comment, never here.
+  - **Opened (2026-12-13)**: branch `117-us1-complete-tool-bumps`, PR #1249, implementation head 4f69a42d.
 
 **Checkpoint**: US1 is shippable alone (SC-001, SC-002).
 
