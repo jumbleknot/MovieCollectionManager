@@ -91,7 +91,7 @@ request's footer, branch name and update table, and confirm it does not merge au
 5. **Given** the bot's credential is missing or refused, **When** a bot run starts, **Then** the run
    fails loudly and names the credential as the cause; it never reports that there was nothing to
    update.
-6. **Given** the Dependency Dashboard (#29) now belongs to the bot account, **When** the
+6. **Given** the Dependency Dashboard (#29) is now maintained by the bot account, **When** the
    automatic-merge automation needs to request a retry or a rebase through it, **Then** that request
    still works.
 7. **Given** bot pull requests are open under the owner's account, **When** the switch to the bot
@@ -276,8 +276,9 @@ rejected.
   commits not made by the dependency bot account, and MUST mark it with a label on the pull request.
 - **FR-016**: The label MUST reflect the branch's current state: added when non-bot commits are
   present, removed when none remain, and restored if removed by hand while they are still present.
-- **FR-017**: The automation MUST NOT request an automatic rebase of a pull request carrying non-bot
-  work; a conflict on it MUST be reported and left to a person.
+- **FR-017**: The automation MUST NOT request an automatic rebase, or any other rebuild of the branch
+  (such as a retry), of a pull request carrying non-bot work; a conflict or failure on it MUST be
+  reported and left to a person.
 - **FR-018**: Such a pull request MUST still merge automatically once every required check on its
   newest commit has passed, under the same eligibility rules as any bot pull request.
 - **FR-019**: A bot pull request with no non-bot commits MUST keep today's automatic rebase behaviour.

@@ -73,8 +73,11 @@ it. Until this lands, no story's test can express "the right account".
   - **Verify RED**: `node --test scripts/__tests__/dependency-automerge-policy.guard.test.mjs` → expected: ≥3 failing — `missing accounts` / `must be 2` / `unexpected property author`
 - [ ] T004 Implement policy version 2. Copy `specs/118-dependency-bot-identity/contracts/dependency-automerge-policy.schema.json`
   to `scripts/schemas/dependency-automerge-policy.schema.json`. Rewrite `.forgejo/dependency-automerge-policy.json`
-  with `"version": 2`, `"accounts": { "dependencyBot": "mcm-renovate", "automerge": "mcm-automerge", "ciDigest": "jumbleknot" }`
-  and `"dashboardItem": 29`, and remove `author` (prerequisite: T003 verified RED).
+  with `"version": 2` (data-model.md `Account settings.version`),
+  `"accounts": { "dependencyBot": "mcm-renovate", "automerge": "mcm-automerge", "ciDigest": "jumbleknot" }`
+  (data-model.md `Account settings.accounts.dependencyBot`, `Account settings.accounts.automerge`,
+  `Account settings.accounts.ciDigest`) and `"dashboardItem": 29` (data-model.md `Account settings.dashboardItem`),
+  and remove `author` (prerequisite: T003 verified RED).
   - **Verify GREEN**: `node --test scripts/__tests__/dependency-automerge-policy.guard.test.mjs` → expected: 0 failures, 0 skipped
 - [ ] T005 Refactor the controller test harness in `scripts/__tests__/dependency-automerge.test.mjs` (Test refactor,
   FR-024). The `policy` fixture uses `accounts` (`BOT`, `AUTOMERGER`, `DIGESTER` constants) instead of `author`. The
@@ -118,23 +121,24 @@ bot PR's footer, branch and table is not merged.
   table is **not** merged, with reason `author`.
   (c) a green PR by `BOT` without the marker is not merged, with reason `author`.
   - **Scenarios covered**: US1-AC1 (by-author identity), US1-AC2, US1-AC3; FR-002, FR-003, FR-004
-  - **Verify RED**: `node --test --test-name-pattern "author" scripts/__tests__/dependency-automerge.test.mjs` → expected: (b) failing if T006 is not yet in, else a mutation RED: change `preCheck` back to `policy.author ?? pr.user?.login`, observe (b) merging, revert
+  - **Verify RED** (mutation, because T006 already reads `accounts`): change `preCheck` to accept `pr.user?.login` whenever the Renovate marker is present, then run `node --test --test-name-pattern "author" scripts/__tests__/dependency-automerge.test.mjs` → expected: (b) failing — the owner look-alike is merged. Revert
 - [ ] T009 [P] [US1] Preflight identity cases in `scripts/__tests__/renovate-verdict.test.mjs`
   (contracts/weekly-report-and-preflight.md "Renovate preflight"). With a fake `get`, `GET /user` → `{ login: 'mcm-renovate' }`
   passes. `{ login: 'jumbleknot' }` yields `RENOVATE_TOKEN belongs to jumbleknot, not the dependency bot account mcm-renovate`.
-  A policy with no `accounts` yields a problem naming `.forgejo/dependency-automerge-policy.json`. The existing
-  401/403 cases are kept.
+  A new pure `dependencyBotFrom(policy)` returns `accounts.dependencyBot`, and throws an error naming
+  `.forgejo/dependency-automerge-policy.json` for a policy with no `accounts`. The existing 401/403 cases are kept.
   - **Scenarios covered**: US1-AC5; FR-008, FR-010 (the owner's token is refused at runtime)
-  - **Verify RED**: `node --test --test-name-pattern "identity" scripts/__tests__/renovate-verdict.test.mjs` → expected: 3 failing — `preflight` returns no identity problem
+  - **Verify RED**: `node --test --test-name-pattern "identity|dependencyBotFrom" scripts/__tests__/renovate-verdict.test.mjs` → expected: 3 failing — `preflight` returns no identity problem; `dependencyBotFrom is not a function`
 
 ### Implementation for User Story 1
 
-- [ ] T010 [US1] Extend `preflight(get, repo, { dependencyBot })` in `scripts/renovate-verdict.mjs`. It reads the
-  `/user` body's `login` and compares it with `accounts.dependencyBot` from `readPolicyFile()`. `runPreflight` prints
+- [ ] T010 [US1] Extend `preflight(get, repo, { dependencyBot })` in `scripts/renovate-verdict.mjs`, and add
+  `dependencyBotFrom(policy)`. `runPreflight` passes `dependencyBotFrom(readPolicyFile())`, and the probe compares the
+  `/user` body's `login` with it. `runPreflight` prints
   `✓ RENOVATE_TOKEN is <login>, the dependency bot account` on success. The token value is never printed
   (prerequisite: T009 verified RED).
   - **Verify GREEN**: `node --test scripts/__tests__/renovate-verdict.test.mjs` → expected: 0 failures, 0 skipped
-- [ ] T011 [US1] Make T008 pass, which T006 should already have done. Confirm, and fix `preCheck` in `scripts/lib/automerge-policy.mjs` if not.
+- [ ] T011 [US1] Confirm T008 is GREEN with the mutation reverted (`preCheck` in `scripts/lib/automerge-policy.mjs` as T006 left it). No new code is expected.
   - **Verify GREEN**: `node --test scripts/__tests__/dependency-automerge.test.mjs` → expected: 0 failures, 0 skipped
 - [ ] T012 [P] [US1] Rewrite the header of `.forgejo/workflows/renovate.yml`. The OPERATOR PREREQUISITE now names
   the restricted `mcm-renovate` account (Write on this repository only, not on `main`'s push whitelist, its own
@@ -149,9 +153,10 @@ bot PR's footer, branch and table is not merged.
   - **Done when**: the three inspection results are recorded in this task (SC-009)
 - [ ] T014 [US1] **OWNER — stop and ask** (quickstart V3; FR-010, SC-011). Re-measure the open `renovate/*` PRs and
   the remote `renovate/*` branches, and record the counts. Ask the owner to merge or close any PR and remove any
-  leftover branch until both are zero. Ask the owner to replace the Actions secret `RENOVATE_TOKEN` with the T013
-  token in the same window as merging the first PR (either order is safe: research R7).
-  - **Done when**: both counts are recorded as 0 immediately before the switch, and the owner confirms the secret swap
+  leftover branch until both are zero. Before the merge, run `node scripts/backlog.mjs setup-labels` (issue token) so
+  `automerge/non-bot-work` exists before the first live pass needs it. Ask the owner to replace the Actions secret
+  `RENOVATE_TOKEN` with the T013 token in the same window as merging the first PR (either order is safe: research R7).
+  - **Done when**: both counts are recorded as 0 immediately before the switch, `setup-labels` reports the label created or present, and the owner confirms the secret swap
 
 **Checkpoint**: US1's rules are tested, and the switch is ready once the owner's steps are done.
 
@@ -184,17 +189,22 @@ nothing in a pass or in the weekly report, and the report lists it as ignored.
   - **Verify RED**: `node --test --test-name-pattern "forged|quoted" scripts/__tests__/dependency-automerge.test.mjs` → expected: (a)–(c) failing — the forged record is honoured
 - [ ] T017 [P] [US2] Digest-author cases in `scripts/__tests__/failure-cause.test.mjs` for a new pure
   `usableDigests(comments, { author, head })` → `{ digests, ignored }` (data-model.md `CI failure digest`). A matching
-  digest by `jumbleknot` (the configured `ciDigest`) is usable. The same body by `mcm-automerge` or by the forge's
-  Actions identity is ignored, with `source: 'ci-digest'`. A digest for another head is in neither list. Plus a pass
+  digest by `jumbleknot` (the configured `ciDigest`) is usable. The same body by `mcm-automerge` or by
+  `forgejo-actions` (a stand-in for the forge's per-run identity: any login other than `ciDigest` is ignored, so its
+  real name does not matter) is ignored, with `source: 'ci-digest'`. A digest for another head is in neither list. Plus a pass
   case in `dependency-automerge.test.mjs`: a red eligible PR whose only matching digest is foreign gets **no** retry tick.
   - **Scenarios covered**: US2-AC6; FR-013, SC-004
   - **Verify RED**: `node --test --test-name-pattern "usableDigests|foreign digest" scripts/__tests__/failure-cause.test.mjs scripts/__tests__/dependency-automerge.test.mjs` → expected: failing — `usableDigests is not a function`; the foreign digest earns a retry
 - [ ] T018 [P] [US2] Weekly-report cases in `scripts/__tests__/renovate-health.test.mjs`. `automergeSection` counts
-  only `AUTOMERGER` records (a forged `merged` is not counted). A new `ignoredSection(ignored)` renders
+  only `AUTOMERGER` records (a forged `merged` is not counted). A new pure
+  `ignoredForWeek({ ledgerComments, prComments, accounts, now })` selects: foreign ledger trailers created in the last
+  7 days (an older one is excluded), and foreign `ci-digest` comments on `renovate/*` PRs created in the week (a
+  digest by `ciDigest`, an older one or one on a non-`renovate/*` PR is excluded). Each is returned as data-model.md
+  `Ignored record`. A new `ignoredSection(ignored)` renders
   `Ignored for who posted them this week: 2 (1 ledger record, 1 CI failure digest)` plus one linked line each, and
   exactly `Ignored for who posted them this week: none` when empty. `buildDigest` always includes the section.
   - **Scenarios covered**: US2-AC5, US2-AC7, US2-AC8; FR-012, FR-014, SC-005
-  - **Verify RED**: `node --test --test-name-pattern "ignored|automergeSection" scripts/__tests__/renovate-health.test.mjs` → expected: failing — `ignoredSection is not a function`; the forged merge is counted
+  - **Verify RED**: `node --test --test-name-pattern "ignored|automergeSection" scripts/__tests__/renovate-health.test.mjs` → expected: failing — `ignoredForWeek is not a function` / `ignoredSection is not a function`; the forged merge is counted
 
 ### Implementation for User Story 2
 
@@ -207,10 +217,9 @@ nothing in a pass or in the weekly report, and the report lists it as ignored.
   `makeControllerIo.failureDigest` returns `usableDigests(comments, { author: accounts.ciDigest, head })`.
   `scripts/lib/automerge-recovery.mjs` reads `.digests` and logs `.ignored` (prerequisite: T017 verified RED).
   - **Verify GREEN**: `node --test scripts/__tests__/failure-cause.test.mjs scripts/__tests__/dependency-automerge.test.mjs` → expected: 0 failures, 0 skipped
-- [ ] T021 [US2] `scripts/renovate-health.mjs`: `automergeSection` reads with `{ author: accounts.automerge }`. Collect
-  the ignored ledger records for the week, plus foreign digests on `renovate/*` PRs updated in the week (comments
-  carrying the `ci-digest` marker, created in the week, not by `accounts.ciDigest`). Render `ignoredSection` in
-  `buildDigest` (prerequisite: T018 verified RED).
+- [ ] T021 [US2] `scripts/renovate-health.mjs`: `automergeSection` reads with `{ author: accounts.automerge }`.
+  Implement `ignoredForWeek`, and feed it the ledger comments and the comments of `renovate/*` PRs updated in the
+  week. Render `ignoredSection` in `buildDigest` (prerequisite: T018 verified RED).
   - **Verify GREEN**: `node --test scripts/__tests__/renovate-health.test.mjs` → expected: 0 failures, 0 skipped
 
 **Checkpoint**: forged and quoted records change nothing, and the report shows them.
@@ -245,8 +254,9 @@ merges when green (research R5, R6, R10; contracts/controller-identity.md).
   today.
   - **Scenarios covered**: US3-AC2, US3-AC3, US3-AC4, US3-AC5; FR-017, FR-018, FR-019, SC-006; research R6 extension
   - **Verify RED**: `node --test --test-name-pattern "non-bot work" scripts/__tests__/dependency-automerge.test.mjs` → expected: the three "no tick" cases failing — a tick is recorded
-- [ ] T025 [P] [US3] Weekly-report case in `scripts/__tests__/renovate-health.test.mjs` for `nonBotWorkSection(prs)`.
-  It lists open bot PRs carrying the label as `#N branch`, or renders exactly
+- [ ] T025 [P] [US3] Weekly-report case in `scripts/__tests__/renovate-health.test.mjs` for `nonBotWorkSection(prs, accounts)`.
+  It selects open PRs authored by `accounts.dependencyBot` that carry `automerge/non-bot-work` (a labelled PR by
+  another author, a closed one and an unlabelled bot PR are excluded). It lists them as `#N branch`, or renders exactly
   `Bot pull requests carrying non-bot work: none`. `buildDigest` always includes it.
   - **Scenarios covered**: US3-AC7; FR-020
   - **Verify RED**: `node --test --test-name-pattern "nonBotWork" scripts/__tests__/renovate-health.test.mjs` → expected: failing — `nonBotWorkSection is not a function`
@@ -306,7 +316,9 @@ code change. A fixture with `dependencyBot === automerge` is refused before any 
 ### Implementation for User Story 4
 
 - [ ] T033 [US4] Add the two distinctness problems to `policyProblems()` in `scripts/dependency-automerge.mjs`
-  (contracts/controller-identity.md step 1; data-model.md `Account settings` validation) (prerequisite: T031 verified RED).
+  (contracts/controller-identity.md step 1). `accounts.dependencyBot` must differ from `accounts.automerge` and from
+  `accounts.ciDigest`, per the validation rules of data-model.md `Account settings.accounts.dependencyBot`,
+  `Account settings.accounts.automerge` and `Account settings.accounts.ciDigest` (prerequisite: T031 verified RED).
   - **Verify GREEN**: `node --test scripts/__tests__/dependency-automerge.test.mjs scripts/__tests__/dependency-automerge-policy.guard.test.mjs` → expected: 0 failures, 0 skipped
 - [ ] T034 [P] [US4] `.forgejo/workflows/dependency-automerge.yml` header: one paragraph naming the three accounts
   and their jobs, and pointing to `accounts` in the policy as the one place they are named.

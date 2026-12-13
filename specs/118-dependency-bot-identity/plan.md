@@ -11,7 +11,8 @@ any comment with a valid trailer counts. This plan names three accounts in the a
 (`accounts.dependencyBot`, `.automerge`, `.ciDigest`). The controller and the weekly report then trust a
 PR, a ledger record or a CI digest only from the account named for it. Renovate moves to a restricted
 `mcm-renovate` account whose token the preflight checks by login. A bot PR that carries anyone else's
-commit is labelled `automerge/non-bot-work` and never gets a `rebase-branch=` tick. Measured from
+commit is labelled `automerge/non-bot-work` and never gets a `rebase-branch=` tick (rebase, retry or re-request:
+FR-017). Measured from
 Renovate 45.25.0's source, such a tick regenerates the branch and drops the commit. It still merges when
 green. The owner creates the account, the token and the secret, and empties the queue first. Engineering
 stops and asks at those steps.
@@ -54,7 +55,7 @@ and their wiki pages.
 | Principle | How this plan complies |
 |---|---|
 | SDD lifecycle | proposal #1259 → spec (approved, clarified) → this plan → tasks. Implementation touches `scripts/`, `.forgejo/` and docs only. |
-| AI Assistant Constraints: clarification | One scope reading is surfaced for review rather than assumed silently. Research R6 extends "no rebase" to the retry and re-request ticks, because they are the same rebuild. |
+| AI Assistant Constraints: clarification | The one scope question (retry and re-request are the same rebuild as a rebase, research R6) was surfaced at planning and written into the spec's FR-017 at `/speckit-analyze`, not assumed silently. |
 | Behaviour-descriptive identifiers | `readRecords({ author })`, `prCommits`, `carriesNonBotWork`, `automerge/non-bot-work`. FR and SC IDs appear only in provenance comments. |
 | Technology agnosticism | Only plan.md and its artifacts name Forgejo, Renovate or files. The spec is unchanged. |
 | Security: least privilege (NON-NEGOTIABLE) | The bot loses the owner's access. It becomes a restricted account with one repository, four token scopes and no push to `main` (R9). Trust moves from appearance to authorship (R3–R5). |
@@ -69,8 +70,7 @@ and their wiki pages.
 | Wiki same-PR refresh (V17) | `docs/runbooks/renovate.md` and `Server-Setup-Runbook.md` change, so their `openwiki/` pages are refreshed in the same PR. |
 
 **Post-design re-check**: the contracts add no required context, no PR-triggered credential, no new
-dependency and no product code. The one extra scope reading (R6) is toward safety and is called out for
-review. PASS.
+dependency and no product code. FR-017 now states the rebuild rule research R6 measured. PASS.
 
 ## Project Structure
 

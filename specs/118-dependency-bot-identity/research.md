@@ -95,9 +95,10 @@ Each decision states what was measured and what was only read.
   This covers the conflict rebase (FR-017), the not-caused-by-change retry and the shared-failure
   re-request, because all three are the same rebuild. Each is logged as "carries non-bot work: left to a
   person".
-- **Scope note for review**: the spec names only the rebase. Extending the rule to retry and re-request
-  follows the spec's stated value ("a fix a person pushes to a bot pull request is never silently thrown
-  away", SC-006) and is the only reading under which SC-006 can hold. Merging is unaffected (FR-018).
+- **Scope**: the spec originally named only the rebase. Retry and re-request are the same rebuild, so
+  SC-006 ("never discarded by an automatic rebase") could not hold without them. FR-017 was amended at
+  `/speckit-analyze` (2026-12-13) to cover "any other rebuild of the branch (such as a retry)". Merging is
+  unaffected (FR-018).
 - **Live confirmation**: quickstart V6 pushes a commit to a bot PR under the new account and checks that the
   next scheduled Renovate run reports it as edited and leaves it in place.
 
