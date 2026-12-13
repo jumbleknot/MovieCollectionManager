@@ -208,7 +208,7 @@ override. `dependency-advisory-check.mjs --dry-run` prints a verdict. A dispatch
 
 ### Tests for User Story 2 (REQUIRED, TDD checkpoint format) ⚠️
 
-- [ ] T013 [P] [US2] Extend `scripts/__tests__/check-override-consistency.test.mjs` and the gate's
+- [x] T013 [P] [US2] Extend `scripts/__tests__/check-override-consistency.test.mjs` and the gate's
   `--selftest` fixtures. Cases:
   - an uncapped keyed floor fails (exit 1) and is named;
   - an uncapped floor listed in `security/override-cap-exemptions.yaml` passes;
@@ -221,7 +221,10 @@ override. `dependency-advisory-check.mjs --dry-run` prints a verdict. A dispatch
   See data-model.md, Override: `location`, `key`, `value`, "Bounded"; and Override exemption: `reason`, `reviewed`, `owner`.
   - **Scenarios covered**: US2-AC4, US2-AC5
   - **Verify RED**: `node --test scripts/__tests__/check-override-consistency.test.mjs` → expected: ≥6 failing, among them `expected exit 1 for uncapped floor form-data@<4.0.6`
-- [ ] T014 [P] [US2] Unit tests for `scripts/__tests__/dependency-advisory-check.test.mjs` (injected `io`
+  - **RED (2026-12-13)**: 11 failing of 38, among them `expected exit 1 for uncapped floor form-data@<4.0.6`.
+    Updated at the cause: case (d) and the plain-pin cap case now use a capped `postcss`, and the
+    "uncapped floor is NAMED" case now asserts exit 1.
+- [x] T014 [P] [US2] Unit tests for `scripts/__tests__/dependency-advisory-check.test.mjs` (injected `io`
   for the scanner, the gate, the forge and backlog). Cases:
   - verdict `success`, `failure` or `error` per the table in contracts/dependency-advisory-check.md;
   - an unreachable advisory source gives `error`, never `success`;
@@ -236,30 +239,45 @@ override. `dependency-advisory-check.mjs --dry-run` prints a verdict. A dispatch
   See data-model.md, Advisory item: identity, title and body; and Advisory check verdict.
   - **Scenarios covered**: US2-AC1, US2-AC2, US2-AC3, US2-AC6, US2-AC7; edge cases "advisory source unreachable", "same advisory on consecutive days"
   - **Verify RED**: `node --test scripts/__tests__/dependency-advisory-check.test.mjs` → expected: fails — `Cannot find module '../dependency-advisory-check.mjs'`
-- [ ] T015 [P] [US2] Extend `scripts/__tests__/renovate-workflow.guard.test.mjs`. `renovate.yml` has an
+  - **RED (2026-12-13)**: `Cannot find module '…/scripts/dependency-advisory-check.mjs'`. The same task added
+    `dependency-advisory-check.mjs: 'guarded'` to the audited verdicts in `argv-mutating-default.guard.test.mjs`.
+- [x] T015 [P] [US2] Extend `scripts/__tests__/renovate-workflow.guard.test.mjs`. `renovate.yml` has an
   `advisory-check` job; the `renovate` job `needs: advisory-check` with `if: ${{ !cancelled() }}`; the
   advisory job runs on schedule and on dispatch. Also add a guard asserting that `dependency-advisories`
   matches no glob in the branch-protection required set. The set comes from the same source `ci-status.mjs`
   `parseRequiredGlobs` reads, or a committed fixture of it if that is how the existing guards do it.
   - **Scenarios covered**: US2-AC8, US2-AC9, US2-AC6 ("does not block unrelated work")
   - **Verify RED**: `node --test --test-name-pattern "advisory-check|dependency-advisories" scripts/__tests__/renovate-workflow.guard.test.mjs` → expected: ≥2 failing — `no advisory-check job`
-- [ ] T016 [P] [US2] Extend `scripts/__tests__/renovate-verdict.test.mjs` and `scripts/__tests__/renovate-health.test.mjs`.
+  - **RED (2026-12-13)**: 2 failing (`no advisory-check job in renovate.yml`, `renovate does not need
+    advisory-check`). The required-glob guard passed at RED: it guards an invariant that already holds.
+- [x] T016 [P] [US2] Extend `scripts/__tests__/renovate-verdict.test.mjs` and `scripts/__tests__/renovate-health.test.mjs`.
   Fixture: a `renovate.yml` run whose `advisory-check` job failed and whose `renovate` job succeeded.
   The verdict and the "no successful Renovate run in the window" check both judge it as Renovate having
   run (research R3, "Consequence to handle").
   - **Scenarios covered**: US2-AC9 (the run still proceeds and is not misreported)
   - **Verify RED**: `node --test --test-name-pattern "advisory-check failed" scripts/__tests__/renovate-verdict.test.mjs scripts/__tests__/renovate-health.test.mjs` → expected: 2 failing — `reported no successful window run`
+  - **RED (2026-12-13)**: 1 failing, not 2: `reported no successful window run: run 9 … FAILED` (health).
+    The verdict case passed at RED, because `renovate-verdict.mjs` already judges only the `renovate`
+    job's own log, as a step of that job, and never reads the run status. Its test now guards that, and
+    T022 changed only `renovate-health.mjs`.
 
 ### Implementation for User Story 2
 
-- [ ] T017 [US2] Extend `scripts/check-override-consistency.mjs` per research R4 (prerequisite: T013 verified RED). Uncapped floors and plain pins fail; exemptions are loaded and validated; all override locations are read; the header comment's "out of scope but NAMED" paragraph is rewritten to the new rule.
+- [x] T017 [US2] Extend `scripts/check-override-consistency.mjs` per research R4 (prerequisite: T013 verified RED). Uncapped floors and plain pins fail; exemptions are loaded and validated; all override locations are read; the header comment's "out of scope but NAMED" paragraph is rewritten to the new rule.
   - **Fields**: data-model.md, Override: `Override.location`, `Override.key`, `Override.value` (the "Bounded" rule); Override exemption: `Override exemption.location`, `Override exemption.key`, `Override exemption.reason`, `Override exemption.reviewed`, `Override exemption.owner`, and its Rules (stale or incomplete entries fail)
   - **Verify GREEN**: `node --test scripts/__tests__/check-override-consistency.test.mjs` and `node scripts/check-override-consistency.mjs --selftest` → expected: 0 failures, `skipped 0`
-- [ ] T018 [US2] Verify, then resolve, `frontend/mcm-app/package.json` `overrides` (research R4). Prove
+  - **GREEN (2026-12-13)**: 38 of 38, `skipped 0` (after T019); `--selftest` passed with the new fixtures
+    (uncapped floor and plain pin, bounded forms, Python bounds and reading, exemptions).
+- [x] T018 [US2] Verify, then resolve, `frontend/mcm-app/package.json` `overrides` (research R4). Prove
   whether pnpm applies it: compare `pnpm why postcss` with the block present and removed, with the
   lockfile untouched. If it is inert, delete it. If it is live, it falls under T017's rule.
   - **Done when**: the evidence (both outputs) is recorded here, and `pnpm install --frozen-lockfile` passes.
-- [ ] T019 [US2] Cap or exempt every currently uncapped override:
+  - **Evidence (2026-12-13)**: inert, so deleted. `pnpm why postcss --depth 0` printed identical output with
+    the block present and removed (`postcss@8.5.34`, one version). That reads the lockfile only, so the
+    proof is the lockfile itself: its recorded `overrides:` section holds the root's `postcss: '>=8.5.18'`,
+    never the app's `>=8.5.10`, and deleting the block changed no byte of `pnpm-lock.yaml`. pnpm reads
+    overrides from the workspace root only. `pnpm install --frozen-lockfile` passes.
+- [x] T019 [US2] Cap or exempt every currently uncapped override:
   - the root `pnpm-workspace.yaml` floors `form-data@<4.0.6`, `brace-expansion@<5.0.9` and `shell-quote@<1.9.0`: cap each below its next major;
   - `agents/movie-assistant/pyproject.toml` `pillow>=13.0.0` and `filelock>=4.2.4`: add `<` the next major;
   - anything that cannot be capped goes in `security/override-cap-exemptions.yaml` with a reason.
@@ -267,30 +285,57 @@ override. `dependency-advisory-check.mjs --dry-run` prints a verdict. A dispatch
   The lockfiles must not change (prerequisite: T017 green, T018 done).
   - **Fields**: data-model.md, Override: `Override.value` ("Bounded"); Override exemption: `Override exemption.reason`, `Override exemption.reviewed`, `Override exemption.owner` for any entry added
   - **Done when**: `node scripts/check-override-consistency.mjs` exits 0 with no uncapped entry; `pnpm install --frozen-lockfile` passes; `cd agents/movie-assistant && uv lock --check` passes; and `git diff --stat` shows no lockfile change.
-- [ ] T020 [US2] Implement `scripts/dependency-advisory-check.mjs` per contracts/dependency-advisory-check.md,
+  - **Result (2026-12-13)**: every one capped, nothing exempted (`security/override-cap-exemptions.yaml` ships
+    with `exemptions: []` and its format documented). Root: `postcss '>=8.5.18 <9'` (also a `>=X` plain pin,
+    which the rule covers), `form-data … <5`, `brace-expansion … <6`, `shell-quote … <2`; agent:
+    `pillow>=13.0.0,<14`, `filelock>=4.2.4,<5`. The gate prints `17 keyed floor(s) agree …; 3 plain pin(s)
+    and 2 Python override(s) are bounded; 3 location(s) read`. **Deviation, inside the intent**: pnpm and uv
+    RECORD overrides in their lockfiles (frozen install refused the caps until they matched), so
+    `pnpm-lock.yaml` (11 lines) and `agents/movie-assistant/uv.lock` (2 lines) changed. Only those recorded
+    specifier lines changed; every resolved version is unchanged (form-data 4.0.7, brace-expansion 5.0.12
+    and 5.1.4, shell-quote 1.12.0, postcss 8.5.34, pillow 13.0.0, filelock 4.3.3, all inside the caps).
+    Frozen install and `uv lock --check` pass.
+- [x] T020 [US2] Implement `scripts/dependency-advisory-check.mjs` per contracts/dependency-advisory-check.md,
   reusing `sast-scan.mjs`, `check-sast-findings.mjs` and `backlog.mjs` (create and search). Arguments go
   through `lib/argv-contract.mjs`. The default action writes (a status and items), so the script must
   satisfy `scripts/__tests__/argv-mutating-default.guard.test.mjs` (prerequisite: T014 verified RED).
   - **Fields**: data-model.md, Advisory item: identity (advisory ID, one open item per ID), title, body and labels (`type/bug`, `priority/p1`); Advisory check verdict (`success | failure | error`, the `dependency-advisories` context, never required)
   - **Verify GREEN**: `node --test scripts/__tests__/dependency-advisory-check.test.mjs scripts/__tests__/argv-mutating-default.guard.test.mjs` → expected: 0 failures, `skipped 0`
-- [ ] T021 [US2] Add the `advisory-check` job to `.forgejo/workflows/renovate.yml`. Steps: checkout,
+  - **GREEN (2026-12-13)**: 34 of 34, `skipped 0`; `check-no-argv-secrets.mjs` clean. The contract's
+    no-token line is literal: `verdict=failure findings=1 filed=0 reason=no issue token` (no `existing=`,
+    since nothing was searched).
+- [x] T021 [US2] Add the `advisory-check` job to `.forgejo/workflows/renovate.yml`. Steps: checkout,
   setup-node, install pnpm, `pnpm install --frozen-lockfile` (for `yaml` and `ajv`), install rustup and
   cargo-audit via `scripts/ci-install-rust-audit.sh`, setup-uv, then
   `node scripts/dependency-advisory-check.mjs`, then `ci-failure-digest.mjs`. Add
   `needs: advisory-check` and `if: ${{ !cancelled() }}` on `renovate`. Pass `CI_DIGEST_TOKEN`, and
   `DEP_AUTOMERGE_TOKEN` as `MCM_FORGE_ISSUE_TOKEN` for filing (prerequisite: T015 verified RED, T020 green).
   - **Verify GREEN**: `node --test scripts/__tests__/renovate-workflow.guard.test.mjs` → expected: 0 failures, `skipped 0`
-- [ ] T022 [US2] Make `scripts/renovate-verdict.mjs` and `scripts/renovate-health.mjs` judge the
+  - **GREEN (2026-12-13)**: the workflow guard passes (175 tests with slice 1's, `skipped 0`), and so does
+    `check-toolchain-consistency.mjs`. The job pins Node with setup-node and uv with the marked setup-uv
+    input (the sixth uv site). A dispatch with `dryRun=true` passes `--dry-run` through `ADVISORY_DRY_RUN`.
+- [x] T022 [US2] Make `scripts/renovate-verdict.mjs` and `scripts/renovate-health.mjs` judge the
   `renovate` job's outcome, not the run's conclusion (prerequisite: T016 verified RED).
   - **Verify GREEN**: `node --test scripts/__tests__/renovate-verdict.test.mjs scripts/__tests__/renovate-health.test.mjs` → expected: 0 failures, `skipped 0`
-- [ ] T023 [US2] Measure the advisory check (research R3, "To measure"). Dispatch `renovate.yml` with
+  - **GREEN (2026-12-13)**: verdict and health tests, 76 of 76, `skipped 0`. The window verdict reads the
+    `/actions/tasks` row for the run's `renovate` job (`run_number` = the run's `index_in_repo`), and falls
+    back to the run status when no row matches. A red advisory job is named in the text.
+- [x] T023 [US2] Measure the advisory check (research R3, "To measure"). Dispatch `renovate.yml` with
   `dryRun=true` on the slice branch, and record the `advisory-check` job's wall-clock time and its
   verdict line. If it takes over 10 minutes, stop and revisit R3 with the owner before T025.
   - **Done when**: the run id, the duration and `verdict=… findings=…` are recorded here.
-- [ ] T024 [US2] Operator prerequisite: `DEP_AUTOMERGE_TOKEN` must exist before `advisory-check` can file
+  - **Result (2026-12-13)**: dispatched with `dryRun=true` on `117-us2-breakage-on-main` (run #9203).
+    `advisory-check` (task 33119) succeeded, job 2m17s, the check step itself 97 s (`step-durations.tsv`:
+    pnpm 1 s, JS deps 8 s, cargo-audit 0 s, four `uv sync` 10 s, `advisory-check 97 0`). The verdict was
+    `success` with 0 blocking findings (the step exits 0 only on `success`; this forge exposes no job log,
+    so the verdict line itself is not readable). `renovate` (task 33127) started at 04:54:41, 2 s after
+    advisory-check finished, and succeeded. Well under the 10-minute limit; R3 stands.
+- [x] T024 [US2] Operator prerequisite: `DEP_AUTOMERGE_TOKEN` must exist before `advisory-check` can file
   items on `main` (owner approved this on 2026-12-13). Until then the job follows the contract's no-token rule
   (contracts/dependency-advisory-check.md, "No issue token"), which T014 tests.
   - **Done when**: either the secret exists (the operator confirms it), or the no-token path is covered by a passing test case.
+  - **Result (2026-12-13)**: both. The no-token path is covered by a passing test (T014), and the operator
+    confirmed on 2026-12-13 that `DEP_AUTOMERGE_TOKEN` exists (user `mcm-automerge`, see T045).
 - [ ] T025 [US2] **Open the PR** for slice 2 (`117-us2-breakage-on-main`, `[Partial Feature]`). Before
   pushing, run `node --test scripts/__tests__/*.test.mjs`, `node scripts/check-override-consistency.mjs`,
   `pnpm install --frozen-lockfile`, and the agent's lint and test targets (`pnpm nx run movie-assistant:lint`
