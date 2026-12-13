@@ -60,6 +60,42 @@ Guarded by `scripts/__tests__/infra-image-scan.test.mjs`, which asserts the comp
 a **fixture** rather than the live tree. A live-tree assertion would have stopped testing anything the
 day the only such image was removed — which feature 080 then did.
 
+### Images built in the tree — `mcm-postgres:18` (feature 119)
+
+Every PostgreSQL service under `infrastructure-as-code/` builds `mcm-postgres:18` from
+`infrastructure-as-code/docker/postgres/Dockerfile`. Compose builds it where it runs (`build: ../postgres`,
+`pull_policy: build`; Komodo's `compose pull` skips it), so it is never published to a registry. The image is
+the official alpine PostgreSQL image with `gosu` deleted and Alpine's `su-exec` linked in its place. Every
+official PostgreSQL tag ships a gosu built with a Go stdlib carrying CVE-2025-68121 (Critical, fixable), and
+no upstream tag fixes it. The two allowlist entries that used to accept it were deleted, not re-keyed.
+
+That makes a third scanner, and the partition is by exact name in `scripts/infra-image-scan.mjs`:
+
+| Image | Scanned by |
+| --- | --- |
+| Third-party `image:` refs | this sweep (`infra-image-scan` job, `ubuntu-latest`) |
+| cd-deploy's six (`BUILT_IMAGE_NAMES`) | cd-deploy |
+| `mcm-postgres` (`IN_TREE_IMAGE_NAMES`) | the `in-tree-image-scan` job (`kvm`) |
+
+The sweep cannot scan the in-tree image: it only pulls, its runner has no Docker daemon, and the image exists
+only where it is built. `in-tree-image-scan` runs whenever the sweep does. It builds the image with
+`pnpm nx postgres-image infrastructure-as-code` on the host runner, then runs `infra-image-scan.mjs --image
+mcm-postgres:18` and the same gate. So it uses the same Trivy pin, severity map and allowlist. It removes
+the image afterwards. The required `infra-image-scan` job needs it and fails unless it succeeded, or was skipped
+on a PR with no infra change. Guarded by `scripts/__tests__/in-tree-image-scan.guard.test.mjs` and
+`scripts/__tests__/postgres-image.guard.test.mjs`.
+
+**Why the replacement helper is at `/usr/local/sbin/gosu`, not the old path.** Trivy kept reporting the
+deleted Go binary's CVE whenever anything was re-created at `/usr/local/bin/gosu` in a later layer:
+a symlink, a hardlink and a wrapper script all kept the finding. The entrypoint calls `gosu` through
+`PATH`, and `/usr/local/sbin` comes before `/usr/local/bin` there, so the link moved instead. The build
+asserts that `command -v gosu` resolves there and that `gosu postgres id -u` prints 70.
+
+To prove an existing data volume starts unchanged on a new variant, run
+`pnpm nx postgres-volume-rehearsal infrastructure-as-code`. For each base image that production volumes were
+created by, it writes 1000 rows and moves the volume onto the variant. It requires the same checksum, no
+re-initialisation, and the server running as `postgres`.
+
 ### A Trivy DB-download blip is bounded-retried — item #495
 
 Trivy fetches its vulnerability DB over the network on **every** run here, and this scanner is

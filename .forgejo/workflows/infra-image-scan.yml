@@ -141,14 +141,145 @@ jobs:
           CI_DIGEST_JOB_STATUS: ${{ job.status }}
         run: node scripts/ci-failure-digest.mjs
 
+  # ── Images BUILT IN THE TREE (feature 119, item #1262) ──────────────────────────────────────────
+  # mcm-postgres:18 is built by compose from infrastructure-as-code/docker/postgres (the official image with
+  # gosu removed, CVE-2025-68121). The sweep below cannot scan it: that job only PULLS, runs where there is
+  # no Docker daemon, and the image exists only where it is built. So this job builds it on the host runner
+  # (which has Docker) and judges it with the SAME pipeline: infra-image-scan.mjs --image, the same Trivy pin,
+  # severity map and allowlist, then the same gate. infra-image-scan.mjs excludes IN_TREE_IMAGE_NAMES from
+  # the sweep, so each image still has exactly one scanner (feature 069's invariant).
+  #
+  # A job-level `if:` is safe here, unlike on the required job: this context is not required. The required
+  # job needs this one and fails unless it succeeded, or was skipped while RUN_SCAN is false — so a docs-only
+  # PR does not occupy the host runner, and a skipped-when-it-should-have-run scan still fails the gate.
+  in-tree-image-scan:
+    needs: [changes]
+    if: ${{ needs.changes.outputs.infra == 'true' || github.event_name != 'pull_request' }}
+    runs-on: kvm
+    timeout-minutes: 30
+    env:
+      # Reach the ci user's rootless Docker daemon (same socket as cd-deploy and app-image-scan).
+      DOCKER_HOST: unix:///run/user/1001/docker.sock
+      # Per-step bound below the job's 30 min, so a hung build or scan fails its STEP and the digest still
+      # runs (item #326). None of these steps is calibrated yet; ci-step-ceilings.tsv lists them uncalibrated.
+      CI_STEP_TIMEOUT_SECONDS: '900'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      # JOB-PRIVATE Docker config (item #1147). This host runner shares $HOME with another project's runner
+      # (same `ci` user), and the Docker CLI keeps registry logins and plugins in $DOCKER_CONFIG (default
+      # ~/.docker). DOCKER_CONFIG points at this job's own dir BEFORE its first docker call, and the last step
+      # removes the dir. The system plugins (buildx) in /usr/libexec/docker/cli-plugins are still found.
+      - name: Private Docker config (job-private DOCKER_CONFIG)
+        env:
+          MCM_DOCKER_CONFIG: ${{ runner.temp }}/mcm-docker
+        run: |
+          bash scripts/ci-log-step.sh in-tree-image-scan-docker-config bash -e /dev/stdin <<'CI_LOG_STEP'
+          mkdir -p "$MCM_DOCKER_CONFIG"
+          echo "DOCKER_CONFIG=$MCM_DOCKER_CONFIG" >> "$GITHUB_ENV"
+          CI_LOG_STEP
+      - name: Confirm the Docker daemon is reachable
+        run: |
+          bash scripts/ci-log-step.sh in-tree-image-scan-docker-info bash -e /dev/stdin <<'CI_LOG_STEP'
+          if ! docker info >/dev/null 2>&1; then
+            echo "::error::Docker daemon unreachable at $DOCKER_HOST — the in-tree image cannot be built, so it cannot be scanned. Failing closed."
+            exit 1
+          fi
+          docker version --format 'client {{.Client.Version}} server {{.Server.Version}}'
+          CI_LOG_STEP
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with: { node-version: 26.14.0 }
+      # pnpm into a JOB-PRIVATE prefix (item #1144), AFTER setup-node so its PATH entry wins over the
+      # shared tool-cache Node's bin. This host runner shares $HOME and ~/.cache/act/tool_cache with
+      # other projects' runners: a global install or setup-node's `cache: pnpm` would touch shared state.
+      - name: Install pnpm (job-private, version from package.json packageManager)
+        env:
+          PNPM_PREFIX: ${{ runner.temp }}/mcm-pnpm
+        run: bash scripts/ci-log-step.sh in-tree-image-scan-install-pnpm sh scripts/install-pnpm.sh
+      # The pnpm on PATH must be the packageManager pin (item #1025): this persistent host runner
+      # can carry an older global pnpm.
+      - name: Verify pnpm matches packageManager
+        run: bash scripts/ci-log-step.sh in-tree-image-scan-check-pnpm-version node scripts/check-pnpm-version.mjs
+      - name: Install JS dependencies (Nx, and the `yaml` package the scanner and gate use)
+        run: bash scripts/ci-log-step.sh in-tree-image-scan-install-js-dependencies pnpm install --frozen-lockfile
+
+      # Trivy into a JOB-PRIVATE dir with a job-private DB cache (items #1146, #1147): the pin lives in
+      # ci-install-trivy.sh, one source for app-ci, cd-deploy and both jobs of this workflow.
+      - name: Install Trivy (job-private binary + DB cache)
+        env:
+          MCM_TRIVY_DIR: ${{ runner.temp }}/mcm-trivy
+        run: |
+          bash scripts/ci-log-step.sh in-tree-image-scan-install-trivy bash -e /dev/stdin <<'CI_LOG_STEP'
+          bash scripts/ci-install-trivy.sh "$MCM_TRIVY_DIR/bin"
+          echo "$MCM_TRIVY_DIR/bin" >> "$GITHUB_PATH"
+          echo "TRIVY_CACHE_DIR=$MCM_TRIVY_DIR/cache" >> "$GITHUB_ENV"
+          "$MCM_TRIVY_DIR/bin/trivy" --version
+          CI_LOG_STEP
+
+      - name: Build mcm-postgres:18 (Nx target)
+        run: bash scripts/ci-log-step.sh in-tree-image-scan-build-postgres pnpm nx postgres-image infrastructure-as-code --output-style=static
+
+      - name: Gate selftest (prove fail/suppress/expiry before the real scan)
+        run: bash scripts/ci-log-step.sh in-tree-image-scan-gate-selftest node scripts/check-infra-image-findings.mjs --selftest
+
+      # Trivy reads the image from the daemon (DOCKER_HOST); nothing is pulled.
+      - name: Scan mcm-postgres:18 (Trivy, shared pipeline)
+        run: bash scripts/ci-log-step.sh in-tree-image-scan-postgres node scripts/infra-image-scan.mjs --image mcm-postgres:18
+
+      - name: Gate — fail on any un-allowlisted fixable Critical
+        run: bash scripts/ci-log-step.sh in-tree-image-scan-gate node scripts/check-infra-image-findings.mjs
+
+      - name: Upload scan report (findings.json + summary + raw Trivy)
+        if: ${{ always() }}
+        uses: actions/upload-artifact@ff15f0306b3f739f7b6fd43fb5d26cd321bd4de5 # v3
+        with:
+          name: in-tree-image-scan-report
+          path: security/infra-images/reports/
+          retention-days: 14   # spec 084 FR-019c: a diagnostic, not a record
+
+      # Feature 042 — publish an agent-readable failure digest (see the `changes` job for the contract).
+      - name: Publish failure digest
+        if: always()
+        continue-on-error: true
+        env:
+          CI_DIGEST_TOKEN: ${{ secrets.CI_DIGEST_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
+          CI_DIGEST_JOB_STATUS: ${{ job.status }}
+        run: node scripts/ci-failure-digest.mjs
+      - name: Remove the built image (the daemon is shared)
+        if: always()
+        run: bash scripts/ci-log-step.sh in-tree-image-scan-remove-image docker image rm -f mcm-postgres:18
+      - name: Remove the job-private pnpm
+        if: always()
+        env:
+          PNPM_PREFIX: ${{ runner.temp }}/mcm-pnpm
+        run: bash scripts/ci-log-step.sh in-tree-image-scan-remove-pnpm rm -rf "$PNPM_PREFIX"
+      - name: Remove the job-private Trivy (binary + DB cache)
+        if: always()
+        env:
+          MCM_TRIVY_DIR: ${{ runner.temp }}/mcm-trivy
+        run: bash scripts/ci-log-step.sh in-tree-image-scan-remove-trivy rm -rf "$MCM_TRIVY_DIR"
+      - name: Remove the job-private Docker config (plugins, registry logins)
+        if: always()
+        env:
+          MCM_DOCKER_CONFIG: ${{ runner.temp }}/mcm-docker
+        run: bash scripts/ci-log-step.sh in-tree-image-scan-remove-docker-config rm -rf "$MCM_DOCKER_CONFIG"
+
   # ── The required context. ALWAYS runs (no job-level `if:`) so it posts a status on every PR. The
   # Trivy steps are gated on: an infra image ref changed (the PR-only filter) OR any non-PR event
   # (weekly cron + push ALWAYS run the full sweep, un-path-gated, via the
   # `github.event_name != 'pull_request'` clause — dorny's filter is only meaningful for a PR diff and
   # is skipped otherwise). On a non-infra PR every Trivy step skips → the job succeeds → the required
   # context is `success`.
+  #
+  # Feature 119: it also needs `in-tree-image-scan` and carries `if: always()`, so it still runs (and posts
+  # the context) when that job failed or was skipped. Its first step then decides: the in-tree scan must have
+  # succeeded, or been skipped on a PR with no infra change. And `changes` itself must have succeeded —
+  # without that check, always() would post success on a PR whose change filter crashed.
   infra-image-scan:
-    needs: [changes]
+    needs: [changes, in-tree-image-scan]
+    if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -161,6 +292,26 @@ jobs:
       # compose ref needs the host again, infra-image-scan.mjs EXITS 2 naming the unresolved ref —
       # it never silently shrinks what it covers.
     steps:
+      - name: Require the in-tree image scan (feature 119)
+        # ci-log-step-exempt: runs before Checkout (which is skipped on a non-infra PR), so
+        # scripts/ci-log-step.sh is not on disk — the same reason as the "No infra image ref changed" step.
+        env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          IN_TREE_RESULT: ${{ needs.in-tree-image-scan.result }}
+        run: |
+          echo "changes: $CHANGES_RESULT  in-tree-image-scan: $IN_TREE_RESULT  RUN_SCAN: $RUN_SCAN"
+          if [ "$CHANGES_RESULT" != "success" ]; then
+            echo "::error::the changes job did not succeed ($CHANGES_RESULT), so whether infra changed is unknown. Failing closed."
+            exit 1
+          fi
+          if [ "$IN_TREE_RESULT" = "success" ]; then exit 0; fi
+          if [ "$IN_TREE_RESULT" = "skipped" ] && [ "$RUN_SCAN" != "true" ]; then
+            echo "no infra change on this PR: the in-tree scan was correctly skipped."
+            exit 0
+          fi
+          echo "::error::in-tree-image-scan finished '$IN_TREE_RESULT' (RUN_SCAN=$RUN_SCAN). mcm-postgres:18 was not judged, so this context cannot pass."
+          exit 1
+
       - name: Checkout
         if: ${{ env.RUN_SCAN == 'true' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7

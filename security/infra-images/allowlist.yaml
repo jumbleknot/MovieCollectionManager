@@ -90,27 +90,13 @@
 # nothing and fail under UNMATCHED ENTRIES; if a fixable Critical returns on 9.0, it re-blocks.
 # It did, once (2026-10-24): CVE-2026-114406 (ca-certificates) landed on every UBI9 image after T055, and is
 # carried by the re-keyed time-boxed entry above — not by this discharged seed.
-# KEYED TO THE DIGEST 2026-11-24 (item #1130): the gate now refuses an unanchored or digest-less key.
-# This was the bare tag, so it suppressed every rebuild of 18.6-alpine3.23; it now names the digest the
-# repository pulls today (f1031bf693d8). Re-keyed mechanically, NOT re-measured — the old key already
-# covered these bytes, so behaviour is unchanged until the next digest bump, which re-evaluates it.
-# RE-KEYED 2026-11-27, MEASURED: this PR carries Renovate's `docker base images` window (PR #1158), which
-# moves every 18.6-alpine3.23 ref to 18.7-alpine3.23@sha256:339a86bf4169. A full local sweep of that tree
-# (Trivy 0.76.2, the gate unmodified, this entry still on 18.6) blocked on exactly ONE finding: this CVE,
-# in gosu's stdlib v1.24.6. 18.7 is no remediation, so the acceptance moves to the new digest. The 18.6
-# digest is no longer referenced anywhere, so it is not kept (it would be STALE).
-- image: '^postgres:18\.7-alpine3\.23@sha256:339a86bf4169'
-  id: 'CVE-2025-68121'
-  justification: 'Baseline (035): fixable Critical in Go stdlib (v1.24.6 inside usr/local/bin/gosu, the entrypoint privilege-drop helper, not PostgreSQL). Carried from 18.3 to 18.6 (PR #362, measured the same pre-fix stdlib) and to 18.7-alpine3.23@sha256:339a86bf4169 (measured 2026-11-27 by a full local sweep: the only blocking finding); feature 036 had separately verified 18.4-alpine3.24 was no better. Internal-only. NARROWED 2026-09-10 (item #406) from the transitional `18\.[36]` span, now that #362 has landed and 18.3 is no longer referenced — see the otel-lgtm entry below for why the span existed for exactly one merge.'
-  addedBy: 'seed'
-# RE-KEYED 2026-11-24 (item #1140), and MEASURED, not mechanical: the observability postgres moved to
-# 18-alpine@sha256:0115267ab5a5 (PostgreSQL 18.7, gosu 1.20, Alpine 3.24.4). That PR's infra-image-scan
-# scanned it unsuppressed. The brotli Critical is gone, but this one is the only blocking finding: gosu
-# 1.20 still ships stdlib v1.24.6.
-- image: '^postgres:18-alpine@sha256:0115267ab5a5'
-  id: 'CVE-2025-68121'
-  justification: 'Fixable Critical in the Go stdlib (v1.24.6, fix 1.24.13) inside usr/local/bin/gosu, the entrypoint privilege-drop helper, not PostgreSQL. Measured 2026-11-24 by the item #1140 PR scan on 18-alpine@sha256:0115267ab5a5: gosu 1.20 (up from 1.19) still carries stdlib v1.24.6, so no 18-alpine rebuild clears it yet. Before that it was carried over unchanged from 16-alpine (035) via 18-alpine@77f58511 (spec 081 US8b). Internal-only (backend-network, no published port). Keyed to the digest, so the next rebuild is scanned unsuppressed.'
-  addedBy: 'claude (item #1140, operator-approved chore)'
+# ── postgres CVE-2025-68121 — BOTH ENTRIES DELETED 2026-12-13 (feature 119, item #1262) ──────────────
+# The two seed-era acceptances (postgres:18.7-alpine3.23@sha256:339a86bf4169 and 18-alpine@sha256:0115267ab5a5)
+# covered gosu's Go stdlib v1.24.6, the official entrypoint's privilege-drop helper. FIXED, not re-keyed: every
+# PostgreSQL service now builds mcm-postgres:18 (infrastructure-as-code/docker/postgres), which deletes gosu and
+# links Alpine's su-exec in its place. Trivy 0.77.0 scans it at ZERO findings of any severity. The in-tree-image-scan
+# job judges it on every infra change. A re-keyed entry would match nothing; if an official postgres image comes
+# back into a compose file, the CVE re-blocks, and postgres-image.guard.test.mjs fails first.
 # CVE-2025-14813 (bcprov-jdk18on 1.82→1.84) remediated by bumping Keycloak 26.5.5→26.7.0 (feature 036).
 # Entry removed: the 26.5.5 ref no longer exists.
 #

@@ -35,9 +35,10 @@ All commands run from the worktree root `/home/coder/worktrees/119-postgres-su-e
 
 ## Phase 2: Foundational
 
-- [ ] T002 Add the Nx target `postgres-image` to `infrastructure-as-code/project.json`: `docker build -t mcm-postgres:18
+- [x] T002 Add the Nx target `postgres-image` to `infrastructure-as-code/project.json`: `docker build -t mcm-postgres:18
   infrastructure-as-code/docker/postgres`, uncached (it depends on the base digest and the Alpine index).
   - **Done when**: `pnpm nx show project infrastructure-as-code --json` lists `postgres-image`.
+  - **Recorded 2026-12-13**: target added (uncached), with `postgres-volume-rehearsal` beside it; `pnpm nx postgres-volume-rehearsal` ran it as a dependency.
 
 **Checkpoint**: the build entry point exists.
 
@@ -51,7 +52,7 @@ All commands run from the worktree root `/home/coder/worktrees/119-postgres-su-e
 
 ### Tests for User Story 1 ⚠️
 
-- [ ] T003 [P] [US1] Write `scripts/__tests__/postgres-image.guard.test.mjs` asserting contracts/postgres-image.md
+- [x] T003 [P] [US1] Write `scripts/__tests__/postgres-image.guard.test.mjs` asserting contracts/postgres-image.md
   items 1 to 8: the Dockerfile's single digest-pinned 18-line `FROM`; `rm` of `/usr/local/bin/gosu` and nothing
   re-created there; `/usr/local/sbin/gosu -> /sbin/su-exec`; `--repositories-file` with dl-cdn and no write to
   `/etc/apk/repositories`; the two build-time assertions; no `USER`/`ENTRYPOINT`/`CMD`/`ENV PGDATA`/`VOLUME`; no
@@ -60,31 +61,36 @@ All commands run from the worktree root `/home/coder/worktrees/119-postgres-su-e
   - **Scenarios covered**: US1-AC2 (every service on the variant), US1-AC3 (startup logic unchanged, by construction)
   - **Verify RED**: `node --test scripts/__tests__/postgres-image.guard.test.mjs` → expected: failing — the Dockerfile
     does not exist and 14 `image: postgres:` references remain
-- [ ] T004 [P] [US1] Update `scripts/__tests__/langfuse-postgres-shared-pin.guard.test.mjs` at the cause (FR-009): the
+  - **Recorded 2026-12-13**: RED on the pre-change tree: 7 of 7 failing (no Dockerfile, 14 official refs).
+- [x] T004 [P] [US1] Update `scripts/__tests__/langfuse-postgres-shared-pin.guard.test.mjs` at the cause (FR-009): the
   pairing test asserts identical `image` AND `build` for `langfuse-postgres` and `unleash-postgres`; the 18-line test
   reads the tag and digest from the `FROM` of the Dockerfile that `build` resolves to. Keep the mount and volume tests
   unchanged. Rewrite the header comment's premise.
   - **Scenarios covered**: US1-AC2; edge case "two observability databases share one image"
   - **Verify RED**: `node --test scripts/__tests__/langfuse-postgres-shared-pin.guard.test.mjs` → expected: failing —
     no `build` on either service, and no Dockerfile to read the `FROM` from
+  - **Recorded 2026-12-13**: the first RED run passed vacuously (two absent `build` keys compare equal), so the pairing test now also asserts `build` on both services; the 18-line test reads the `FROM`.
 
 ### Implementation for User Story 1
 
-- [ ] T005 [US1] Create `infrastructure-as-code/docker/postgres/Dockerfile` per contracts/postgres-image.md and
+- [x] T005 [US1] Create `infrastructure-as-code/docker/postgres/Dockerfile` per contracts/postgres-image.md and
   research R2/R3, `FROM postgres:18.7-alpine3.25@sha256:160c9d77c84f677c94b26bd4756374f9e5a482a2d225b727776e4d8ad864bf58`
   (data-model.md PostgreSQL image variant.Base, .Helper). Header comment: why the variant exists, and why the
   replacement is NOT at the old path.
   - **Verify GREEN** (Dockerfile half): `pnpm nx postgres-image infrastructure-as-code --output-style=static` builds;
     quickstart.md step 1 prints `/sbin/su-exec` and `70`
-- [ ] T006 [US1] Repoint all 14 services (data-model.md PostgreSQL service.build, .image, .pull_policy) in
+  - **Recorded 2026-12-13**: built; `readlink /usr/local/sbin/gosu` = `/sbin/su-exec`, `gosu postgres id -u` = 70, `/usr/local/bin/gosu` absent.
+- [x] T006 [US1] Repoint all 14 services (data-model.md PostgreSQL service.build, .image, .pull_policy) in
   `infrastructure-as-code/docker/keycloak/compose.yaml`, `keycloak/compose.prod.yaml`, `agent-db/compose.yaml`,
   `agents/compose.prod.yaml`, `dev-usage/compose.yaml` (3), `dev-usage/compose.prod.yaml` (3),
   `observability/compose.yaml` (2), `observability/compose.prod.yaml` (2). Keep every other key, comment and mount.
   - **Verify GREEN**: `node --test scripts/__tests__/postgres-image.guard.test.mjs scripts/__tests__/langfuse-postgres-shared-pin.guard.test.mjs`
     → 0 failures; then `docker compose -f <each changed file> config -q` exits 0 for each (with the env stubs the
     stacks need)
-- [ ] T007 [US1] Scan the built image (quickstart.md step 2, dev-container Trivy recipe).
+  - **Recorded 2026-12-13**: 14 services repointed, plus the dev-usage integration seed container (`SEED_IMAGE` → `mcm-postgres:18`, built by the preceding `compose create`). Guards: 12/12 pass. `compose config` with stubbed env: all 8 files exit 0 and every build context resolves to `infrastructure-as-code/docker/postgres`.
+- [x] T007 [US1] Scan the built image (quickstart.md step 2, dev-container Trivy recipe).
   - **Done when**: 0 fixable Critical, CVE-2025-68121 absent; the counts are recorded in this task.
+  - **Recorded 2026-12-13**: Trivy 0.77.0 (ghcr DB): 0 findings of any severity (`{}`); CVE-2025-68121 absent.
 
 **Checkpoint**: US1 complete. No service ships gosu.
 
@@ -98,7 +104,7 @@ All commands run from the worktree root `/home/coder/worktrees/119-postgres-su-e
 
 ### Tests for User Story 2 ⚠️
 
-- [ ] T008 [US2] Write `infrastructure-as-code/docker/postgres/rehearse-volume-move.sh` and the Nx target
+- [x] T008 [US2] Write `infrastructure-as-code/docker/postgres/rehearse-volume-move.sh` and the Nx target
   `postgres-volume-rehearsal` in `infrastructure-as-code/project.json`. For each production base named in the script
   (the two digests in data-model.md), it creates a throwaway volume with the base, writes 1000 rows, records count and
   checksum, removes the container, starts the volume on `mcm-postgres:18`, compares, requires "Skipping
@@ -107,16 +113,19 @@ All commands run from the worktree root `/home/coder/worktrees/119-postgres-su-e
   - **Verify RED**: `docker rmi mcm-postgres:18; bash infrastructure-as-code/docker/postgres/rehearse-volume-move.sh`
     → expected: exits non-zero — `mcm-postgres:18` not present (the script refuses to build it itself; the target
     depends on `postgres-image`)
+  - **Recorded 2026-12-13**: RED: with `mcm-postgres:18` removed the script exits 2 ("not present. Build it first").
 
 ### Implementation for User Story 2
 
-- [ ] T009 [US2] Wire `postgres-volume-rehearsal` to `dependsOn: ["postgres-image"]` and run it.
+- [x] T009 [US2] Wire `postgres-volume-rehearsal` to `dependsOn: ["postgres-image"]` and run it.
   - **Verify GREEN**: `pnpm nx postgres-volume-rehearsal infrastructure-as-code --output-style=static` → both bases
     `same=yes`, exit 0. Record the output in this task (FR-010).
-- [ ] T010 [US2] Run the existing tiers that start PostgreSQL on the variant: `MCM_REQUIRE_LIVE_STACK=1 pnpm nx
+  - **Recorded 2026-12-13**: both bases `before=1000:f138b8f3… after=1000:f138b8f3… same=yes skipped-init=yes pid1-user=postgres`; exit 0; nothing left behind.
+- [x] T010 [US2] Run the existing tiers that start PostgreSQL on the variant: `MCM_REQUIRE_LIVE_STACK=1 pnpm nx
   dev-usage-integration infrastructure-as-code --output-style=static` (builds the variant through compose, including
   the two one-shot jobs).
   - **Done when**: it passes with no skips; the counts are recorded here.
+  - **Recorded 2026-12-13**: `MCM_REQUIRE_LIVE_STACK=1`: 23 tests, 23 pass, 0 fail, 0 skipped; compose built `mcm-postgres:18` for the database and both one-shot jobs.
 
 **Checkpoint**: US2 complete before merge. Its production half is T029 (after merge).
 
@@ -130,45 +139,52 @@ All commands run from the worktree root `/home/coder/worktrees/119-postgres-su-e
 
 ### Tests for User Story 3 ⚠️
 
-- [ ] T011 [P] [US3] In `scripts/__tests__/infra-image-scan.test.mjs`, add: `image: mcm-postgres:18` is not enumerated;
+- [x] T011 [P] [US3] In `scripts/__tests__/infra-image-scan.test.mjs`, add: `image: mcm-postgres:18` is not enumerated;
   `IN_TREE_IMAGE_NAMES` is exactly `['mcm-postgres']` and disjoint from `BUILT_IMAGE_NAMES`; a different bare local
   name (`image: other-local:1`) is still enumerated.
   - **Scenarios covered**: US3-AC1 (the sweep does not try to pull the variant; FR-006)
   - **Verify RED**: `node --test scripts/__tests__/infra-image-scan.test.mjs` → expected: failing —
     `IN_TREE_IMAGE_NAMES` is not exported, and `mcm-postgres:18` is enumerated
-- [ ] T012 [P] [US3] Write `scripts/__tests__/in-tree-image-scan.guard.test.mjs` asserting contracts/in-tree-image-scan.md:
+  - **Recorded 2026-12-13**: RED: the suite failed to load (`IN_TREE_IMAGE_NAMES` not exported). Also added: the real tree enumerates no postgres image.
+- [x] T012 [P] [US3] Write `scripts/__tests__/in-tree-image-scan.guard.test.mjs` asserting contracts/in-tree-image-scan.md:
   job `in-tree-image-scan` exists in `.forgejo/workflows/infra-image-scan.yml`, `runs-on: kvm`, `needs: [changes]`,
   builds with `pnpm nx postgres-image infrastructure-as-code`, scans with `--image mcm-postgres:18`, runs the gate,
   and removes its image; the required `infra-image-scan` job lists it in `needs`, has `if: always()`, and its first
   step fails on any in-tree result other than success (or skipped while `RUN_SCAN` is false).
   - **Scenarios covered**: US3-AC1, US3-AC2
   - **Verify RED**: `node --test scripts/__tests__/in-tree-image-scan.guard.test.mjs` → expected: failing — no such job
-- [ ] T013 [P] [US3] Add to `scripts/__tests__/postgres-image.guard.test.mjs`: no entry in
+  - **Recorded 2026-12-13**: RED: 3 of 3 failing (no job). It also asserts that the required job fails closed when `changes` itself failed, which `if: always()` would otherwise turn into a success.
+- [x] T013 [P] [US3] Add to `scripts/__tests__/postgres-image.guard.test.mjs`: no entry in
   `security/infra-images/allowlist.yaml` keys an `^postgres:` image with id `CVE-2025-68121` (FR-008).
   - **Scenarios covered**: US3-AC4
   - **Verify RED**: `node --test scripts/__tests__/postgres-image.guard.test.mjs` → expected: that test fails — two entries remain
+  - **Recorded 2026-12-13**: RED: 1 failing (two entries remain).
 
 ### Implementation for User Story 3
 
-- [ ] T014 [US3] Add `IN_TREE_IMAGE_NAMES` to `scripts/infra-image-scan.mjs` and skip it in `enumerateImages`, beside
+- [x] T014 [US3] Add `IN_TREE_IMAGE_NAMES` to `scripts/infra-image-scan.mjs` and skip it in `enumerateImages`, beside
   `BUILT_IMAGE_NAMES`, with a comment naming the scanner that owns it.
   - **Verify GREEN**: `node --test scripts/__tests__/infra-image-scan.test.mjs` → 0 failures;
     `node scripts/infra-image-scan.mjs --list` no longer lists any `postgres:` or `mcm-postgres` ref
-- [ ] T015 [US3] Add the `in-tree-image-scan` job to `.forgejo/workflows/infra-image-scan.yml` and make the required
+  - **Recorded 2026-12-13**: 30/30 pass; `--list` names no `postgres:` or `mcm-postgres` ref.
+- [x] T015 [US3] Add the `in-tree-image-scan` job to `.forgejo/workflows/infra-image-scan.yml` and make the required
   job depend on it, per contracts/in-tree-image-scan.md, following the host-runner rules (job-private
   `DOCKER_CONFIG`, Trivy and `TRIVY_CACHE_DIR` under `runner.temp`, job-private pnpm, cleanup in `always()` steps,
   `ci-log-step.sh` wrappers, failure digest).
   - **Verify GREEN**: `node --test scripts/__tests__/in-tree-image-scan.guard.test.mjs scripts/__tests__/host-runner-shared-state.guard.test.mjs`
     → 0 failures; then the workflow-wide gates `node scripts/check-toolchain-consistency.mjs` and
     `node scripts/check-ci-digest-coverage.mjs` pass
-- [ ] T016 [US3] Delete both CVE-2025-68121 PostgreSQL entries from `security/infra-images/allowlist.yaml`
+  - **Recorded 2026-12-13**: job added (skipped at job level on a non-infra PR so it does not occupy `kvm`); `host-runner-shared-state` updated at the cause (7 → 8 host jobs with a private `DOCKER_CONFIG`). Guards 190/190 with the renovate-workflow suite; toolchain-consistency and ci-digest-coverage gates pass.
+- [x] T016 [US3] Delete both CVE-2025-68121 PostgreSQL entries from `security/infra-images/allowlist.yaml`
   (data-model.md retired entries), leaving a tombstone comment that names this feature.
   - **Verify GREEN**: `node --test scripts/__tests__/postgres-image.guard.test.mjs` → 0 failures;
     `node scripts/check-infra-image-findings.mjs --selftest` passes
-- [ ] T017 [US3] Confirm dependency updates still reach the base (research R7).
+  - **Recorded 2026-12-13**: both entries replaced by a tombstone comment; guard 8/8; gate `--selftest` passes.
+- [x] T017 [US3] Confirm dependency updates still reach the base (research R7).
   - **Done when**: `renovate.json` has no `enabledManagers` and no `dockerfile` manager override that excludes
     `infrastructure-as-code/docker/postgres/Dockerfile`, and the stateful-major rule matches `postgres` by depName.
     Recorded here.
+  - **Recorded 2026-12-13**: `renovate.json` has no `enabledManagers` and no `dockerfile` override; the stateful-major rule is `matchDatasources: [docker]`, `matchPackageNames: [postgres, …]`, which covers a Dockerfile `FROM`.
 
 **Checkpoint**: all three stories complete.
 
@@ -176,34 +192,43 @@ All commands run from the worktree root `/home/coder/worktrees/119-postgres-su-e
 
 ## Phase 6: Polish & Cross-Cutting Concerns
 
-- [ ] T018 Run the whole scripts suite and the other gates the diff touches: `node --test scripts/__tests__/*.test.mjs`
+- [x] T018 Run the whole scripts suite and the other gates the diff touches: `node --test scripts/__tests__/*.test.mjs`
   (compare the skip count with `main`'s), `node scripts/check-komodo-sync.mjs`, `node scripts/check-prod-restart-policy.mjs`,
   `node scripts/check-topology-scrub.mjs` if present.
   - **Done when**: 0 failures and no new skips; counts recorded here.
-- [ ] T019 Bring up the local auth stack on the variant: `pnpm nx up-auth infrastructure-as-code`, confirm
+  - **Recorded 2026-12-13**: `node --test scripts/__tests__/*.test.mjs`: 3150 tests, 3148 pass, 2 fail, 0 skipped. One failure was the stale wiki page (fixed in T025). The other, `cc-usage-findings`, passes when run alone, here and on `main` (a load-timing flake in its fake store). `check-komodo-sync`, `check-prod-restart-policy` and `check-topology-scrub` pass.
+- [x] T019 Bring up the local auth stack on the variant: `pnpm nx up-auth infrastructure-as-code`, confirm
   `keycloak-store-postgres` runs `mcm-postgres:18` and Keycloak becomes healthy, then stop it.
   - **Done when**: recorded here.
-- [ ] T020 [P] Make sure CI's Keycloak jobs can build: confirm the app-ci jobs that run
+  - **Recorded 2026-12-13**: run as an ISOLATED copy (project `auth119`, container names, ports, networks and volumes reset), because the shared dev auth stack was in use by other sessions. `keycloak-store-postgres` ran `mcm-postgres:18` as `postgres`, Keycloak became healthy and imported the realm, and the copy was removed with its volumes. Bind-mount sources must be under `/workspaces/mcm` for the daemon to see them; a worktree path arrives as an empty directory.
+- [x] T020 [P] Make sure CI's Keycloak jobs can build: confirm the app-ci jobs that run
   `docker compose … keycloak/compose.yaml -f keycloak/compose.ci.yaml up` pass `keycloak/compose.yaml` first (so
   `../postgres` resolves) and do not pass `--pull always` or `--no-build`.
   - **Done when**: each invocation's flags are recorded here.
-- [ ] T021 [P] Check the CI step ceilings and digest coverage know the new job (`scripts/ci-step-ceilings.tsv`,
+  - **Recorded 2026-12-13**: app-ci.yml:621, 1151 and 2293 bring the auth stack up with `-f stacks/auth.compose.yaml -f keycloak/compose.ci.yaml up -d --wait` (the stack includes `keycloak/compose.yaml`, so `../postgres` resolves); no `--pull always` and no `--no-build` anywhere in CI. `agent-stack.mjs --no-build` applies only to its own images and is refused under CI.
+- [x] T021 [P] Check the CI step ceilings and digest coverage know the new job (`scripts/ci-step-ceilings.tsv`,
   `scripts/check-ci-digest-coverage.mjs`), adding an uncalibrated entry only if a gate requires one.
   - **Done when**: both gates pass.
-- [ ] T022 Run quickstart.md steps 1 to 4 end to end on the final tree.
+  - **Recorded 2026-12-13**: no gate requires a ceiling row (the file is generated from app-e2e samples); the new steps run on the job's `CI_STEP_TIMEOUT_SECONDS: 900` backstop. Both gates pass.
+- [x] T022 Run quickstart.md steps 1 to 4 end to end on the final tree.
   - **Done when**: every expected result holds; recorded here.
-- [ ] T023 [P] Update `docs/MCM-Architecture.md` (the agent store row, and wherever the PostgreSQL image is named) to
+  - **Recorded 2026-12-13**: step 1 `/sbin/su-exec`, `70`; step 2 through the real orchestrator (Trivy shim): 1 image, 0 findings, gate exit 0; step 3 = T009; step 4 = T018 and T010. Step 3 now names the Nx target.
+- [x] T023 [P] Update `docs/MCM-Architecture.md` (the agent store row, and wherever the PostgreSQL image is named) to
   `mcm-postgres:18` and one line on why.
   - **Done when**: no current-procedure doc names the official image for a stack in this repository.
-- [ ] T024 [P] Add an "Images built in the tree" section to `docs/runbooks/infra-image-scanning.md`: the
+  - **Recorded 2026-12-13**: the agent store row names `mcm-postgres:18` and why.
+- [x] T024 [P] Add an "Images built in the tree" section to `docs/runbooks/infra-image-scanning.md`: the
   `IN_TREE_IMAGE_NAMES` partition, the `in-tree-image-scan` job, why the replacement helper is not at the old path
   (research R3), and that the CVE-2025-68121 entries were retired.
   - **Done when**: the section exists and names this feature.
-- [ ] T025 Refresh every stale wiki page: `node scripts/wiki-refresh.mjs --stale`, then `--diff`, edit, `--record` per
+  - **Recorded 2026-12-13**: section "Images built in the tree — `mcm-postgres:18` (feature 119)" added.
+- [x] T025 Refresh every stale wiki page: `node scripts/wiki-refresh.mjs --stale`, then `--diff`, edit, `--record` per
   page (`.claude/skills/wiki-refresh/SKILL.md`).
   - **Done when**: `--stale` prints nothing and `node scripts/check-openwiki-okf.mjs` passes.
-- [ ] T026 **Close-out re-search**: re-run T001's searches for `postgres:18.7-alpine3.23` and `postgres:18-alpine` in docs
+  - **Recorded 2026-12-13**: 5 pages recorded: `runbooks/infra-image-scanning.md` edited (description, partition, and its live-inventory paragraph, which still counted the two postgres entries); `system-overview`, `mc-service`, `mcp-servers` and `wiki-maintenance` fingerprint-only. `--stale` clean; okf 78 conformant; governance passes.
+- [x] T026 **Close-out re-search**: re-run T001's searches for `postgres:18.7-alpine3.23` and `postgres:18-alpine` in docs
   and in `infrastructure-as-code/`; every hit that states current procedure is fixed, or justified here.
+  - **Recorded 2026-12-13**: remaining hits are T001's dispositions (Server-Setup-Runbook:348 forgejo-db; prod-control-tower history; the runbook's 18.[36] example in its history). No current-procedure hit remains.
 - [ ] T027 **Open the PR** from a real branch (`git push origin HEAD:119-postgres-su-exec`, then
   `node scripts/forge-pr.mjs open`). Tick this task in the branch's LAST commit and quote the branch, the PR number and
   that commit's sha. CI evidence goes in the PR's closing comment, never here.

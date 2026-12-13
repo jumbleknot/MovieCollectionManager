@@ -15,11 +15,16 @@
 // both databases 16 -> 18 together (the second test below was updated at its cause, not deleted).
 //
 // Asserted on BOTH files: prod is the one that matters and dev is the one that gets edited first.
+//
+// UPDATED AT THE CAUSE — feature 119 (item #1262). Both services now build mcm-postgres:18 from
+// infrastructure-as-code/docker/postgres (the official image without gosu), so the "pin" is no longer an
+// `image:` digest: it is the `build` both services share and the digest-pinned `FROM` in that Dockerfile.
+// The premises are unchanged — ONE shared image, on the 18 line, immutable — and are asserted on that.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { resolve, dirname } from 'node:path';
+import { resolve, dirname, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse as parseYaml } from 'yaml';
 
@@ -29,24 +34,48 @@ const FILES = [
   'infrastructure-as-code/docker/observability/compose.prod.yaml',
 ];
 const load = (rel) => parseYaml(readFileSync(resolve(REPO_ROOT, rel), 'utf8'));
+const contextOf = (svc) => (typeof svc?.build === 'string' ? svc.build : svc?.build?.context);
+// The Dockerfile a service builds, as a repository-relative path, or null when it builds nothing.
+const dockerfileOf = (rel, svc) => {
+  const context = contextOf(svc);
+  if (!context) return null;
+  const file = typeof svc.build === 'object' && svc.build.dockerfile ? svc.build.dockerfile : 'Dockerfile';
+  return relative(REPO_ROOT, resolve(REPO_ROOT, dirname(rel), context, file)).replaceAll('\\', '/');
+};
+const fromOf = (dockerfile) =>
+  readFileSync(resolve(REPO_ROOT, dockerfile), 'utf8')
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .find((l) => /^FROM\s/i.test(l))
+    ?.replace(/^FROM\s+/i, '') ?? '';
 
-test('langfuse-postgres and unleash-postgres share ONE pinned image, in both compose files', () => {
+test('langfuse-postgres and unleash-postgres share ONE image and ONE build, in both compose files', () => {
   for (const rel of FILES) {
     const svc = load(rel)?.services ?? {};
-    const lf = svc['langfuse-postgres']?.image;
-    const un = svc['unleash-postgres']?.image;
+    const lf = svc['langfuse-postgres'];
+    const un = svc['unleash-postgres'];
 
     // If either service is gone the assertion below would pass vacuously — the count-of-zero shape.
-    assert.ok(lf, `${rel}: langfuse-postgres has no image (renamed? then re-derive this guard)`);
-    assert.ok(un, `${rel}: unleash-postgres has no image (renamed? then re-derive this guard)`);
+    assert.ok(lf?.image, `${rel}: langfuse-postgres has no image (renamed? then re-derive this guard)`);
+    assert.ok(un?.image, `${rel}: unleash-postgres has no image (renamed? then re-derive this guard)`);
+    // Feature 119: both build the in-tree variant. Without these two asserts, two services that both lost
+    // their `build` would compare equal (undefined === undefined) and pass the Dockerfile check below.
+    assert.ok(lf.build, `${rel}: langfuse-postgres has no build — it must build infrastructure-as-code/docker/postgres (feature 119)`);
+    assert.ok(un.build, `${rel}: unleash-postgres has no build — it must build infrastructure-as-code/docker/postgres (feature 119)`);
 
+    const split =
+      `  They share one pin by construction. If Langfuse needs a different Postgres, that is a ` +
+      'deliberate SPLIT of one dependency into two — decide it, do not let it arrive as a diff.';
     assert.equal(
-      lf,
-      un,
+      lf.image,
+      un.image,
       `${rel}: langfuse-postgres and unleash-postgres no longer reference the same image.\n` +
-        `  langfuse-postgres: ${lf}\n  unleash-postgres:  ${un}\n` +
-        '  They share one pin by construction. If Langfuse needs a different Postgres, that is a ' +
-        'deliberate SPLIT of one dependency into two — decide it, do not let it arrive as a diff.',
+        `  langfuse-postgres: ${lf.image}\n  unleash-postgres:  ${un.image}\n${split}`,
+    );
+    assert.equal(
+      dockerfileOf(rel, lf),
+      dockerfileOf(rel, un),
+      `${rel}: langfuse-postgres and unleash-postgres no longer build the same Dockerfile.\n${split}`,
     );
   }
 });
@@ -63,13 +92,17 @@ test('that shared Postgres pin is on the 18 line — both databases moved togeth
   for (const rel of FILES) {
     const svc = load(rel)?.services ?? {};
     for (const name of ['langfuse-postgres', 'unleash-postgres']) {
-      const image = String(svc[name]?.image ?? '');
+      // Feature 119: the pin lives in the FROM of the Dockerfile the service builds. A service that stopped
+      // building and went back to a plain `image:` is judged on that image, so a revert is still caught.
+      const dockerfile = dockerfileOf(rel, svc[name]);
+      const image = dockerfile ? fromOf(dockerfile) : String(svc[name]?.image ?? '');
+      const where = dockerfile ? `${dockerfile} (built by ${name})` : name;
       const [ref, digest] = image.split('@');
       const tag = ref.split(':').pop();
       assert.match(
         tag,
         /^18(\b|[.-])/,
-        `${rel}: ${name} is on postgres '${tag}', not the 18 line.\n` +
+        `${rel}: ${where} is on postgres '${tag}', not the 18 line.\n` +
           '  Spec 081 US8b moved BOTH observability databases to 18 together, restoring Unleash\'s flag state ' +
           'onto 18 (ADR-0002 §4 covers only the Langfuse traces). A 16 here cannot read the 18 data directory; ' +
           'a 19 is another data migration of a store nothing has agreed to lose — a new spec, not a diff.',
@@ -77,7 +110,7 @@ test('that shared Postgres pin is on the 18 line — both databases moved togeth
       assert.match(
         digest ?? '',
         /^sha256:[0-9a-f]{64}$/,
-        `${rel}: ${name} is not digest-pinned ('${image}') — the shared pin is a DIGEST, not a floating tag.`,
+        `${rel}: ${where} is not digest-pinned ('${image}') — the shared pin is a DIGEST, not a floating tag.`,
       );
     }
   }

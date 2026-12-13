@@ -28,7 +28,11 @@ CVE-2025-68121, gate exit 0.
 
 For each production base (`postgres:18.7-alpine3.23@sha256:339a86bf…` and
 `postgres:18-alpine@sha256:0115267a…`): create a volume with the base, write rows, remove the container,
-start the same volume on `mcm-postgres:18`, and compare. The commands are in research.md R4.
+start the same volume on `mcm-postgres:18`, and compare:
+
+```bash
+pnpm nx postgres-volume-rehearsal infrastructure-as-code --output-style=static
+```
 
 Expected: identical row count and checksum, and the variant's log says "Skipping initialization".
 

@@ -271,6 +271,29 @@
         "description": "Feature 038 \u2014 build the heavy dev-container toolchain image locally from .devcontainer/toolchain.Dockerfile and tag it mcm-devcontainer:local (the offline / no-forge one-time fallback that makes the devcontainer.json BASE_IMAGE default resolve; SC-011). The fast path is instead pulling the CI-published forge image via MCM_DEVCONTAINER_IMAGE. Prereq: Docker. Pass --args='--tag <ref>' to override the tag. See docs/runbooks/devcontainer.md."
       }
     },
+    "postgres-image": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "options": {
+        "command": "docker build -t mcm-postgres:18 infrastructure-as-code/docker/postgres",
+        "cwd": "{workspaceRoot}"
+      },
+      "metadata": {
+        "description": "Feature 119 \u2014 build mcm-postgres:18: the official alpine PostgreSQL image with gosu removed and Alpine's su-exec in its place, which fixes CVE-2025-68121 instead of allowlisting it. Every PostgreSQL service in infrastructure-as-code/ builds this image through compose (`build: ../postgres`, `pull_policy: build`). This target is the explicit entry point that CI's in-tree-image-scan job uses. It is uncached because the result depends on the base digest and the Alpine package index. See docs/runbooks/infra-image-scanning.md."
+      }
+    },
+    "postgres-volume-rehearsal": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "dependsOn": ["postgres-image"],
+      "options": {
+        "command": "bash infrastructure-as-code/docker/postgres/rehearse-volume-move.sh",
+        "cwd": "{workspaceRoot}"
+      },
+      "metadata": {
+        "description": "Feature 119 \u2014 prove an existing PostgreSQL data volume starts unchanged on mcm-postgres:18. For each base image that production volumes were created by, it initialises a throwaway volume, writes 1000 rows, then starts the same volume on the variant. It requires the same row count and checksum, \"Skipping initialization\" in the log, and the server running as postgres. Everything it creates is removed. Needs Docker and network access to pull the two bases."
+      }
+    },
     "preflight": {
       "executor": "nx:run-commands",
       "options": {

@@ -1,12 +1,12 @@
 ---
 type: Runbook
 title: Infra-image CVE scanning
-description: Trivy's keyless, twice-weekly sweep over the third-party server images this project pulls but does not build (Keycloak, Postgres, Mongo, Vault, OpenSearch, Langfuse, Grafana, Unleash, Caddy, RustFS and the rest of infrastructure-as-code), plus how to read or triage a red result — one scanner per image, the fixable-Critical-only gate, the allowlist cohorts and how an entry is discharged, the bounded retry, the one pinned installer all three scanning workflows share, the shared per-image pipeline both the PR and the deploy call, the labelled container holds that keep the PR's run-scoped scan tags alive across another run's prune, and the publish-versus-promote split.
+description: Trivy's keyless, twice-weekly sweep over the third-party server images this project pulls but does not build (Keycloak, Mongo, Vault, OpenSearch, Langfuse, Grafana, Unleash, Caddy, RustFS and the rest of infrastructure-as-code), plus how to read or triage a red result — one scanner per image, the fixable-Critical-only gate, the allowlist cohorts and how an entry is discharged, the bounded retry, the in-tree PostgreSQL variant and the job that builds and scans it, the one pinned installer all three scanning workflows share, the shared per-image pipeline both the PR and the deploy call, the labelled container holds that keep the PR's run-scoped scan tags alive across another run's prune, and the publish-versus-promote split.
 resource: docs/runbooks/infra-image-scanning.md
-resource-sha256: 9a69db745cee248d2f21c840d2982908fa9f9e16b42076707dee1f835c4f4531
+resource-sha256: 1dba6f647fdef51cb63b56118012212f5afd8df2a48f720eeaa3d88f320f7d75
 tags: [security, cve, trivy, ci, runbook]
 generated: { by: "openwiki/0.7.1", at: "2026-11-07T19:55:04.696Z" }
-timestamp: 2026-11-25T18:54:41.460Z
+timestamp: 2026-12-13T23:54:25.293Z
 ---
 
 # Infra-image CVE scanning
@@ -118,9 +118,17 @@ findings readable.
   here anyway and loses nothing, for the same reason.
 - **Scanner partition rule: by coverage, not by namespace.** An image is scanned by whoever *builds*
   it; everything else belongs here. `cd-deploy` owns its six app images (see
-  [CI/CD pipeline](../projects/ci-cd-pipeline.md)); nothing else builds an image any more, so
-  `BUILT_IMAGE_NAMES` is exactly those six and every pulled third-party image — RustFS included — is
-  enumerated here. Those six are not unscanned, though: since spec 084 US3 the same per-image pipeline
+  [CI/CD pipeline](../projects/ci-cd-pipeline.md)), so `BUILT_IMAGE_NAMES` is exactly those six, and
+  every pulled third-party image, RustFS included, is enumerated here. Since feature 119 there is a third
+  owner. Every PostgreSQL service builds `mcm-postgres:18` from `infrastructure-as-code/docker/postgres`
+  through compose: the official alpine image with `gosu` deleted and Alpine's `su-exec` at
+  `/usr/local/sbin/gosu`. Every official tag's gosu carries CVE-2025-68121, and its two allowlist entries
+  were deleted. That name is in `IN_TREE_IMAGE_NAMES`, and the sweep skips it because it only pulls and the
+  image exists only where it is built. The `in-tree-image-scan` job (`kvm`) builds it with
+  `pnpm nx postgres-image infrastructure-as-code` and judges it with `--image` and the same gate. The required
+  `infra-image-scan` job needs it and fails unless it succeeded, or was skipped on a PR with no infra change.
+  The replacement is not at the old `/usr/local/bin/gosu` path because Trivy kept the deleted binary's
+  finding for anything re-created there. Those six are not unscanned, though: since spec 084 US3 the same per-image pipeline
   this page's gate uses runs on them at PR time through app-ci's `app-image-scan` job (see
   [CI self-serve diagnostics](./ci-diagnostics.md)), because until then a Critical introduced by a
   base-image bump passed every PR check and surfaced as a failed deploy on `main`, where nothing
@@ -342,13 +350,11 @@ findings readable.
     advisory, the entry is **deleted** rather than re-keyed — a re-keyed entry would match nothing and
     fail the expiry check, and deleting is the direction that restores blocking. Comment blocks left
     above an absent entry are the file's history, not a live suppression.
-  - **Live inventory (2026-11-24, after item #1140): two entries.** Two un-expiring BASELINE entries carry the same
-    Go-stdlib Critical (`CVE-2025-68121`) on `postgres:18.6-alpine3.23` and `postgres:18-alpine`, each
-    recording its own measurement because no reachable tag clears it (the shipped binary carrying it is
-    `usr/local/bin/gosu`). The 18.6 one was re-keyed by item #1130 mechanically, without a re-scan. Item #1140 moved the observability
-    `postgres:18-alpine` to `sha256:0115267ab5a5` (PostgreSQL 18.7, gosu 1.20, Alpine 3.24.4). Its scan cleared the brotli
-    `CVE-2026-111497` Critical, so that entry was deleted, but gosu 1.20 still ships stdlib v1.24.6, so that entry was re-keyed
-    to the new digest on that measurement. The OpenSearch netty key
+  - **The postgres baseline entries are gone (feature 119, 2026-12-13).** Two un-expiring BASELINE entries
+    used to carry the same Go-stdlib Critical (`CVE-2025-68121`) on the official postgres images, because no
+    tag cleared the `usr/local/bin/gosu` that carries it. Every PostgreSQL service now builds `mcm-postgres:18`,
+    which deletes gosu, and both entries were deleted rather than re-keyed. On 2026-12-13 the file holds one
+    live entry: the cross-spawn `CVE-2026-137199` acceptance on the unleash image, time-boxed to 2027-01-01. The OpenSearch netty key
     (`CVE-2026-75595`) and the caddy and postgres-18.6 brotli keys were deleted on 2026-11-24: each named a
     digest the repository no longer pulls, and `infra-image-scan` passes on the new digests unsuppressed.
     Everything else in the file is a comment block recording an entry that has been discharged — history,
