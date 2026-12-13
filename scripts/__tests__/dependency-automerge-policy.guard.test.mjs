@@ -63,9 +63,9 @@ test('no eligible entry admits a major, and majors is "never"', () => {
   for (const e of policy.eligible) assert.ok(!e.updateTypes.includes('major'), e.id);
 });
 
-test('neverPackages names both Langfuse images: a Langfuse minor runs prod migrations (ADR-0002)', () => {
+test('neverPackages names the images whose minor migrates a prod database: Langfuse (ADR-0002), Keycloak, Unleash', () => {
   assert.ok(Array.isArray(policy.neverPackages), 'the policy has no neverPackages list');
-  for (const name of ['langfuse/langfuse', 'langfuse/langfuse-worker']) assert.ok(policy.neverPackages.includes(name), `${name} missing from neverPackages`);
+  for (const name of ['langfuse/langfuse', 'langfuse/langfuse-worker', 'quay.io/keycloak/keycloak', 'unleashorg/unleash-server']) assert.ok(policy.neverPackages.includes(name), `${name} missing from neverPackages`);
 });
 
 test('ledgerItem is a positive integer; author is a login', () => {

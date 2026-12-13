@@ -118,7 +118,10 @@ jobs:
           CI_LOG_STEP
       - name: Dependency advisory check (status dependency-advisories + one item per advisory)
         env:
-          CI_DIGEST_TOKEN: ${{ secrets.CI_DIGEST_TOKEN }}
+          # Forgejo's own per-run token posts the status, like every other status writer here. The name is
+          # the Actions-compatibility one: it is issued by this forge for this run, not a github.com
+          # credential. CI_DIGEST_TOKEN is refused for statuses (403, run 9280).
+          GITHUB_TOKEN: ${{ github.token }}
           MCM_FORGE_ISSUE_TOKEN: ${{ secrets.DEP_AUTOMERGE_TOKEN }}
           ADVISORY_DRY_RUN: ${{ (github.event_name == 'workflow_dispatch' && inputs.dryRun) && '--dry-run' || '' }}
         run: bash scripts/ci-log-step.sh advisory-check node scripts/dependency-advisory-check.mjs $ADVISORY_DRY_RUN

@@ -207,6 +207,8 @@ test('a package in neverPackages makes any PR carrying it ineligible, security f
   assert.equal(v(pr(1, 'renovate/langfuse-langfuse-vulnerability', sha('a'), { rows: lf })).reason, 'never-package', 'a security fix too');
   assert.match(v(pr(1, 'renovate/ci-tooling', sha('a'), { rows: [['lodash', 'patch', '4.17.20', '4.17.21'], ['langfuse/langfuse-worker', 'patch', '4.47.0', '4.47.1']] })).detail, /langfuse\/langfuse-worker/);
   assert.equal(v(pr(1, 'renovate/ci-tooling', sha('a'), { rows: [['langfuse/langfuse-js', 'patch', '1.0.0', '1.0.1']] })).eligible, true, 'an exact name, not a prefix');
+  const kc = { ...POLICY, neverPackages: ['quay.io/keycloak/keycloak'] };
+  assert.equal(pol.eligibility(pr(1, 'renovate/ci-tooling', sha('a'), { rows: [['quay.io/keycloak/keycloak', 'minor', '26.8.2', '26.9.0']] }), ['pnpm-lock.yaml'], kc).reason, 'never-package', 'a registry-qualified name (the table helper links the cell)');
   assert.equal(pol.eligibility(pr(1, 'renovate/ci-tooling', sha('a'), { rows: lf }), ['pnpm-lock.yaml'], POLICY).eligible, true, 'neverPackages is optional');
 });
 
