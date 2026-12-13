@@ -445,3 +445,90 @@ test('a job row from another run or workflow is never read as this run\'s renova
   const jobs = [task({ run_number: 78, status: 'success' }), task({ workflow_id: 'guardrails.yml', status: 'success' })];
   assert.equal(windowRunVerdict([run], WINDOW, NOW_FRI, undefined, jobs).state, 'failure', 'with no matching job row the run status stands');
 });
+
+// ── Feature 117 (T058): the six new digest sections and the trailer (research R9, R11; data-model "Weekly digest
+// additions"). Pure functions; the names carry the Verify RED pattern. ──────────────────────────────────────────
+
+const rh = await import('../renovate-health.mjs');
+const DAY = 864e5;
+const NOW = new Date('2026-12-18T11:00:00Z');
+
+test('shared failure: >=2 PRs and more than half on one required context is named FIRST in the digest; absent otherwise', () => {
+  const checks = [
+    { number: 1, code: 1, failed: ['guardrails / sast'] },
+    { number: 2, code: 1, failed: ['guardrails / sast'] },
+    { number: 3, code: 0, failed: [] },
+  ];
+  const lines = rh.sharedFailureSection(checks);
+  assert.match(lines.join('\n'), /Shared failure.*guardrails\/sast.*2 of 3/s);
+  assert.deepEqual(rh.sharedFailureSection([checks[0], checks[2]]), [], 'exactly half is not more than half');
+  assert.deepEqual(rh.sharedFailureSection([checks[0]]), [], 'one PR is not shared');
+  const digest = rh.buildDigest({ problems: [], branches: { emptyPr: [], stale: [], unknown: [], active: [] }, budgetInfo: { open: 3, limit: 7, headroom: 4 }, rows: [], requiredGlobs: ['x'], sharedFailure: lines });
+  const body = digest.split('\n').filter(Boolean);
+  assert.match(body[1], /Shared failure/, 'named first, right under the heading');
+});
+
+test('waiting delta: the four sections are counted, with the change since the previous digest\'s trailer', () => {
+  const dash = [
+    '## Rate-Limited', ' - [ ] <!-- unlimit-branch=renovate/a -->a', ' - [x] <!-- unlimit-branch=renovate/b -->b',
+    '## Awaiting Schedule', ' - [ ] <!-- unschedule-branch=renovate/c -->c',
+    '## Pending Approval', ' - [ ] <!-- approve-branch=renovate/d -->d',
+    '## Pending Status Checks', ' - [ ] <!-- unpend-branch=renovate/e -->e',
+    '## Open', ' - [ ] <!-- rebase-branch=renovate/f -->f',
+  ].join('\n');
+  assert.equal(rh.waitingCount(dash), 4, 'unticked boxes in the four waiting sections; Open is not waiting');
+  const prev = [{ body: 'older\n<!-- renovate-health: waiting=9 routine=2 -->' }, { body: 'newer\n<!-- renovate-health: waiting=6 routine=5 -->' }, { body: 'a person' }];
+  assert.deepEqual(rh.parseHealthTrailer(prev), { waiting: 6, routine: 5 }, 'the newest trailer');
+  assert.match(rh.waitingSection(4, { waiting: 6 }), /4 waiting.*−2|4 waiting.*-2/);
+  assert.match(rh.waitingSection(8, { waiting: 6 }), /\+2/);
+  assert.match(rh.waitingSection(4, null), /first count/i, 'the first digest has no previous trailer');
+  assert.equal(rh.healthTrailer({ waiting: 4, routine: 3 }), '<!-- renovate-health: waiting=4 routine=3 -->');
+});
+
+test('pre-window: the Friday run\'s advisory-check result is success, failure or error; never shown as a pass when unavailable', () => {
+  assert.equal(rh.preWindowAdvisory({ job: { status: 'success' }, status: 'success' }).state, 'success');
+  assert.equal(rh.preWindowAdvisory({ job: { status: 'failure' }, status: 'failure' }).state, 'failure');
+  assert.equal(rh.preWindowAdvisory({ job: { status: 'failure' }, status: 'error' }).state, 'error');
+  for (const missing of [{ job: null, status: null }, { job: { status: 'running' }, status: null }, { job: { status: 'success' }, status: null }]) {
+    const v = rh.preWindowAdvisory(missing);
+    assert.equal(v.state, 'not available');
+    assert.doesNotMatch(v.text, /pass|success|green/i);
+  }
+});
+
+test('automerge section: the week\'s merged and deploy records, and a paused or stopped line for as long as it lasts', () => {
+  const rec = (kind, fields, at) => ({ created_at: at, body: `x\n\n<!-- dep-automerge: kind=${kind} pr=${fields.pr ?? '-'} branch=${fields.branch ?? '-'} head=- updates=- cause=- merge=${fields.merge ?? '-'} outcome=${fields.outcome ?? '-'} run=${fields.run ?? '-'} -->` });
+  const comments = [
+    rec('merged', { pr: 5, branch: 'renovate/ci-tooling', merge: 'a'.repeat(40) }, new Date(NOW - 10 * DAY).toISOString()),
+    rec('merged', { pr: 7, branch: 'renovate/patch-and-minor', merge: 'b'.repeat(40) }, new Date(NOW - 2 * DAY).toISOString()),
+    rec('deploy', { merge: 'b'.repeat(40), outcome: 'success', run: 44 }, new Date(NOW - 2 * DAY).toISOString()),
+  ];
+  const text = rh.automergeSection({ issue: { number: 1253, state: 'open', labels: [] }, comments, now: NOW }).join('\n');
+  assert.match(text, /#7/);
+  assert.doesNotMatch(text, /#5\b/, 'last week\'s merge is not this week\'s');
+  assert.match(text, /success/);
+  const paused = rh.automergeSection({ issue: { number: 1253, state: 'open', labels: [{ name: 'automerge/paused' }] }, comments: [], now: NOW }).join('\n');
+  assert.match(paused, /paused/i);
+  const stopped = rh.automergeSection({ issue: { number: 1253, state: 'open', labels: [{ name: 'automerge/stopped' }] }, comments: [], now: NOW }).join('\n');
+  assert.match(stopped, /stopped/i);
+  const off = rh.automergeSection({ issue: { number: 1253, state: 'closed', labels: [] }, comments: [], now: NOW }).join('\n');
+  assert.match(off, /off|closed/i);
+});
+
+test('routine count: routine PRs against the cap of 5, with the reason when exceeded', () => {
+  const prs = (branches) => branches.map((b, i) => ({ number: i + 1, head: { ref: b } }));
+  const five = ['renovate/ci-tooling', 'renovate/docker-images', 'renovate/digest-pins', 'renovate/patch-and-minor', 'renovate/lock-file-maintenance'];
+  const ok = rh.routineCount(prs([...five, 'renovate/nx-major']));
+  assert.deepEqual([ok.count, ok.cap, ok.exceeded], [5, 5, false], 'a major is not routine');
+  const over = rh.routineCount(prs([...five, 'renovate/lock-file-maintenance-cargo-deps']));
+  assert.equal(over.exceeded, true);
+  assert.match(over.reason, /lock-file-maintenance-cargo-deps/);
+});
+
+test('mobile freshness: the newest main run with mobile model-decision results, flagged after 14 days', () => {
+  assert.equal(rh.mobileFreshness({ date: new Date(NOW - 3 * DAY).toISOString(), runId: 9300 }, NOW).state, 'fresh');
+  const stale = rh.mobileFreshness({ date: new Date(NOW - 15 * DAY).toISOString(), runId: 9000 }, NOW);
+  assert.equal(stale.state, 'stale');
+  assert.match(stale.text, /15 days/);
+  assert.equal(rh.mobileFreshness(null, NOW).state, 'unknown', 'none found is not fresh');
+});

@@ -128,11 +128,14 @@ It now carries `prPriority: 3`: ahead of every routine channel (all default to 0
 refresh is first precisely because it is the channel that keeps the gates green, and raising docker
 above it would trade one starvation for another.
 
-> ⚠️ **Any later `packageRules` entry that takes a `groupName` away from `docker base images` must set
-> `"prPriority": 0` explicitly.** Renovate merges rules in order and a later rule overrides only the
-> keys it *sets*, so an unreset rule silently inherits 3 and competes for the very slot this exists to
-> secure. Today that is `langfuse`, `uv pin`, `python toolchain` and `docker digest pins`.
-> `renovate-workflow.guard.test.mjs` fails if a new one appears without the reset.
+> ⚠️ **Any later docker `packageRules` entry that takes a `groupName` away from a prioritised group must
+> set `"prPriority"` explicitly.** Renovate merges rules in order and a later rule overrides only the
+> keys it *sets*, so an unreset rule silently inherits the priority and competes for the very slot it
+> exists to secure. Since feature 117 the prioritised docker group is `docker images` (2), and the rules
+> that take updates away from it are the docker majors rule and the major groups (`langfuse major`,
+> `python major` and the rest), each at 0. Before feature 117 they were `langfuse`, `uv pin`,
+> `python toolchain` and `docker digest pins`, against `docker base images` (3).
+> `renovate-workflow.guard.test.mjs` (#486) fails if a new one appears without the reset.
 
 **A fifth slot, 2026-10-02.** At four slots the allocation was 3 lockfile + 1 `docker base images`,
 which left **`docker digest pins` no slot at all**: the 2026-10-02 dashboard listed it under
@@ -176,7 +179,7 @@ moved would have carried 3. The guard test now asserts the resolved priority per
 between 09-23 and 10-01 while a Critical sat on our pin. Pin by full version (`4.35.0@sha256`) so each
 release ages on its own tag and Renovate offers the newest one past the cooldown.
 
-**The Friday step this does not remove.** `docker base images` can still be rate-limited when it
+**The Friday step this does not remove.** `docker images` (`docker base images` then) can still be rate-limited when it
 carries more than a window's worth. If the weekly sweep is blocking on an image that channel holds,
 tick its `unlimit-branch=` checkbox on the dashboard (§2) rather than waiting — a deterministic
 fourth slot is one PR a week, not all of them.
@@ -191,8 +194,8 @@ is the finding, and it will not stay nil.
 ## 2. Reading the Dependency Dashboard (item #29)
 
 Item #29 carries `status/bot-managed`. Renovate rewrites its body on a schedule. **Never edit its
-prose, retitle it, relabel it or close it.** Ticking a checkbox is the one sanctioned interaction —
-that is the bot's own input mechanism, not prose.
+prose, retitle it, relabel it or close it.** Ticking a checkbox is the one sanctioned interaction, for a
+person and for the automerge controller alike (below, and §11) — that is the bot's own input mechanism, not prose.
 
 > ⚠️ **Re-read the dashboard before ticking. The sections and the checkbox names change.** The same
 > update moved from `unlimit-branch=` under **Rate-Limited** to `unschedule-branch=` under **Awaiting
@@ -702,7 +705,7 @@ merely ran is not proof that it picked up the fix.
 ### Extraction is not grouping
 
 A `customManagers` entry makes Renovate *see* a second copy of a version. It does **not** make both
-copies move in one PR — a later broad rule (`js patch/minor`, `js majors`) will claim one half and
+copies move in one PR — a later broad rule (`patch and minor`, `js majors`) will claim one half and
 strand the other. Every such pair needs a `packageRule` matching **both** managers, ordered **after**
 the broad rules.
 
@@ -808,7 +811,8 @@ RENOVATE_DRY_RUN=lookup LOG_LEVEL=debug` over the dockerfile and regex managers:
    pending ones are REMOVED** (`Branch is not pending, removing pending upgrades`). A group that mixes
    a Docker Hub or github-releases half with a ghcr.io/quay.io half ships the first and silently
    strands the second, every run. If *every* upgrade is pending the branch goes to **Pending Status
-   Checks** on the dashboard instead — which is where `docker digest pins` now sits, permanently.
+   Checks** on the dashboard instead — which is where `docker digest pins` sat, permanently, in 2026-09 (since
+   feature 117 that group is `digest pins`).
 
 So the two uv halves could never agree under a cooldown: github-releases picks the newest release
 past 3 days, ghcr.io can never pass 3 days. **Decided 2026-09-04: the `uv pin` rule sets
@@ -981,7 +985,8 @@ stopped in `renovate.json`, asserted on the RESOLVED rules by `renovate-workflow
   - **Ticking one is a decision.** Read its LIFT condition first. Ticking it before then only re-proposes
     a PR that cannot go green.
 - **Two GitHub-Actions majors are held by `allowedVersions`, not by approval.** Both are regexes or
-  plain ceilings placed after the `ci actions` group rule, so that the last matching rule wins.
+  plain ceilings placed after the `ci tooling` group rules (`ci actions` before feature 117), so that the last
+  matching rule wins.
   - **`actions/upload-artifact` stays below v4** (item #912). This forge's runner refuses v4 and later:
     `GHESNotSupportedError: … upload-artifact@v4+ … not currently supported on GHES`. That was measured
     on both runner labels on 2026-10-16 (spec 081 research T004), the fourth measurement after specs
@@ -1087,6 +1092,8 @@ any superseded verdict rather than dropping it.
 
 ## 6. Triage checklist
 
+This checklist is for a red or silent Renovate run. The weekly read of the #311 digest is §12.
+
 1. **Is it red, or did it never run?** Absence is the common case. Check **Repository Problems** first.
 2. **Is the failure about the change?** If unrelated gates fail together, look at the install step.
 3. **Is `main` the right baseline?** `app-e2e` is path-gated; a run of config-only commits skips it, so
@@ -1112,8 +1119,9 @@ Recorded from the 2026-08-30 latent-issue audit so the next reader knows each wa
   floor states compatibility, not reality. `check-toolchain-consistency.mjs` checks satisfaction,
   deliberately. Raise the floor only when a tool requires it — and note item #225's still-unenforced
   criterion that a pnpm bump re-checks it.
-- **Node rides two Renovate groups.** Workflow `node-version` entries ride `ci actions`
-  (github-actions manager); Dockerfile `FROM node` rides `docker base images`. A Node bump can
+- **Node rides two Renovate groups.** Workflow `node-version` entries ride `ci tooling`
+  (github-actions manager); Dockerfile `FROM node` rides `docker images` (`ci actions` and
+  `docker base images` before feature 117). A Node bump can
   therefore arrive as two PRs. A **patch or minor** split is harmless and accepted. A **major** is
   not: merged apart, CI tests on one Node while the image ships another, and the Playwright image
   carries a third Node of its own choosing (v1.65 moved to 26, with no corepack — PR #1013 ran zero
@@ -1165,7 +1173,8 @@ Two residuals were *added* by #307 and are recorded here rather than left to be 
 - **`backend/mc-service/Dockerfile` still builds `FROM rust:alpine3.21@sha256:…`** — a version-LESS
   tag, so Renovate can only churn its digest and can never propose a classified update. Re-tagging
   it is a change under `backend/`, which is SDD-gated, so it is an accepted divergence recorded in
-  `rust-toolchain.toml` and in the `rust toolchain` packageRule (item #307, criterion 1). A guard
+  `rust-toolchain.toml` and in the rust packageRule (`ci tooling`, `rust major` for majors; the `rust toolchain`
+  group before feature 117) (item #307, criterion 1). A guard
   test asserts the toolchain group does **not** claim it — the failure that would matter is
   Renovate proposing a Rust *release* number as a *docker tag*.
 
@@ -1178,13 +1187,13 @@ maintaining it trades a floating reference for a rotting one.** So every pin bel
 
 | tool | the pin lives in | sites | how Renovate sees it | grouped? |
 | --- | --- | --- | --- | --- |
-| **Rust** | `rust-toolchain.toml` (`channel`) | that file + the devcontainer's baked `--default-toolchain` | built-in **`rust-toolchain`** manager (depName `rust`, datasource `rust-version`) + a customManager for the devcontainer half | **yes** — `rust toolchain` |
+| **Rust** | `rust-toolchain.toml` (`channel`) | that file + the devcontainer's baked `--default-toolchain` | built-in **`rust-toolchain`** manager (depName `rust`, datasource `rust-version`) + a customManager for the devcontainer half | **yes** — `ci tooling` (`rust major` for majors; `rust toolchain` before feature 117) |
 | **semgrep** | `scripts/sast-scan.mjs` (`SEMGREP_PIN`) | one | customManager, `pypi` | no — one manager, one depName |
 | **cargo-audit** | `scripts/ci-install-rust-audit.sh` (`CARGO_AUDIT_VERSION=`, with a pinned sha256 beside it, item #1114, which the checksum refresh below moves in the same branch) and the toolchain image (`cargo-audit@X`) | two | customManager, `crate` | no — one manager, one depName |
 | **rustup-init** (every CI job) | `scripts/ci-install-rustup.sh` (`RUSTUP_VERSION=`, sha256 pinned beside it; items #1114, #1119) | one | customManager, `github-tags` `rust-lang/rustup` | no |
 | **pip-audit** | `scripts/sast-scan.mjs` (`PIP_AUDIT_PIN`, item #1120) | one | customManager, `pypi` | no — one manager, one depName |
-| **python** (the interpreter minor) | `agents/movie-assistant/.python-version` (3.14) — the images are held to it by a docker `allowedVersions` ceiling derived from that pin (`<3.15`) | **1 pin + 8 image refs + 4 `requires-python` floors + 4 lockfiles** | pyenv for the pin and docker for the images — **the same depName AND the same datasource**, so a rule keyed on datasource+packageName reaches both; pep621 sees the floors on the *python-version* datasource, deliberately out (see below); the locks ride `lockFileMaintenance` | **yes** — `python toolchain` (feature 067, item #366) |
-| **uv** | the version string, at every site | 3 install-script URLs + 6 `setup-uv` inputs (renovate.yml's `advisory-check` job added the sixth, feature 117) + **4 image tags** (#308) | customManager (`github-releases`) for the first two shapes; the built-in **docker** manager for the image tags | **yes** — `uv pin`, which is what joins the two managers |
+| **python** (the interpreter minor) | `agents/movie-assistant/.python-version` (3.14) — the images are held to it by a docker `allowedVersions` ceiling derived from that pin (`<3.15`) | **1 pin + 8 image refs + 4 `requires-python` floors + 4 lockfiles** | pyenv for the pin and docker for the images — **the same depName AND the same datasource**, so a rule keyed on datasource+packageName reaches both; pep621 sees the floors on the *python-version* datasource, deliberately out (see below); the locks ride `lockFileMaintenance` | **yes** — `docker images` (`python major` for majors; the `python toolchain` group of feature 067, item #366, before feature 117) |
+| **uv** | the version string, at every site | 3 install-script URLs + 6 `setup-uv` inputs (renovate.yml's `advisory-check` job added the sixth, feature 117) + **4 image tags** (#308) | customManager (`github-releases`) for the first two shapes; the built-in **docker** manager for the image tags | **yes** — `ci tooling` (`uv major` for majors), which is what joins the two managers; the `uv pin` group before feature 117 |
 | **docker compose** (dev container plugin) | `.devcontainer/toolchain.Dockerfile` (`DOCKER_COMPOSE_VERSION`) | one | the annotation-driven customManager (§10): `# renovate: datasource=github-releases depName=docker/compose` | no |
 | **PowerShell** (dev container) | `.devcontainer/toolchain.Dockerfile` (`POWERSHELL_VERSION`) | one | the annotation-driven customManager (§10), with `extractVersion` because the tags carry a `v` the ARG does not | no |
 | **gradle**, **Android command-line tools**, **Spec Kit**, **ccusage** | `.devcontainer/toolchain.Dockerfile` (`GRADLE_VERSION`, `ANDROID_CLT_VERSION`, `SPECKIT_VERSION`) and `scripts/lib/cc-usage/write-oracle.mjs` (`CCUSAGE_VERSION`) | one each | **deliberately not managed**: each has a written reason in `.forgejo/version-pin-exclusions.json` (§10) | — |
@@ -1223,7 +1232,9 @@ four production services into a pull request titled after unrelated infrastructu
 PR #362 (2026-09-05). So python's reason for needing a group is a **new one**, not the "a second
 manager claims a half" reason every other row has: here a *routine group* claimed the whole thing.
 
-> ⛔ **The `python toolchain` rule's POSITION in `packageRules` is load-bearing.** It must sit **after**
+> ⛔ **History: until feature 117 (2026-12) the `python toolchain` rule's POSITION in `packageRules` was
+> load-bearing.** Feature 117 removed that rule: the python pin rides `docker images`, digests keep their own
+> `digest pins` branch, and the guard pins that separation. The rule had to sit **after**
 > `docker base images` and **before** `docker digest pins`. Measured 2026-09-07 across three local
 > `RENOVATE_DRY_RUN=lookup` runs differing only in that rule: placed *after* `docker digest pins`, all
 > eight digest refreshes migrate off `renovate/docker-digest-pins` (branch tally 37 → 29) onto
@@ -1231,7 +1242,7 @@ manager claims a half" reason every other row has: here a *routine group* claime
 > `${packageFile}:${depName}:${currentValue}` key with the eight minor updates — the #308/#350 silent
 > drop, which left the python base image digest never refreshing at all. The rule's neighbours say
 > "ordered last", meaning last among the *grouping* rules; both also precede `docker digest pins`.
-> `renovate-workflow.guard.test.mjs` asserts the digest track still resolves to `docker digest pins`,
+> `renovate-workflow.guard.test.mjs` asserts the digest track still resolves to its own group (now `digest pins`),
 > so a reorder reddens the gate rather than going quiet — nothing else would catch it.
 
 **The `requires-python` floors are deliberately NOT in the group.** `>=3.13` is a range, not a pin, and
@@ -1310,7 +1321,8 @@ two that share a name.
 ### uv: the DECISION about its single source of truth (item #307 decides, #308 consumes)
 
 **uv's single source of truth is ONE VERSION STRING, repeated at every site, held together by one
-Renovate customManager plus the `uv pin` packageRule, and asserted equal across every site by
+Renovate customManager plus the uv packageRule (the `uv pin` group until feature 117; now `ci tooling` for
+non-majors and `uv major` for majors), and asserted equal across every site by
 `renovate-workflow.guard.test.mjs`.**
 
 It is deliberately **not** a file that every site reads. `astral-sh/setup-uv`'s `version:` input is
@@ -1531,6 +1543,37 @@ resumes merging without that evidence: don't.
 **Dry run.** `MCM_FORGE_TOKEN=… node scripts/dependency-automerge.mjs pass --dry-run` reads everything, lists
 each open Renovate PR's verdict and writes nothing. A dry run needs no issue or write token.
 
+## 12. Weekly triage (about 15 minutes)
+
+Do this each week when the health digest lands on item #311 (after the Friday window). The digest names the
+problem; this section says what to do with it (spec 117 US8).
+
+1. **Read the digest top down.** A **Shared failure** line comes first because it explains every other red:
+   handle it before anything else. Then the **This week** block: waiting updates and their change since the
+   last digest, the pre-window advisory check, routine PRs against the cap of 5, mobile model-decision freshness,
+   and the week's automatic merges with their deploys.
+2. **A shared failure** (one required context failing on most open Renovate PRs). Trace it once:
+   `node scripts/ci-status.mjs failure --pr <n>` on one of them. Then one of:
+   - it is broken on `main` → fix it on `main`; the controller re-requests the affected PRs when `main` is green;
+   - it is an accepted advisory → add it to `security/sast/allowlist.yaml` with its reason and expiry, in a PR;
+   - one member of a group causes it → hold that member back (§1, "Hold one member back").
+3. **Automatic merging is stopped** (`automerge/stopped` on #1253). Read the newest `deploy` record on #1253
+   and the failing cd-deploy run, and fix forward on `main`. The controller clears the label on the next good
+   deploy; do not remove it by hand (§11).
+4. **Automatic merging is paused** (`automerge/paused`). Someone paused it on purpose: find out why on #1253,
+   and remove the label once that reason is gone. A pause that outlives its reason is how updates pile up.
+5. **The waiting count grows** week on week. Something is holding updates back: look at the dashboard's
+   Rate-Limited and Awaiting Schedule sections (§2), the Repository Problems section (§5), and whether the
+   routine PRs are merging. A count that grows with no red anywhere usually means PRs are not being merged.
+6. **Routine PRs over 5** names the branches outside the five groups: a new group or a split branch. Fix the
+   grouping in `renovate.json` (§1).
+7. **Pre-window advisory check not available**: the window run had no `advisory-check` result. Check the run
+   (§3); it is never a pass.
+8. **Mobile model-decision flows stale** (no result for over 14 days, or none in the last 8 `main` app-ci runs).
+   They run on `main` pushes and on dispatch, never on a pull request, so stale means those runs stopped
+   publishing `step:maestro-agent-results`: read the newest `main` app-e2e run, then dispatch app-ci with
+   `mobile_suite=agents` to refresh them.
+
 ## Related
 
 - `renovate.json` — grouping, version locks, cooldowns, and the reasoning for each
@@ -1544,7 +1587,10 @@ each open Renovate PR's verdict and writes nothing. A dry run needs no issue or 
 - `scripts/renovate-health.mjs` / item **#311** — the weekly health digest: channel liveness, stale
   branches, budget consumption, `stability-days` states, and (item #485) the **required**-context
   state of every open Renovate PR, the weekly CVE sweep's verdict on `main`, and (item #1124) whether
-  this week's window run happened. A finding is a comment; the job exits 1 only when it cannot produce
+  this week's window run happened, and (feature 117) a shared failure first, the waiting count and its change, the
+  pre-window advisory check, routine PRs against the cap of 5, mobile model-decision freshness and the week's
+  automatic merges, ending in a `renovate-health: waiting=… routine=…` trailer the next digest compares with (§12).
+  A finding is a comment; the job exits 1 only when it cannot produce
   the digest (item #1123) or the window run is absent. Close item #311 to stop it. **A bare run POSTS
   the digest** as a public comment, on any host (Windows included since PR #1029), so run it locally
   as `node scripts/renovate-health.mjs --dry-run`.

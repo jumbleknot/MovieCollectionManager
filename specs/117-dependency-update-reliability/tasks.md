@@ -767,7 +767,7 @@ automatic merges, the routine count and mobile freshness; the triage is written 
 
 ### Tests for User Story 8 (REQUIRED, TDD checkpoint format) ⚠️
 
-- [ ] T058 [P] [US8] Extend `scripts/__tests__/renovate-health.test.mjs` with pure-function cases:
+- [X] T058 [P] [US8] Extend `scripts/__tests__/renovate-health.test.mjs` with pure-function cases:
   - shared failure (≥2 PRs and more than half on one required context) is named first, and is absent otherwise;
   - the waiting count over the four dashboard sections, with its delta from the previous digest's `<!-- renovate-health: waiting=<n> routine=<n> -->` trailer, including the first digest (no previous trailer);
   - the pre-window advisory result from the Friday run's `advisory-check` job: success, failure or error; "not available" when the job is missing or unfinished, never shown as a pass;
@@ -778,22 +778,32 @@ automatic merges, the routine count and mobile freshness; the triage is written 
   See data-model.md, Weekly digest additions.
   - **Scenarios covered**: US8-AC1, US8-AC2, US8-AC4; edge cases "pre-window check not available", "more than 5 routine updates", "automatic merging paused for a long time", "non-blocking mobile flows stay red", US4-AC5 (stale)
   - **Verify RED**: `node --test --test-name-pattern "shared failure|waiting delta|pre-window|automerge section|routine count|mobile freshness" scripts/__tests__/renovate-health.test.mjs` → expected: ≥6 failing
+  - **Result (RED, 2026-12-13)**: 6 failing (`rh.sharedFailureSection is not a function` and the like), before any of
+    T059's code existed; 40 earlier tests still passing, `skipped 0`.
 
 ### Implementation for User Story 8
 
-- [ ] T059 [US8] Implement the six sections and the trailer in `scripts/renovate-health.mjs`, reading the
+- [X] T059 [US8] Implement the six sections and the trailer in `scripts/renovate-health.mjs`, reading the
   ledger through `lib/automerge-ledger.mjs` and the shared-failure rule through the function the
   controller uses, which is exported once, not copied (prerequisite: T058 verified RED).
   - **Fields**: data-model.md, Weekly digest additions: the New sections and the New trailer `<!-- renovate-health: waiting=<n> routine=<n> -->`
   - **Verify GREEN**: `node --test scripts/__tests__/renovate-health.test.mjs` → expected: 0 failures, `skipped 0`
-- [ ] T060 [US8] Write the weekly triage in `docs/runbooks/renovate.md`: a new section, about 15 minutes,
+- [X] T060 [US8] Write the weekly triage in `docs/runbooks/renovate.md`: a new section, about 15 minutes,
   that follows the #311 digest. It covers reading the digest; a shared failure (trace it, then fix on
   main, accept in `security/sast/allowlist.yaml`, or hold the member with the hold recipe); stopped (read
   the `deploy` record, fix forward, the controller clears stopped on the next good deploy); paused; and a
   growing waiting count.
   - **Done when**: the section exists, covers US8-AC3, and is linked from the runbook's contents.
-- [ ] T061 [US8] Live: `node scripts/renovate-health.mjs --dry-run` against the forge.
+- [X] T061 [US8] Live: `node scripts/renovate-health.mjs --dry-run` against the forge.
   - **Done when**: the output, with every new section present, is recorded here.
+  - **Result (2026-12-13, run before slices 3 to 5 were on main)**: exit 0, posted nothing. The log line:
+    `shared=no waiting=21 advisory=not available routine=0 mobile=unknown`, openPrs=0, windowRun=success
+    (run 9439). Every new section rendered: Waiting `21 … (first count: no previous digest carries one)`;
+    Pre-window advisory check `not available — the window run has no advisory-check job` (run 9439
+    predates the job); Routine PRs `0 of the cap of 5`; Mobile model-decision flows `⚠️ no main run in
+    reach published mobile model-decision results — treat it as stale` (no main run carries
+    `step:maestro-agent-results` before slice 3 merges); `Automatic merges this week: 0`; and the trailer
+    `<!-- renovate-health: waiting=21 routine=0 -->`. No shared failure: there were no open Renovate PRs.
 
 **Checkpoint**: every story is functional and the week is observable.
 
@@ -805,7 +815,7 @@ automatic merges, the routine count and mobile freshness; the triage is written 
 inside the slice PRs whose change they describe (okf V17 requires the wiki refresh in the same PR). They
 are listed here once for tracking.
 
-- [ ] T062 [P] Doc: `docs/runbooks/renovate.md`. Rewrite §1 ("Nothing auto-merges", the channel table,
+- [X] T062 [P] Doc: `docs/runbooks/renovate.md`. Rewrite §1 ("Nothing auto-merges", the channel table,
   the prPriority slot allocation at :95 to :145) to the four groups and the policy. Rewrite §2 (the
   dashboard: a second, automated ticker; the controller's keys). Add an Automatic merging section (the
   policy file, eligibility, order, the ledger, pause and resume, stopped, the kill switch,
@@ -815,18 +825,36 @@ are listed here once for tracking.
   (`dependency-advisory-check.mjs`, `dependency-automerge.mjs`, `dependency-batch.mjs`). Dated
   measurements stay as history. Ship the parts each slice changes in that slice's PR.
   - **Done when**: `git grep -n -E "Nothing auto-merges|js patch/minor|nx monorepo|uv pin|docker digest pins" docs/runbooks/renovate.md` returns only dated history lines.
-- [ ] T063 [P] Wiki: refresh `openwiki/runbooks/renovate.md` in each slice PR that changes its resource:
+  - **Result (2026-12-13, slice 6 branch)**: §1 and the channel table by slice 4 (PR #1252); §1's merge line, §2's
+    automated ticker, §11 Automatic merging and the scripts list by slice 5; the advisory check (§8) by slice 2;
+    the hold-a-member recipe (§1) by slice 4; §12 Weekly triage by slice 6. Slice 6 also moved the present-tense
+    leftovers to history: the #486 reset warning now names `docker images` and the major groups, the uv table
+    row and single-source paragraph name `ci tooling` / `uv major`, the `python toolchain` position block is
+    marked history, and the digest-track lines name `digest pins`. The grep's remaining 22 hits are all history:
+    the 2026-10/11 slot-allocation history (:136 to :171, introduced as history by slice 4), the 2026-09-04
+    pending-release investigation (:778 to :864), the 2026-09-07 python measurement (:1237 to :1243), and the
+    item #308 record (:1344); three say so explicitly (:136 "Before feature 117", :1195 "the `uv pin` group
+    before feature 117", :1323 "the `uv pin` group until feature 117").
+- [X] T063 [P] Wiki: refresh `openwiki/runbooks/renovate.md` in each slice PR that changes its resource:
   `node scripts/wiki-refresh.mjs --stale`, then for each page `--diff`, edit only what the diff
   invalidates, and `--record` (the wiki-refresh skill).
   - **Done when**: `pnpm nx okf-lint infrastructure-as-code --output-style=static` and `pnpm nx okf-governance infrastructure-as-code --output-style=static` pass on each slice branch.
-- [ ] T064 [P] Wiki: refresh the other pages named in T002, each in the slice PR that changes its resource:
+  - **Result**: refreshed and `--record`ed in slices 1 to 4 (on their branches) and again on slice 5
+    (`2fef0c227e4d`) and slice 6 (`4e98ccee39f4`); both okf targets pass on each (`78 concepts conformant`,
+    `1317 documentation path(s) classified … protected passages intact`).
+- [X] T064 [P] Wiki: refresh the other pages named in T002, each in the slice PR that changes its resource:
   - `openwiki/projects/ci-cd-pipeline.md` (canonical: edit the concept directly), `openwiki/projects/sast.md`;
   - `openwiki/runbooks/sast-scanning.md`, `openwiki/runbooks/infra-image-scanning.md`, `openwiki/runbooks/e2e-testing.md`, `openwiki/runbooks/android-emulator.md`, `openwiki/runbooks/dev-environment-setup.md`, `openwiki/runbooks/wiki-maintenance.md`;
   - `openwiki/projects/design-system.md`, `openwiki/projects/repository.md`;
   - `openwiki/process/wiki-maintenance.md`;
   - `openwiki/invariants/testing-tiers.md` (canonical: add the mobile `gate` and `model-decision` tiers and their run points).
   - **Done when**: `node scripts/wiki-refresh.mjs --stale` reports nothing stale on each slice branch, and both okf targets pass.
-- [ ] T065 [P] Doc: `docs/runbooks/sast-scanning.md`. At :320 and :405, uncapped overrides now fail unless
+  - **Result**: every listed page was refreshed in the slice that changed its resource (slices 1 to 4), except
+    `openwiki/projects/ci-cd-pipeline.md`, which slice 6 edits directly (canonical): the override guard's cap
+    and the automerge controller, with its protected "Gotchas" fingerprint updated in `openwiki/protected.yaml`
+    in the same change. Its :179 and :212 lines are dated measurements (2026-08 slot use, PR #216) and stay.
+    `--stale` reports nothing; both okf targets pass.
+- [X] T065 [P] Doc: `docs/runbooks/sast-scanning.md`. At :320 and :405, uncapped overrides now fail unless
   exempted in `security/override-cap-exemptions.yaml`. At :464, `--write` runs inside Renovate, and the
   hand run is only a fallback. `docs/runbooks/e2e-testing.md` :838 and `docs/runbooks/devcontainer.md` :955:
   `playwright pin` becomes `patch and minor`, which still lands both halves in one PR.
@@ -835,14 +863,62 @@ are listed here once for tracking.
   and never fail the step. `docs/MCM-Learnings.md` :432: Renovate's own `automerge` is still false;
   policy-named PRs merge through the controller.
   - **Done when**: each line above is updated, or justified here as history.
-- [ ] T066 Run quickstart.md §0 to §8 on the final branch and record each section's result here.
+  - **Result**: all updated in their slices: `sast-scanning.md` (uncapped floors and the exemptions file,
+    `--write` inside Renovate with the hand run as fallback) in slices 1 and 2; `e2e-testing.md`,
+    `devcontainer.md`, `wiki-maintenance.md` (`patch and minor`, majors in their own group) in slice 4;
+    `android-emulator.md` (tiers) in slice 3; `MCM-Learnings.md` :432 in slice 5.
+- [X] T066 Run quickstart.md §0 to §8 on the final branch and record each section's result here.
   §1, §3 and §6's "live" lines happen after merge (T071 to T073).
   - **Done when**: every §0 test file passes with `skipped 0`, and each non-live section's expected output is recorded.
-- [ ] T067 **Close-out re-search**: re-run T002's searches for the OLD identifiers (`Nothing auto`, the
+  - **Result (2026-12-13, slice 6 branch, slices 1 to 3 on main)**:
+    - §0: the 13 files, 414 tests, 414 pass, `skipped 0`.
+    - §1: `refresh-pinned-sha256.mjs --check` passes every pin it can reach (cargo-llvm-cov 0.9.4 listed) and exits 1
+      on one: `✗ rustup-init: fetch failed`. That is this dev container, not the pin: `static.rust-lang.org` is
+      outside its egress allowlist (curl: `000`; github.com: `200`), as the renovate wiki page records. CI's run
+      covers rustup. The scratch `ci-install-zz.sh` with `ZZ_SHA256_FOR=1` was refused by name (`✗
+      scripts/ci-install-zz.sh assigns ZZ_SHA256_FOR= but has no PINS entry`) and deleted.
+    - §2: `check-override-consistency.mjs` exit 0 (`17 keyed floor(s) agree and none caps past its major`);
+      `dependency-advisory-check.mjs --dry-run` exit 0, `verdict=success findings=0 filed=0 existing=0`. A scratch
+      `postcss: '>=8.5.18'` (cap removed) failed with exit 1, `✗ uncapped override: pnpm-workspace.yaml: postcss`,
+      and was restored. The live half is T023's run.
+    - §3: the guard is in §0.
+    - §4: `mobile-flows.mjs ci-agent` exit 0: 7 `gate` and 4 `model-decision` rows. The live half is T036.
+    - §5: `dependency-automerge.mjs pass --dry-run` with no issue or write token: exit 0, `main 26aebd886028 is still
+      running CI or its deploy` (no open Renovate PR to list). The verdicts were exercised over the 25 most recent
+      closed Renovate PRs: majors (#1241, #1239), held groups (#1240, #1242, #1211) and the Langfuse minor #1238
+      (`never-package`) ineligible, the routine and security ones eligible. Pause was exercised in T050 (`paused —
+      nothing done`, label removed).
+    - §6: `failure-cause.test.mjs` is in §0. The live half is T073.
+    - §7: `merge-when-green 999999 --dry-run` → exit 1, `outcome=failed reason=nothing merged: PR #999999 not found`;
+      `wait-for-deploy --sha a3e51a42… --timeout 5` → exit 1, `deploy failed: cd-deploy run 9218 for a3e51a42c9fb`;
+      `merge-when-green --bogus` → exit 2, `outcome=usage reason=unrecognised argument(s): --bogus`.
+    - §8: `renovate-health.mjs --dry-run` exit 0, every new section present (see T061); mobile reads `unknown` until
+      the first `main` run after slice 3 publishes `step:maestro-agent-results`.
+- [X] T067 **Close-out re-search**: re-run T002's searches for the OLD identifiers (`Nothing auto`, the
   superseded group names, "uncapped floors … named", `sanctioned interaction`, `flows=(`). Every remaining
   hit in a document that states current procedure is fixed, or justified here.
   - **Done when**: the command and the residual hits with their dispositions are recorded here.
-- [ ] T068 Final validation (`openwiki/invariants/feature-validation-checklist.md`), for the tiers this
+  - **Result (2026-12-13, slice 6 branch)**: for each term, `git grep --untracked -n -F "<term>" -- '*.md' ':!specs/'
+    ':!docs/proposals/' ':!docs/decisions/'`, over `Nothing auto`, `sanctioned interaction`, `flows=(`, `uncapped
+    floors` and every superseded group name. Fixed in this pass (present tense → the new groups): the
+    "sanctioned interaction" rule in both renovate pages (a person and the controller tick alike); Node's two groups;
+    the rust, python and uv rows of the toolchain table and the rust packageRule line, in both pages; the CI-action
+    holds (after `ci tooling`); the Tamagui pin (one group per track, after `patch and minor`); the Playwright and
+    OpenWiki-generator grouping lines; the Friday rate-limit advice; ADR-0002's Related line. Residual hits, all kept:
+    - `Nothing auto`: `docs/runbooks/Server-Setup-Runbook.md:533` ("Nothing automated uses it") is another subject.
+    - `docker base images`, `docker digest pins`, `uv pin`, `python toolchain` in the two renovate pages: the
+      slot-allocation history (runbook :136 to :171, wiki :114 to :155), which both pages introduce as predating
+      feature 117; the dated 2026-09 investigations (runbook :527, :550, :764, :778 to :864, :1228 to :1243; wiki
+      :400 to :404, :581); the item #308 record (:1344); and the lines that name the old group as the former one
+      ("before feature 117", "until feature 117", "then").
+    - `js patch/minor`, `cargo deps`: `openwiki/projects/ci-cd-pipeline.md:190` and `:223` are dated measurements
+      (2026-08, PR #216).
+    - `docker base images` in `openwiki/decisions/adr-0002-stateful-major-upgrades.md:30` and `:149`: a summary of
+      the ratified ADR as written; Langfuse still keeps its own group, outside `docker images` (slice 5).
+    - `pnpm pin` (runbook :32, wiki :31) is the pin itself, now a `ci tooling` member, not the old group.
+    - `` `tamagui` `` (`openwiki/projects/repository.md:129`, wiki :492) names the package, not a group.
+    - `flows=(`, `uncapped floors`, `nx monorepo`, `python deps`: no hits.
+- [X] T068 Final validation (`openwiki/invariants/feature-validation-checklist.md`), for the tiers this
   feature's diff touches:
   - `node --test scripts/__tests__/*.test.mjs` (`skipped 0`);
   - `node scripts/check-override-consistency.mjs`, `node scripts/refresh-pinned-sha256.mjs --check`, `node scripts/check-toolchain-consistency.mjs`, `node scripts/check-no-argv-secrets.mjs`;
@@ -852,16 +928,36 @@ are listed here once for tracking.
 
   The web E2E regression is run by each slice PR's CI, which still runs the full pipeline. Its results go in the PR comments, not here.
   - **Done when**: each command's result line is recorded here.
-- [ ] T069 **Record the test count** (feature 108, FR-027), after the last code commit and immediately
+  - **Result (2026-12-13, slice 6 branch)**:
+    - `node --test scripts/__tests__/*.test.mjs`: 3102 tests, 3101 pass, 1 fail, `skipped 0`. The failure is
+      `check-pnpm-version`'s real-tree test: this container's PATH pnpm is 12.25.1 against the 12.28.0 pin (the
+      worktree's own `pnpm --version` reads 12.28.0). It is the local install, untouched by this feature; CI installs the pin.
+    - `check-override-consistency.mjs`: exit 0, `17 keyed floor(s) agree and none caps past its major; 3 plain
+      pin(s) and 2 Python override(s) are bounded`.
+    - `refresh-pinned-sha256.mjs --check`: every reachable pin agrees; `rustup-init: fetch failed`, exit 1, because
+      `static.rust-lang.org` is outside this container's egress allowlist (T066 §1). Left to CI.
+    - `check-toolchain-consistency.mjs`: exit 0. `check-no-argv-secrets.mjs`: `✅ no argv-secret arguments`.
+    - `pnpm nx run movie-assistant:test --output-style=static --skip-nx-cache`: exit 0, `1343 passed, 1 skipped`.
+      The skip is the property test's own guard (`test_resolvers_properties.py:428: Identical years — not the
+      ambiguous case`), not an environment skip.
+    - okf: `[openwiki-okf] ✅ 78 concepts conformant`; `[openwiki-governance] ✅ 1317 documentation path(s)
+      classified … protected passages intact`.
+    - `git diff dbe798d1^1 HEAD -- .forgejo/workflows/app-ci.yml`: 16 changed lines (slice 3's mobile tier
+      steps), none of them a `paths` filter entry (FR-015, US3-AC6).
+- [X] T069 **Record the test count** (feature 108, FR-027), after the last code commit and immediately
   before opening the final PR: run `node scripts/backlog.mjs record-tests --spec specs/117-dependency-update-reliability --point close-out`
   and record here the count, the delta since the merge base and the exit code. On a non-zero exit, record
   the counts and the exit code, say so, and continue.
-- [ ] T070 **Open the PR** for slice 6, the one that completes the feature (`117-us8-weekly-report`):
+  - **Result (2026-12-13)**: at `491fa8c`, 6878 test declarations (nodeTest 2889, jest 2157, playwright 214,
+    pytest 1212, rust 348, maestro 47, rego 9, shell 2); at the merge base `867b037` (main with slices 1 to 5
+    merged), 6872, so +6 for this slice; exit 0, posted on proposal #1248.
+- [X] T070 **Open the PR** for slice 6, the one that completes the feature (`117-us8-weekly-report`):
   `git push origin HEAD:117-us8-weekly-report`, then `node scripts/forge-pr.mjs open` titled
   `feat(117): weekly dependency report and triage [Full Feature]`. `forge-pr.mjs open` refuses that title
   while any task above is unchecked; this task and the `(after merge)` tasks are exempt. Tick this task
   in the branch's last commit and quote the branch, the PR number and the commit sha. CI evidence goes in
   the PR's closing comment and in proposal #1248's closing comment, posted with `MCM_FORGE_ISSUE_TOKEN`.
+  - **Opened**: `117-us8-weekly-report`, PR #1255, at `75cfc46c25e6` (before this tick).
 - [ ] T071 (after merge) Enable automatic merging. Confirm US1 to US4 are on main, `DEP_AUTOMERGE_TOKEN`
   exists (T045), and the ledger is open (T046). Dispatch `dependency-automerge.yml` once and read its log.
   Then watch the first 3 scheduled passes and the first `merged` and `deploy` ledger records. Measure
