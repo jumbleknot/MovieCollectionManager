@@ -94,7 +94,18 @@ flowchart LR
   and Renovate has no mechanism for rewriting a depName. Adding a custom manager does **not** fix
   this: the file is already managed, so a second manager double-manages it. The guard is the answer
   instead — `scripts/check-override-consistency.mjs` fails a mismatched pair by name on the pull
-  request, so a half-remediation cannot merge even though it still looks correct.
+  request, so a half-remediation cannot merge even though it still looks correct. Since feature 117
+  (2026-12) it also fails an **uncapped** override (a bare `>=` floor) unless it is listed, with a reason,
+  a review date and an owner, in `security/override-cap-exemptions.yaml`: the 2026-12-11 catch-up took a
+  breaking major (hono 5) through exactly such a floor.
+- **Dependency PRs can merge without a person, but only through the gate (feature 117).**
+  `.forgejo/workflows/dependency-automerge.yml` runs `scripts/dependency-automerge.mjs` every 30 minutes
+  from `main` as a bot that is not on the push whitelist. It merges at most one PR per pass that
+  `.forgejo/dependency-automerge-policy.json` names (routine groups and security fixes, never a major, never
+  a change to the controller or its policy), and only when the required set is mergeable on that exact head
+  — the same verdict `ci-status.mjs` gives a person. It waits while `main`'s CI is in flight, records each
+  merge's `trigger-cd` → `cd-deploy` outcome on ledger item #1253 before the next, and stops on a failed
+  deploy. Branch protection is unchanged: the bot passes the same checks any merge does.
 - **`app-ci` runs on every PR with no path filter, by design — but the heavy `app-e2e` job is still
   path-gated.** A dorny/paths-filter `changes` job scopes `app-e2e` to paths that affect app runtime
   behavior; a docs/config-only PR still gets an `app-ci` status (satisfying branch protection) but

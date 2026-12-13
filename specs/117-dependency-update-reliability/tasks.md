@@ -813,7 +813,7 @@ automatic merges, the routine count and mobile freshness; the triage is written 
 inside the slice PRs whose change they describe (okf V17 requires the wiki refresh in the same PR). They
 are listed here once for tracking.
 
-- [ ] T062 [P] Doc: `docs/runbooks/renovate.md`. Rewrite §1 ("Nothing auto-merges", the channel table,
+- [X] T062 [P] Doc: `docs/runbooks/renovate.md`. Rewrite §1 ("Nothing auto-merges", the channel table,
   the prPriority slot allocation at :95 to :145) to the four groups and the policy. Rewrite §2 (the
   dashboard: a second, automated ticker; the controller's keys). Add an Automatic merging section (the
   policy file, eligibility, order, the ledger, pause and resume, stopped, the kill switch,
@@ -823,18 +823,36 @@ are listed here once for tracking.
   (`dependency-advisory-check.mjs`, `dependency-automerge.mjs`, `dependency-batch.mjs`). Dated
   measurements stay as history. Ship the parts each slice changes in that slice's PR.
   - **Done when**: `git grep -n -E "Nothing auto-merges|js patch/minor|nx monorepo|uv pin|docker digest pins" docs/runbooks/renovate.md` returns only dated history lines.
-- [ ] T063 [P] Wiki: refresh `openwiki/runbooks/renovate.md` in each slice PR that changes its resource:
+  - **Result (2026-12-13, slice 6 branch)**: §1 and the channel table by slice 4 (PR #1252); §1's merge line, §2's
+    automated ticker, §11 Automatic merging and the scripts list by slice 5; the advisory check (§8) by slice 2;
+    the hold-a-member recipe (§1) by slice 4; §12 Weekly triage by slice 6. Slice 6 also moved the present-tense
+    leftovers to history: the #486 reset warning now names `docker images` and the major groups, the uv table
+    row and single-source paragraph name `ci tooling` / `uv major`, the `python toolchain` position block is
+    marked history, and the digest-track lines name `digest pins`. The grep's remaining 23 hits are all dated:
+    the 2026-10/11 slot-allocation history (:136 to :171, introduced as history by slice 4), the 2026-09-04
+    pending-release investigation (:778 to :863), the 2026-09-07 python measurement (:1234 to :1241), and the
+    item #308 record (:1341), each kept as history; two of them say so explicitly ("Before feature 117", "the
+    `uv pin` group until feature 117").
+- [X] T063 [P] Wiki: refresh `openwiki/runbooks/renovate.md` in each slice PR that changes its resource:
   `node scripts/wiki-refresh.mjs --stale`, then for each page `--diff`, edit only what the diff
   invalidates, and `--record` (the wiki-refresh skill).
   - **Done when**: `pnpm nx okf-lint infrastructure-as-code --output-style=static` and `pnpm nx okf-governance infrastructure-as-code --output-style=static` pass on each slice branch.
-- [ ] T064 [P] Wiki: refresh the other pages named in T002, each in the slice PR that changes its resource:
+  - **Result**: refreshed and `--record`ed in slices 1 to 4 (on their branches) and again on slice 5
+    (`2fef0c227e4d`) and slice 6 (`4e98ccee39f4`); both okf targets pass on each (`78 concepts conformant`,
+    `1317 documentation path(s) classified … protected passages intact`).
+- [X] T064 [P] Wiki: refresh the other pages named in T002, each in the slice PR that changes its resource:
   - `openwiki/projects/ci-cd-pipeline.md` (canonical: edit the concept directly), `openwiki/projects/sast.md`;
   - `openwiki/runbooks/sast-scanning.md`, `openwiki/runbooks/infra-image-scanning.md`, `openwiki/runbooks/e2e-testing.md`, `openwiki/runbooks/android-emulator.md`, `openwiki/runbooks/dev-environment-setup.md`, `openwiki/runbooks/wiki-maintenance.md`;
   - `openwiki/projects/design-system.md`, `openwiki/projects/repository.md`;
   - `openwiki/process/wiki-maintenance.md`;
   - `openwiki/invariants/testing-tiers.md` (canonical: add the mobile `gate` and `model-decision` tiers and their run points).
   - **Done when**: `node scripts/wiki-refresh.mjs --stale` reports nothing stale on each slice branch, and both okf targets pass.
-- [ ] T065 [P] Doc: `docs/runbooks/sast-scanning.md`. At :320 and :405, uncapped overrides now fail unless
+  - **Result**: every listed page was refreshed in the slice that changed its resource (slices 1 to 4), except
+    `openwiki/projects/ci-cd-pipeline.md`, which slice 6 edits directly (canonical): the override guard's cap
+    and the automerge controller, with its protected "Gotchas" fingerprint updated in `openwiki/protected.yaml`
+    in the same change. Its :179 and :212 lines are dated measurements (2026-08 slot use, PR #216) and stay.
+    `--stale` reports nothing; both okf targets pass.
+- [X] T065 [P] Doc: `docs/runbooks/sast-scanning.md`. At :320 and :405, uncapped overrides now fail unless
   exempted in `security/override-cap-exemptions.yaml`. At :464, `--write` runs inside Renovate, and the
   hand run is only a fallback. `docs/runbooks/e2e-testing.md` :838 and `docs/runbooks/devcontainer.md` :955:
   `playwright pin` becomes `patch and minor`, which still lands both halves in one PR.
@@ -843,6 +861,10 @@ are listed here once for tracking.
   and never fail the step. `docs/MCM-Learnings.md` :432: Renovate's own `automerge` is still false;
   policy-named PRs merge through the controller.
   - **Done when**: each line above is updated, or justified here as history.
+  - **Result**: all updated in their slices: `sast-scanning.md` (uncapped floors and the exemptions file,
+    `--write` inside Renovate with the hand run as fallback) in slices 1 and 2; `e2e-testing.md`,
+    `devcontainer.md`, `wiki-maintenance.md` (`patch and minor`, majors in their own group) in slice 4;
+    `android-emulator.md` (tiers) in slice 3; `MCM-Learnings.md` :432 in slice 5.
 - [ ] T066 Run quickstart.md §0 to §8 on the final branch and record each section's result here.
   §1, §3 and §6's "live" lines happen after merge (T071 to T073).
   - **Done when**: every §0 test file passes with `skipped 0`, and each non-live section's expected output is recorded.

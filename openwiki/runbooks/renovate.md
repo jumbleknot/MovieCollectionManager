@@ -3,10 +3,10 @@ type: Runbook
 title: Renovate dependency bot
 description: Operating the Renovate dependency bot — the security, lockfile-refresh, docker-base-image, docker-digest-pin and routine channels with their Friday-window versus 12-hourly security-cron cadences and the prPriority ranking (5/3/2/0, and -1 for the OpenWiki generator's lock refresh) that allocates the six in-window PR slots, the CVE sweep's Friday-and-Tuesday slots ordered strictly ahead of the window, the one-runner Friday cron ladder, the PR budget that binds before the schedule and blocks branch creation too, the dispatch-and-verify procedure with the renovate/mode status, the Dependency Dashboard tick reference, the version holds and approval gates (including the item 912 upload-artifact ceiling and the item 913 java-jdk regex hold), the pinned toolchains and the answered python re-lock question, the floating-tag cooldown treadmill, the uv lockfile cooldown (cargo an accepted residual), the silent failure modes (pinDigest collisions, timestamp-pending registries, unmatched files, rules with no extractor), the accepted residuals, and the two-place config validator that is deliberately not path-gated, and the version-pin guard that fails any pin no manager captures and no reasoned exclusion excuses, and the feature 117 automerge controller with its policy, ledger, pause and stop, and the weekly triage of the #311 digest's feature 117 sections.
 resource: docs/runbooks/renovate.md
-resource-sha256: 40a84dff0591cbd6b6f661eaa135ed9bbc9cd96eb7f5b392a4d4da9aea728fae
+resource-sha256: 0315512de319b1853420f96fc4a9a36c89d002435e9880071e28d8cb25bcf3e1
 tags: [renovate, ci, dependencies, runbook]
 generated: { by: "openwiki/0.7.1", at: "2026-11-07T19:55:04.696Z" }
-timestamp: 2026-12-13T09:11:44.738Z
+timestamp: 2026-12-13T09:11:44.999Z
 ---
 
 # Renovate dependency bot
@@ -120,12 +120,14 @@ branch exists.
   It now ranks at `prPriority: 3`: ahead of every routine channel, deliberately behind
   `lockFileMaintenance`'s 5. That ordering is not an accident to be tidied — lockfile refresh is first
   precisely because it is the channel that clears a CVE finding the manifest range already permits,
-  and raising docker above it would trade one starvation for another. **Any later `packageRules` entry
-  that takes a `groupName` away from `docker base images` must set an explicit `prPriority`** —
+  and raising docker above it would trade one starvation for another. **Any later docker `packageRules`
+  entry that takes a `groupName` away from a prioritised group must set an explicit `prPriority`** —
   Renovate merges rules in order and a later rule overrides only the keys it sets, so an unreset rule
-  silently inherits 3 and competes for the slot this exists to secure. Today that is `python toolchain`,
-  `langfuse` and `uv pin` (explicit 0) and `docker digest pins` (explicit 2, see below). A guard test fails if a
-  new claiming rule appears without one. This does not remove rate-limiting entirely: if
+  silently inherits the priority and competes for the slot it exists to secure. Since feature 117 the
+  prioritised docker group is `docker images` (2) and the claimants are the docker majors rule and the major
+  groups (`langfuse major`, `python major` and the rest, each 0); before it they were `python toolchain`,
+  `langfuse` and `uv pin` (0) and `docker digest pins` (2) against `docker base images` (3). A guard test (#486)
+  fails if a new claiming rule appears without one. This does not remove rate-limiting entirely: if
   `docker base images` itself carries more than a window's worth, tick its `unlimit-branch=` checkbox
   rather than waiting for a deterministic slot.
 - **The fifth slot, and `docker digest pins` at 2 (amended 2026-10-02).** At four slots the allocation
@@ -395,8 +397,10 @@ succeed. The fix ships automatically: the same Renovate `rust toolchain` PR move
 a matching toolchain name. **The only manual step is pulling the rebuilt image.** CI is unaffected — it
 installs rustup fresh with `--default-toolchain none` on a runner with open egress.
 
-**Python: the `python toolchain` rule's POSITION in `packageRules` is load-bearing.** It must sit
-**after** `docker base images` and **before** `docker digest pins`. Measured across local dry-run
+**Python (history): until feature 117 the `python toolchain` rule's POSITION in `packageRules` was
+load-bearing.** Feature 117 removed the rule — the python pin rides `docker images` and digests keep their own
+`digest pins` branch, which the guard pins. It had to sit **after** `docker base images` and **before**
+`docker digest pins`. Measured across local dry-run
 lookups: placed after `docker digest pins`, all eight digest refreshes silently migrate onto
 `renovate/python-toolchain`, sharing a branch and upgrade key with the eight minor updates — the
 `#308/#350` silent-drop shape, which left the python base-image digest never refreshing. The
@@ -419,7 +423,8 @@ evidence, which cannot distinguish "uv resolved N packages" from "a cached layer
 **uv: one version string, one source of truth, deliberately not a shared file.** The string is
 repeated at every site (install-script URL path, six `setup-uv` inputs each marked with a
 `# uv-version` comment so the manager's matchString claims only that key, and four image tags), held
-together by one customManager plus the `uv pin` packageRule, and asserted equal across every site by
+together by one customManager plus the uv packageRule (`ci tooling`, and `uv major` for majors; the `uv pin`
+group before feature 117), and asserted equal across every site by
 `renovate-workflow.guard.test.mjs`. It is not a shared file because `astral-sh/setup-uv`'s `version:`
 input is an Actions expression and cannot read a repository file — a file would leave the five action
 sites unpinned, reproducing the exact drift the pin exists to prevent.

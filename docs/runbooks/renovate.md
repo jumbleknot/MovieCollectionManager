@@ -128,11 +128,14 @@ It now carries `prPriority: 3`: ahead of every routine channel (all default to 0
 refresh is first precisely because it is the channel that keeps the gates green, and raising docker
 above it would trade one starvation for another.
 
-> ⚠️ **Any later `packageRules` entry that takes a `groupName` away from `docker base images` must set
-> `"prPriority": 0` explicitly.** Renovate merges rules in order and a later rule overrides only the
-> keys it *sets*, so an unreset rule silently inherits 3 and competes for the very slot this exists to
-> secure. Today that is `langfuse`, `uv pin`, `python toolchain` and `docker digest pins`.
-> `renovate-workflow.guard.test.mjs` fails if a new one appears without the reset.
+> ⚠️ **Any later docker `packageRules` entry that takes a `groupName` away from a prioritised group must
+> set `"prPriority"` explicitly.** Renovate merges rules in order and a later rule overrides only the
+> keys it *sets*, so an unreset rule silently inherits the priority and competes for the very slot it
+> exists to secure. Since feature 117 the prioritised docker group is `docker images` (2), and the rules
+> that take updates away from it are the docker majors rule and the major groups (`langfuse major`,
+> `python major` and the rest), each at 0. Before feature 117 they were `langfuse`, `uv pin`,
+> `python toolchain` and `docker digest pins`, against `docker base images` (3).
+> `renovate-workflow.guard.test.mjs` (#486) fails if a new one appears without the reset.
 
 **A fifth slot, 2026-10-02.** At four slots the allocation was 3 lockfile + 1 `docker base images`,
 which left **`docker digest pins` no slot at all**: the 2026-10-02 dashboard listed it under
@@ -702,7 +705,7 @@ merely ran is not proof that it picked up the fix.
 ### Extraction is not grouping
 
 A `customManagers` entry makes Renovate *see* a second copy of a version. It does **not** make both
-copies move in one PR — a later broad rule (`js patch/minor`, `js majors`) will claim one half and
+copies move in one PR — a later broad rule (`patch and minor`, `js majors`) will claim one half and
 strand the other. Every such pair needs a `packageRule` matching **both** managers, ordered **after**
 the broad rules.
 
@@ -808,7 +811,8 @@ RENOVATE_DRY_RUN=lookup LOG_LEVEL=debug` over the dockerfile and regex managers:
    pending ones are REMOVED** (`Branch is not pending, removing pending upgrades`). A group that mixes
    a Docker Hub or github-releases half with a ghcr.io/quay.io half ships the first and silently
    strands the second, every run. If *every* upgrade is pending the branch goes to **Pending Status
-   Checks** on the dashboard instead — which is where `docker digest pins` now sits, permanently.
+   Checks** on the dashboard instead — which is where `docker digest pins` sat, permanently, in 2026-09 (since
+   feature 117 that group is `digest pins`).
 
 So the two uv halves could never agree under a cooldown: github-releases picks the newest release
 past 3 days, ghcr.io can never pass 3 days. **Decided 2026-09-04: the `uv pin` rule sets
@@ -1186,7 +1190,7 @@ maintaining it trades a floating reference for a rotting one.** So every pin bel
 | **rustup-init** (every CI job) | `scripts/ci-install-rustup.sh` (`RUSTUP_VERSION=`, sha256 pinned beside it; items #1114, #1119) | one | customManager, `github-tags` `rust-lang/rustup` | no |
 | **pip-audit** | `scripts/sast-scan.mjs` (`PIP_AUDIT_PIN`, item #1120) | one | customManager, `pypi` | no — one manager, one depName |
 | **python** (the interpreter minor) | `agents/movie-assistant/.python-version` (3.14) — the images are held to it by a docker `allowedVersions` ceiling derived from that pin (`<3.15`) | **1 pin + 8 image refs + 4 `requires-python` floors + 4 lockfiles** | pyenv for the pin and docker for the images — **the same depName AND the same datasource**, so a rule keyed on datasource+packageName reaches both; pep621 sees the floors on the *python-version* datasource, deliberately out (see below); the locks ride `lockFileMaintenance` | **yes** — `python toolchain` (feature 067, item #366) |
-| **uv** | the version string, at every site | 3 install-script URLs + 6 `setup-uv` inputs (renovate.yml's `advisory-check` job added the sixth, feature 117) + **4 image tags** (#308) | customManager (`github-releases`) for the first two shapes; the built-in **docker** manager for the image tags | **yes** — `uv pin`, which is what joins the two managers |
+| **uv** | the version string, at every site | 3 install-script URLs + 6 `setup-uv` inputs (renovate.yml's `advisory-check` job added the sixth, feature 117) + **4 image tags** (#308) | customManager (`github-releases`) for the first two shapes; the built-in **docker** manager for the image tags | **yes** — `ci tooling` (`uv major` for majors), which is what joins the two managers; the `uv pin` group before feature 117 |
 | **docker compose** (dev container plugin) | `.devcontainer/toolchain.Dockerfile` (`DOCKER_COMPOSE_VERSION`) | one | the annotation-driven customManager (§10): `# renovate: datasource=github-releases depName=docker/compose` | no |
 | **PowerShell** (dev container) | `.devcontainer/toolchain.Dockerfile` (`POWERSHELL_VERSION`) | one | the annotation-driven customManager (§10), with `extractVersion` because the tags carry a `v` the ARG does not | no |
 | **gradle**, **Android command-line tools**, **Spec Kit**, **ccusage** | `.devcontainer/toolchain.Dockerfile` (`GRADLE_VERSION`, `ANDROID_CLT_VERSION`, `SPECKIT_VERSION`) and `scripts/lib/cc-usage/write-oracle.mjs` (`CCUSAGE_VERSION`) | one each | **deliberately not managed**: each has a written reason in `.forgejo/version-pin-exclusions.json` (§10) | — |
@@ -1225,7 +1229,9 @@ four production services into a pull request titled after unrelated infrastructu
 PR #362 (2026-09-05). So python's reason for needing a group is a **new one**, not the "a second
 manager claims a half" reason every other row has: here a *routine group* claimed the whole thing.
 
-> ⛔ **The `python toolchain` rule's POSITION in `packageRules` is load-bearing.** It must sit **after**
+> ⛔ **History: until feature 117 (2026-12) the `python toolchain` rule's POSITION in `packageRules` was
+> load-bearing.** Feature 117 removed that rule: the python pin rides `docker images`, digests keep their own
+> `digest pins` branch, and the guard pins that separation. The rule had to sit **after**
 > `docker base images` and **before** `docker digest pins`. Measured 2026-09-07 across three local
 > `RENOVATE_DRY_RUN=lookup` runs differing only in that rule: placed *after* `docker digest pins`, all
 > eight digest refreshes migrate off `renovate/docker-digest-pins` (branch tally 37 → 29) onto
@@ -1233,7 +1239,7 @@ manager claims a half" reason every other row has: here a *routine group* claime
 > `${packageFile}:${depName}:${currentValue}` key with the eight minor updates — the #308/#350 silent
 > drop, which left the python base image digest never refreshing at all. The rule's neighbours say
 > "ordered last", meaning last among the *grouping* rules; both also precede `docker digest pins`.
-> `renovate-workflow.guard.test.mjs` asserts the digest track still resolves to `docker digest pins`,
+> `renovate-workflow.guard.test.mjs` asserts the digest track still resolves to its own group (now `digest pins`),
 > so a reorder reddens the gate rather than going quiet — nothing else would catch it.
 
 **The `requires-python` floors are deliberately NOT in the group.** `>=3.13` is a range, not a pin, and
@@ -1312,7 +1318,8 @@ two that share a name.
 ### uv: the DECISION about its single source of truth (item #307 decides, #308 consumes)
 
 **uv's single source of truth is ONE VERSION STRING, repeated at every site, held together by one
-Renovate customManager plus the `uv pin` packageRule, and asserted equal across every site by
+Renovate customManager plus the uv packageRule (the `uv pin` group until feature 117; now `ci tooling` for
+non-majors and `uv major` for majors), and asserted equal across every site by
 `renovate-workflow.guard.test.mjs`.**
 
 It is deliberately **not** a file that every site reads. `astral-sh/setup-uv`'s `version:` input is
