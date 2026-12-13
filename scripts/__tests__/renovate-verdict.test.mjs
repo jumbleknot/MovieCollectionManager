@@ -16,6 +16,7 @@ import {
   lockFileState,
   digestStaleness,
   preflight,
+  dependencyBotFrom,
   resolveCommand,
   DEAD_STATES,
   demotedLockFiles,
@@ -234,6 +235,32 @@ test('preflight reports an unreachable forge instead of throwing', async () => {
   const problems = await preflight(async () => { throw new Error('ECONNREFUSED'); }, 'o/r');
   assert.equal(problems.length, 4);
   assert.match(problems[0], /did not answer \(ECONNREFUSED\)/);
+});
+
+// ── Feature 118 (US1-AC5, FR-008, FR-010): the token must be the dependency bot account's ─────────
+
+const asUser = (login) => async (path) => (path === '/user' ? { status: 200, body: { login } } : { status: 200 });
+
+test('preflight identity: a token of the dependency bot account passes', async () => {
+  assert.deepEqual(await preflight(asUser('mcm-renovate'), 'o/r', { dependencyBot: 'mcm-renovate' }), []);
+});
+
+test('preflight identity: a token of any other account is refused, naming both and the policy setting', async () => {
+  const problems = await preflight(asUser('jumbleknot'), 'o/r', { dependencyBot: 'mcm-renovate' });
+  assert.equal(problems.length, 1);
+  assert.match(problems[0], /^RENOVATE_TOKEN belongs to jumbleknot, not the dependency bot account mcm-renovate \(\.forgejo\/dependency-automerge-policy\.json accounts\.dependencyBot\)$/);
+  const unread = await preflight(async () => ({ status: 200 }), 'o/r', { dependencyBot: 'mcm-renovate' });
+  assert.equal(unread.length, 1, 'a /user answer with no login cannot prove the identity');
+  assert.match(unread[0], /not the dependency bot account mcm-renovate/);
+  const refused = await preflight(async (path) => ({ status: path === '/user' ? 401 : 200 }), 'o/r', { dependencyBot: 'mcm-renovate' });
+  assert.equal(refused.length, 1, 'a refused /user is reported once, as the 401');
+});
+
+test('dependencyBotFrom returns accounts.dependencyBot, and throws naming the policy file when there is none', () => {
+  assert.equal(dependencyBotFrom({ accounts: { dependencyBot: 'mcm-renovate', automerge: 'a', ciDigest: 'c' } }), 'mcm-renovate');
+  for (const bad of [{ version: 1, author: 'jumbleknot' }, { accounts: {} }, null]) {
+    assert.throws(() => dependencyBotFrom(bad), /\.forgejo\/dependency-automerge-policy\.json/);
+  }
 });
 
 // ── The argument contract ────────────────────────────────────────────────────────────────────────

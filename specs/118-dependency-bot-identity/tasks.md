@@ -117,14 +117,14 @@ bot PR's footer, branch and table is not merged.
 
 ### Tests for User Story 1 ⚠️
 
-- [ ] T008 [P] [US1] Eligibility-by-author cases in `scripts/__tests__/dependency-automerge.test.mjs`:
+- [x] T008 [P] [US1] Eligibility-by-author cases in `scripts/__tests__/dependency-automerge.test.mjs`:
   (a) a green PR by `BOT` with the Renovate marker on `renovate/ci-tooling` is merged.
   (b) a green PR by the repository owner (`jumbleknot`) with the marker, branch `renovate/ci-tooling` and a valid
   table is **not** merged, with reason `author`.
   (c) a green PR by `BOT` without the marker is not merged, with reason `author`.
   - **Scenarios covered**: US1-AC1 (by-author identity), US1-AC2, US1-AC3; FR-002, FR-003, FR-004
   - **Verify RED** (mutation, because T006 already reads `accounts`): change `preCheck` to accept `pr.user?.login` whenever the Renovate marker is present, then run `node --test --test-name-pattern "author" scripts/__tests__/dependency-automerge.test.mjs` → expected: (b) failing — the owner look-alike is merged. Revert
-- [ ] T009 [P] [US1] Preflight identity cases in `scripts/__tests__/renovate-verdict.test.mjs`
+- [x] T009 [P] [US1] Preflight identity cases in `scripts/__tests__/renovate-verdict.test.mjs`
   (contracts/weekly-report-and-preflight.md "Renovate preflight"). With a fake `get`, `GET /user` → `{ login: 'mcm-renovate' }`
   passes. `{ login: 'jumbleknot' }` yields `RENOVATE_TOKEN belongs to jumbleknot, not the dependency bot account mcm-renovate`.
   A new pure `dependencyBotFrom(policy)` returns `accounts.dependencyBot`, and throws an error naming
@@ -134,15 +134,15 @@ bot PR's footer, branch and table is not merged.
 
 ### Implementation for User Story 1
 
-- [ ] T010 [US1] Extend `preflight(get, repo, { dependencyBot })` in `scripts/renovate-verdict.mjs`, and add
+- [x] T010 [US1] Extend `preflight(get, repo, { dependencyBot })` in `scripts/renovate-verdict.mjs`, and add
   `dependencyBotFrom(policy)`. `runPreflight` passes `dependencyBotFrom(readPolicyFile())`, and the probe compares the
   `/user` body's `login` with it. `runPreflight` prints
   `✓ RENOVATE_TOKEN is <login>, the dependency bot account` on success. The token value is never printed
   (prerequisite: T009 verified RED).
   - **Verify GREEN**: `node --test scripts/__tests__/renovate-verdict.test.mjs` → expected: 0 failures, 0 skipped
-- [ ] T011 [US1] Confirm T008 is GREEN with the mutation reverted (`preCheck` in `scripts/lib/automerge-policy.mjs` as T006 left it). No new code is expected.
+- [x] T011 [US1] Confirm T008 is GREEN with the mutation reverted (`preCheck` in `scripts/lib/automerge-policy.mjs` as T006 left it). No new code is expected.
   - **Verify GREEN**: `node --test scripts/__tests__/dependency-automerge.test.mjs` → expected: 0 failures, 0 skipped
-- [ ] T012 [P] [US1] Rewrite the header of `.forgejo/workflows/renovate.yml`. The OPERATOR PREREQUISITE now names
+- [x] T012 [P] [US1] Rewrite the header of `.forgejo/workflows/renovate.yml`. The OPERATOR PREREQUISITE now names
   the restricted `mcm-renovate` account (Write on this repository only, not on `main`'s push whitelist, its own
   primary email), its token's **four** scopes (`read:user`, `read:organization`, `write:repository`, `write:issue`),
   stored as `RENOVATE_TOKEN`, and that the preflight refuses a token of any other account. Rename the preflight step

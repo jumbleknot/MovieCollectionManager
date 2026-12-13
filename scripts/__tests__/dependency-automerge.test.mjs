@@ -261,6 +261,30 @@ test('no merge when a required check failed, is missing or is pending; ineligibl
   assert.equal(f.calls.merge.length, 0);
 });
 
+// ── feature 118, US1: identity is the author, never the appearance ───────────────────────────────
+
+test('author: a green bot PR with the Renovate marker is merged', async () => {
+  const f = forge({ prs: [pr(7, 'renovate/ci-tooling', sha('a'))], checks: { [sha('a')]: GREEN } });
+  assert.equal(await am.pass({}, f.io), 0);
+  assert.deepEqual(f.calls.merge, [{ pr: 7, expectHead: sha('a') }]);
+});
+
+test('author: an owner PR copying the marker, the branch and a valid table is not merged (reason author)', async () => {
+  const lookalike = pr(7, 'renovate/ci-tooling', sha('a'), { author: OWNER });
+  assert.equal(pol.eligibility(lookalike, lookalike.files, POLICY).reason, 'author');
+  const f = forge({ prs: [lookalike], checks: { [sha('a')]: GREEN } });
+  assert.equal(await am.pass({}, f.io), 0);
+  assert.equal(f.calls.merge.length, 0, 'the owner look-alike must not merge');
+});
+
+test('author: a green bot PR without the Renovate marker is not merged (reason author)', async () => {
+  const bare = pr(7, 'renovate/ci-tooling', sha('a'), { body: table([['lodash', 'patch', '4.17.20', '4.17.21']]).replace(MARK, '') });
+  assert.equal(pol.eligibility(bare, bare.files, POLICY).reason, 'author');
+  const f = forge({ prs: [bare], checks: { [sha('a')]: GREEN } });
+  await am.pass({}, f.io);
+  assert.equal(f.calls.merge.length, 0);
+});
+
 // ── step 6: order, one merge, idempotency ────────────────────────────────────────────────────────
 
 test('order is followed: the earlier policy class merges first, one merge per pass, --expect-head is the head read', async () => {
