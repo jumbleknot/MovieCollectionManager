@@ -229,9 +229,10 @@ All commands run from the worktree root `/home/coder/worktrees/119-postgres-su-e
 - [x] T026 **Close-out re-search**: re-run T001's searches for `postgres:18.7-alpine3.23` and `postgres:18-alpine` in docs
   and in `infrastructure-as-code/`; every hit that states current procedure is fixed, or justified here.
   - **Recorded 2026-12-13**: remaining hits are T001's dispositions (Server-Setup-Runbook:348 forgejo-db; prod-control-tower history; the runbook's 18.[36] example in its history). No current-procedure hit remains.
-- [ ] T027 **Open the PR** from a real branch (`git push origin HEAD:119-postgres-su-exec`, then
+- [x] T027 **Open the PR** from a real branch (`git push origin HEAD:119-postgres-su-exec`, then
   `node scripts/forge-pr.mjs open`). Tick this task in the branch's LAST commit and quote the branch, the PR number and
   that commit's sha. CI evidence goes in the PR's closing comment, never here.
+  - **Recorded 2026-12-13**: branch `119-postgres-su-exec`, PR #1264, implementation commit `a4086afe`; this tick is the branch's last commit.
 - [ ] T028 (after merge) Watch the merge's app-ci and cd-deploy runs to completion with `node scripts/ci-status.mjs`.
 - [ ] T029 (after merge) Production check (FR-011, quickstart.md step 5): cd-deploy's health probe passed; the usage
   store answers (`node scripts/cc-usage.mjs doctor`); the assistant answers a turn; Langfuse and Unleash are healthy.
