@@ -4043,3 +4043,91 @@ for (const lock of uvLocks) {
     assert.equal(spanDays(span[1]), spanDays(m[1]), `${lock} records ${span[1]} but pyproject says "${m[1]}"`);
   });
 }
+
+// ── Feature 117 US1 (research R1): a bot bump of a checksum-guarded tool carries its checksum ─────────
+//
+// Renovate's custom-regex managers move a `*_VERSION` alone. Since feature 117 the refresh that takes the
+// matching sha256 (`node scripts/refresh-pinned-sha256.mjs --write`) runs INSIDE Renovate, as a
+// postUpgradeTasks command, once per branch, committing only the installers. The installer-pin deps are
+// DERIVED from customManagers (every manager over a scripts/ci-install-*.sh, the sast-scan pins and the
+// toolchain image, plus the `# renovate:` annotations there), so a new pinned installer cannot be left out.
+
+const REFRESH_COMMAND = 'node scripts/refresh-pinned-sha256.mjs --write';
+const EXPECTED_POST_UPGRADE = { commands: [REFRESH_COMMAND], fileFilters: ['scripts/ci-install-*.sh'], executionMode: 'branch' };
+
+const INSTALLER_PIN_FILES = [
+  ...readdirSync(resolve(REPO_ROOT, 'scripts'))
+    .filter((f) => /^ci-install-.+\.sh$/.test(f))
+    .map((f) => `scripts/${f}`),
+  'scripts/sast-scan.mjs',
+  '.devcontainer/toolchain.Dockerfile',
+];
+
+const patternMatches = (pattern, file) =>
+  pattern.startsWith('/') && pattern.lastIndexOf('/') > 0
+    ? new RegExp(pattern.slice(1, pattern.lastIndexOf('/'))).test(file)
+    : pattern === file;
+
+function installerPinDeps() {
+  const deps = new Map();
+  for (const m of config.customManagers ?? []) {
+    const files = INSTALLER_PIN_FILES.filter((f) => (m.managerFilePatterns ?? []).some((p) => patternMatches(p, f)));
+    if (!files.length) continue;
+    if (m.depNameTemplate) deps.set(m.depNameTemplate, m.datasourceTemplate);
+    else {
+      // The annotation manager (item #1128): depName comes from each `# renovate:` comment.
+      for (const f of files) {
+        for (const a of readFileSync(resolve(REPO_ROOT, f), 'utf8').matchAll(/^#\s*renovate:\s*datasource=(\S+)\s+depName=(\S+)/gm)) {
+          deps.set(a[2], a[1]);
+        }
+      }
+    }
+  }
+  return [...deps].map(([depName, datasource]) => ({ depName, datasource }));
+}
+
+/** The postUpgradeTasks a dep resolves to: the LAST matching rule that sets one wins. */
+function resolvedPostUpgradeTasks(dep) {
+  let tasks;
+  for (const rule of packageRules) {
+    if (rule.postUpgradeTasks === undefined) continue;
+    const { postUpgradeTasks, ...matchers } = rule;
+    if (ruleMatches(matchers, dep)) tasks = postUpgradeTasks;
+  }
+  return tasks;
+}
+
+test('(117 US1) the installer-pin dep set is derived and non-empty — the control for the postUpgradeTasks guard', () => {
+  const names = installerPinDeps().map((d) => d.depName);
+  for (const expected of ['aquasecurity/trivy', 'taiki-e/cargo-llvm-cov', 'cargo-audit', 'rust-lang/rustup', 'docker/compose', 'mobile-dev-inc/maestro', 'PowerShell/PowerShell', 'semgrep']) {
+    assert.ok(names.includes(expected), `installer-pin dep ${expected} not derived from customManagers: ${names.join(', ')}`);
+  }
+});
+
+test('(117 US1) postUpgradeTasks: every custom-regex installer pin runs the checksum refresh once per branch', () => {
+  for (const { depName, datasource } of installerPinDeps()) {
+    for (const updateType of ['patch', 'minor', 'major']) {
+      const tasks = resolvedPostUpgradeTasks({ manager: 'custom.regex', depName, datasource, updateType });
+      assert.ok(tasks, `no postUpgradeTasks on installer pin rule for ${depName} (${updateType})`);
+      assert.deepEqual(tasks, EXPECTED_POST_UPGRADE, `${depName} (${updateType}): postUpgradeTasks must be exactly ${JSON.stringify(EXPECTED_POST_UPGRADE)}`);
+    }
+  }
+});
+
+test('(117 US1) allowed commands: the Run Renovate step allows exactly the refresh command, by one anchored regex', () => {
+  const run = steps.find((s) => s?.name === 'Run Renovate');
+  assert.ok(run, 'no Run Renovate step');
+  const raw = run.env?.RENOVATE_ALLOWED_COMMANDS;
+  assert.ok(raw, 'RENOVATE_ALLOWED_COMMANDS not set on the Run Renovate step');
+  const list = JSON.parse(raw);
+  assert.ok(Array.isArray(list) && list.length === 1, `RENOVATE_ALLOWED_COMMANDS must hold ONE regex, got ${raw}`);
+  const [pattern] = list;
+  assert.match(pattern, /^\^.*\$$/, `the allowed-command regex must be anchored at both ends: ${pattern}`);
+  const re = new RegExp(pattern);
+  assert.ok(re.test(REFRESH_COMMAND), `${pattern} does not allow '${REFRESH_COMMAND}'`);
+  for (const other of [`${REFRESH_COMMAND} --all`, `${REFRESH_COMMAND}; rm -rf /`, 'node scripts/other.mjs --write', `x ${REFRESH_COMMAND}`]) {
+    assert.ok(!re.test(other), `${pattern} also allows '${other}'`);
+  }
+  assert.equal(run.env?.RENOVATE_ALLOW_SHELL, undefined, 'postUpgradeTasks must not run in a shell');
+  assert.equal(run.env?.RENOVATE_ALLOW_COMMAND_TEMPLATING, undefined, 'the allowed command is a literal, never a template');
+});

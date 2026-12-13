@@ -1138,7 +1138,7 @@ maintaining it trades a floating reference for a rotting one.** So every pin bel
 | --- | --- | --- | --- | --- |
 | **Rust** | `rust-toolchain.toml` (`channel`) | that file + the devcontainer's baked `--default-toolchain` | built-in **`rust-toolchain`** manager (depName `rust`, datasource `rust-version`) + a customManager for the devcontainer half | **yes** — `rust toolchain` |
 | **semgrep** | `scripts/sast-scan.mjs` (`SEMGREP_PIN`) | one | customManager, `pypi` | no — one manager, one depName |
-| **cargo-audit** | `scripts/ci-install-rust-audit.sh` (`CARGO_AUDIT_VERSION=`, with a pinned sha256 the bump does NOT move, item #1114) and the toolchain image (`cargo-audit@X`) | two | customManager, `crate` | no — one manager, one depName |
+| **cargo-audit** | `scripts/ci-install-rust-audit.sh` (`CARGO_AUDIT_VERSION=`, with a pinned sha256 beside it, item #1114, which the checksum refresh below moves in the same branch) and the toolchain image (`cargo-audit@X`) | two | customManager, `crate` | no — one manager, one depName |
 | **rustup-init** (every CI job) | `scripts/ci-install-rustup.sh` (`RUSTUP_VERSION=`, sha256 pinned beside it; items #1114, #1119) | one | customManager, `github-tags` `rust-lang/rustup` | no |
 | **pip-audit** | `scripts/sast-scan.mjs` (`PIP_AUDIT_PIN`, item #1120) | one | customManager, `pypi` | no — one manager, one depName |
 | **python** (the interpreter minor) | `agents/movie-assistant/.python-version` (3.14) — the images are held to it by a docker `allowedVersions` ceiling derived from that pin (`<3.15`) | **1 pin + 8 image refs + 4 `requires-python` floors + 4 lockfiles** | pyenv for the pin and docker for the images — **the same depName AND the same datasource**, so a rule keyed on datasource+packageName reaches both; pep621 sees the floors on the *python-version* datasource, deliberately out (see below); the locks ride `lockFileMaintenance` | **yes** — `python toolchain` (feature 067, item #366) |
@@ -1146,6 +1146,19 @@ maintaining it trades a floating reference for a rotting one.** So every pin bel
 | **docker compose** (dev container plugin) | `.devcontainer/toolchain.Dockerfile` (`DOCKER_COMPOSE_VERSION`) | one | the annotation-driven customManager (§10): `# renovate: datasource=github-releases depName=docker/compose` | no |
 | **PowerShell** (dev container) | `.devcontainer/toolchain.Dockerfile` (`POWERSHELL_VERSION`) | one | the annotation-driven customManager (§10), with `extractVersion` because the tags carry a `v` the ARG does not | no |
 | **gradle**, **Android command-line tools**, **Spec Kit**, **ccusage** | `.devcontainer/toolchain.Dockerfile` (`GRADLE_VERSION`, `ANDROID_CLT_VERSION`, `SPECKIT_VERSION`) and `scripts/lib/cc-usage/write-oracle.mjs` (`CCUSAGE_VERSION`) | one each | **deliberately not managed**: each has a written reason in `.forgejo/version-pin-exclusions.json` (§10) | — |
+
+**The checksum-pinned installers carry their checksum (feature 117).** Seven `scripts/ci-install-*.sh`
+pin a `(version, sha256)` pair with a `*_SHA256_FOR` line: Trivy, rustup-init, cargo-audit, Docker
+Compose, Maestro, PowerShell and cargo-llvm-cov. Their managers move the version alone. One
+`packageRules` entry (matching `custom.regex` and every installer-pin depName) gives them a
+`postUpgradeTasks` step: `node scripts/refresh-pinned-sha256.mjs --write`, run once per branch
+(`executionMode: branch`), committing only `scripts/ci-install-*.sh`. The workflow's
+`RENOVATE_ALLOWED_COMMANDS` allows exactly that command line. The script writes a hash only when the
+download equals the publisher's stated checksum. When it cannot, it writes nothing and exits 1;
+Renovate posts an artifact error on the PR, and the stale `*_SHA256_FOR` keeps the guard red, so an
+incomplete update is visible, never merged. `--check` in guardrails also fails on any `scripts/`
+installer that pins a sha256 without a `PINS` entry. `renovate-workflow.guard.test.mjs` derives the
+installer deps from `customManagers` and fails by name if one lacks the step.
 
 ### python: the group fixes the DESTINATION, and the re-lock question is answered (item #366)
 

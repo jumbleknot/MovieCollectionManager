@@ -260,6 +260,12 @@ jobs:
           # Packages' install scripts stay off: `ignoreScripts` defaults to true, so pnpm still gets
           # `--ignore-scripts`. globalOnly, so it cannot live in renovate.json. Remove with the hook (item #1223).
           RENOVATE_ALLOW_SCRIPTS: 'true'
+          # Feature 117 (US1, research R1): the ONE command renovate.json's installer-pin rule may run as a
+          # postUpgradeTasks step, which takes a bumped tool's sha256 from its publisher so the bump
+          # arrives complete. One anchored regex for the exact command line, nothing else; no shell, no
+          # templating. `allowedCommands` is globalOnly, so it cannot live in renovate.json.
+          # renovate-workflow.guard.test.mjs asserts the regex allows that line and no variant of it.
+          RENOVATE_ALLOWED_COMMANDS: '["^node scripts/refresh-pinned-sha256\\.mjs --write$"]'
         # The Renovate VERSION is one exact line in .forgejo/renovate-version (item #1126), read by every
         # renovate@ call in CI: this step, the pre-run validation above and guardrails' validator, so all
         # three run the SAME release. It was a major pin (`renovate@44`) in shell text, which no Renovate

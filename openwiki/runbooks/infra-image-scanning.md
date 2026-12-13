@@ -526,9 +526,11 @@ findings readable.
   real comparability: during item #297 the local sweep ran `aquasec/trivy:0.74.0` while CI ran an
   unknown version, so two scans of byte-identical images could not be reconciled. A `customManagers`
   entry (`depNameTemplate: aquasecurity/trivy`, datasource `github-releases`) covers the installer and
-  moves `TRIVY_VERSION` alone, so a bump arrives red (stale `TRIVY_SHA256_FOR`) until
-  `node scripts/refresh-pinned-sha256.mjs --write` downloads, hashes and matches the new release;
-  guardrails runs `--check` on every PR. `renovate-workflow.guard.test.mjs` asserts the *resolved*
+  moves `TRIVY_VERSION` alone. Since feature 117 Renovate runs
+  `node scripts/refresh-pinned-sha256.mjs --write` in the same branch (a `postUpgradeTasks` step), which
+  downloads, hashes and matches the new release, so the bump arrives with its checksums; a stale
+  `TRIVY_SHA256_FOR` (the refresh could not match the publisher) keeps it red. guardrails runs `--check`
+  on every PR. `renovate-workflow.guard.test.mjs` asserts the *resolved*
   state: each workflow calls the installer with only a `<bindir>` and names no version, none pipes the
   vendor's script again, the pin is a `vX.Y.Z` with sha256s taken for that version, and the manager's
   `matchStrings` capture exactly `TRIVY_VERSION` and never reach a checksum — a manager whose regex

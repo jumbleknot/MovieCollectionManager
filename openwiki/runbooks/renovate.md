@@ -3,10 +3,10 @@ type: Runbook
 title: Renovate dependency bot
 description: Operating the Renovate dependency bot — the security, lockfile-refresh, docker-base-image, docker-digest-pin and routine channels with their Friday-window versus 12-hourly security-cron cadences and the prPriority ranking (5/3/2/0, and -1 for the OpenWiki generator's lock refresh) that allocates the six in-window PR slots, the CVE sweep's Friday-and-Tuesday slots ordered strictly ahead of the window, the one-runner Friday cron ladder, the PR budget that binds before the schedule and blocks branch creation too, the dispatch-and-verify procedure with the renovate/mode status, the Dependency Dashboard tick reference, the version holds and approval gates (including the item 912 upload-artifact ceiling and the item 913 java-jdk regex hold), the pinned toolchains and the answered python re-lock question, the floating-tag cooldown treadmill, the uv lockfile cooldown (cargo an accepted residual), the silent failure modes (pinDigest collisions, timestamp-pending registries, unmatched files, rules with no extractor), the accepted residuals, and the two-place config validator that is deliberately not path-gated, and the version-pin guard that fails any pin no manager captures and no reasoned exclusion excuses.
 resource: docs/runbooks/renovate.md
-resource-sha256: bf1e28fa1362c729fcea815b3da5052640ece22be6cee9369725dd5f22157163
+resource-sha256: 9ec0c64f3052285adae985414a0b721003b728c3103d445624087a6f5993dfea
 tags: [renovate, ci, dependencies, runbook]
 generated: { by: "openwiki/0.7.1", at: "2026-11-07T19:55:04.696Z" }
-timestamp: 2026-12-11T11:51:01.524Z
+timestamp: 2026-12-13T04:33:28.047Z
 ---
 
 # Renovate dependency bot
@@ -329,13 +329,24 @@ at every site, and tracked by something that will move it.
 | --- | --- | --- | --- |
 | **Rust** | `rust-toolchain.toml` (`channel`) + devcontainer `--default-toolchain` arg | built-in `rust-toolchain` manager + a customManager for the devcontainer half (same depName/datasource) | yes — `rust toolchain` |
 | **semgrep** | `scripts/sast-scan.mjs` (`SEMGREP_PIN`) | customManager, `pypi` | no |
-| **cargo-audit** | `scripts/ci-install-rust-audit.sh` (`CARGO_AUDIT_VERSION=`; its sha256 is not moved by the bump, item #1114) and the toolchain image | customManager, `crate` | no |
+| **cargo-audit** | `scripts/ci-install-rust-audit.sh` (`CARGO_AUDIT_VERSION=`, sha256 beside it, item #1114, moved in the same branch by the checksum refresh) and the toolchain image | customManager, `crate` | no |
 | **rustup-init** (every CI job) | `scripts/ci-install-rustup.sh` (`RUSTUP_VERSION=`, sha256 beside it; items #1114, #1119) | customManager, `github-tags` | no |
 | **pip-audit** | `scripts/sast-scan.mjs` (`PIP_AUDIT_PIN`, item #1120) | customManager, `pypi` | no |
 | **python** (interpreter minor) | `agents/movie-assistant/.python-version` — docker `allowedVersions` ceiling is derived from it | 1 pin + 8 image refs share depName/datasource with pyenv; `requires-python` floors and 4 lockfiles ride other paths | yes — `python toolchain` (item #366) |
 | **uv** | one version string repeated at every site (3 install-script URLs + 5 `setup-uv` inputs + 4 image tags) | customManager (`github-releases`) for script/action shapes; built-in docker manager for image tags | yes — `uv pin` |
 | **docker compose**, **PowerShell** (dev container) | `.devcontainer/toolchain.Dockerfile` (`DOCKER_COMPOSE_VERSION`, `POWERSHELL_VERSION`) | the annotation-driven customManager reading `# renovate: datasource=… depName=…[ extractVersion=…]` | no |
 | **gradle**, **Android command-line tools**, **Spec Kit**, **ccusage** | `.devcontainer/toolchain.Dockerfile` and `scripts/lib/cc-usage/write-oracle.mjs` | deliberately not managed, each with a written reason in `.forgejo/version-pin-exclusions.json` | — |
+
+**Checksum-pinned installers carry their checksum (feature 117).** Seven `scripts/ci-install-*.sh`
+(Trivy, rustup-init, cargo-audit, Docker Compose, Maestro, PowerShell, cargo-llvm-cov) pin a
+`(version, sha256)` pair whose `*_SHA256_FOR` names the version the hash was taken for, and their
+managers move the version alone. One packageRule gives every installer-pin dep a `postUpgradeTasks`
+step, `node scripts/refresh-pinned-sha256.mjs --write`, run once per branch and committing only the
+installers; `RENOVATE_ALLOWED_COMMANDS` in the workflow allows exactly that command. The script writes a
+hash only when the download equals the publisher's; otherwise it writes nothing, Renovate flags an
+artifact error, and the stale `*_SHA256_FOR` keeps the PR red. `--check` (guardrails) also fails on a
+pinned installer missing from the script's `PINS`, and the workflow guard derives the installer deps
+from `customManagers` so none can lack the step.
 
 **The Renovate run pins its own runtime, and that pin is not about `engines`.** The runner's
 `ubuntu-latest` container ships Node 22; renovate 44.14.12 raised `engines.node` to `^24.11.0` *inside*

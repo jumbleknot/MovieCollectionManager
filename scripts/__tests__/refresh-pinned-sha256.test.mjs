@@ -6,11 +6,13 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PINS, readPin, setVar, checksumFileEntry, checkPin, refreshPin, resolveCommand, decodeUtf16Aware } from '../refresh-pinned-sha256.mjs';
+import * as refresh from '../refresh-pinned-sha256.mjs';
 import { ArgvError } from '../lib/argv-contract.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -182,4 +184,72 @@ test('pwsh: --check reports a pinned sha256 the publisher does not state', async
   const problems = await checkPin(pwsh, text, { bytes: async () => file });
   assert.equal(problems.length, 1);
   assert.match(problems[0], /the publisher states d{64}/);
+});
+
+// Feature 117 (US1, research R1): cargo-llvm-cov joins PINS, and --check fails on a pinned installer PINS does not list.
+const llvmCov = () => {
+  const pin = PINS.find((p) => p.name === 'cargo-llvm-cov');
+  assert.ok(pin, 'no PINS entry named cargo-llvm-cov');
+  return pin;
+};
+
+/** The GitHub releases API for taiki-e/cargo-llvm-cov, stating `digests[asset]` per asset. */
+function llvmCovIo(artifacts, { digestOverride } = {}) {
+  return {
+    async json(url) {
+      const v = /\/repos\/taiki-e\/cargo-llvm-cov\/releases\/tags\/v([\d.]+)$/.exec(url)?.[1];
+      if (!v) throw new Error(`GET ${url} → 404`);
+      const [a] = llvmCov().assets(v);
+      return { assets: [{ name: 'other.tar.gz', digest: `sha256:${'f'.repeat(64)}` }, { name: a.name, digest: `sha256:${digestOverride ?? sha(artifacts[a.url] ?? '')}` }] };
+    },
+    async bytes(url) {
+      if (!(url in artifacts)) throw new Error(`GET ${url} → 404`);
+      return Buffer.from(artifacts[url]);
+    },
+  };
+}
+
+test('cargo-llvm-cov: a PINS entry for its installer, whose publisher is the GitHub release-asset digest', async () => {
+  const pin = llvmCov();
+  assert.equal(pin.file, 'scripts/ci-install-cargo-llvm-cov.sh');
+  assert.equal(pin.version, 'CARGO_LLVM_COV_VERSION');
+  assert.equal(pin.shaFor, 'CARGO_LLVM_COV_SHA256_FOR');
+  const [a] = pin.assets('0.9.5');
+  assert.equal(a.variable, 'CARGO_LLVM_COV_SHA256');
+  assert.equal(a.url, 'https://github.com/taiki-e/cargo-llvm-cov/releases/download/v0.9.5/cargo-llvm-cov-x86_64-unknown-linux-musl.tar.gz');
+  assert.deepEqual(await pin.published('0.9.5', llvmCovIo({ [a.url]: 'cov bytes' })), { CARGO_LLVM_COV_SHA256: sha('cov bytes') });
+  await assert.rejects(pin.published('0.9.5', { json: async () => ({ assets: [] }) }), /states no sha256 digest/);
+});
+
+test('cargo-llvm-cov: --write refreshes a stale pin only when the download matches the publisher\'s digest', async () => {
+  const pin = llvmCov();
+  const [a] = pin.assets('0.9.5');
+  const before = `CARGO_LLVM_COV_VERSION=0.9.5\nCARGO_LLVM_COV_SHA256_FOR=0.9.4\nCARGO_LLVM_COV_SHA256=${'0'.repeat(64)}\n`;
+  const after = await refreshPin(pin, before, llvmCovIo({ [a.url]: 'cov bytes' }));
+  assert.equal(after, `CARGO_LLVM_COV_VERSION=0.9.5\nCARGO_LLVM_COV_SHA256_FOR=0.9.5\nCARGO_LLVM_COV_SHA256=${sha('cov bytes')}\n`);
+  await assert.rejects(refreshPin(pin, before, llvmCovIo({ [a.url]: 'cov bytes' }, { digestOverride: 'e'.repeat(64) })), /nothing written/);
+});
+
+test('unlisted pinned installer: --check fails, naming a scripts/*.sh that assigns *_SHA256_FOR= with no PINS entry', async () => {
+  const root = mkdtempSync(resolve(tmpdir(), 'refresh-pins-'));
+  try {
+    const errs = [];
+    mkdirSync(resolve(root, 'scripts', '__tests__'), { recursive: true });
+    writeFileSync(resolve(root, 'scripts', 'ci-install-zz.sh'), '#!/usr/bin/env bash\nZZ_VERSION=1.0.0\nZZ_SHA256_FOR=1.0.0\nZZ_SHA256=abc\n');
+    writeFileSync(resolve(root, 'scripts', 'ci-install-plain.sh'), '#!/usr/bin/env bash\necho no pin here # ZZ_SHA256_FOR=1\n');
+    writeFileSync(resolve(root, 'scripts', '__tests__', 'fixture.sh'), 'YY_SHA256_FOR=1.0.0\n');
+    const code = await refresh.run?.('check', { root, pins: [], io: {}, out: () => {}, err: (m) => errs.push(m) });
+    assert.equal(code, 1, 'expected exit 1 naming ci-install-zz.sh');
+    const { unlistedPinnedInstallers } = refresh;
+    assert.deepEqual(unlistedPinnedInstallers(root, []), ['scripts/ci-install-zz.sh']);
+    assert.deepEqual(unlistedPinnedInstallers(root, [{ file: 'scripts/ci-install-zz.sh' }]), []);
+    assert.match(errs.join('\n'), /scripts\/ci-install-zz\.sh assigns ZZ_SHA256_FOR= but has no PINS entry/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('unlisted pinned installer: every committed scripts/*.sh that pins a sha256 is in PINS', () => {
+  assert.equal(typeof refresh.unlistedPinnedInstallers, 'function', 'no unlistedPinnedInstallers export');
+  assert.deepEqual(refresh.unlistedPinnedInstallers(ROOT, PINS), []);
 });

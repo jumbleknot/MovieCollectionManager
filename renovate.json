@@ -384,8 +384,10 @@
         "image), one depName on the crates.io datasource — so one dependency in one branch, no grouping rule.",
         "Item #1114: CI installs the PREBUILT release binary, sha256-pinned beside the version. This",
         "manager moves CARGO_AUDIT_VERSION only, never CARGO_AUDIT_SHA256_FOR — so a bump PR fails",
-        "renovate-workflow.guard.test.mjs (and the installer) until a human copies the new asset digest.",
-        "That red is the design: a checksum is never re-trusted automatically."
+        "renovate-workflow.guard.test.mjs (and the installer) until the new asset digest follows. Since",
+        "feature 117 the installer-pin rule in packageRules runs refresh-pinned-sha256.mjs --write in the",
+        "same branch, which takes it only when the download matches the publisher: a checksum is never",
+        "re-trusted automatically, and one the refresh could not match keeps the PR red."
       ],
       "managerFilePatterns": [
         "/^scripts/ci-install-rust-audit\\.sh$/",
@@ -418,7 +420,9 @@
         "Feature 114 — cargo-llvm-cov, the tool that measures mc-service's unit and integration coverage",
         "(scripts/ci-install-cargo-llvm-cov.sh in CI; `cargo-llvm-cov@X` in the toolchain image). Pinned with the sha256 GitHub publishes",
         "for the musl release asset. As with cargo-audit and rustup, only CARGO_LLVM_COV_VERSION moves:",
-        "the bump PR stays red until CARGO_LLVM_COV_SHA256 and CARGO_LLVM_COV_SHA256_FOR are copied by hand."
+        "the bump PR stays red until CARGO_LLVM_COV_SHA256 and CARGO_LLVM_COV_SHA256_FOR follow. Since feature",
+        "117 they follow in the same branch: cargo-llvm-cov is in refresh-pinned-sha256.mjs's PINS, which the",
+        "installer-pin rule in packageRules runs as a postUpgradeTasks step."
       ],
       "managerFilePatterns": ["/^scripts/ci-install-cargo-llvm-cov\\.sh$/", "/^\\.devcontainer/toolchain\\.Dockerfile$/"],
       "matchStrings": ["CARGO_LLVM_COV_VERSION=(?<currentValue>[\\d.]+)", "cargo-llvm-cov@(?<currentValue>[\\d.]+)"],
@@ -777,6 +781,42 @@
       "matchManagers": ["github-actions"],
       "matchPackageNames": ["actions/upload-artifact", "actions/download-artifact"],
       "allowedVersions": "<4"
+    },
+    {
+      "description": [
+        "Feature 117 (US1, research R1) \u2014 a bot bump of a checksum-guarded tool CARRIES ITS CHECKSUM.",
+        "The custom-regex managers above move a `*_VERSION` alone; the `*_SHA256_FOR` beside it names the",
+        "version its checksums were taken for, so a bump used to arrive red by design until a human pasted",
+        "the new hash. Now Renovate runs `node scripts/refresh-pinned-sha256.mjs --write` itself, once per",
+        "branch after every member has bumped (executionMode `branch`), and commits only the installers.",
+        "The script writes a hash ONLY when the download equals the publisher's stated checksum; otherwise",
+        "it writes nothing and exits 1, Renovate flags an artifact error, and the stale `*_SHA256_FOR`",
+        "keeps the guard red \u2014 the visible incomplete update. On every custom-regex dep whose manager",
+        "covers a scripts/ci-install-*.sh, the sast-scan pins or the toolchain image: for the others the",
+        "command is a no-op (nothing is stale). The one command is allowed by RENOVATE_ALLOWED_COMMANDS in",
+        "renovate.yml, and renovate-workflow.guard.test.mjs derives the dep set from customManagers, so a",
+        "new installer manager without this rule fails by name."
+      ],
+      "matchManagers": ["custom.regex"],
+      "matchPackageNames": [
+        "aquasecurity/trivy",
+        "PowerShell/PowerShell",
+        "mobile-dev-inc/maestro",
+        "docker/compose",
+        "rust",
+        "semgrep",
+        "pip-audit",
+        "cargo-audit",
+        "rust-lang/rustup",
+        "taiki-e/cargo-llvm-cov",
+        "astral-sh/uv",
+        "openwiki"
+      ],
+      "postUpgradeTasks": {
+        "commands": ["node scripts/refresh-pinned-sha256.mjs --write"],
+        "fileFilters": ["scripts/ci-install-*.sh"],
+        "executionMode": "branch"
+      }
     },
     {
       "description": "Group Rust (Cargo) updates.",

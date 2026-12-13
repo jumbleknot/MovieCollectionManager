@@ -34,13 +34,13 @@ test exits 0.
 
 **Purpose**: an isolated worktree, a baseline, and the doc-impact sweep
 
-- [ ] T001 Work from the existing worktree `/home/coder/worktrees/117-dep-reliability` (branch
+- [x] T001 Work from the existing worktree `/home/coder/worktrees/117-dep-reliability` (branch
   `117-dependency-update-reliability`). For each delivery slice, cut a slice branch from it, e.g.
   `117-us1-complete-tool-bumps`. Check [[worktree-symlink-relink-trap]] before symlinking or installing
   `node_modules`, and run `CI=true pnpm install --frozen-lockfile` before any `pnpm nx` target or any
   script that imports `yaml` or `ajv`.
   - **Done when**: `node --test scripts/__tests__/refresh-pinned-sha256.test.mjs` passes in the worktree, with `skipped 0`.
-- [ ] T002 **Doc-impact sweep** (constitution "Documentation"). This feature changes the meaning of:
+- [x] T002 **Doc-impact sweep** (constitution "Documentation"). This feature changes the meaning of:
   "auto-merge" / `automerge` (nothing auto-merged before; policy-named PRs now do), the Renovate group
   names (`docker base images`, `ci actions`, `cargo deps`, `python deps`, `js patch/minor`,
   `nx monorepo`, `openwiki generator`, `playwright pin`, `tamagui`, `pnpm pin`, `rust toolchain`,
@@ -86,11 +86,13 @@ test exits 0.
       `openwiki/runbooks/ci-evidence-pipeline.md` :52, `openwiki/invariants/feature-validation-checklist.md` :43,
       `openwiki/runbooks/android-emulator.md` :63, :100, :130, :153, :316, :465 → no change: the script
       names and the retry bound do not change
-- [ ] T003 **Record the test baseline** (feature 108, FR-027). Before the first code task, run
+- [x] T003 **Record the test baseline** (feature 108, FR-027). Before the first code task, run
   `node scripts/backlog.mjs record-tests --spec specs/117-dependency-update-reliability --point baseline`
   and record here the count and the commit it prints. It comments the baseline on proposal #1248. On a
   non-zero exit (3 credential, 4 authorisation, 5 transport), record the counts and the exit code here,
   say so, and continue.
+  - **Result (2026-12-13)**: `test declarations at a900a5b: 6732 (nodeTest 2743, jest 2157, playwright 214,
+    pytest 1212, rust 348, maestro 47, rego 9, shell 2)`, posted on proposal #1248, exit 0.
 
 ---
 
@@ -125,7 +127,7 @@ human commit.
 
 ### Tests for User Story 1 (REQUIRED, TDD checkpoint format) ⚠️
 
-- [ ] T006 [P] [US1] Extend `scripts/__tests__/refresh-pinned-sha256.test.mjs`:
+- [x] T006 [P] [US1] Extend `scripts/__tests__/refresh-pinned-sha256.test.mjs`:
   (a) `PINS` holds a `cargo-llvm-cov` entry for `scripts/ci-install-cargo-llvm-cov.sh` whose
   `published()` reads the GitHub release-asset `digest`;
   (b) `--check` fails, naming the file, for a fixture tree in which a `scripts/*.sh` assigns
@@ -135,7 +137,7 @@ human commit.
   See data-model.md, Checksum pin: `file`, `shaFor`, `published`.
   - **Scenarios covered**: US1-AC1, US1-AC2, US1-AC3, US1-AC4
   - **Verify RED**: `node --test --test-name-pattern "cargo-llvm-cov|unlisted pinned installer" scripts/__tests__/refresh-pinned-sha256.test.mjs` → expected: ≥3 failing, among them `no PINS entry named cargo-llvm-cov` and `expected exit 1 naming ci-install-zz.sh`
-- [ ] T007 [P] [US1] Extend `scripts/__tests__/renovate-workflow.guard.test.mjs`:
+- [x] T007 [P] [US1] Extend `scripts/__tests__/renovate-workflow.guard.test.mjs`:
   every `packageRules` entry that covers a custom-regex installer pin (`scripts/ci-install-*.sh`, the
   sast-scan pins, the devcontainer toolchain pins) carries `postUpgradeTasks.commands` equal to
   `["node scripts/refresh-pinned-sha256.mjs --write"]`, with `fileFilters` `["scripts/ci-install-*.sh"]`
@@ -146,19 +148,31 @@ human commit.
 
 ### Implementation for User Story 1
 
-- [ ] T008 [US1] Measure first: does `.devcontainer/toolchain.Dockerfile` carry a cargo-llvm-cov sha256 of
+- [x] T008 [US1] Measure first: does `.devcontainer/toolchain.Dockerfile` carry a cargo-llvm-cov sha256 of
   its own (research R1, "To measure")? Record the answer in this task. If it does, the `PINS` entry in
   T009 gets that file as a second `file`, and T006(a) gains that case before T009.
   - **Done when**: the answer, the command and the line number (or "absent") are recorded here.
-- [ ] T009 [US1] Add the `cargo-llvm-cov` entry to `PINS`, and add the unlisted-installer scan to
+  - **Answer (2026-12-13)**: absent. `grep -n -i 'llvm-cov\|sha256' .devcontainer/toolchain.Dockerfile`
+    finds cargo-llvm-cov only at :264 (a comment) and :275 (`cargo-llvm-cov@0.9.4` in a `cargo install`
+    list), with no sha256. The `PINS` entry has one `file`, and T006(a) needs no extra case.
+- [x] T009 [US1] Add the `cargo-llvm-cov` entry to `PINS`, and add the unlisted-installer scan to
   `--check`, in `scripts/refresh-pinned-sha256.mjs`. Update the header comment's installer count
   (prerequisite: T006 verified RED, T008 done).
   - **Fields**: data-model.md, Checksum pin: `Checksum pin.file`, `Checksum pin.shaFor`, `Checksum pin.published`, and both of its Rules (`--check` coverage, `--write` writes only a publisher-matching hash)
   - **Verify GREEN**: `node --test scripts/__tests__/refresh-pinned-sha256.test.mjs` → expected: 0 failures, `skipped 0`. Then `node scripts/refresh-pinned-sha256.mjs --check` exits 0 and names 7 pins.
-- [ ] T010 [US1] Add `postUpgradeTasks` to the installer pin rules in `renovate.json`, and
+  - **Result (2026-12-13)**: 18 tests, 0 failures, `skipped 0`. `--check` names 7 pins, and 6 verify
+    (cargo-llvm-cov 0.9.4 among them). `rustup-init: fetch failed` because this dev container cannot
+    resolve `static.rust-lang.org` (`getent hosts` finds nothing); main's copy of the script fails the
+    same way here. guardrails' `renovate-config` job runs `--check` with open egress.
+- [x] T010 [US1] Add `postUpgradeTasks` to the installer pin rules in `renovate.json`, and
   `RENOVATE_ALLOWED_COMMANDS` to the `Run Renovate` step env in `.forgejo/workflows/renovate.yml`
   (prerequisite: T007 verified RED).
   - **Verify GREEN**: `node --test scripts/__tests__/renovate-workflow.guard.test.mjs` → expected: 0 failures, `skipped 0`. Then `npx --yes --package renovate@"$(cat .forgejo/renovate-version)" -- renovate-config-validator --strict --no-global renovate.json` exits 0.
+  - **Result (2026-12-13)**: the workflow and tamagui guards ran 182 tests, 0 failures, `skipped 0`. The
+    renovate 45.25.0 validator printed `Config validated successfully` (exit 0). renovate's own env parser
+    turns the `RENOVATE_ALLOWED_COMMANDS` value into `["^node scripts/refresh-pinned-sha256\\.mjs --write$"]`,
+    which matches the command. `ruleMatches` in `scripts/lib/renovate-package-rules.mjs` now models
+    `postUpgradeTasks`.
 - [ ] T011 [US1] Live check of the config: dispatch `renovate.yml` with `dryRun=true` on the slice branch
   (`node scripts/forge-pr.mjs dispatch renovate.yml --ref <slice-branch> --input dryRun=true`). Read the
   job log, through `ci-status.mjs failure --run <id>` or the uploaded log, for the config validator passing
