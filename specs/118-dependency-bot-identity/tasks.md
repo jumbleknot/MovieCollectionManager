@@ -148,17 +148,25 @@ bot PR's footer, branch and table is not merged.
   stored as `RENOVATE_TOKEN`, and that the preflight refuses a token of any other account. Rename the preflight step
   label to say so. The wiring is unchanged.
   - **Done when**: `node --test scripts/__tests__/renovate-workflow.guard.test.mjs` passes, and `git grep -n "Create a Forgejo PAT \`renovate\`" .forgejo/` finds nothing
-- [ ] T013 [US1] **OWNER — stop and ask** (quickstart V2; FR-005, FR-006, FR-027). Ask the owner to create
+- [x] T013 [US1] **OWNER — stop and ask** (quickstart V2; FR-005, FR-006, FR-027). Ask the owner to create
   `mcm-renovate`: restricted, its own primary email, Write collaborator on `jumbleknot/mcm`, **not** on `main`'s push
   whitelist, one token with exactly the four scopes. Engineering then inspects with the read token and records here:
   the collaborators list, the push whitelist (still `["jumbleknot"]`) and the account's restricted flag.
   - **Done when**: the three inspection results are recorded in this task (SC-009)
+  - **Recorded 2026-12-13** (the owner created the account and token; inspected with the read token):
+    collaborators of `jumbleknot/mcm` = `mcm-automerge`, `mcm-renovate`, and `mcm-renovate`'s permission is
+    `write`. `main`'s push whitelist is still `["jumbleknot"]` (merge whitelist `[]`). `mcm-renovate`:
+    `restricted: true`, `is_admin: false`, `active: true`, with its own primary email (a plus-address distinct
+    from the owner's). The token's four scopes are confirmed by its first preflight at T047.
 - [ ] T014 [US1] **OWNER — stop and ask** (quickstart V3; FR-010, SC-011). Re-measure the open `renovate/*` PRs and
   the remote `renovate/*` branches, and record the counts. Ask the owner to merge or close any PR and remove any
   leftover branch until both are zero. Before the merge, run `node scripts/backlog.mjs setup-labels` (issue token) so
   `automerge/non-bot-work` exists before the first live pass needs it. Ask the owner to replace the Actions secret
   `RENOVATE_TOKEN` with the T013 token in the same window as merging the first PR (either order is safe: research R7).
   - **Done when**: both counts are recorded as 0 immediately before the switch, `setup-labels` reports the label created or present, and the owner confirms the secret swap
+  - **Recorded 2026-12-13**: open `renovate/*` PRs 0, remote `renovate/*` branches 0 (also 0 at the earlier
+    measurement, so nothing to merge or close). `setup-labels`: `created label automerge/non-bot-work`, exit 0;
+    the label is present. Waiting on: the owner's `RENOVATE_TOKEN` swap.
 
 **Checkpoint**: US1's rules are tested, and the switch is ready once the owner's steps are done.
 
