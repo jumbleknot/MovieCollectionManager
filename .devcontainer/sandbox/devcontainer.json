@@ -468,5 +468,5 @@
   // as the VM user, and that is an easy reflex. It exits after a single `find` when nothing is
   // wrong, so the cost on a healthy tree is negligible. `|| true` keeps a permissions oddity from
   // blocking container start — the egress assertion below is the one that must be able to fail.
-  "postStartCommand": "/bin/bash ${containerWorkspaceFolder}/.devcontainer/fix-workspace-ownership.sh ${containerWorkspaceFolder} || true; /bin/bash ${containerWorkspaceFolder}/.devcontainer/assert-egress-governed.sh && /bin/bash ${containerWorkspaceFolder}/scripts/devcontainer-ollama.sh && /bin/bash ${containerWorkspaceFolder}/scripts/devcontainer-android.sh"
+  "postStartCommand": "/bin/bash ${containerWorkspaceFolder}/.devcontainer/fix-workspace-ownership.sh ${containerWorkspaceFolder} || true; /bin/bash ${containerWorkspaceFolder}/.devcontainer/assert-egress-governed.sh && /bin/bash ${containerWorkspaceFolder}/.devcontainer/sync-pnpm-pin.sh && /bin/bash ${containerWorkspaceFolder}/scripts/devcontainer-ollama.sh && /bin/bash ${containerWorkspaceFolder}/scripts/devcontainer-android.sh"
 }

@@ -312,5 +312,5 @@
   // egress firewall; (2) bring up the nested Ollama server; (3) prepare the baked Android emulator
   // (grant /dev/kvm access + ensure the AVD exists — the ~4 GB boot itself is on-demand via
   // `scripts/devcontainer-android.sh boot`, not every start). No-ops cleanly on a host without KVM.
-  "postStartCommand": "sudo env FORGE_REGISTRY_HOST=$FORGE_REGISTRY_HOST /bin/bash ${containerWorkspaceFolder}/.devcontainer/init-firewall.sh && /bin/bash ${containerWorkspaceFolder}/scripts/devcontainer-ollama.sh && /bin/bash ${containerWorkspaceFolder}/scripts/devcontainer-android.sh"
+  "postStartCommand": "sudo env FORGE_REGISTRY_HOST=$FORGE_REGISTRY_HOST /bin/bash ${containerWorkspaceFolder}/.devcontainer/init-firewall.sh && /bin/bash ${containerWorkspaceFolder}/.devcontainer/sync-pnpm-pin.sh && /bin/bash ${containerWorkspaceFolder}/scripts/devcontainer-ollama.sh && /bin/bash ${containerWorkspaceFolder}/scripts/devcontainer-android.sh"
 }
