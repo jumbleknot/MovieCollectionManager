@@ -14,6 +14,14 @@ name: dependency-automerge
 # OPERATOR PREREQUISITE (done 2026-12-13, task T045): the forge user `mcm-automerge` (Write collaborator, not on the
 # push whitelist: it never pushes to main) and its token as the Actions secret DEP_AUTOMERGE_TOKEN (repository and
 # issue read/write). It reads, merges, writes the ledger, ticks the Dependency Dashboard and dispatches renovate.yml.
+#
+# THREE ACCOUNTS, ONE JOB EACH (feature 118), named in ONE place: `accounts` in .forgejo/dependency-automerge-policy.json.
+#   accounts.dependencyBot  Renovate (mcm-renovate): the only author whose PRs can merge here, and the only one whose
+#                           commits are bot work; a bot PR carrying anyone else's is labelled automerge/non-bot-work
+#                           and never rebuilt
+#   accounts.automerge      this controller (mcm-automerge): the only author whose ledger comments are records
+#   accounts.ciDigest       the poster of CI failure digests: the only author whose digests count toward a retry
+# The pass refuses a policy whose dependencyBot is also automerge or ciDigest. Rename an account there, not in code.
 
 on:
   schedule:

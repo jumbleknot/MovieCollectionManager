@@ -18,6 +18,7 @@ const read = (p) => readFileSync(resolve(ROOT, p), 'utf8');
 
 const policy = JSON.parse(read(POLICY_PATH));
 const lib = await import('../lib/automerge-policy.mjs');
+const { parseOrigin, readOrigin } = await import('../lib/forge-credential.mjs');
 
 test('the policy validates against the contract schema, and the runtime copy is the contract unchanged', () => {
   assert.equal(read(RUNTIME_SCHEMA), read(CONTRACT_SCHEMA), `${RUNTIME_SCHEMA} must be a byte copy of the contract`);
@@ -127,4 +128,20 @@ test('no literal dashboard item remains: the scripts read dashboardItem from the
   for (const file of ['scripts/dependency-batch.mjs', 'scripts/renovate-health.mjs']) {
     assert.doesNotMatch(read(file), /=\s*29\b/, `literal dashboard item in ${file}: read policy.dashboardItem instead`);
   }
+});
+
+/** The repository owner from `origin`, or jumbleknot when there is no origin to read (a bare CI checkout). */
+function repositoryOwner() {
+  try {
+    return parseOrigin(readOrigin()).owner;
+  } catch {
+    return 'jumbleknot';
+  }
+}
+
+test('the live accounts are distinct, and the dependency bot is not the repository owner (feature 118, FR-010, FR-022)', () => {
+  const { dependencyBot, automerge, ciDigest } = policy.accounts;
+  assert.notEqual(dependencyBot, automerge, 'distinct: dependencyBot must not be the automerge account');
+  assert.notEqual(dependencyBot, ciDigest, 'distinct: dependencyBot must not be the CI digest account');
+  assert.notEqual(dependencyBot, repositoryOwner(), 'dependencyBot must not be the repository owner');
 });

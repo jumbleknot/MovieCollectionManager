@@ -703,3 +703,31 @@ test('merge, non-bot work: a green PR carrying a person\'s fix merges; a red one
   await am.pass({}, plain.io);
   assert.deepEqual(ticked(plain), ['rebase-branch=renovate/ci-tooling']);
 });
+
+// ── feature 118, US4: one job per account, each a named setting ──────────────────────────────────
+
+for (const other of ['automerge', 'ciDigest']) {
+  test(`same account: a policy whose dependencyBot is also ${other} is refused before any act`, async () => {
+    const policy = { ...POLICY, accounts: { ...POLICY.accounts, [other]: BOT } };
+    const f = forge({ policy, prs: [pr(7, 'renovate/ci-tooling', sha('a'))], checks: { [sha('a')]: GREEN } });
+    const lines = [];
+    f.io.log = (l) => lines.push(l);
+    assert.equal(await am.pass({}, f.io), 1);
+    assert.ok(lines.some((l) => new RegExp(`accounts\\.dependencyBot and accounts\\.${other} name the same account \\(${BOT}\\)`).test(l)), lines.join('\n'));
+    assert.equal(f.calls.merge.length + f.calls.post.length + f.calls.addLabel.length + f.calls.prLabel.length + f.calls.writes.length, 0);
+  });
+}
+
+test('same account: automerge and ciDigest may be one account', async () => {
+  const policy = { ...POLICY, accounts: { ...POLICY.accounts, ciDigest: AUTOMERGER } };
+  const f = forge({ policy, prs: [pr(7, 'renovate/ci-tooling', sha('a'))], checks: { [sha('a')]: GREEN } });
+  assert.equal(await am.pass({}, f.io), 0);
+  assert.equal(f.calls.merge.length, 1);
+});
+
+test('renamed bot: renaming accounts.dependencyBot changes whose PRs are eligible, with no code change', async () => {
+  const policy = { ...POLICY, accounts: { ...POLICY.accounts, dependencyBot: 'other-bot' } };
+  const v = (p) => pol.eligibility(p, p.files, policy);
+  assert.equal(v(pr(1, 'renovate/ci-tooling', sha('a'), { author: 'other-bot' })).eligible, true);
+  assert.equal(v(pr(1, 'renovate/ci-tooling', sha('a'))).reason, 'author', 'the old bot is no longer the bot');
+});

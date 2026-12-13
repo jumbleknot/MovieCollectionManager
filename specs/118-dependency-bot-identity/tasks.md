@@ -301,13 +301,13 @@ code change. A fixture with `dependencyBot === automerge` is refused before any 
 
 ### Tests for User Story 4 ⚠️
 
-- [ ] T031 [P] [US4] Controller cases in `scripts/__tests__/dependency-automerge.test.mjs`. A policy with
+- [x] T031 [P] [US4] Controller cases in `scripts/__tests__/dependency-automerge.test.mjs`. A policy with
   `dependencyBot === automerge` → exit 1, `name the same account`, and no io write. The same for
   `dependencyBot === ciDigest`. `automerge === ciDigest` is valid. Renaming `accounts.dependencyBot` to `other-bot`
   makes `other-bot`'s PR eligible and `BOT`'s not.
   - **Scenarios covered**: US4-AC2, US4-AC3; FR-021, FR-022
   - **Verify RED**: `node --test --test-name-pattern "same account|renamed bot" scripts/__tests__/dependency-automerge.test.mjs` → expected: the two "same account" cases failing — the pass proceeds
-- [ ] T032 [P] [US4] Live-policy guard in `scripts/__tests__/dependency-automerge-policy.guard.test.mjs`. In the live
+- [x] T032 [P] [US4] Live-policy guard in `scripts/__tests__/dependency-automerge-policy.guard.test.mjs`. In the live
   file, `accounts.dependencyBot` differs from `accounts.automerge` and from `accounts.ciDigest`, and is **not** the
   repository owner parsed from `origin` (`parseOrigin(readOrigin()).owner`, falling back to `jumbleknot` when there
   is no origin). Mutation RED: set `dependencyBot` to `jumbleknot`, observe the failure, revert.
@@ -317,12 +317,12 @@ code change. A fixture with `dependencyBot === automerge` is refused before any 
 
 ### Implementation for User Story 4
 
-- [ ] T033 [US4] Add the two distinctness problems to `policyProblems()` in `scripts/dependency-automerge.mjs`
+- [x] T033 [US4] Add the two distinctness problems to `policyProblems()` in `scripts/dependency-automerge.mjs`
   (contracts/controller-identity.md step 1). `accounts.dependencyBot` must differ from `accounts.automerge` and from
   `accounts.ciDigest`, per the validation rules of data-model.md `Account settings.accounts.dependencyBot`,
   `Account settings.accounts.automerge` and `Account settings.accounts.ciDigest` (prerequisite: T031 verified RED).
   - **Verify GREEN**: `node --test scripts/__tests__/dependency-automerge.test.mjs scripts/__tests__/dependency-automerge-policy.guard.test.mjs` → expected: 0 failures, 0 skipped
-- [ ] T034 [P] [US4] `.forgejo/workflows/dependency-automerge.yml` header: one paragraph naming the three accounts
+- [x] T034 [P] [US4] `.forgejo/workflows/dependency-automerge.yml` header: one paragraph naming the three accounts
   and their jobs, and pointing to `accounts` in the policy as the one place they are named.
   - **Done when**: `node --test scripts/__tests__/dependency-automerge-workflow.guard.test.mjs` passes and the header names `accounts.dependencyBot`, `accounts.automerge`, `accounts.ciDigest`
 

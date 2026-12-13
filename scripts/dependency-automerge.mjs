@@ -55,10 +55,16 @@ export function resolveCommand(argv) {
 const short = (s) => String(s ?? '').slice(0, 12);
 const isLfm = (j) => j.v.entry.updateTypes.includes('lockFileMaintenance');
 
-/** Policy checks the schema cannot express: order names exactly the eligible ids. */
+/**
+ * Policy checks the schema cannot express: order names exactly the eligible ids, and (feature 118, FR-022) the
+ * dependency bot doubles as no other account. automerge and ciDigest may be one account.
+ */
 function policyProblems(policy, schema) {
   const errs = validatePolicy(policy, schema);
   if (errs.length) return errs;
+  const { dependencyBot, automerge, ciDigest } = policy.accounts;
+  if (dependencyBot === automerge) errs.push(`accounts.dependencyBot and accounts.automerge name the same account (${dependencyBot})`);
+  if (dependencyBot === ciDigest) errs.push(`accounts.dependencyBot and accounts.ciDigest name the same account (${dependencyBot})`);
   const ids = policy.eligible.map((e) => e.id);
   if (new Set(ids).size !== ids.length) errs.push('eligible ids are not unique');
   const missing = policy.order.filter((o) => !ids.includes(o));
