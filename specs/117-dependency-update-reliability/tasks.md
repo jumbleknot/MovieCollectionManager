@@ -868,10 +868,30 @@ are listed here once for tracking.
 - [ ] T066 Run quickstart.md §0 to §8 on the final branch and record each section's result here.
   §1, §3 and §6's "live" lines happen after merge (T071 to T073).
   - **Done when**: every §0 test file passes with `skipped 0`, and each non-live section's expected output is recorded.
-- [ ] T067 **Close-out re-search**: re-run T002's searches for the OLD identifiers (`Nothing auto`, the
+- [X] T067 **Close-out re-search**: re-run T002's searches for the OLD identifiers (`Nothing auto`, the
   superseded group names, "uncapped floors … named", `sanctioned interaction`, `flows=(`). Every remaining
   hit in a document that states current procedure is fixed, or justified here.
   - **Done when**: the command and the residual hits with their dispositions are recorded here.
+  - **Result (2026-12-13, slice 6 branch)**: for each term, `git grep --untracked -n -F "<term>" -- '*.md' ':!specs/'
+    ':!docs/proposals/' ':!docs/decisions/'`, over `Nothing auto`, `sanctioned interaction`, `flows=(`, `uncapped
+    floors` and every superseded group name. Fixed in this pass (present tense → the new groups): the
+    "sanctioned interaction" rule in both renovate pages (a person and the controller tick alike); Node's two groups;
+    the rust, python and uv rows of the toolchain table and the rust packageRule line, in both pages; the CI-action
+    holds (after `ci tooling`); the Tamagui pin (one group per track, after `patch and minor`); the Playwright and
+    OpenWiki-generator grouping lines; the Friday rate-limit advice; ADR-0002's Related line. Residual hits, all kept:
+    - `Nothing auto`: `docs/runbooks/Server-Setup-Runbook.md:533` ("Nothing automated uses it") is another subject.
+    - `docker base images`, `docker digest pins`, `uv pin`, `python toolchain` in the two renovate pages: the
+      slot-allocation history (runbook :136 to :171, wiki :114 to :155), which both pages introduce as predating
+      feature 117; the dated 2026-09 investigations (runbook :527, :550, :764, :778 to :864, :1228 to :1243; wiki
+      :400 to :404, :581); the item #308 record (:1344); and the lines that name the old group as the former one
+      ("before feature 117", "until feature 117", "then").
+    - `js patch/minor`, `cargo deps`: `openwiki/projects/ci-cd-pipeline.md:190` and `:223` are dated measurements
+      (2026-08, PR #216).
+    - `docker base images` in `openwiki/decisions/adr-0002-stateful-major-upgrades.md:30` and `:149`: a summary of
+      the ratified ADR as written; Langfuse still keeps its own group, outside `docker images` (slice 5).
+    - `pnpm pin` (runbook :32, wiki :31) is the pin itself, now a `ci tooling` member, not the old group.
+    - `` `tamagui` `` (`openwiki/projects/repository.md:129`, wiki :492) names the package, not a group.
+    - `flows=(`, `uncapped floors`, `nx monorepo`, `python deps`: no hits.
 - [ ] T068 Final validation (`openwiki/invariants/feature-validation-checklist.md`), for the tiers this
   feature's diff touches:
   - `node --test scripts/__tests__/*.test.mjs` (`skipped 0`);

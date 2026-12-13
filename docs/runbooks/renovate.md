@@ -179,7 +179,7 @@ moved would have carried 3. The guard test now asserts the resolved priority per
 between 09-23 and 10-01 while a Critical sat on our pin. Pin by full version (`4.35.0@sha256`) so each
 release ages on its own tag and Renovate offers the newest one past the cooldown.
 
-**The Friday step this does not remove.** `docker base images` can still be rate-limited when it
+**The Friday step this does not remove.** `docker images` (`docker base images` then) can still be rate-limited when it
 carries more than a window's worth. If the weekly sweep is blocking on an image that channel holds,
 tick its `unlimit-branch=` checkbox on the dashboard (§2) rather than waiting — a deterministic
 fourth slot is one PR a week, not all of them.
@@ -985,7 +985,8 @@ stopped in `renovate.json`, asserted on the RESOLVED rules by `renovate-workflow
   - **Ticking one is a decision.** Read its LIFT condition first. Ticking it before then only re-proposes
     a PR that cannot go green.
 - **Two GitHub-Actions majors are held by `allowedVersions`, not by approval.** Both are regexes or
-  plain ceilings placed after the `ci actions` group rule, so that the last matching rule wins.
+  plain ceilings placed after the `ci tooling` group rules (`ci actions` before feature 117), so that the last
+  matching rule wins.
   - **`actions/upload-artifact` stays below v4** (item #912). This forge's runner refuses v4 and later:
     `GHESNotSupportedError: … upload-artifact@v4+ … not currently supported on GHES`. That was measured
     on both runner labels on 2026-10-16 (spec 081 research T004), the fourth measurement after specs
@@ -1186,12 +1187,12 @@ maintaining it trades a floating reference for a rotting one.** So every pin bel
 
 | tool | the pin lives in | sites | how Renovate sees it | grouped? |
 | --- | --- | --- | --- | --- |
-| **Rust** | `rust-toolchain.toml` (`channel`) | that file + the devcontainer's baked `--default-toolchain` | built-in **`rust-toolchain`** manager (depName `rust`, datasource `rust-version`) + a customManager for the devcontainer half | **yes** — `rust toolchain` |
+| **Rust** | `rust-toolchain.toml` (`channel`) | that file + the devcontainer's baked `--default-toolchain` | built-in **`rust-toolchain`** manager (depName `rust`, datasource `rust-version`) + a customManager for the devcontainer half | **yes** — `ci tooling` (`rust major` for majors; `rust toolchain` before feature 117) |
 | **semgrep** | `scripts/sast-scan.mjs` (`SEMGREP_PIN`) | one | customManager, `pypi` | no — one manager, one depName |
 | **cargo-audit** | `scripts/ci-install-rust-audit.sh` (`CARGO_AUDIT_VERSION=`, with a pinned sha256 beside it, item #1114, which the checksum refresh below moves in the same branch) and the toolchain image (`cargo-audit@X`) | two | customManager, `crate` | no — one manager, one depName |
 | **rustup-init** (every CI job) | `scripts/ci-install-rustup.sh` (`RUSTUP_VERSION=`, sha256 pinned beside it; items #1114, #1119) | one | customManager, `github-tags` `rust-lang/rustup` | no |
 | **pip-audit** | `scripts/sast-scan.mjs` (`PIP_AUDIT_PIN`, item #1120) | one | customManager, `pypi` | no — one manager, one depName |
-| **python** (the interpreter minor) | `agents/movie-assistant/.python-version` (3.14) — the images are held to it by a docker `allowedVersions` ceiling derived from that pin (`<3.15`) | **1 pin + 8 image refs + 4 `requires-python` floors + 4 lockfiles** | pyenv for the pin and docker for the images — **the same depName AND the same datasource**, so a rule keyed on datasource+packageName reaches both; pep621 sees the floors on the *python-version* datasource, deliberately out (see below); the locks ride `lockFileMaintenance` | **yes** — `python toolchain` (feature 067, item #366) |
+| **python** (the interpreter minor) | `agents/movie-assistant/.python-version` (3.14) — the images are held to it by a docker `allowedVersions` ceiling derived from that pin (`<3.15`) | **1 pin + 8 image refs + 4 `requires-python` floors + 4 lockfiles** | pyenv for the pin and docker for the images — **the same depName AND the same datasource**, so a rule keyed on datasource+packageName reaches both; pep621 sees the floors on the *python-version* datasource, deliberately out (see below); the locks ride `lockFileMaintenance` | **yes** — `docker images` (`python major` for majors; the `python toolchain` group of feature 067, item #366, before feature 117) |
 | **uv** | the version string, at every site | 3 install-script URLs + 6 `setup-uv` inputs (renovate.yml's `advisory-check` job added the sixth, feature 117) + **4 image tags** (#308) | customManager (`github-releases`) for the first two shapes; the built-in **docker** manager for the image tags | **yes** — `ci tooling` (`uv major` for majors), which is what joins the two managers; the `uv pin` group before feature 117 |
 | **docker compose** (dev container plugin) | `.devcontainer/toolchain.Dockerfile` (`DOCKER_COMPOSE_VERSION`) | one | the annotation-driven customManager (§10): `# renovate: datasource=github-releases depName=docker/compose` | no |
 | **PowerShell** (dev container) | `.devcontainer/toolchain.Dockerfile` (`POWERSHELL_VERSION`) | one | the annotation-driven customManager (§10), with `extractVersion` because the tags carry a `v` the ARG does not | no |

@@ -3,10 +3,10 @@ type: Runbook
 title: Renovate dependency bot
 description: Operating the Renovate dependency bot — the security, lockfile-refresh, docker-base-image, docker-digest-pin and routine channels with their Friday-window versus 12-hourly security-cron cadences and the prPriority ranking (5/3/2/0, and -1 for the OpenWiki generator's lock refresh) that allocates the six in-window PR slots, the CVE sweep's Friday-and-Tuesday slots ordered strictly ahead of the window, the one-runner Friday cron ladder, the PR budget that binds before the schedule and blocks branch creation too, the dispatch-and-verify procedure with the renovate/mode status, the Dependency Dashboard tick reference, the version holds and approval gates (including the item 912 upload-artifact ceiling and the item 913 java-jdk regex hold), the pinned toolchains and the answered python re-lock question, the floating-tag cooldown treadmill, the uv lockfile cooldown (cargo an accepted residual), the silent failure modes (pinDigest collisions, timestamp-pending registries, unmatched files, rules with no extractor), the accepted residuals, and the two-place config validator that is deliberately not path-gated, and the version-pin guard that fails any pin no manager captures and no reasoned exclusion excuses, and the feature 117 automerge controller with its policy, ledger, pause and stop, and the weekly triage of the #311 digest's feature 117 sections.
 resource: docs/runbooks/renovate.md
-resource-sha256: c39318667b3b3dd3598baef156319f4a0e6bc447358d5cb559af064cb53e459b
+resource-sha256: 243ca481e95ae654688fe6366b41dbe52a4245e1cce0ddc669b914267fa02cb8
 tags: [renovate, ci, dependencies, runbook]
 generated: { by: "openwiki/0.7.1", at: "2026-11-07T19:55:04.696Z" }
-timestamp: 2026-12-13T09:11:45.244Z
+timestamp: 2026-12-13T09:12:37.317Z
 ---
 
 # Renovate dependency bot
@@ -344,13 +344,13 @@ at every site, and tracked by something that will move it.
 
 | tool | the pin lives in | how Renovate sees it | grouped? |
 | --- | --- | --- | --- |
-| **Rust** | `rust-toolchain.toml` (`channel`) + devcontainer `--default-toolchain` arg | built-in `rust-toolchain` manager + a customManager for the devcontainer half (same depName/datasource) | yes — `rust toolchain` |
+| **Rust** | `rust-toolchain.toml` (`channel`) + devcontainer `--default-toolchain` arg | built-in `rust-toolchain` manager + a customManager for the devcontainer half (same depName/datasource) | yes — `ci tooling` (`rust major` for majors) |
 | **semgrep** | `scripts/sast-scan.mjs` (`SEMGREP_PIN`) | customManager, `pypi` | no |
 | **cargo-audit** | `scripts/ci-install-rust-audit.sh` (`CARGO_AUDIT_VERSION=`, sha256 beside it, item #1114, moved in the same branch by the checksum refresh) and the toolchain image | customManager, `crate` | no |
 | **rustup-init** (every CI job) | `scripts/ci-install-rustup.sh` (`RUSTUP_VERSION=`, sha256 beside it; items #1114, #1119) | customManager, `github-tags` | no |
 | **pip-audit** | `scripts/sast-scan.mjs` (`PIP_AUDIT_PIN`, item #1120) | customManager, `pypi` | no |
-| **python** (interpreter minor) | `agents/movie-assistant/.python-version` — docker `allowedVersions` ceiling is derived from it | 1 pin + 8 image refs share depName/datasource with pyenv; `requires-python` floors and 4 lockfiles ride other paths | yes — `python toolchain` (item #366) |
-| **uv** | one version string repeated at every site (3 install-script URLs + 6 `setup-uv` inputs + 4 image tags) | customManager (`github-releases`) for script/action shapes; built-in docker manager for image tags | yes — `uv pin` |
+| **python** (interpreter minor) | `agents/movie-assistant/.python-version` — docker `allowedVersions` ceiling is derived from it | 1 pin + 8 image refs share depName/datasource with pyenv; `requires-python` floors and 4 lockfiles ride other paths | yes — `docker images` (`python major` for majors; `python toolchain`, item #366, before feature 117) |
+| **uv** | one version string repeated at every site (3 install-script URLs + 6 `setup-uv` inputs + 4 image tags) | customManager (`github-releases`) for script/action shapes; built-in docker manager for image tags | yes — `ci tooling` (`uv major` for majors) |
 | **docker compose**, **PowerShell** (dev container) | `.devcontainer/toolchain.Dockerfile` (`DOCKER_COMPOSE_VERSION`, `POWERSHELL_VERSION`) | the annotation-driven customManager reading `# renovate: datasource=… depName=…[ extractVersion=…]` | no |
 | **gradle**, **Android command-line tools**, **Spec Kit**, **ccusage** | `.devcontainer/toolchain.Dockerfile` and `scripts/lib/cc-usage/write-oracle.mjs` | deliberately not managed, each with a written reason in `.forgejo/version-pin-exclusions.json` | — |
 
@@ -794,4 +794,4 @@ as a suspected defect:
   migrations whose ceilings this page's approval gates replaced
 - [SAST and SCA scanning](./sast-scanning.md) — the gate that consumes the semgrep and cargo-audit pins
 - [Wiki maintenance](./wiki-maintenance.md) — the OpenWiki generator tree whose pins this repository
-  groups as one `openwiki generator` PR
+  groups as one PR (`patch and minor`, or `openwiki generator major` for a major)
