@@ -1112,6 +1112,24 @@ test('a cargo 0.x minor bump is treated as breaking, not as routine', () => {
   );
 });
 
+test('reqwest 0.x minors sit in their own approval group, apart from the other cargo 0.x minors', () => {
+  // Measured 2026-12-14: axum-keycloak-auth 0.8.4 still requires reqwest ^0.12, so reqwest 0.13 cannot go
+  // green, and Renovate approves a whole group or nothing. Sharing the `cargo 0.x breaking` row kept
+  // base64 0.23 and metrics 0.25 from ever being proposed. When the hold is lifted (reqwest rejoins the
+  // cargo group), update this test to assert the new premise rather than deleting it.
+  const dep = (depName, currentVersion) => ({ manager: 'cargo', packageFile: 'backend/mc-service/Cargo.toml', depName, datasource: 'crate', updateType: 'minor', currentVersion });
+  const reqwest = dep('reqwest', '0.12.28');
+  const base64 = dep('base64', '0.22.1');
+
+  assert.equal(resolvedGroupName(reqwest), 'reqwest 0.x breaking (blocked by axum-keycloak-auth)');
+  assert.equal(resolvedGroupName(base64), 'cargo 0.x breaking (review individually)',
+    'the reqwest rule has widened past reqwest and pulled another 0.x crate out of the cargo group');
+  for (const d of [reqwest, base64]) {
+    const approval = packageRules.filter((r) => ruleMatches(r, d) && r.dependencyDashboardApproval !== undefined).at(-1);
+    assert.equal(approval?.dependencyDashboardApproval, true, `${d.depName} 0.x minor is no longer approval-gated`);
+  }
+});
+
 // ---------------------------------------------------------------------------------------------
 // hashicorp/vault WAS HELD BELOW 1.19 from PR #289 (2026-08-30) until 081 US8c (2026-10-20), and this is a SECURITY decision, not a
 // currency one. Renovate's `docker base images` group proposed 1.18 -> 1.21 and reddened
