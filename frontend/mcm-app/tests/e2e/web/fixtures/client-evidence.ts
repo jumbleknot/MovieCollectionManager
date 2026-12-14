@@ -29,7 +29,7 @@ import { test as base } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { createEvidenceRing, redactHeaders } from './client-evidence-buffer';
+import { createEvidenceRing, evidenceFileName, redactHeaders } from './client-evidence-buffer';
 
 /**
  * 500 entries per test, chosen against the measured traffic rather than picked round: a HEALTHY run
@@ -45,16 +45,6 @@ const OUTPUT_DIR = 'client-evidence';
 const AGENT_ROUTE = /\/(bff-api\/agent|agent\/movie-assistant)/;
 
 const stamp = () => new Date().toISOString();
-
-/** A filesystem-safe name that still identifies the test to a human reading the bundle. */
-function evidenceFileName(titlePath: string[]): string {
-  const slug = titlePath
-    .join(' > ')
-    .replace(/[^A-Za-z0-9._ >-]+/g, '-')
-    .replace(/\s+/g, '_')
-    .slice(0, 120);
-  return `client-evidence-${slug || 'unnamed'}.log`;
-}
 
 export const test = base.extend<{ clientEvidence: void }>({
   clientEvidence: [

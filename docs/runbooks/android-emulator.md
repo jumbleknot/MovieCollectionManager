@@ -36,7 +36,9 @@ Maestro and the readers use `~/.maestro` as before.
 
 1. **Agent half — always** (`MOBILE_SUITE=agents`, the default): `scripts/ci-mobile-agent-flows.sh` —
    gating → enable-anthropic → the agent flows → disable, then `admin-settings-access` last after a
-   Chrome SSO reset (it logs in as the seeded mc-admin). Up to 3 attempts per flow. The list and each
+   Chrome SSO reset (it logs in as the seeded mc-admin). Up to 3 attempts per flow, each capped at 420 s
+   (`MCM_FLOW_TIMEOUT_SECONDS`): a hung Maestro is a failed attempt, retried, not a step-ceiling kill that
+   bypasses the tier rule below (item #1270, main run 9950). The list and each
    flow's tier live in `AGENT_FLOW_TIERS` in `scripts/mobile-flows.mjs` (`node scripts/mobile-flows.mjs
    ci-agent` prints them; feature 117). **Gate** flows fail the step, as every flow did before.
    **Model-decision** flows assert on what a live model or the movie database answers. They are skipped

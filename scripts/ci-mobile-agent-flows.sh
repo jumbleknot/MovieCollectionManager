@@ -93,7 +93,18 @@ run_flow() {
     extra=(--env "COLLECTION_NAME=t040own-$(date +%s)-${RANDOM}")
   fi
   begin_attempt_device_log
-  bash scripts/maestro-run.sh "frontend/mcm-app/tests/e2e/mobile/$1.yaml" ${extra[@]+"${extra[@]}"}
+  # Item #1270: each ATTEMPT has its own limit. A hung Maestro (main b0c37ffb, app-ci run 9950: 29 silent
+  # minutes in agent-navigate-movie) otherwise runs into the whole step's ceiling, which kills the step with
+  # 124: no retry, and a model-decision flow fails the required check. Timed out, it is an ordinary failed
+  # attempt, so the retry loop and the tier rule below decide. 420 s is over 2x the slowest flow measured in
+  # that run (52-180 s), and three timed-out attempts stay under half the step ceiling (guarded in
+  # app-ci-mobile-tiers.guard.test.mjs). --kill-after: Maestro's JVM may ignore TERM while wedged.
+  local limit="${MCM_FLOW_TIMEOUT_SECONDS:-420}" rc=0
+  timeout --kill-after=30 "$limit" bash scripts/maestro-run.sh "frontend/mcm-app/tests/e2e/mobile/$1.yaml" ${extra[@]+"${extra[@]}"} || rc=$?
+  if [ "$rc" -eq 124 ] || [ "$rc" -eq 137 ]; then
+    echo "::warning::flow $1 timed out after ${limit}s (attempt limit; exit $rc)"
+  fi
+  return "$rc"
 }
 
 # Device-side diagnostics on a failed attempt (feature 062) — capture_mobile_diagnostics — and the

@@ -80,3 +80,20 @@ export function createEvidenceRing<T>(limit: number): EvidenceRing<T> {
     },
   };
 }
+
+/**
+ * A file name that still identifies the test to a human reading the bundle.
+ *
+ * It must also be a path `actions/upload-artifact@v3` accepts: app-ci copies these files into
+ * `container-logs/`, and ONE name holding any of `" : < > | * ?`, CR or LF aborts the whole upload. The
+ * title path used to be joined with `' > '`, and `>` was kept as safe, which broke the upload on every
+ * failing app-e2e run with web evidence (item #1271). Only `A-Z a-z 0-9 . _ -` survive now.
+ */
+export function evidenceFileName(titlePath: string[]): string {
+  const slug = titlePath
+    .map((part) => part.replace(/[^A-Za-z0-9._ -]+/g, '-').trim())
+    .join('__')
+    .replace(/\s+/g, '_')
+    .slice(0, 120);
+  return `client-evidence-${slug || 'unnamed'}.log`;
+}
