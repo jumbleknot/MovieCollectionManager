@@ -598,6 +598,14 @@ Before this, the 2026-11-20 bump to 12.21.0 published no image. For the followin
 probe outside the workspace saw 12.20.0, and check-pnpm-version's "installed pnpm is the root pin"
 test failed in the sandbox. After a pnpm bump merges, re-pin to the new digest the same way.
 
+**Between re-pins, the container brings its own pnpm in step.** Re-pinning is rare, and a container
+that is not recreated kept the old pnpm: on 2026-12-13 the sandbox ran 12.25.1 outside the workspace
+while the pin was 12.28.0, three bumps behind. `.devcontainer/sync-pnpm-pin.sh` compares the pnpm on
+PATH (probed from an empty directory) with `packageManager` and, when they differ, reinstalls through
+`scripts/install-pnpm.sh`. `postStartCommand` runs it in both configs, and it never blocks startup.
+`postStartCommand` does not fire on a Docker-level restart, so after pulling a pnpm bump into a running
+container, run it by hand: `bash .devcontainer/sync-pnpm-pin.sh`.
+
 **The procedure, in full — and it runs in the VM shell, not the container.** A container cannot
 rebuild itself; `devcontainer up` must run from `ssh mcm.sbx`, and it destroys the container you may
 be working in. Everything below is one VM-shell session, because step 3's `set -a` only holds there.
