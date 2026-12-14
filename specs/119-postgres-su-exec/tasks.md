@@ -233,13 +233,21 @@ All commands run from the worktree root `/home/coder/worktrees/119-postgres-su-e
   `node scripts/forge-pr.mjs open`). Tick this task in the branch's LAST commit and quote the branch, the PR number and
   that commit's sha. CI evidence goes in the PR's closing comment, never here.
   - **Recorded 2026-12-13**: branch `119-postgres-su-exec`, PR #1264, implementation commit `a4086afe`; this tick is the branch's last commit.
-- [ ] T028 (after merge) Watch the merge's app-ci and cd-deploy runs to completion with `node scripts/ci-status.mjs`.
+- [x] T028 (after merge) Watch the merge's app-ci and cd-deploy runs to completion with `node scripts/ci-status.mjs`.
+  - **Recorded 2026-12-14**: merge `548d6997`: every required context passed, plus the advisory `in-tree-image-scan`, `dev-usage-integration` and `dast`; app-ci's `trigger-cd` dispatched cd-deploy run 9923 (`build-deploy`), which passed, including its issuer + app health probe.
 - [ ] T029 (after merge) Production check (FR-011, quickstart.md step 5): cd-deploy's health probe passed; the usage
   store answers (`node scripts/cc-usage.mjs doctor`); the assistant answers a turn; Langfuse and Unleash are healthy.
   Record the results in the closing comment on item #1262 and close it. On a failure, revert the merge (data-model.md
   state transitions).
-- [ ] T030 (after merge) Remove the worktree after the link check in the worktree-hygiene note, and the local
+  - **Partial, 2026-12-14 ~02:00 UTC** (results posted on item #1262, which is still OPEN):
+    - cd-deploy's health probe: passed.
+    - Usage store: live reads via `cc-usage sessions`.
+    - Langfuse `/api/public/health`: 200 OK (it queries its Postgres).
+    - Not done from the dev container: an assistant turn, Unleash (no published port), and the image name of each
+      prod database container (needs Komodo or the prod host). Close the item once those are confirmed.
+- [x] T030 (after merge) Remove the worktree after the link check in the worktree-hygiene note, and the local
   `mcm-postgres:*` scratch images.
+  - **Recorded 2026-12-14**: the link check printed nothing; worktree and branch removed. `mcm-postgres:18`, the scratch variants and the 3.25 base image removed. `postgres@sha256:0115267a…` was kept because another container still uses it.
 
 ---
 
