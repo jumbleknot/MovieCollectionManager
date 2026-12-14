@@ -899,6 +899,34 @@
       "dependencyDashboardApproval": true
     },
     {
+      "description": [
+        "reqwest 0.13 IS BLOCKED UPSTREAM, so it gets an approval group of its own instead of riding the",
+        "`cargo 0.x breaking` group above. Renovate cannot approve ONE member of a group: a tick on that row",
+        "proposes every member, and one member that cannot go green makes the whole PR red and unsplittable",
+        "(the copilotkit rule's blast-radius argument). MEASURED 2026-12-14 (crates.io): axum-keycloak-auth",
+        "0.8.4, its latest, still depends on reqwest ^0.12.12, so a 0.13 would add a SECOND reqwest to the",
+        "graph, which backend/mc-service/Cargo.toml's dev-dependency comment forbids (and PR #216 broke on).",
+        "The rest of that group (base64 0.23, metrics 0.25 with metrics-exporter-prometheus 0.19) was",
+        "approvable the same day, and could not be taken while reqwest sat beside it.",
+        "LIFT when the axum-keycloak-auth release in use depends on reqwest 0.13: delete this rule, and",
+        "reqwest returns to the cargo 0.x group above. Must stay AFTER that rule (the last groupName wins);",
+        "renovate-workflow.guard.test.mjs asserts the split."
+      ],
+      "matchManagers": [
+        "cargo"
+      ],
+      "matchPackageNames": [
+        "reqwest"
+      ],
+      "matchCurrentVersion": "<1.0.0",
+      "matchUpdateTypes": [
+        "minor"
+      ],
+      "groupName": "reqwest 0.x breaking (blocked by axum-keycloak-auth)",
+      "dependencyDashboardApproval": true,
+      "automerge": false
+    },
+    {
       "description": "Non-app JS/TS deps (scripts, mcm-app NON-RN deps, workspace tooling): majors separate + never auto-merged.",
       "matchManagers": ["npm"],
       "matchUpdateTypes": ["major"],
