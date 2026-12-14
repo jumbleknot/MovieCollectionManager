@@ -2,7 +2,7 @@
 // Runs on any host (no Trivy needed) via `node --test`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { enumerateImages, normalizeTrivy, buildProposedAllowlist, BUILT_IMAGE_NAMES } from '../infra-image-scan.mjs';
+import { enumerateImages, normalizeTrivy, buildProposedAllowlist, BUILT_IMAGE_NAMES, IN_TREE_IMAGE_NAMES } from '../infra-image-scan.mjs';
 import { parse as parseYaml } from 'yaml';
 import { readFileSync, globSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
@@ -105,6 +105,41 @@ test('(080) BUILT_IMAGE_NAMES is exactly the six images cd-deploy builds', () =>
     ['agent-gateway', 'mc-service', 'mcm-bff', 'movie-mcp', 'spreadsheet-mcp', 'web-api-mcp'],
     'an image is excluded from this keyless sweep that cd-deploy does not build — it would be scanned by nobody',
   );
+});
+
+// Feature 119 (item #1262). mcm-postgres:18 is built by compose from infrastructure-as-code/docker/postgres
+// and scanned by the in-tree-image-scan job, which builds it first. This keyless sweep only PULLS, and a
+// local tag cannot be pulled: enumerating it would either fail the sweep or, worse, scan whatever an
+// unrelated registry serves under that name. So it is excluded by membership, beside BUILT_IMAGE_NAMES,
+// and the one-scanner-per-image invariant holds: cd-deploy's six, the in-tree job's one, this sweep the rest.
+test('(119) IN_TREE_IMAGE_NAMES is exactly mcm-postgres, and disjoint from BUILT_IMAGE_NAMES', () => {
+  assert.deepEqual([...IN_TREE_IMAGE_NAMES], ['mcm-postgres'],
+    'an image is excluded from this sweep that the in-tree-image-scan job does not build — it would be scanned by nobody');
+  for (const n of IN_TREE_IMAGE_NAMES) {
+    assert.ok(!BUILT_IMAGE_NAMES.includes(n), `${n} is in both exclusion lists — two scanners would claim it`);
+  }
+});
+
+test('(119) the in-tree mcm-postgres:18 is NOT enumerated, but another bare local name still is', () => {
+  const files = [{
+    path: 'keycloak/compose.yaml',
+    content: '    image: mcm-postgres:18\n    image: other-local:1',
+  }];
+  const refs = enumerateImages(files, {}).map((i) => i.ref);
+  assert.deepEqual(refs, ['other-local:1'],
+    'mcm-postgres:18 must be left to the in-tree-image-scan job (it cannot be pulled), and the exclusion '
+      + 'must be by exact name, not "any bare local tag" — that would hide an image nobody scans.');
+});
+
+test('(119) the real compose tree enumerates no postgres image at all', () => {
+  const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+  const files = globSync('infrastructure-as-code/**/*.{yaml,yml}', { cwd: repoRoot }).map((p) => ({
+    path: p, content: readFileSync(resolve(repoRoot, p), 'utf8'),
+  }));
+  const pg = enumerateImages(files, {}).filter((i) => /(^|\/)(mcm-)?postgres:/.test(i.ref));
+  assert.deepEqual(pg.map((i) => i.ref), [],
+    'a postgres image is enumerated by the pull sweep: either the official image came back into a compose '
+      + 'file (it ships gosu, CVE-2025-68121) or the in-tree variant leaked into the pull scan');
 });
 
 test('(080) the sweep enumerates rustfs/rustfs from the real compose tree, digest-pinned', () => {

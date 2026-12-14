@@ -111,7 +111,9 @@ services:
     logging: *obs-logging
 
   langfuse-postgres:
-    image: postgres:18-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
+    build: ../postgres
+    image: mcm-postgres:18
+    pull_policy: build
     container_name: langfuse-postgres
     restart: always
     environment:
@@ -337,7 +339,9 @@ services:
     logging: *obs-logging
 
   unleash-postgres:
-    image: postgres:18-alpine@sha256:0115267ab5a509022df9319c77be365cef335adb71556c75f60f5360ee247e71
+    build: ../postgres
+    image: mcm-postgres:18
+    pull_policy: build
     container_name: unleash-postgres
     restart: always
     environment:

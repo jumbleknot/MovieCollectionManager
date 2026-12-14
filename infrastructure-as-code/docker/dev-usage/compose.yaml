@@ -41,7 +41,9 @@ services:
       retries: 60
 
   dev-usage-postgres:
-    image: postgres:18.7-alpine3.23@sha256:339a86bf416979bb4d3d2e30a1f9e096e7302564faff4151b804cf53463059d5
+    build: ../postgres
+    image: mcm-postgres:18
+    pull_policy: build
     environment:
       POSTGRES_USER: dev_usage
       POSTGRES_DB: dev_usage
@@ -59,7 +61,9 @@ services:
   # init does (prod-reboot-resilience §2c): Komodo counts an exited container as unhealthy, and a
   # restart (a reboot, or `compose restart`) re-applies. The same command runs in production.
   dev-usage-schema-init:
-    image: postgres:18.7-alpine3.23@sha256:339a86bf416979bb4d3d2e30a1f9e096e7302564faff4151b804cf53463059d5
+    build: ../postgres
+    image: mcm-postgres:18
+    pull_policy: build
     restart: always
     depends_on:
       dev-usage-postgres: { condition: service_healthy }
@@ -95,7 +99,9 @@ services:
   # before PostgREST starts (research R18), then idles like schema-init. Retries: in production Keycloak
   # lives in another stack, and a restart (e.g. a reboot) refetches.
   dev-usage-jwks-init:
-    image: postgres:18.7-alpine3.23@sha256:339a86bf416979bb4d3d2e30a1f9e096e7302564faff4151b804cf53463059d5
+    build: ../postgres
+    image: mcm-postgres:18
+    pull_policy: build
     restart: always
     depends_on:
       dev-usage-keycloak: { condition: service_healthy }

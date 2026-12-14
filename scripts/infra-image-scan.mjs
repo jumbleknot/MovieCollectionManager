@@ -44,6 +44,13 @@ const SEVERITY_MAP_PATH = resolve(REPO_ROOT, 'security/infra-images/severity-map
 // (feature 069's scanner-scope contract).
 export const BUILT_IMAGE_NAMES = ['mcm-bff', 'mc-service', 'agent-gateway', 'movie-mcp', 'web-api-mcp', 'spreadsheet-mcp'];
 
+// Images BUILT IN THE TREE by compose and scanned by the `in-tree-image-scan` job of
+// .forgejo/workflows/infra-image-scan.yml (feature 119), which builds each with its Nx target and runs this
+// script with `--image <tag>`. This sweep only pulls, and a local tag cannot be pulled: enumerating it would
+// fail, or scan whatever some registry serves under that name. Excluded by exact name, like BUILT_IMAGE_NAMES,
+// so another bare local tag is still enumerated rather than silently scanned by nobody.
+export const IN_TREE_IMAGE_NAMES = ['mcm-postgres'];
+
 class ScanError extends Error {}
 
 /**
@@ -145,6 +152,7 @@ export function enumerateImages(files, env = process.env) {
       // 069's scanner-scope contract for the invariant and its guards.
       const bareName = ref.split('/').pop().split(':')[0];
       if (BUILT_IMAGE_NAMES.includes(bareName)) continue; // cd-deploy scans it; we must not
+      if (IN_TREE_IMAGE_NAMES.includes(bareName)) continue; // the in-tree-image-scan job builds and scans it
       const floatingTag = isFloatingTag(ref);
       const loc = { path, line: i + 1 };
       if (byRef.has(ref)) byRef.get(ref).locations.push(loc);

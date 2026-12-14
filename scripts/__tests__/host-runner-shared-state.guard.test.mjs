@@ -199,12 +199,13 @@ test('the scan finds the host-runner installs it guards (not vacuous)', () => {
   assert.ok(sharedStateFindings().length === 0 && /maestro-run\.sh|ci-mobile-agent-flows\.sh/.test(appCi), 'app-ci.yml runs no Maestro flow for the state-home rule to check');
   // Every host job that runs the Docker CLI, including the two that `docker login` (build-deploy via
   // scripts/cd/scan-push.sh, build-publish inline). If this count drops, a job lost its private config
-  // or stopped using Docker — find out which before changing the number.
+  // or stopped using Docker — find out which before changing the number. 8 since feature 119 added
+  // infra-image-scan.yml's in-tree-image-scan (it builds and scans mcm-postgres:18 on the host daemon).
   let jobs = 0;
   for (const f of readdirSync(WORKFLOW_DIR).filter((x) => /\.ya?ml$/.test(x))) {
     jobs += [...readFileSync(resolve(WORKFLOW_DIR, f), 'utf8').matchAll(/DOCKER_CONFIG=\$MCM_DOCKER_CONFIG" >> "\$GITHUB_ENV"/g)].length;
   }
-  assert.equal(jobs, 7, 'expected a private DOCKER_CONFIG in the 7 host jobs that run the Docker CLI');
+  assert.equal(jobs, 8, 'expected a private DOCKER_CONFIG in the 8 host jobs that run the Docker CLI');
 });
 
 test('every PATH exemption names the item that removes it, and still exists (the list only shrinks)', () => {
