@@ -425,9 +425,8 @@
 #     (steve) both refs were hand-bumped to 4.91.0 (web sha256:89e3523e9b36…, worker sha256:3927458cda8f…),
 #     past the 3-day minimumReleaseAge (pushed 2026-12-01T17:36Z). The PR's infra-image-scan is the
 #     measurement; a re-keyed entry would match nothing, and if the advisory returns it re-blocks.
-#   unleash-server: no release newer than 8.3.1 (2026-10-29) exists yet; the entry waits on upstream.
-- image: '^unleashorg/unleash-server:8\.3\.1@sha256:025cd8b003a7'
-  id: 'CVE-2026-137199'
-  justification: 'cross-spawn 7.0.6 (fix 7.1.0) vendored in Unleash server. Windows-only batch-file command injection; the image is a Linux container, so the vulnerable escaping path is not reachable. Measured 2026-12-02 (Trivy 0.76.2, gate criterion): the only blocking finding on this digest. No Unleash release newer than 8.3.1 exists yet; re-check upstream by the expiry. Keyed to the digest, so a rebuild is scanned unsuppressed.'
-  addedBy: 'claude (operator-approved, steve, 2026-12-02)'
-  expiry: '2027-01-01'
+#   unleash-server: entry DISCHARGED 2026-12-14, not re-keyed. On operator request (steve) both refs moved
+#     8.3.1 -> 8.4.0 (sha256:f618b247ef7d…, pushed 2026-12-10, past the 3-day minimumReleaseAge). Trivy 0.77.0
+#     (ghcr DB, gate criterion) scans 8.4.0 at ZERO Criticals, cross-spawn included. 8.4.0's 11 schema
+#     migrations were rehearsed on a volume created by 8.3.1: healthy, flags kept. The PR's infra-image-scan
+#     is the measurement; if the advisory returns, it re-blocks. CVE-2026-137199 has no live entry left.

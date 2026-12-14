@@ -119,8 +119,11 @@ test(`every ${VARIANT} service builds from ${IMAGE_DIR} with pull_policy: build`
 // official postgres images with no expiry. With no service on those images they would only be stale — but
 // keeping one would also quietly re-accept the CVE the day someone points a service back at the official image.
 test('no allowlist entry accepts CVE-2025-68121 on a postgres image', () => {
-  const entries = parseYaml(read('security/infra-images/allowlist.yaml')) ?? [];
-  assert.ok(Array.isArray(entries) && entries.length > 0, 'the infra-image allowlist did not parse as a non-empty list');
+  // An allowlist of comments only parses to null, and an empty list is a legitimate state: every entry
+  // discharged (2026-12-14, when the last one, Unleash's cross-spawn, went). A malformed file still throws here.
+  const parsed = parseYaml(read('security/infra-images/allowlist.yaml'));
+  const entries = parsed ?? [];
+  assert.ok(Array.isArray(entries), 'the infra-image allowlist must be a YAML list (or empty)');
   const left = entries.filter((e) => /postgres/.test(String(e?.image)) && e?.id === 'CVE-2025-68121');
   assert.deepEqual(left.map((e) => e.image), [],
     'CVE-2025-68121 (gosu\'s Go stdlib) is still allowlisted for a postgres image; feature 119 removed gosu instead');

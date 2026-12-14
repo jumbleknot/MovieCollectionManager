@@ -353,8 +353,9 @@ findings readable.
   - **The postgres baseline entries are gone (feature 119, 2026-12-13).** Two un-expiring BASELINE entries
     used to carry the same Go-stdlib Critical (`CVE-2025-68121`) on the official postgres images, because no
     tag cleared the `usr/local/bin/gosu` that carries it. Every PostgreSQL service now builds `mcm-postgres:18`,
-    which deletes gosu, and both entries were deleted rather than re-keyed. On 2026-12-13 the file holds one
-    live entry: the cross-spawn `CVE-2026-137199` acceptance on the unleash image, time-boxed to 2027-01-01. The OpenSearch netty key
+    which deletes gosu, and both entries were deleted rather than re-keyed. The last live entry, the cross-spawn
+    `CVE-2026-137199` acceptance on the unleash image, was discharged on 2026-12-14 by the move to Unleash 8.4.0,
+    so the file now holds **no live entries**: it parses to an empty list, which the gate accepts. The OpenSearch netty key
     (`CVE-2026-75595`) and the caddy and postgres-18.6 brotli keys were deleted on 2026-11-24: each named a
     digest the repository no longer pulls, and `infra-image-scan` passes on the new digests unsuppressed.
     Everything else in the file is a comment block recording an entry that has been discharged — history,

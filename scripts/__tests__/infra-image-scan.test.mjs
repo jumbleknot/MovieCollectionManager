@@ -487,7 +487,9 @@ const NOT_KEYABLE = 'NOT VERSION-KEYABLE:';
 
 test('(063) every allowlist entry for a formerly-floating image can be discharged by an upgrade', () => {
   const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-  const allowlist = parseYaml(readFileSync(resolve(repoRoot, 'security/infra-images/allowlist.yaml'), 'utf8'));
+  // `?? []`: an allowlist of comments only parses to null — the empty state reached on 2026-12-14, when the
+  // last entry (Unleash's cross-spawn) was discharged. The gate reads it the same way.
+  const allowlist = parseYaml(readFileSync(resolve(repoRoot, 'security/infra-images/allowlist.yaml'), 'utf8')) ?? [];
 
   // The reference as the SCANNER reports it — read from the compose files, so this cannot drift.
   const files = globSync('infrastructure-as-code/**/*.{yaml,yml}', { cwd: repoRoot }).map((p) => ({
