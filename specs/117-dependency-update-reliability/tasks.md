@@ -992,6 +992,29 @@ are listed here once for tracking.
   Record the evidence here and in a closing comment on proposal #1248. If the round misses a limit, name
   which one and file a backlog item. Do not tick this task.
 
+
+### Follow-up: a hung flow must not reach the step ceiling (item #1270, US4 regression)
+
+Measured on main `b0c37ffb` (app-ci run 9950, 2026-12-14): Maestro hung for 29 minutes in
+`agent-navigate-movie` (model-decision). Nothing bounded a single attempt, so the 2580 s step ceiling killed the
+step with 124. The retry loop never saw a failed attempt, and a model-decision flow failed `app-e2e`, against
+US4-AC2. `trigger-cd` was skipped and the deploy was dispatched by hand.
+
+- [X] T074 [US4] Extend `scripts/__tests__/app-ci-mobile-tiers.guard.test.mjs`. Its stub gains a hang
+  (`exec sleep 60`) and `MCM_FLOW_TIMEOUT_SECONDS`. Add: a hung model-decision flow is recorded
+  `FAIL 3 tier=model-decision`, the step exits 0 and every later flow runs; a hung gate flow fails the step; the
+  default per-flow limit is at least 2x the slowest measured flow (180 s), and three timed-out attempts stay
+  under half the `maestro-agent-flows` ceiling in `scripts/ci-step-ceilings.tsv`.
+  - **Scenarios covered**: US4-AC2, US4-AC4
+  - **Verify RED**: `node --test --test-name-pattern="hung|three timed-out" scripts/__tests__/app-ci-mobile-tiers.guard.test.mjs`.
+    Expected: 3 fail (the hang outlives each attempt; no `MCM_FLOW_TIMEOUT_SECONDS` default in the runner).
+    *(Done 2026-12-14: RED, 3 fail as expected.)*
+- [X] T075 [US4] In `run_flow` (`scripts/ci-mobile-agent-flows.sh`), run `maestro-run.sh` under
+  `timeout --kill-after=30 "${MCM_FLOW_TIMEOUT_SECONDS:-420}"`, name a timed-out attempt with a `::warning::`,
+  and return its exit code, so the retry loop and the tier rule decide as for any failed attempt.
+  - **Verify GREEN**: `node --test scripts/__tests__/app-ci-mobile-tiers.guard.test.mjs`. Expected: 9 pass, 0 fail.
+    *(Done 2026-12-14: GREEN, 9 pass / 0 fail / 0 skipped.)*
+
 ---
 
 ## Dependencies & Execution Order

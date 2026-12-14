@@ -579,6 +579,22 @@ Backlog item **#178**, pulled into this feature because this feature is what it 
       all 0 failed, 0 skipped, unchanged. Whole tooling tier **613 pass / 0 fail / 0 skipped**, up
       from 607: +6 new probe cases and nothing lost.)*
 
+
+## Phase 9 — Client-evidence file names the artifact upload accepts (item #1271)
+
+US3's client evidence (`tests/e2e/web/fixtures/client-evidence.ts`) named its files from the title path joined
+with `' > '`, and kept `>` as a safe character. app-ci copies these files into `container-logs/`, and
+`actions/upload-artifact@v3` rejects `>`, so **Upload container logs on failure** aborted on every failing
+`app-e2e` run that had web evidence (seen on main `b0c37ffb`, app-ci run 9950). The failure bundle renames
+files itself, so no evidence was lost, but that step has failed this way since US3 shipped.
+
+- [x] **T055** [US3] Add `evidenceFileName` cases to `frontend/mcm-app/tests/unit/client-evidence-buffer.test.ts`:
+      no character upload-artifact rejects (`" : < > | * ?` CR LF), using run 9950's title; still readable and
+      bounded; an untitled test is named `unnamed`. **Verify RED**: the module does not export it yet.
+- [x] **T056** [US3] Move `evidenceFileName` into the dependency-free `client-evidence-buffer.ts`, export it
+      (the fixture imports it), and join the title path with `__` instead of `' > '`, so `>` is no longer kept.
+      **Verify GREEN (T055).** Then close item **#1271** on its acceptance criteria.
+
 ---
 
 ## Dependencies

@@ -13,6 +13,7 @@
  */
 import {
   createEvidenceRing,
+  evidenceFileName,
   redactHeaders,
   REDACTED_HEADER_NAMES,
 } from '../e2e/web/fixtures/client-evidence-buffer';
@@ -82,5 +83,37 @@ describe('createEvidenceRing', () => {
     const ring = createEvidenceRing(0);
     ring.push('a');
     expect(ring.drain()).toEqual({ entries: [], dropped: 1 });
+  });
+});
+
+/**
+ * Item #1271: app-ci copies these files into container-logs/, and actions/upload-artifact@v3 rejects a path
+ * holding any of " : < > | * ? CR LF — one bad name aborts the WHOLE upload. The title path below is the one
+ * that broke it on main b0c37ffb (app-ci run 9950).
+ */
+describe('evidenceFileName', () => {
+  const ARTIFACT_INVALID = /[":<>|*?\r\n]/;
+  const RUN_9950 = [
+    'assistant-context.spec.ts',
+    'Assistant context-aware "this" (feature 012, US3)',
+    'US3-AC1: "add <movie> to this" on a collection screen',
+  ];
+
+  it('never contains a character upload-artifact rejects', () => {
+    const name = evidenceFileName(RUN_9950);
+    expect(name).not.toMatch(ARTIFACT_INVALID);
+    expect(evidenceFileName(['a > b', 'c|d*e?f', 'g:h<i>"j"\r\nk'])).not.toMatch(ARTIFACT_INVALID);
+  });
+
+  it('still names the test for a human reader, and stays bounded', () => {
+    const name = evidenceFileName(RUN_9950);
+    expect(name.startsWith('client-evidence-assistant-context.spec.ts')).toBe(true);
+    expect(name).toContain('US3-AC1');
+    expect(name.endsWith('.log')).toBe(true);
+    expect(name.length).toBeLessThanOrEqual('client-evidence-'.length + 120 + '.log'.length);
+  });
+
+  it('names an untitled test rather than writing an empty slug', () => {
+    expect(evidenceFileName([])).toBe('client-evidence-unnamed.log');
   });
 });
