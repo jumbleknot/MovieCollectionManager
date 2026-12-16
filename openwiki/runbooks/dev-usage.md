@@ -3,9 +3,9 @@ type: Runbook
 title: Claude Code token usage capture (prod-dev-usage)
 description: How every dev-container Claude Code session ships per-session, per-turn and per-tool token counts — never content — through committed lifecycle hooks and scripts/cc-usage.mjs to the tailnet-only prod-dev-usage store (Postgres + PostgREST on 19040, Keycloak client-credentials tokens), the operator setup that turns it on, what doctor reports, and the traps — best-effort SessionEnd, the per-session lock and spool order, the JWKS fetched only at deploy, and not-configured meaning do nothing.
 resource: docs/runbooks/dev-usage.md
-resource-sha256: 6b7ab3c2126371cae1b57cd0ab98e404a41bf45aa1929000450c513e253e040a
+resource-sha256: d4cd20c69b00479f4d709aab432f5cc2c2381dca98f66ffafac2208ca1fa7ca1
 tags: [claude-code, usage, tokens, postgrest, keycloak, devcontainer, runbook]
-timestamp: 2026-12-03T16:24:09.628Z
+timestamp: 2026-12-16T03:01:04.577Z
 ---
 
 # Claude Code token usage capture (prod-dev-usage)
@@ -29,7 +29,8 @@ The runbook covers:
 - key rotation;
 - restore and its drill;
 - the opt-in statusline for plan-limit burn;
-- the format-drift procedure.
+- the format-drift procedure;
+- the one-time move of the store from PostgreSQL 18 to 19 (feature 120, §10).
 
 ## Load-bearing gotchas
 
@@ -74,3 +75,8 @@ The runbook covers:
   brings up compose project `dev-usage-it`, with its own Keycloak importing `ci-realm.json`, and
   removes it afterwards. It never touches the auth stack's fixed volume names. In the Docker Sandbox a
   worktree bind mount arrives empty, so it seeds the schema and realm with `docker cp`.
+- **The store's data volume is PostgreSQL 19's, `dev-usage-postgres-v19-data`** (feature 120). 19 will not
+  start on an 18 data directory, so the move is a dump and restore into that new volume, pre-seeded BEFORE
+  the merge (merging is the deploy; an empty new volume would start an empty store). The 18 volume
+  `dev-usage-postgres-data` stays unreferenced as the rollback. While PostgREST is down for the move,
+  capture spools and ships afterwards.

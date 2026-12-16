@@ -163,3 +163,50 @@ test('no allowlist entry accepts CVE-2025-68121 on a postgres image', () => {
   assert.deepEqual(left.map((e) => e.image), [],
     'CVE-2025-68121 (gosu\'s Go stdlib) is still allowlisted for a postgres image; feature 119 removed gosu instead');
 });
+
+// Feature 120, US2-US5: the stacks already moved to 19, one PR per stack (contracts/stack-move.md). A moved
+// stack runs ONLY the 19 tag, in its local AND its prod file, and its prod store mounts the NEW external volume.
+// The 18 volume it replaces is the rollback: no file of the stack may name it, or a redeploy would hand 19 an 18
+// data directory (19 refuses to start on one) or, worse, an emptied rollback. Add a stack here in its own PR.
+const MOVED_STACKS = {
+  'dev-usage': {
+    files: ['infrastructure-as-code/docker/dev-usage/compose.yaml', 'infrastructure-as-code/docker/dev-usage/compose.prod.yaml'],
+    prod: 'infrastructure-as-code/docker/dev-usage/compose.prod.yaml',
+    stores: { 'dev-usage-postgres': { volume: 'dev-usage-postgres-v19-data', replaced: 'dev-usage-postgres-data' } },
+    // The integration runner seeds its project volumes with the stack's own image, so it must name the same tag.
+    alsoNames19: ['infrastructure-as-code/docker/dev-usage/tests/run-integration.mjs'],
+  },
+};
+
+for (const [stack, move] of Object.entries(MOVED_STACKS)) {
+  test(`(120) ${stack}: every mcm-postgres service in its local and prod compose files is on mcm-postgres:19`, () => {
+    const on18 = [];
+    for (const p of move.files) {
+      for (const [name, svc] of Object.entries(parseYaml(read(p)).services)) {
+        const image = String(svc?.image ?? '');
+        if (/^mcm-postgres(:|$)/.test(image) && image !== 'mcm-postgres:19') on18.push(`${p} › ${name}: ${image}`);
+      }
+    }
+    assert.deepEqual(on18, [], `${stack} has moved to 19, yet:\n  ${on18.join('\n  ')}`);
+    for (const p of move.alsoNames19 ?? []) {
+      const text = read(p);
+      assert.match(text, /mcm-postgres:19/, `${p} does not name mcm-postgres:19`);
+      assert.doesNotMatch(text, /mcm-postgres:18/, `${p} still names mcm-postgres:18`);
+    }
+  });
+
+  test(`(120) ${stack}: the prod store mounts its NEW external 19 volume, and the 18 volume (the rollback) is not referenced`, () => {
+    const doc = parseYaml(read(move.prod));
+    for (const [service, { volume, replaced }] of Object.entries(move.stores)) {
+      const mounts = (doc.services[service]?.volumes ?? []).map(String).filter((m) => m.endsWith(':/var/lib/postgresql'));
+      assert.equal(mounts.length, 1, `${move.prod} › ${service}: expected one mount at /var/lib/postgresql, got ${mounts.length}`);
+      const key = mounts[0].split(':')[0];
+      const decl = doc.volumes?.[key];
+      assert.equal(decl?.external, true, `${move.prod}: volume ${key} must be external (a missing one then fails the deploy safely)`);
+      assert.equal(decl?.name, volume, `${move.prod} › ${service}: the data volume must be ${volume} (got ${decl?.name})`);
+      for (const p of move.files) {
+        assert.ok(!read(p).includes(replaced), `${p} still names ${replaced}, the 18 volume kept for rollback`);
+      }
+    }
+  });
+}

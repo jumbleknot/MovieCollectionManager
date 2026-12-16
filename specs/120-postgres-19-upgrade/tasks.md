@@ -143,20 +143,24 @@ None: US1 is itself the foundation of US2-US6.
 
 ## Phase 4: User Story 2 - The token usage store runs 19 (P2), its own PR
 
-- [ ] T014 [US2] Guard RED: extend `scripts/__tests__/postgres-image.guard.test.mjs` (or the dev-usage stack guard)
+- [x] T014 [US2] Guard RED: extend `scripts/__tests__/postgres-image.guard.test.mjs` (or the dev-usage stack guard)
   with: dev-usage's three services in `infrastructure-as-code/docker/dev-usage/compose.yaml` and `compose.prod.yaml`
   are on `mcm-postgres:19`, and the prod store mounts the external volume `dev-usage-postgres-v19-data`, never
   `dev-usage-postgres-data`. **Verify RED**: that test file → fails (still 18).
-- [ ] T015 [US2] Move dev-usage (local + prod compose, and `SEED_IMAGE` in
+  **RED (2026-12-16)**: 14 pass, 2 fail (both new `(120) dev-usage` tests: still on 18; still mounts `dev-usage-postgres-data`). Generalised as a `MOVED_STACKS` table that US3-US5 extend.
+- [x] T015 [US2] Move dev-usage (local + prod compose, and `SEED_IMAGE` in
   `infrastructure-as-code/docker/dev-usage/tests/run-integration.mjs`) to `mcm-postgres:19`, `build: ../postgres-19`
   and the new volume. **Verify GREEN**: the guard → 0 failures; then
   `pnpm nx dev-usage-integration infrastructure-as-code --output-style=static` passes (US2-AC4, FR-009: PostgREST and
   both init jobs on 19).
-- [ ] T016 [US2] Runbook: add the dev-usage move to `docs/runbooks/dev-usage.md` (contracts/stack-move.md shape, with
+  **GREEN**: guard 16/16. `MCM_REQUIRE_LIVE_STACK=1 pnpm nx dev-usage-integration` on 19: 23 pass, 0 fail, 0 skipped. The 18 volume name is gone from both compose files; `stacks.toml` names the new volume.
+- [x] T016 [US2] Runbook: add the dev-usage move to `docs/runbooks/dev-usage.md` (contracts/stack-move.md shape, with
   the per-table counts of the `usage` schema), update its §3.3 volume creation, and refresh
   `openwiki/projects/infrastructure-stacks.md` and the dev-usage wiki page through wiki-refresh.
-- [ ] T017 [US2] Local rehearsal on representative data (FR-007): seed the local 18 store, run the runbook's steps
+  **Done**: `docs/runbooks/dev-usage.md` §10 (paste-safe blocks; counts over EVERY base table of `usage`, so a later table is counted too) and §3.3 (first install creates the 19 volume). Wiki: `openwiki/runbooks/dev-usage.md`, `openwiki/projects/infrastructure-stacks.md` recorded; `--stale` clean.
+- [x] T017 [US2] Local rehearsal on representative data (FR-007): seed the local 18 store, run the runbook's steps
   against the local stack, then show counts equal and a rollback to 18. **Done when**: the evidence is recorded here.
+  **Evidence (2026-12-16)**: a harness ran the runbook's OWN §10 blocks, extracted verbatim, against a local 18 `dev-usage-postgres` with the schema applied and representative rows (features 40, findings 12, model_calls 14400, sessions 600, skill_use 120, token_weights 1, tool_use 14400, turns 4800). Restore errors were exactly the two expected; `COUNTS-EQUAL`; the simulated deploy re-applied every schema file on the restored data; superuser TCP login and `usage_reader` (Grafana) read `v_session_totals` = 600; `LIVE-COUNTS-EQUAL` on 19.0 with only `dev-usage-postgres-v19-data` mounted; rollback to 18.7 on the untouched volume `ROLLBACK-COUNTS-EQUAL`. Everything removed afterwards.
 - [ ] T018 [US2] Open the PR (`… (120 US2) [Partial Feature]`), its description headed **DO NOT MERGE until
   `dev-usage-postgres-v19-data` is pre-seeded**.
 - [ ] T019 [US2] (after merge) Operator: run the runbook's production steps; record the counts and the verification
