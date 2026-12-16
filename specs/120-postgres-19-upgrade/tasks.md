@@ -161,8 +161,9 @@ None: US1 is itself the foundation of US2-US6.
 - [x] T017 [US2] Local rehearsal on representative data (FR-007): seed the local 18 store, run the runbook's steps
   against the local stack, then show counts equal and a rollback to 18. **Done when**: the evidence is recorded here.
   **Evidence (2026-12-16)**: a harness ran the runbook's OWN §10 blocks, extracted verbatim, against a local 18 `dev-usage-postgres` with the schema applied and representative rows (features 40, findings 12, model_calls 14400, sessions 600, skill_use 120, token_weights 1, tool_use 14400, turns 4800). Restore errors were exactly the two expected; `COUNTS-EQUAL`; the simulated deploy re-applied every schema file on the restored data; superuser TCP login and `usage_reader` (Grafana) read `v_session_totals` = 600; `LIVE-COUNTS-EQUAL` on 19.0 with only `dev-usage-postgres-v19-data` mounted; rollback to 18.7 on the untouched volume `ROLLBACK-COUNTS-EQUAL`. Everything removed afterwards.
-- [ ] T018 [US2] Open the PR (`… (120 US2) [Partial Feature]`), its description headed **DO NOT MERGE until
+- [x] T018 [US2] Open the PR (`… (120 US2) [Partial Feature]`), its description headed **DO NOT MERGE until
   `dev-usage-postgres-v19-data` is pre-seeded**.
+  **Done**: PR #1277, held for the pre-seed.
 - [ ] T019 [US2] (after merge) Operator: run the runbook's production steps; record the counts and the verification
   on proposal #1269.
 
