@@ -217,7 +217,9 @@ jobs:
           "$MCM_TRIVY_DIR/bin/trivy" --version
           CI_LOG_STEP
 
-      - name: Build mcm-postgres:18 (Nx target)
+      # Feature 120: the target builds BOTH in-tree tags, mcm-postgres:18 and mcm-postgres:19 (one per server
+      # major while the databases move one stack at a time; specs/120-postgres-19-upgrade).
+      - name: Build mcm-postgres:18 and mcm-postgres:19 (Nx target)
         run: bash scripts/ci-log-step.sh in-tree-image-scan-build-postgres pnpm nx postgres-image infrastructure-as-code --output-style=static
 
       - name: Gate selftest (prove fail/suppress/expiry before the real scan)
@@ -227,8 +229,15 @@ jobs:
       - name: Scan mcm-postgres:18 (Trivy, shared pipeline)
         run: bash scripts/ci-log-step.sh in-tree-image-scan-postgres node scripts/infra-image-scan.mjs --image mcm-postgres:18
 
-      - name: Gate — fail on any un-allowlisted fixable Critical
+      - name: Gate mcm-postgres:18 — fail on any un-allowlisted fixable Critical
         run: bash scripts/ci-log-step.sh in-tree-image-scan-gate node scripts/check-infra-image-findings.mjs
+
+      # The scanner takes ONE --image and rewrites findings.json, so each tag is gated before the next scan.
+      - name: Scan mcm-postgres:19 (Trivy, shared pipeline)
+        run: bash scripts/ci-log-step.sh in-tree-image-scan-postgres-19 node scripts/infra-image-scan.mjs --image mcm-postgres:19
+
+      - name: Gate mcm-postgres:19 — fail on any un-allowlisted fixable Critical
+        run: bash scripts/ci-log-step.sh in-tree-image-scan-gate-19 node scripts/check-infra-image-findings.mjs
 
       - name: Upload scan report (findings.json + summary + raw Trivy)
         if: ${{ always() }}
@@ -247,9 +256,9 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           CI_DIGEST_JOB_STATUS: ${{ job.status }}
         run: node scripts/ci-failure-digest.mjs
-      - name: Remove the built image (the daemon is shared)
+      - name: Remove the built images (the daemon is shared)
         if: always()
-        run: bash scripts/ci-log-step.sh in-tree-image-scan-remove-image docker image rm -f mcm-postgres:18
+        run: bash scripts/ci-log-step.sh in-tree-image-scan-remove-image docker image rm -f mcm-postgres:18 mcm-postgres:19
       - name: Remove the job-private pnpm
         if: always()
         env:

@@ -60,14 +60,24 @@ Guarded by `scripts/__tests__/infra-image-scan.test.mjs`, which asserts the comp
 a **fixture** rather than the live tree. A live-tree assertion would have stopped testing anything the
 day the only such image was removed — which feature 080 then did.
 
-### Images built in the tree — `mcm-postgres:18` (feature 119)
+### Images built in the tree — `mcm-postgres:18` and `mcm-postgres:19` (features 119, 120)
 
-Every PostgreSQL service under `infrastructure-as-code/` builds `mcm-postgres:18` from
-`infrastructure-as-code/docker/postgres/Dockerfile`. Compose builds it where it runs (`build: ../postgres`,
-`pull_policy: build`; Komodo's `compose pull` skips it), so it is never published to a registry. The image is
+There is one in-tree PostgreSQL image per server major:
+
+| Tag | Built from | Used by |
+| --- | --- | --- |
+| `mcm-postgres:18` | `infrastructure-as-code/docker/postgres/Dockerfile` | every PostgreSQL service until its stack moves |
+| `mcm-postgres:19` | `infrastructure-as-code/docker/postgres-19/Dockerfile` | each stack from its feature 120 move on |
+
+The databases move from 18 to 19 one production stack at a time (dump, then restore into a new volume:
+`specs/120-postgres-19-upgrade`). The tag always states the major of the base image it is built from, and
+`scripts/__tests__/postgres-image.guard.test.mjs` fails when the two disagree. Renovate holds the 18 Dockerfile
+below 19 with a rule scoped to that one file, so the dashboard never offers to move every database at once
+under the 18 name. Compose builds the tag a service names where it runs (`build: ../postgres` or
+`../postgres-19`, `pull_policy: build`; Komodo's `compose pull` skips it), so neither tag is published to a registry. The image is
 the official alpine PostgreSQL image with `gosu` deleted and Alpine's `su-exec` linked in its place. Every
 official PostgreSQL tag ships a gosu built with a Go stdlib carrying CVE-2025-68121 (Critical, fixable), and
-no upstream tag fixes it. The two allowlist entries that used to accept it were deleted, not re-keyed.
+no upstream tag fixes it (19.0 included, measured 2026-12-16). The two allowlist entries that used to accept it were deleted, not re-keyed.
 
 That makes a third scanner, and the partition is by exact name in `scripts/infra-image-scan.mjs`:
 
@@ -78,10 +88,12 @@ That makes a third scanner, and the partition is by exact name in `scripts/infra
 | `mcm-postgres` (`IN_TREE_IMAGE_NAMES`) | the `in-tree-image-scan` job (`kvm`) |
 
 The sweep cannot scan the in-tree image: it only pulls, its runner has no Docker daemon, and the image exists
-only where it is built. `in-tree-image-scan` runs whenever the sweep does. It builds the image with
-`pnpm nx postgres-image infrastructure-as-code` on the host runner, then runs `infra-image-scan.mjs --image
-mcm-postgres:18` and the same gate. So it uses the same Trivy pin, severity map and allowlist. It removes
-the image afterwards. The required `infra-image-scan` job needs it and fails unless it succeeded, or was skipped
+only where it is built. `in-tree-image-scan` runs whenever the sweep does. It builds both tags with
+`pnpm nx postgres-image infrastructure-as-code` on the host runner. Then, for each tag in turn, it runs
+`infra-image-scan.mjs --image mcm-postgres:<major>` and the same gate: the scanner rewrites `findings.json` on
+every run, so each tag is gated before the next scan. So it uses the same Trivy pin, severity map and allowlist.
+It removes both images afterwards. `pnpm nx postgres-major-rehearsal infrastructure-as-code` rehearses the
+18 → 19 dump, restore and rollback on synthetic data. The required `infra-image-scan` job needs it and fails unless it succeeded, or was skipped
 on a PR with no infra change. Guarded by `scripts/__tests__/in-tree-image-scan.guard.test.mjs` and
 `scripts/__tests__/postgres-image.guard.test.mjs`.
 

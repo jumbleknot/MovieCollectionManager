@@ -39,8 +39,10 @@ Every PR title ends `[Partial Feature]` except US6's, which ends `[Full Feature]
     `openwiki/runbooks/local-dev.md:382` → T034 (US5); `docs/runbooks/devcontainer.md:529` and
     `docs/runbooks/prod-reboot-resilience.md:119` → decided in T034 (they name the volume as history or as a
     wipe instruction)
-- [ ] T002 **Record the test baseline**: `node scripts/backlog.mjs record-tests --spec specs/120-postgres-19-upgrade
+- [x] T002 **Record the test baseline**: `node scripts/backlog.mjs record-tests --spec specs/120-postgres-19-upgrade
   --point baseline`; record the count, the commit and the exit code here.
+  **Recorded 2026-12-16**: 6932 test declarations at `b633264` (nodeTest 2940, jest 2160, playwright 214, pytest
+  1212, rust 348, maestro 47, rego 9, shell 2); posted on proposal #1269; exit 0.
 
 ---
 
@@ -56,7 +58,7 @@ None: US1 is itself the foundation of US2-US6.
 
 **Independent Test**: quickstart.md § US1.
 
-- [ ] T003 [US1] Guard RED: update `scripts/__tests__/postgres-image.guard.test.mjs` at the cause (research R5).
+- [x] T003 [US1] Guard RED: update `scripts/__tests__/postgres-image.guard.test.mjs` at the cause (research R5).
   Replace the single `IMAGE_DIR`/`VARIANT` with the table `mcm-postgres:18 → infrastructure-as-code/docker/postgres`,
   `mcm-postgres:19 → infrastructure-as-code/docker/postgres-19`. Run every 119 hardening test per Dockerfile. FROM
   must be `postgres:<M>[.x]-alpine<y>@sha256:<64>` with M equal to the tag's major. Every compose service on
@@ -65,25 +67,28 @@ None: US1 is itself the foundation of US2-US6.
   directories. The ≥14 service count is kept across the table. Covers US1-AC2, US1-AC3.
   **Verify RED**: `node --test scripts/__tests__/postgres-image.guard.test.mjs`
   **Expected RED**: the 19 Dockerfile tests fail (`ENOENT … postgres-19/Dockerfile`) and the Nx-target test fails
-  (it builds only `mcm-postgres:18`).
-- [ ] T004 [US1] Add `infrastructure-as-code/docker/postgres-19/Dockerfile`: 119's body on
+  (it builds only `mcm-postgres:18`). **Observed RED** (Dockerfile moved aside): 14 tests, 8 pass, 6 fail, exactly
+  those.
+- [x] T004 [US1] Add `infrastructure-as-code/docker/postgres-19/Dockerfile`: 119's body on
   `FROM postgres:19.0-alpine3.25@sha256:5ff02674c0b20dbb699e58729e56619dec69c9f3f691f303b629c0326f552c89`. Its header
   says why (research R1). Change the Nx `postgres-image` target in `infrastructure-as-code/project.json` to build both
   tags, and update its description.
-  **Verify GREEN**: `node --test scripts/__tests__/postgres-image.guard.test.mjs` → 0 failures.
-- [ ] T005 [US1] Guard RED: update `scripts/__tests__/in-tree-image-scan.guard.test.mjs` at the cause: for EACH
+  **Verify GREEN**: `node --test scripts/__tests__/postgres-image.guard.test.mjs` → 0 failures. **Observed**: 14/14.
+- [x] T005 [US1] Guard RED: update `scripts/__tests__/in-tree-image-scan.guard.test.mjs` at the cause: for EACH
   tag (18, 19) the job runs `infra-image-scan.mjs --image mcm-postgres:<M>` followed by a
   `check-infra-image-findings.mjs` gate before the next scan (the report is rewritten per scan, research R3), and an
   `always()` step removes both tags. Update the uncalibrated-step list if the guard in
   `scripts/__tests__` that pairs `ci-log-step.sh` names with `scripts/ci-step-ceilings.tsv` requires it.
   **Verify RED**: `node --test scripts/__tests__/in-tree-image-scan.guard.test.mjs`
-  **Expected RED**: fails: no `--image mcm-postgres:19` scan, and no removal of `mcm-postgres:19`.
-- [ ] T006 [US1] Edit `.forgejo/workflows/infra-image-scan.yml` `in-tree-image-scan`: rename the build step
+  **Expected RED**: fails: no `--image mcm-postgres:19` scan, and no removal of `mcm-postgres:19`. **Observed**:
+  1 of 3 fails, `mcm-postgres:19 is built but never scanned`. No ceiling row is needed: uncalibrated steps fall
+  back to the job-wide bound.
+- [x] T006 [US1] Edit `.forgejo/workflows/infra-image-scan.yml` `in-tree-image-scan`: rename the build step
   (both tags), add a `mcm-postgres:19` scan and gate after the 18 pair, and remove both tags in the `always()`
   step. Covers US1-AC1.
   **Verify GREEN**: `node --test scripts/__tests__/in-tree-image-scan.guard.test.mjs scripts/__tests__/host-runner-shared-state.guard.test.mjs scripts/__tests__/ci-log-step*.test.mjs`
-  → 0 failures.
-- [ ] T007 [US1] Renovate hold (research R4). Guard RED in `scripts/__tests__/renovate-workflow.guard.test.mjs`: a
+  → 0 failures. **Observed**: 46/46.
+- [x] T007 [US1] Renovate hold (research R4). Guard RED in `scripts/__tests__/renovate-workflow.guard.test.mjs`: a
   postgres dep in `infrastructure-as-code/docker/postgres/Dockerfile` resolves `allowedVersions` `<19`; the same dep
   in `infrastructure-as-code/docker/postgres-19/Dockerfile` and in a compose file resolves none; and a postgres major
   still resolves `dependencyDashboardApproval: true`. Then add the `matchFileNames`-scoped rule to `renovate.json`,
@@ -91,28 +96,41 @@ None: US1 is itself the foundation of US2-US6.
   **Verify RED**: `node --test scripts/__tests__/renovate-workflow.guard.test.mjs` → **Expected RED**: the new
   test fails (no hold on the 18 Dockerfile).
   **Verify GREEN**: the same command → 0 failures; also `node scripts/check-renovate-config.mjs` if present, else
-  the guardrails `renovate-config` job's command.
-- [ ] T008 [P] [US1] Update `docs/runbooks/infra-image-scanning.md` § "Images built in the tree": two tags, one
+  the guardrails `renovate-config` job's command. **Observed**: RED `the mcm-postgres:18 Dockerfile is not held below
+  19 (patch)`; GREEN 185/185; `renovate-config-validator --strict` "Config validated successfully";
+  `check-version-pins` 0 stale/invalid.
+- [x] T008 [P] [US1] Update `docs/runbooks/infra-image-scanning.md` § "Images built in the tree": two tags, one
   directory each, name ↔ major (guarded), the per-tag scan and gate, and the 18 Dockerfile's Renovate hold.
   **Done when**: it names both tags, both directories, and the rehearsal target.
-- [ ] T009 [US1] Refresh `openwiki/runbooks/infra-image-scanning.md` with the wiki-refresh skill
+- [x] T009 [US1] Refresh `openwiki/runbooks/infra-image-scanning.md` with the wiki-refresh skill
   (`node scripts/wiki-refresh.mjs --stale`, `--diff`, edit, `--record`), and any other page `--stale` names for the
   files this story touched. **Done when**: `node scripts/wiki-refresh.mjs --stale` lists none of them.
-- [ ] T010 [US1] Add the Nx target `postgres-major-rehearsal` (dependsOn `postgres-image`) running
+  **Done**: `openwiki/runbooks/infra-image-scanning.md` (body edited), `openwiki/process/wiki-maintenance.md`
+  (fingerprint only: it does not describe these targets); `--stale` exit 0.
+- [x] T010 [US1] Add the Nx target `postgres-major-rehearsal` (dependsOn `postgres-image`) running
   `infrastructure-as-code/docker/postgres-19/rehearse-major-move.sh`. Covers US1-AC2 (start on an empty volume and on
   a volume restored from an 18 dump).
   **Done when**: `pnpm nx postgres-major-rehearsal infrastructure-as-code --output-style=static` prints
   `rehearse: 18 -> dump -> 19 restore matched, and the 18 volume rolled back unchanged`. Pre-implementation run of
   the script, 2026-12-16: `18=1000:f138b8f3… 19=1000:f138b8f3… rollback=1000:f138b8f3… 19-refused-18-volume=yes
-  19-version=190000`.
-- [ ] T011 [US1] Prove US1-AC4: `git grep -n 'mcm-postgres:19' -- 'infrastructure-as-code/**/compose*.yaml'` prints
+  19-version=190000`. **Through Nx, 2026-12-16**: the same line, "rehearse: 18 -> dump -> 19 restore matched, and the
+  18 volume rolled back unchanged", "Successfully ran target postgres-major-rehearsal … and 1 task it depends on".
+- [x] T011 [US1] Prove US1-AC4: `git grep -n 'mcm-postgres:19' -- 'infrastructure-as-code/**/compose*.yaml'` prints
   nothing, and `git diff origin/main --stat -- 'infrastructure-as-code/docker/*/compose*.yaml'` is empty.
   Prove US1-AC1 locally: the scanner with the Trivy shim, then the gate, on `mcm-postgres:19` → 0 blocking.
   **Done when**: both outputs are recorded here; then `docker image rm mcm-postgres:19`.
-- [ ] T012 [US1] Run the touched suites: `node --test scripts/__tests__/*.test.mjs`,
+  **Recorded 2026-12-16**: the grep and the compose diff both print nothing. Scan (Trivy 0.77.0 via the runbook
+  shim): `scanned 1 images → 19 findings (0 blocking)`, then "Infra-image gate passed". The upstream base
+  `postgres:19.0-alpine3.25` alone reports CVE-2025-68121 CRITICAL in `usr/local/bin/gosu` (research R1).
+- [x] T012 [US1] Run the touched suites: `node --test scripts/__tests__/*.test.mjs`,
   `pnpm nx okf-lint infrastructure-as-code --output-style=static`,
   `pnpm nx okf-governance infrastructure-as-code --output-style=static`.
-  **Done when**: 0 failures (record the counts).
+  **Done when**: 0 failures (record the counts). **Recorded 2026-12-16**: `node --test scripts/__tests__/*.test.mjs`
+  3161 tests, 3160 pass, 1 fail: `cc-usage-findings.test.mjs` ("store unreachable" under full-suite load); that file
+  alone passes 6/6 and this feature does not touch it. okf-lint "78 concepts conformant", okf-governance "protected
+  passages intact". The guardrails naming gates (`check-resource-naming`, `check-komodo-sync`,
+  `check-ci-digest-coverage`, `check-no-*-secrets`, `check-speckit-overrides`, `check-toolchain-consistency`,
+  `check-topology-scrub`, `check-prod-restart-policy`, `check-override-consistency`): all exit 0.
 - [ ] T013 [US1] **Open the PR** for US1 from the real branch `120-postgres-19-upgrade`: title
   `feat(infra): mcm-postgres:19 image beside 18, no database moved (120 US1) [Partial Feature]`. Tick this task in
   the branch's last commit; quote the PR number and the sha.

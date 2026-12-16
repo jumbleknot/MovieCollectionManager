@@ -3,10 +3,10 @@ type: Runbook
 title: Infra-image CVE scanning
 description: Trivy's keyless, twice-weekly sweep over the third-party server images this project pulls but does not build (Keycloak, Mongo, Vault, OpenSearch, Langfuse, Grafana, Unleash, Caddy, RustFS and the rest of infrastructure-as-code), plus how to read or triage a red result — one scanner per image, the fixable-Critical-only gate, the allowlist cohorts and how an entry is discharged, the bounded retry, the in-tree PostgreSQL variant and the job that builds and scans it, the one pinned installer all three scanning workflows share, the shared per-image pipeline both the PR and the deploy call, the labelled container holds that keep the PR's run-scoped scan tags alive across another run's prune, and the publish-versus-promote split.
 resource: docs/runbooks/infra-image-scanning.md
-resource-sha256: 1dba6f647fdef51cb63b56118012212f5afd8df2a48f720eeaa3d88f320f7d75
+resource-sha256: f81c890941b194baf4de8717c210ed7bfa14cf3cc4cd0a1812b2d161702669ba
 tags: [security, cve, trivy, ci, runbook]
 generated: { by: "openwiki/0.7.1", at: "2026-11-07T19:55:04.696Z" }
-timestamp: 2026-12-13T23:54:25.293Z
+timestamp: 2026-12-16T01:02:08.038Z
 ---
 
 # Infra-image CVE scanning
@@ -120,12 +120,16 @@ findings readable.
   it; everything else belongs here. `cd-deploy` owns its six app images (see
   [CI/CD pipeline](../projects/ci-cd-pipeline.md)), so `BUILT_IMAGE_NAMES` is exactly those six, and
   every pulled third-party image, RustFS included, is enumerated here. Since feature 119 there is a third
-  owner. Every PostgreSQL service builds `mcm-postgres:18` from `infrastructure-as-code/docker/postgres`
-  through compose: the official alpine image with `gosu` deleted and Alpine's `su-exec` at
-  `/usr/local/sbin/gosu`. Every official tag's gosu carries CVE-2025-68121, and its two allowlist entries
-  were deleted. That name is in `IN_TREE_IMAGE_NAMES`, and the sweep skips it because it only pulls and the
-  image exists only where it is built. The `in-tree-image-scan` job (`kvm`) builds it with
-  `pnpm nx postgres-image infrastructure-as-code` and judges it with `--image` and the same gate. The required
+  owner. Every PostgreSQL service builds an in-tree variant through compose: `mcm-postgres:18` from
+  `infrastructure-as-code/docker/postgres` or, since feature 120, `mcm-postgres:19` from
+  `infrastructure-as-code/docker/postgres-19`. The databases move to 19 one production stack at a time, and a
+  guard fails when a tag and its base image's major disagree. Renovate holds the 18 Dockerfile below 19. Each
+  variant is the official alpine image with `gosu` deleted and Alpine's `su-exec` at `/usr/local/sbin/gosu`.
+  Every official tag's gosu (19.0 included) carries CVE-2025-68121, and its two allowlist entries were
+  deleted. That name is in `IN_TREE_IMAGE_NAMES`, and the sweep skips it because it only pulls and the
+  image exists only where it is built. The `in-tree-image-scan` job (`kvm`) builds both tags with
+  `pnpm nx postgres-image infrastructure-as-code`, then judges each in turn with `--image` and the same gate,
+  because each scan rewrites the report. The required
   `infra-image-scan` job needs it and fails unless it succeeded, or was skipped on a PR with no infra change.
   The replacement is not at the old `/usr/local/bin/gosu` path because Trivy kept the deleted binary's
   finding for anything re-created there. Those six are not unscanned, though: since spec 084 US3 the same per-image pipeline

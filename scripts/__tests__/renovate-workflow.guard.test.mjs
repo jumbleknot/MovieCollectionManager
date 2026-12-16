@@ -1373,6 +1373,43 @@ test('(407) the opensearch/langfuse holds do NOT leak onto other docker images �
   }
 });
 
+// Feature 120 (proposal #1269, research R4). The dashboard's `postgres v19` row was a bump of the ONE line in
+// infrastructure-as-code/docker/postgres/Dockerfile — which every database builds — to 19, under the image name
+// mcm-postgres:18. Ticked, it would move five production databases at once onto a server that refuses their data
+// volumes. The databases instead move one stack at a time to mcm-postgres:19, built from its own directory. So
+// the 18 Dockerfile is held below 19 (it keeps its 18.x patches and digest refreshes until feature 120 US6 deletes
+// it), and the hold is asserted to be scoped to that file: the 19 Dockerfile must keep its patch stream, and every
+// postgres major elsewhere must still be approval-gated, not silently held.
+const postgresDockerfile = (packageFile, updateType) => ({
+  manager: 'dockerfile', datasource: 'docker', depName: 'postgres', packageName: 'postgres', packageFile, updateType,
+});
+
+test('(120) the 18 postgres Dockerfile is held below 19; the hold is scoped to that one file', () => {
+  for (const updateType of ['patch', 'minor', 'major']) {
+    assert.equal(
+      resolvedAllowedVersions(postgresDockerfile('infrastructure-as-code/docker/postgres/Dockerfile', updateType)),
+      '<19',
+      `the mcm-postgres:18 Dockerfile is not held below 19 (${updateType}): a 19 there runs under the 18 name on ` +
+        'every database at once. Databases move by stack to infrastructure-as-code/docker/postgres-19 (feature 120).',
+    );
+    assert.equal(
+      resolvedAllowedVersions(postgresDockerfile('infrastructure-as-code/docker/postgres-19/Dockerfile', updateType)),
+      null,
+      `the 18 hold leaked onto the mcm-postgres:19 Dockerfile (${updateType})`,
+    );
+  }
+  assert.equal(
+    resolvedRuleValue(postgresDockerfile('infrastructure-as-code/docker/postgres-19/Dockerfile', 'major'), 'dependencyDashboardApproval'),
+    true,
+    'a postgres major on the 19 Dockerfile is no longer approval-gated: the next major is a data migration too',
+  );
+  assert.equal(
+    resolvedRuleValue(postgresDockerfile('infrastructure-as-code/docker/postgres-19/Dockerfile', 'patch'), 'dependencyDashboardApproval'),
+    undefined,
+    'a postgres PATCH on the 19 Dockerfile requires approval: the patch stream is the security stream and stays automatic',
+  );
+});
+
 // python's MINOR is a TOOLCHAIN decision, not a base-image sweep — decided 2026-09-05 on PR #362.
 // The first `docker base images` PR after the timestamp fixes moved all eight `FROM python:3.13-slim`
 // lines (agent gateway + three MCP servers, build and runtime stages) to 3.14-slim. Renovate was within

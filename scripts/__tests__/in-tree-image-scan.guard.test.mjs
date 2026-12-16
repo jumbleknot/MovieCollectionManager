@@ -34,17 +34,36 @@ test('the in-tree-image-scan job exists on the Docker-capable host runner and fo
   assert.match(String(j.env?.DOCKER_HOST ?? ''), /^unix:\/\/\/run\/user\/1001\/docker\.sock$/, 'the job must reach the ci user\'s rootless daemon');
 });
 
-test('it builds every in-tree image through Nx, scans it with the shared pipeline, gates, and removes it', () => {
+// Feature 120: one tag per PostgreSQL major while the databases move 18 → 19 one stack at a time
+// (specs/120-postgres-19-upgrade/contracts/postgres-images.md). UPDATED AT THE CAUSE: this test used to name
+// mcm-postgres:18 alone; every tag the Nx target builds must now be scanned and gated. The scanner takes ONE
+// --image and REWRITES findings.json on each run, so each scan must be gated before the next one overwrites it.
+const IN_TREE_TAGS = ['mcm-postgres:18', 'mcm-postgres:19'];
+
+test('it builds every in-tree image through Nx, scans and gates each tag in turn, and removes them all', () => {
   const r = runs(jobs['in-tree-image-scan']);
   assert.deepEqual([...IN_TREE_IMAGE_NAMES], ['mcm-postgres'], 'a new in-tree image needs its own build and scan here');
   assert.match(r, /pnpm nx postgres-image infrastructure-as-code/, 'build through the Nx target (constitution: Nx is the task runner)');
-  assert.match(r, /node scripts\/infra-image-scan\.mjs --image mcm-postgres:18/, 'scan with the shared scanner (same Trivy pin, severity map, allowlist)');
-  assert.match(r, /node scripts\/check-infra-image-findings\.mjs(?!\s+--)/, 'run the gate on the report');
   assert.match(r, /node scripts\/check-infra-image-findings\.mjs --selftest/, 'prove the gate before trusting it');
-  assert.match(r, /docker (image )?rm[i]? [^\n]*mcm-postgres:18/, 'remove the built image so the shared daemon does not accumulate copies');
   const steps = jobs['in-tree-image-scan'].steps;
-  const rm = steps.findIndex((s) => /docker (image )?rm[i]? [^\n]*mcm-postgres:18/.test(String(s?.run ?? '')));
-  assert.match(String(steps[rm].if ?? ''), /always\(\)/, 'the image removal must run even when the scan failed');
+  const gate = /node scripts\/check-infra-image-findings\.mjs(?!\s+--)/;
+  const scanAt = IN_TREE_TAGS.map((tag) => {
+    const i = steps.findIndex((s) => String(s?.run ?? '').includes(`node scripts/infra-image-scan.mjs --image ${tag}`));
+    assert.ok(i >= 0, `${tag} is built but never scanned with the shared scanner (same Trivy pin, severity map, allowlist)`);
+    return i;
+  });
+  scanAt.forEach((i, n) => {
+    const later = scanAt.filter((j) => j > i);
+    const until = later.length ? Math.min(...later) : steps.length;
+    const gated = steps.slice(i + 1, until).some((s) => gate.test(String(s?.run ?? '')));
+    assert.ok(gated, `${IN_TREE_TAGS[n]}: no gate between its scan and the next scan — the next run rewrites findings.json, so this tag would never be judged`);
+  });
+  for (const tag of IN_TREE_TAGS) {
+    const removes = new RegExp(`docker (image )?rm[i]? [^\\n]*${tag}(\\s|$)`);
+    const rm = steps.findIndex((s) => removes.test(String(s?.run ?? '')));
+    assert.ok(rm >= 0, `${tag} is not removed: the shared daemon would accumulate copies`);
+    assert.match(String(steps[rm].if ?? ''), /always\(\)/, `${tag}: the image removal must run even when a scan failed`);
+  }
 });
 
 test('the required infra-image-scan job depends on the in-tree scan and fails closed on anything but success', () => {
