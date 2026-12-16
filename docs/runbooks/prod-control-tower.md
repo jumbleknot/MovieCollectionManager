@@ -29,7 +29,7 @@ here now bind `0.0.0.0` (rootless-before-tailscaled boot race) and the post-rebo
 
 ```sh
 # 9 external volumes (data survives redeploys)
-docker volume create observability-langfuse-postgres-v18-data   # spec 081 US8b: postgres 18 (the pre-18 -data volume is the rollback)
+docker volume create observability-langfuse-postgres-v19-data   # feature 120 US4: postgres 19 (the -v18-data volume is the rollback)
 docker volume create observability-langfuse-clickhouse-data
 docker volume create observability-langfuse-clickhouse-logs
 # observability-langfuse-rustfs-data: on a FRESH host with no prior Langfuse data, create it empty
@@ -37,7 +37,7 @@ docker volume create observability-langfuse-clickhouse-logs
 # store's data, NEVER create it by hand — the migration tool's `copy --apply` creates it (and refuses
 # an existing target). See "cut prod Langfuse storage over to RustFS" below.
 docker volume create observability-otel-lgtm-data
-docker volume create observability-unleash-postgres-v18-data    # spec 081 US8b: postgres 18; restore the Unleash dump into it
+docker volume create observability-unleash-postgres-v19-data    # feature 120 US4: postgres 19; restore the Unleash dump into it
 docker volume create agent-audit-opensearch-v3-data
 docker volume create agent-audit-opensearch-snapshots
 docker volume create vault-store-data
@@ -250,7 +250,7 @@ docker volume rm observability-langfuse-postgres-data \
                  observability-langfuse-clickhouse-logs
 
 # ── 3. RE-CREATE them immediately — external volumes are not auto-created ──────────────────────────
-docker volume create observability-langfuse-postgres-v18-data   # spec 081 US8b: postgres 18 (the pre-18 -data volume is the rollback)
+docker volume create observability-langfuse-postgres-v19-data   # feature 120 US4: postgres 19 (the -v18-data volume is the rollback)
 docker volume create observability-langfuse-clickhouse-data
 docker volume create observability-langfuse-clickhouse-logs
 
@@ -435,6 +435,8 @@ stale 327 kb volume behind is far cheaper than an unrecoverable audit trail.
 
 ## One-time: observability postgres 16 -> 18 for Langfuse + Unleash, PRESERVING Unleash (spec 081 US8b)
 
+*History: done 2026-10-20, and superseded by the 18 -> 19 move (feature 120 US4) below. The names here are the 18 volumes of that time.*
+
 Both `langfuse-postgres` and `unleash-postgres` share one pin and move together. Data decision (spec 081
 OQ-3): **Unleash flag state is preserved** by dump/restore; **Langfuse's Postgres is discarded** (ADR-0002
 §4) and re-initialised by `LANGFUSE_INIT_*`, which recreates the `mcm` org, the `movie-assistant` project and
@@ -577,6 +579,173 @@ git revert --no-edit -m 1 44817a42 && git push origin HEAD:revert-081-us8b
 Once 18 has run for a while: delete `observability-unleash-postgres-data`, `observability-langfuse-postgres-data`
 (the 16 volumes) and `$DIR`. **Neither deletion is part of this procedure.**
 
+## One-time: observability postgres 18 -> 19 for Unleash + Langfuse, PRESERVING both (feature 120 US4)
+
+`unleash-postgres` and `langfuse-postgres` share one image (`langfuse-postgres-shared-pin.guard`), so they
+move to PostgreSQL 19 together, the third of five stacks in feature 120 (proposal #1269). 19 does **not**
+start on an 18 data directory, so the merge mounts **new** external volumes,
+`observability-{unleash,langfuse}-postgres-v19-data`. The 18 volumes (`…-v18-data`, from spec 081 US8b above)
+stay untouched as the rollback. Shape and reasons:
+[specs/120-postgres-19-upgrade/contracts/stack-move.md](../../specs/120-postgres-19-upgrade/contracts/stack-move.md).
+The same steps moved the usage store ([dev-usage.md](dev-usage.md) §10) and the assistant's checkpoint store
+([agent-layer.md](agent-layer.md), last section).
+
+**Both databases are restored, not only Unleash.** ADR-0002 §4 would allow a fresh Langfuse Postgres (US8b
+took that route). But restoring costs one command, and it keeps what `LANGFUSE_INIT_*` does not re-create:
+UI sign-ins other than the INIT user, prompts, extra API keys and dashboards. ClickHouse and RustFS hold the
+traces and are not touched.
+
+**Merging the PR is the deploy, so both 19 volumes are created and seeded BEFORE the merge.**
+
+- **Merge before the volumes exist**: the deploy fails up front (`external volume "…-v19-data" not found`), and
+  18 keeps running. That outcome is safe.
+- **Merge after creating the volumes but before step 5**: Unleash comes up on an **empty** database.
+  `unleash-seed` recreates its three flags default-off, every other flag and toggle is gone, and nothing
+  reports it. This is the outcome to avoid. So backing out before the merge also removes the two 19 volumes.
+
+The pre-seed runs the official `postgres:19` image that `infrastructure-as-code/docker/postgres-19/Dockerfile`
+is built `FROM`, pinned to the same digest, because the host has no `mcm-postgres:19` until Komodo builds it.
+Steps 2-6 are an Unleash and Langfuse outage of a few minutes. While `unleash-service` is down, the
+gateway and BFF serve their last-fetched flags; while Langfuse is down, the assistant's traces are not recorded.
+
+Paste each block on its own and check its stated output before the next one. If a block opens a new shell,
+set `IMG`, `DIR`, `Q`, `QE`, `QU` and `QL` again first (the first block). Until step 6 (the merge),
+`docker start unleash-service langfuse-web langfuse-worker` returns you to 18 unchanged. After that start,
+also run `docker volume rm observability-unleash-postgres-v19-data observability-langfuse-postgres-v19-data`.
+
+```sh
+# Run on the prod host (`sudo machinectl shell prod@`) against the PROD rootless daemon; containers are
+# Komodo-managed, so use their names, never a hand-run `docker compose`.
+IMG='postgres:19.0-alpine3.25@sha256:5ff02674c0b20dbb699e58729e56619dec69c9f3f691f303b629c0326f552c89'
+DIR=$HOME/120-observability-v19; mkdir -p "$DIR" && chmod 700 "$DIR"
+# Q: every base table with its row count, for the seed comparison (writers stopped, so nothing moves).
+Q="select table_schema||'.'||table_name, (xpath('/row/n/text()', query_to_xml(format('select count(*) as n from %I.%I', table_schema, table_name), false, true, '')))[1]::text from information_schema.tables where table_schema not in ('pg_catalog','information_schema') and table_type = 'BASE TABLE' order by 1"
+# QE: Unleash's per-environment on/off state, which a row count alone does not show.
+QE="select 'env_enabled', string_agg(feature_name||'@'||environment, ',' order by feature_name, environment) from feature_environments where enabled"
+# QU, QL: the rows that must survive the redeploy. The running services add rows to other tables
+# (client metrics, events, background jobs), so the live check uses these instead of Q.
+QU="select 'features',count(*) from features union all select 'feature_strategies',count(*) from feature_strategies union all select 'api_tokens',count(*) from api_tokens union all select 'env_enabled',count(*) from feature_environments where enabled union all select 'migrations',count(*) from migrations order by 1"
+QL="select 'organizations',count(*) from organizations union all select 'projects',count(*) from projects union all select 'users',count(*) from users union all select 'api_keys',count(*) from api_keys union all select 'prompts',count(*) from prompts union all select 'prisma_migrations',count(*) from _prisma_migrations order by 1"
+echo "DIR=$DIR"
+```
+
+Expected: `DIR=/home/prod/120-observability-v19`.
+
+```sh
+# ── 0. PRE-FLIGHT (read-only) ─────────────────────────────────────────────────────────────────────
+docker ps --filter name=unleash --filter name=langfuse --format '{{.Names}}\t{{.Image}}\t{{.Status}}'
+#   both *-postgres on mcm-postgres:18 and healthy; unleash-service healthy; langfuse-web/worker Up
+docker exec unleash-postgres  psql -U unleash  -d unleash  -Atc 'show server_version'      # 18.x
+docker exec langfuse-postgres psql -U langfuse -d langfuse -Atc 'show server_version'      # 18.x
+docker volume ls --format '{{.Name}}' | grep -E '^observability-(unleash|langfuse)-postgres'
+#   the two -v18-data names (and the 16 -postgres-data ones, if not yet deleted), and NO -v19-data
+docker exec langfuse-postgres psql -U langfuse -d langfuse -Atc "select pg_size_pretty(pg_database_size('langfuse'))"
+df -h "$HOME" | tail -1                                     # Avail far above the size above
+docker pull -q "$IMG"                                       # pull now, not mid-outage
+```
+
+```sh
+# ── 1. FREEZE: stop the writers (the databases keep running for the dump) ─────────────────────────
+docker stop unleash-service langfuse-web langfuse-worker                    # the three names
+# ── 2. COUNT the 18 state, now that nothing writes ────────────────────────────────────────────────
+{ docker exec unleash-postgres psql -U unleash -d unleash -Atc "$Q"; docker exec unleash-postgres psql -U unleash -d unleash -Atc "$QE"; } > "$DIR/unleash-18.txt"
+docker exec langfuse-postgres psql -U langfuse -d langfuse -Atc "$Q" > "$DIR/langfuse-18.txt"
+docker exec unleash-postgres  psql -U unleash  -d unleash  -Atc "$QU" > "$DIR/unleash-keep-18.txt"
+docker exec langfuse-postgres psql -U langfuse -d langfuse -Atc "$QL" > "$DIR/langfuse-keep-18.txt"
+cat "$DIR/unleash-keep-18.txt" "$DIR/langfuse-keep-18.txt"
+#   features, flags, tokens and migrations as you know them; organizations 1, projects 1, users >= 1
+```
+
+```sh
+# ── 3. DUMP both 18 instances ─────────────────────────────────────────────────────────────────────
+docker exec unleash-postgres  pg_dumpall -U unleash  > "$DIR/unleash-18.sql"
+docker exec langfuse-postgres pg_dumpall -U langfuse > "$DIR/langfuse-18.sql"
+grep -c 'PostgreSQL database cluster dump complete' "$DIR/unleash-18.sql" "$DIR/langfuse-18.sql"   # :1 each
+```
+
+```sh
+# ── 4. CREATE the two 19 volumes and start a throwaway 19 container on each (no network) ──────────
+UNLEASH_PG_PASSWORD=$(docker exec unleash-postgres printenv POSTGRES_PASSWORD)
+LANGFUSE_PG_PASSWORD=$(docker exec langfuse-postgres printenv POSTGRES_PASSWORD)
+echo "password lengths: ${#UNLEASH_PG_PASSWORD} ${#LANGFUSE_PG_PASSWORD}"          # both non-zero; STOP on a 0
+docker volume create observability-unleash-postgres-v19-data
+docker volume create observability-langfuse-postgres-v19-data
+docker run -d --name unleash-seed19 --network none \
+  -e POSTGRES_USER=unleash -e POSTGRES_PASSWORD="$UNLEASH_PG_PASSWORD" -e POSTGRES_DB=unleash \
+  -v observability-unleash-postgres-v19-data:/var/lib/postgresql "$IMG"
+docker run -d --name langfuse-seed19 --network none \
+  -e POSTGRES_USER=langfuse -e POSTGRES_PASSWORD="$LANGFUSE_PG_PASSWORD" -e POSTGRES_DB=langfuse \
+  -v observability-langfuse-postgres-v19-data:/var/lib/postgresql "$IMG"
+```
+
+```sh
+# ── 4b. WAIT for both (2 minutes at most). Expect READY unleash, READY langfuse. On EXITED: stop here. ─
+for db in unleash langfuse; do
+  for i in $(seq 1 60); do
+    docker exec $db-seed19 pg_isready -h 127.0.0.1 -U $db -d $db -q 2>/dev/null && { echo "READY $db"; break; }
+    [ "$(docker inspect -f '{{.State.Running}}' $db-seed19)" = true ] || { echo "EXITED $db"; docker logs $db-seed19 2>&1 | tail -30; break; }
+    sleep 2
+  done
+done
+```
+
+```sh
+# ── 5. RESTORE both, then compare every table ─────────────────────────────────────────────────────
+for db in unleash langfuse; do
+  docker exec $db-seed19 psql -U $db -d $db -Atc 'show server_version_num; show data_directory' | tr '\n' ' '; echo
+  docker exec -i $db-seed19 psql -U $db -d postgres -q < "$DIR/$db-18.sql" > /dev/null 2> "$DIR/$db-restore.err"
+  cat "$DIR/$db-restore.err"
+done
+#   twice: 190000 /var/lib/postgresql/19/docker, then EXACTLY
+#   ERROR:  role "<db>" already exists / ERROR:  database "<db>" already exists
+{ docker exec unleash-seed19 psql -U unleash -d unleash -Atc "$Q"; docker exec unleash-seed19 psql -U unleash -d unleash -Atc "$QE"; } > "$DIR/unleash-19.txt"
+docker exec langfuse-seed19 psql -U langfuse -d langfuse -Atc "$Q" > "$DIR/langfuse-19.txt"
+diff "$DIR/unleash-18.txt"  "$DIR/unleash-19.txt"  && echo UNLEASH-COUNTS-EQUAL     # MUST print
+diff "$DIR/langfuse-18.txt" "$DIR/langfuse-19.txt" && echo LANGFUSE-COUNTS-EQUAL    # MUST print
+```
+
+```sh
+# ── 5b. FREE the volumes (only after both COUNTS-EQUAL) ───────────────────────────────────────────
+docker stop unleash-seed19 langfuse-seed19 && docker rm unleash-seed19 langfuse-seed19
+```
+
+**6. Merge the PR, then redeploy `prod-observability` in Komodo explicitly** (Stacks → `prod-observability`
+→ Deploy). The deploy builds `mcm-postgres:19`, recreates both databases on the new volumes and starts the
+three stopped writers.
+
+```sh
+# ── 7. VERIFY (a new shell? run the first block again) ────────────────────────────────────────────
+docker ps --filter name=unleash --filter name=langfuse --format '{{.Names}}\t{{.Image}}\t{{.Status}}'
+#   both *-postgres on mcm-postgres:19 and healthy; unleash-service healthy; langfuse-web/worker Up, not Restarting
+for db in unleash langfuse; do docker inspect $db-postgres --format '{{range .Mounts}}{{.Name}} -> {{.Destination}} {{end}}'; done
+#   observability-unleash-postgres-v19-data -> /var/lib/postgresql, then the langfuse one; nothing else
+docker exec unleash-postgres  psql -U unleash  -d unleash  -Atc 'show server_version'      # 19.x
+docker exec unleash-postgres  psql -U unleash  -d unleash  -Atc "$QU" > "$DIR/unleash-keep-19.txt"
+docker exec langfuse-postgres psql -U langfuse -d langfuse -Atc "$QL" > "$DIR/langfuse-keep-19.txt"
+diff "$DIR/unleash-keep-18.txt"  "$DIR/unleash-keep-19.txt"  && echo UNLEASH-LIVE-EQUAL    # MUST print
+diff "$DIR/langfuse-keep-18.txt" "$DIR/langfuse-keep-19.txt" && echo LANGFUSE-LIVE-EQUAL   # MUST print
+```
+
+Then, in the apps: the Unleash UI (or its admin API) shows every flag with its per-environment state and
+strategies as before step 1. Langfuse on the tailnet (`:19030`) signs you in as before, and one assistant turn
+in the app produces a trace under `movie-assistant`. If `langfuse-web` or `langfuse-worker` log database
+errors from before the redeploy finished: `docker restart langfuse-web langfuse-worker`.
+
+**Rehearsed** in the dev container (feature 120 T029): these blocks, run as written against stand-in 18
+databases holding real Unleash 8.4.0 and Langfuse 4.95.0 schemas, print every expected line, and both
+clients work against 19 (FR-009).
+
+### Rollback (feature 120 US4)
+
+Revert the merge through a pull request (as for US8b above), merge it, and redeploy `prod-observability`.
+18 starts again on the untouched `-v18-data` volumes, in the state of step 1. Flag changes and Langfuse
+settings made on 19 after the cutover are **not** carried back. The two dumps in `$DIR` are a second way back.
+
+### Afterwards
+
+Once 19 has run for a while: delete the `-v18-data` volumes (and the 16 `-postgres-data` ones, if they are
+still there) and `$DIR`. **Neither deletion is part of this procedure.**
+
 ## Langfuse minor with schema: back up BEFORE the merge (4.56.0 -> 4.68.0, spec 081 US8 PR 8d, item #839)
 
 A Langfuse minor can still migrate both stores: 4.57–4.68 add 11 Postgres (Prisma) migrations and ClickHouse
@@ -654,8 +823,8 @@ shows in the UI (`:19030`, over the tailnet).
    recreate `observability-langfuse-clickhouse-data`, then
    `docker run --rm -i -v observability-langfuse-clickhouse-data:/dst --entrypoint tar "$CH_IMG" xzf - -C /dst
    < "$DIR/langfuse-clickhouse-4.56.tgz"` (owners come back as 101:101).
-3. Restore Postgres: the same for `langfuse-postgres` and `observability-langfuse-postgres-v18-data`; start an
-   empty `postgres:18-alpine` on it with the password taken from the old container (`printenv`, never
+3. Restore Postgres: the same for `langfuse-postgres` and its data volume (`observability-langfuse-postgres-v19-data`
+   since feature 120); start an empty official postgres of the same major on it with the password taken from the old container (`printenv`, never
    typed), wait for `pg_isready -h 127.0.0.1`, then `psql -U langfuse -d postgres -q < "$DIR/langfuse-pg-4.56.sql"`.
    Expect EXACTLY two errors: role and database `langfuse` already exist.
 4. Revert the merge through a PR (as for US8b above), merge it, and let the deploy start 4.56.0 on the restored

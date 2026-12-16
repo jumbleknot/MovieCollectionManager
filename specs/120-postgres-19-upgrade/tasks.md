@@ -186,20 +186,25 @@ None: US1 is itself the foundation of US2-US6.
 - [x] T024 [US3] Open the PR (`… (120 US3) [Partial Feature]`), DO NOT MERGE until the volume is pre-seeded; app-e2e
   green.
   **Done**: PR #1278, held for the pre-seed.
-- [ ] T025 [US3] (after merge) Operator production move; record the evidence on #1269.
+- [x] T025 [US3] (after merge) Operator production move; record the evidence on #1269.
+  **Done (2026-12-16)**: pre-seed 18.7 → 19 (0 connections, 0 tables, the two expected restore errors, `COUNTS-EQUAL`); PR #1278 merged as `96817bcb`; after the redeploy the store is on `mcm-postgres:19`, healthy, 19.0, only `movie-assistant-store-postgres-v19-data` mounted, `LIVE-COUNTS-EQUAL`; an assistant turn answered. Recorded on #1269.
 
 ## Phase 6: User Story 4 - The feature flag and trace stores run 19 (P4), its own PR
 
-- [ ] T026 [US4] Guard RED: update `scripts/__tests__/langfuse-postgres-shared-pin.guard.test.mjs` at the cause: both
+- [x] T026 [US4] Guard RED: update `scripts/__tests__/langfuse-postgres-shared-pin.guard.test.mjs` at the cause: both
   services share ONE image and it is `mcm-postgres:19`, and the volumes are
   `observability-{langfuse,unleash}-postgres-v19-data`. **Verify RED** → fails.
-- [ ] T027 [US4] Move both services in `infrastructure-as-code/docker/observability/compose.yaml` and
+  **Done**: the line test pins 19, the volume test the `-v19` marker and refuses both the 16 and 18 volumes; `postgres-image.guard` gains `MOVED_STACKS.observability`. RED 20/24 (the 4 move tests).
+- [x] T027 [US4] Move both services in `infrastructure-as-code/docker/observability/compose.yaml` and
   `compose.prod.yaml`. **Verify GREEN**: the guard → 0 failures; `pnpm nx up-observability infrastructure-as-code`:
   Unleash API serves its flags, and Langfuse migrates and records a trace (FR-009).
-- [ ] T028 [US4] Runbook: `docs/runbooks/prod-control-tower.md` gains the 18 → 19 section (081 US8b's corrected
+  **Done**: both services `build: ../postgres-19`, `image: mcm-postgres:19`, volumes `-v19-data` (external in prod). GREEN 58/58 (with object-store-service). Local stack on 19.0 (`/var/lib/postgresql/19/docker`): Langfuse 4.95.0 applied 520 Prisma migrations and stored an OTLP trace (ClickHouse `events_full`); Unleash 8.4.0 served its flags on the client API.
+- [x] T028 [US4] Runbook: `docs/runbooks/prod-control-tower.md` gains the 18 → 19 section (081 US8b's corrected
   blocks, with the 19 image and the volumes), and its volume-creation lines move to `-v19-data`; refresh the wiki pages.
-- [ ] T029 [US4] Local rehearsal: Unleash counts (features, strategies, tokens, env_enabled, migrations) equal, and a
+  **Done**: new section "observability postgres 18 -> 19 … PRESERVING both" (both dumps restored, all-table seed comparison plus the enabled-environment list, fixed key sets for the live check); volume-creation lines at the top and in the Langfuse reset moved to `-v19-data`; the 081 section is marked history. Wiki: `openwiki/runbooks/prod-control-tower.md` (new section, fingerprint recorded), `openwiki/projects/infrastructure-stacks.md`.
+- [x] T029 [US4] Local rehearsal: Unleash counts (features, strategies, tokens, env_enabled, migrations) equal, and a
   rollback to 18.
+  **Done (2026-12-16)**: the runbook's own 9 blocks, run against `rh120-` stand-in 18 databases holding the real Unleash/Langfuse schemas: only the two expected restore errors each, `UNLEASH-COUNTS-EQUAL`, `LANGFUSE-COUNTS-EQUAL`, the client API served `rh120.probe` (flexibleRollout, enabled) from 19, `UNLEASH-LIVE-EQUAL` and `LANGFUSE-LIVE-EQUAL` after Unleash had written, rollback to 18.7 equal for both. Key sets: api_tokens 2, env_enabled 1, feature_strategies 1, features 4, migrations 416; api_keys 1, organizations 1, prisma_migrations 520, projects 1, prompts 0, users 1.
 - [ ] T030 [US4] Open the PR (`… (120 US4) [Partial Feature]`), DO NOT MERGE until the Unleash volume is pre-seeded
   and the Langfuse volume created.
 - [ ] T031 [US4] (after merge) Operator production move; record the evidence on #1269.

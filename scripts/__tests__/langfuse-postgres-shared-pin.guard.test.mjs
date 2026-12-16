@@ -20,6 +20,11 @@
 // infrastructure-as-code/docker/postgres (the official image without gosu), so the "pin" is no longer an
 // `image:` digest: it is the `build` both services share and the digest-pinned `FROM` in that Dockerfile.
 // The premises are unchanged — ONE shared image, on the 18 line, immutable — and are asserted on that.
+//
+// UPDATED AT THE CAUSE — feature 120 (proposal #1269, US4). Both services move to mcm-postgres:19, built from
+// infrastructure-as-code/docker/postgres-19, together and on NEW `-v19-data` volumes (Unleash restored by
+// dump, the Langfuse dump restored too). The line test now pins 19 and the volume test the -v19 marker; the
+// 18 volumes join the 16 ones as names the stack must never mount again (they are the rollback).
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -88,7 +93,10 @@ test('langfuse-postgres and unleash-postgres share ONE image and ONE build, in b
 // above still fails on a split; this one now fails on a regression to 16 (a revert that strands
 // Unleash's restored-on-18 data dir behind an image that cannot read it) and on an unreviewed move off
 // 18 (19 is again a data migration of a store ADR-0002 does not cover — a new spec, not a diff).
-test('that shared Postgres pin is on the 18 line — both databases moved together (spec 081 US8b)', () => {
+//
+// UPDATED AT THE CAUSE AGAIN — feature 120 US4. The premise is now "both consumers sit on the 19 line,
+// together": a regression to 18 strands the restored-on-19 data dirs behind an image that cannot read them.
+test('that shared Postgres pin is on the 19 line — both databases moved together (feature 120 US4)', () => {
   for (const rel of FILES) {
     const svc = load(rel)?.services ?? {};
     for (const name of ['langfuse-postgres', 'unleash-postgres']) {
@@ -101,11 +109,11 @@ test('that shared Postgres pin is on the 18 line — both databases moved togeth
       const tag = ref.split(':').pop();
       assert.match(
         tag,
-        /^18(\b|[.-])/,
-        `${rel}: ${where} is on postgres '${tag}', not the 18 line.\n` +
-          '  Spec 081 US8b moved BOTH observability databases to 18 together, restoring Unleash\'s flag state ' +
-          'onto 18 (ADR-0002 §4 covers only the Langfuse traces). A 16 here cannot read the 18 data directory; ' +
-          'a 19 is another data migration of a store nothing has agreed to lose — a new spec, not a diff.',
+        /^19(\b|[.-])/,
+        `${rel}: ${where} is on postgres '${tag}', not the 19 line.\n` +
+          '  Feature 120 US4 moved BOTH observability databases to 19 together, restoring Unleash\'s flag state ' +
+          'onto 19 (ADR-0002 §4 covers only the Langfuse traces). An 18 here cannot read the 19 data directory; ' +
+          'a 20 is another data migration of a store nothing has agreed to lose — a new spec, not a diff.',
       );
       assert.match(
         digest ?? '',
@@ -150,28 +158,30 @@ test('both observability postgres services mount the 18 layout (/var/lib/postgre
 // found") with the 16 containers still running, until the operator pre-creates it and restores the
 // Unleash dump into it. The 16 volumes stay untouched as the rollback (the agent-audit-opensearch-v3-data
 // precedent, feature 071).
-const PRE_18_VOLUME = {
-  'langfuse-postgres': 'observability-langfuse-postgres-data',
-  'unleash-postgres': 'observability-unleash-postgres-data',
+//
+// Feature 120 US4: the same holds one major later (19 refuses an 18 data dir, measured in US1's rehearsal), so
+// each service now has two volumes it must never mount: the 16 one and the 18 one, both rollbacks.
+const OLD_VOLUMES = {
+  'langfuse-postgres': ['observability-langfuse-postgres-data', 'observability-langfuse-postgres-v18-data'],
+  'unleash-postgres': ['observability-unleash-postgres-data', 'observability-unleash-postgres-v18-data'],
 };
-test('the 18 clusters live on NEW volumes — never the volume that holds the 16 data (rollback kept intact)', () => {
+test('the 19 clusters live on NEW volumes — never a volume that holds the 16 or 18 data (rollbacks kept intact)', () => {
   for (const rel of FILES) {
     const doc = load(rel) ?? {};
-    for (const [name, pre18] of Object.entries(PRE_18_VOLUME)) {
+    for (const [name, olds] of Object.entries(OLD_VOLUMES)) {
       const mount = (doc.services?.[name]?.volumes ?? [])
         .map((v) => (typeof v === 'string' ? v.split(':') : [v?.source, v?.target]))
         .find(([, target]) => target === '/var/lib/postgresql');
       assert.ok(mount, `${rel}: ${name} has no /var/lib/postgresql mount (see the layout test)`);
       const key = mount[0];
       const resolved = doc.volumes?.[key]?.name ?? key;
-      assert.notEqual(
-        resolved,
-        pre18,
-        `${rel}: ${name} mounts '${resolved}', the volume holding the postgres 16 cluster.\n` +
-          '  postgres 18 refuses to start on a 16 data dir (exit 1 -> crash loop; a merge is a prod deploy), and ' +
-          'the 16 volume is the rollback. Give 18 its own volume and restore the Unleash dump into it.',
+      assert.ok(
+        !olds.includes(resolved),
+        `${rel}: ${name} mounts '${resolved}', a volume holding an older (16 or 18) cluster.\n` +
+          '  postgres refuses to start on an older major\'s data dir (exit 1 -> crash loop; a merge is a prod ' +
+          'deploy), and that volume is a rollback. Give 19 its own volume and restore the dump into it.',
       );
-      assert.match(resolved, /-v18-data$/, `${rel}: ${name} volume '${resolved}' does not carry the -v18 marker`);
+      assert.match(resolved, /-v19-data$/, `${rel}: ${name} volume '${resolved}' does not carry the -v19 marker`);
     }
   }
 });

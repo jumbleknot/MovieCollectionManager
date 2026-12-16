@@ -3,10 +3,10 @@ type: Runbook
 title: Prod control tower (observability / audit / dormant Vault)
 description: The three independently up/down-able production support stacks — prod-audit, prod-observability and the deliberately dormant prod-vault — how consumer env alone turns each capability on, and the six one-time stateful cutovers they have carried — the completed and closed-out RustFS object-store swap on the shipped 1.0.4 line, Langfuse 4 + ClickHouse 25 on recreated volumes, OpenSearch 2→3 with history preserved, the spec-081 US8b observability Postgres 16→18 move, and the two schema-carrying Langfuse minors (4.56.0 → 4.68.0, item 839, and 4.68.0 → 4.72.0, item 895) whose merge is the migration — with their measured traps.
 resource: docs/runbooks/prod-control-tower.md
-resource-sha256: 18e9e69a7b06083450bc6ae29231d8691883acaf189609fb922c68123ba67144
+resource-sha256: 923db1cacf5e59c47f652c76e8b8e38ae329dd4e7f6a88a37b6e6004e84829c5
 tags: [production, observability, audit, vault, komodo, opensearch, langfuse, rustfs, postgres, clickhouse, cutover, runbook]
 generated: { by: "openwiki/0.7.1", at: "2026-11-07T15:45:38.591Z" }
-timestamp: 2026-11-14T22:39:24.440Z
+timestamp: 2026-12-16T23:50:06.604Z
 ---
 
 # Prod control tower (observability / audit / dormant Vault)
@@ -481,7 +481,7 @@ The fourth cutover is a Postgres major for the two *observability* databases. `l
 `unleash-postgres` reference one identical pinned image, so they move together — the shared pin is the
 whole reason this is one cutover and not two, and it is enforced rather than remembered:
 `scripts/__tests__/langfuse-postgres-shared-pin.guard.test.mjs` asserts, against both the dev and the
-prod compose, one identical digest for both services, on the 18 line, mounting `/var/lib/postgresql` and
+prod compose, one identical digest for both services, on the 18 line (the 19 line since feature 120, below), mounting `/var/lib/postgresql` and
 never the pre-18 `/var/lib/postgresql/data`, on a volume that is **not** the one holding the 16 data and
 carries the `-v18` marker. A split (one database moved, the other left behind) or an unreviewed move to
 19 — another migration of a store ADR-0002 does not cover — fails the gate instead of arriving as a diff.
@@ -618,6 +618,43 @@ state they care about does the dump → pre-seed steps too. The shared pin also 
 `dependencyDashboardApproval` tick like every other database image here (see
 [the Renovate runbook](./renovate.md) for what ticking it means, and
 [ADR-0002](../decisions/adr-0002-stateful-major-upgrades.md) for the policy behind it).
+
+## Observability Postgres 18 → 19, preserving both databases (feature 120 US4)
+
+The same two databases moved one major further in feature 120 (proposal #1269), the third of five stacks
+moved to PostgreSQL 19 one pull request at a time. The shape is the US8b one above: 19 refuses an 18 data
+directory, so both services build `mcm-postgres:19` (from `infrastructure-as-code/docker/postgres-19`) and
+mount **new** external volumes, `observability-{unleash,langfuse}-postgres-v19-data`. The `-v18-data`
+volumes stay untouched as the rollback. The shared-pin guard was updated at its cause: the shared image is
+now on the **19** line, the volumes carry the `-v19` marker, and neither the 16 nor the 18 volume may be
+mounted again. `postgres-image.guard.test.mjs` adds the stack to its moved-stacks table as well.
+
+What changed from US8b:
+
+- **Langfuse's Postgres is restored too, not discarded.** ADR-0002 §4 still allows a fresh one. But the
+  restore is one more command, and it keeps what `LANGFUSE_INIT_*` does not re-create: other sign-ins,
+  prompts, extra API keys and dashboards.
+- **The seed comparison counts every table** of both databases, taken after the writers stop, plus
+  Unleash's per-environment on/off list. The **live** check after the redeploy uses fixed key sets
+  instead: Unleash's features, strategies, tokens, enabled environments and migrations, and Langfuse's
+  organisations, projects, users, API keys, prompts and Prisma migrations. That is because the running
+  services add rows to other tables (client metrics, events, background jobs).
+- The pre-seed uses the official `postgres:19` image the Dockerfile is built `FROM`, by digest, because the
+  host has no `mcm-postgres:19` until Komodo builds it.
+
+**Rehearsed 2026-12-16** in the dev container, running the runbook's own blocks against stand-in 18
+databases that held real Unleash 8.4.0 and Langfuse 4.95.0 schemas (520 Prisma migrations, a flag with a
+strategy enabled in one environment). Both restores printed only the expected `already exists` errors,
+both comparisons were equal, Unleash's client API served the flag with its strategy from the restored 19
+database, the live key sets were still equal after Unleash had started writing, and the rollback to 18
+compared equal. Both clients also ran against a fresh 19 stack: Langfuse applied its 520 migrations and
+stored an OpenTelemetry trace (Langfuse 4 takes traces only on `/api/public/otel/v1/traces`; they land in
+ClickHouse `events_full`), and Unleash served its flags.
+
+A rehearsal trap worth knowing: `pg_dumpall` carries each role's **password hash**, so a restore resets the
+role's password to the one in the dump. In production that is the same password (the seed is started
+with `printenv` from the container being dumped). A stand-in filled from another stack's dump, though,
+takes that stack's password.
 
 ## Langfuse 4.56.0 → 4.68.0, the schema-carrying minor (spec 081 US8 PR 8d, item 839) — done in production
 

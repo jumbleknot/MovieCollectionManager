@@ -104,8 +104,8 @@ services:
     logging: *obs-logging
 
   langfuse-postgres:
-    build: ../postgres
-    image: mcm-postgres:18
+    build: ../postgres-19
+    image: mcm-postgres:19
     pull_policy: build
     container_name: langfuse-postgres
     profiles: [observability]
@@ -115,7 +115,7 @@ services:
       POSTGRES_PASSWORD: "${LANGFUSE_PG_PASSWORD:?set in stacks/observability.env}"
       POSTGRES_DB: langfuse
     volumes:
-      # postgres 18 moved PGDATA to /var/lib/postgresql/18/docker → mount the PARENT. A mount at the pre-18
+      # postgres 18+ keeps PGDATA at /var/lib/postgresql/<major>/docker → mount the PARENT. A mount at the pre-18
       # /data path makes the 18 entrypoint exit 1, even on an EMPTY volume (measured, spec 081 US8b).
       - langfuse-pg-data:/var/lib/postgresql
     networks:
@@ -293,8 +293,8 @@ services:
     logging: *obs-logging
 
   unleash-postgres:
-    build: ../postgres
-    image: mcm-postgres:18
+    build: ../postgres-19
+    image: mcm-postgres:19
     pull_policy: build
     container_name: unleash-postgres
     profiles: [observability]
@@ -304,7 +304,7 @@ services:
       POSTGRES_PASSWORD: "${UNLEASH_PG_PASSWORD:?set in stacks/observability.env}"
       POSTGRES_DB: unleash
     volumes:
-      # postgres 18 moved PGDATA to /var/lib/postgresql/18/docker → mount the PARENT. A mount at the pre-18
+      # postgres 18+ keeps PGDATA at /var/lib/postgresql/<major>/docker → mount the PARENT. A mount at the pre-18
       # /data path makes the 18 entrypoint exit 1, even on an EMPTY volume (measured, spec 081 US8b).
       - unleash-pg-data:/var/lib/postgresql
     networks:
@@ -340,7 +340,7 @@ services:
 
 volumes:
   langfuse-pg-data:
-    name: observability-langfuse-postgres-v18-data
+    name: observability-langfuse-postgres-v19-data
   langfuse-clickhouse-data:
     name: observability-langfuse-clickhouse-data
   langfuse-clickhouse-logs:
@@ -350,7 +350,7 @@ volumes:
   otel-lgtm-data:
     name: observability-otel-lgtm-data
   unleash-pg-data:
-    name: observability-unleash-postgres-v18-data
+    name: observability-unleash-postgres-v19-data
 
 networks:
   backend-network:

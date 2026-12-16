@@ -191,6 +191,25 @@ const MOVED_STACKS = {
     },
     volumeRefs: ['.forgejo/workflows/app-ci.yml'],
   },
+  // The two observability stores move together (langfuse-postgres-shared-pin.guard keeps them on one image).
+  // Their LOCAL volumes are compose-managed, not external, so only the prod file is held to `external`.
+  observability: {
+    files: [
+      'infrastructure-as-code/docker/observability/compose.yaml',
+      'infrastructure-as-code/docker/observability/compose.prod.yaml',
+    ],
+    prod: 'infrastructure-as-code/docker/observability/compose.prod.yaml',
+    stores: {
+      'unleash-postgres': {
+        volume: 'observability-unleash-postgres-v19-data',
+        replaced: 'observability-unleash-postgres-v18-data',
+      },
+      'langfuse-postgres': {
+        volume: 'observability-langfuse-postgres-v19-data',
+        replaced: 'observability-langfuse-postgres-v18-data',
+      },
+    },
+  },
 };
 
 for (const [stack, move] of Object.entries(MOVED_STACKS)) {
