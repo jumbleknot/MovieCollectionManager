@@ -23,13 +23,13 @@ name: prod-dev-usage
 
 services:
   dev-usage-postgres:
-    build: ../postgres
-    image: mcm-postgres:18
+    build: ../postgres-19
+    image: mcm-postgres:19
     pull_policy: build
     container_name: dev-usage-postgres
     restart: always
     volumes:
-      - dev-usage-postgres-data:/var/lib/postgresql
+      - dev-usage-postgres-v19-data:/var/lib/postgresql
     environment:
       # POSTGRES_USER/DB/PASSWORD are also what backup.sh's dump_postgres reads in this container.
       POSTGRES_USER: dev_usage
@@ -53,8 +53,8 @@ services:
       start_period: 5s
 
   dev-usage-schema-init:
-    build: ../postgres
-    image: mcm-postgres:18
+    build: ../postgres-19
+    image: mcm-postgres:19
     pull_policy: build
     container_name: dev-usage-schema-init
     restart: always
@@ -96,8 +96,8 @@ services:
       - dev-usage-network
 
   dev-usage-jwks-init:
-    build: ../postgres
-    image: mcm-postgres:18
+    build: ../postgres-19
+    image: mcm-postgres:19
     pull_policy: build
     container_name: dev-usage-jwks-init
     restart: always
@@ -178,10 +178,13 @@ networks:
 
 # Both external, created once by the operator (docs/runbooks/dev-usage.md §3.3): a production stack
 # never creates its own volumes, so a missing one aborts the deploy before any container changes.
+# The store's volume is PostgreSQL 19's (feature 120). The 18 volume it replaced is kept, unreferenced, as the
+# rollback; 19 refuses to start on an 18 data directory, so the two can never be swapped by a rename
+# (docs/runbooks/dev-usage.md §10: pre-seed it by dump and restore BEFORE this file is deployed).
 volumes:
-  dev-usage-postgres-data:
+  dev-usage-postgres-v19-data:
     external: true
-    name: dev-usage-postgres-data
+    name: dev-usage-postgres-v19-data
   dev-usage-jwks-data:
     external: true
     name: dev-usage-jwks-data

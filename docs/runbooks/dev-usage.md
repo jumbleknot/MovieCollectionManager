@@ -86,13 +86,15 @@ The `prod-dev-usage` block in `infrastructure-as-code/komodo/stacks.toml` alread
 ### 3.3 The two volumes, and a firewall check (prod host, `sudo machinectl shell prod@`)
 
 ```bash
-docker volume create dev-usage-postgres-data
+docker volume create dev-usage-postgres-v19-data
 docker volume create dev-usage-jwks-data
 docker volume ls --format '{{.Name}}' | grep -c '^dev-usage-'
 ```
 
 Expected: the two names echoed by `create`, then `2`. Both volumes are `external`: a production stack
-never creates its own, so a deploy without them aborts before changing any container.
+never creates its own, so a deploy without them aborts before changing any container. (This is a first
+install. A store that already holds data on PostgreSQL 18, in `dev-usage-postgres-data`, moves by §10,
+never by creating an empty volume: a deploy would then start on an empty store.)
 
 **No port rule is needed for 19040.** The host firewall is default-deny inbound with one blanket
 allow on the tailnet interface ([Server-Setup-Runbook.md](Server-Setup-Runbook.md), "Open the firewall
@@ -382,3 +384,107 @@ A Claude Code upgrade can change transcript lines. The parser then marks session
    (`scripts/__tests__/fixtures/cc-usage/generate-fixtures.mjs`) to the new shape, regenerate, run
    `pnpm nx cc-usage-oracle infrastructure-as-code` (it runs the pinned reference tool on demand, never
    in CI), fix the parser until `oracle-check` and the parser tests pass, and bump `PARSER_VERSION`.
+
+## 10. Moving the store from PostgreSQL 18 to 19 (feature 120, once)
+
+The store moved to PostgreSQL 19 in feature 120 (proposal #1269), as the first of the five databases, one
+stack per pull request. PostgreSQL 19 does **not** start on a data directory written by 18, so the merge
+mounts a **new** external volume, `dev-usage-postgres-v19-data`, and the 18 volume, `dev-usage-postgres-data`,
+stays untouched as the rollback. Shape and reasons: [specs/120-postgres-19-upgrade/contracts/stack-move.md](../../specs/120-postgres-19-upgrade/contracts/stack-move.md).
+The same corrected steps moved Unleash from 16 to 18 ([prod-control-tower.md](prod-control-tower.md), feature 081 US8b).
+
+**Merging the PR is the deploy, so the 19 volume is seeded BEFORE the merge.**
+
+- Merge before step 3: the deploy fails up front with `external volume "dev-usage-postgres-v19-data" not
+  found`, and the 18 stack keeps running unchanged. Safe: do steps 1-4, then redeploy.
+- Merge after step 3 but before step 4 finishes: the store comes up healthy and **empty**, schema-init
+  recreates the tables, and nothing reports it. Steps 3 and 4 are therefore one block; read its
+  `COUNTS-EQUAL` before step 5.
+
+**What the outage costs.** From step 1 to step 5 PostgREST is down, so every dev container's capture
+**spools** its batches (§2, §4: `spool: N files`) and ships them when the store answers again; nothing is
+lost. The Grafana usage dashboard shows no data for the same minutes.
+
+**The image for the throwaway container.** The pre-seed runs the official `postgres:19` image that
+`infrastructure-as-code/docker/postgres-19/Dockerfile` is built `FROM`, pinned by the same digest, because the
+host has no `mcm-postgres:19` until Komodo builds it at step 5. The two differ only in the `gosu` binary,
+which is never used here (`--network none`, removed after step 4), and they read the same data directory. If
+Renovate has since moved that `FROM` line, use its new value: any 19.x reads the directory.
+
+Paste each block on its own and check its stated output before the next. If a block opens a new shell, set
+`IMG`, `DIR` and `Q` again first (an empty `$DIR` writes to `/`). Until step 5, `docker start
+dev-usage-postgrest` returns you to 18 unchanged.
+
+```sh
+# Run on the prod host (`sudo machinectl shell prod@`) against the PROD rootless daemon. The containers
+# are Komodo-managed: use their names, never a hand-run `docker compose`.
+IMG='postgres:19.0-alpine3.25@sha256:5ff02674c0b20dbb699e58729e56619dec69c9f3f691f303b629c0326f552c89'
+DIR=$HOME/120-dev-usage-v19; mkdir -p "$DIR" && chmod 700 "$DIR"
+# Every base table of the `usage` schema with its row count, so a table added later is counted too.
+Q="select table_name, (xpath('/row/n/text()', query_to_xml(format('select count(*) as n from usage.%I', table_name), false, true, '')))[1]::text from information_schema.tables where table_schema = 'usage' and table_type = 'BASE TABLE' order by 1"
+
+# ── 0. PRE-FLIGHT (read-only) ─────────────────────────────────────────────────────────────────────
+docker ps --filter name=dev-usage --format '{{.Names}}\t{{.Image}}\t{{.Status}}'   # postgres, both inits on mcm-postgres:18
+docker volume ls --format '{{.Name}}' | grep '^dev-usage-postgres'                 # ONLY dev-usage-postgres-data
+docker exec dev-usage-postgres psql -U dev_usage -d dev_usage -Atc "$Q" | tee "$DIR/counts-18.txt"   # 8+ rows, sessions > 0
+docker pull -q "$IMG"                     # pull now, not mid-outage
+
+# ── 1. FREEZE: stop the only writer (the database keeps running for the dump) ──────────────────────
+docker stop dev-usage-postgrest
+
+# ── 2. DUMP the 18 instance ───────────────────────────────────────────────────────────────────────
+docker exec dev-usage-postgres pg_dumpall -U dev_usage > "$DIR/dev-usage-18.sql"
+grep -c 'PostgreSQL database cluster dump complete' "$DIR/dev-usage-18.sql"        # 1
+grep -c '^COPY' "$DIR/dev-usage-18.sql"                                             # non-zero
+```
+
+```sh
+# ── 3 + 4. CREATE the 19 volume and PRE-SEED it in a throwaway container (one block, see above) ────
+#  The password, from the RUNNING 18 container — never typed, never a `read` inside a pasted block.
+DEV_USAGE_PG_PASSWORD=$(docker exec dev-usage-postgres printenv POSTGRES_PASSWORD)
+echo "password length: ${#DEV_USAGE_PG_PASSWORD}"                                    # non-zero
+docker volume create dev-usage-postgres-v19-data
+docker run -d --name dev-usage-seed19 --network none \
+  -e POSTGRES_USER=dev_usage -e POSTGRES_PASSWORD="$DEV_USAGE_PG_PASSWORD" -e POSTGRES_DB=dev_usage \
+  -v dev-usage-postgres-v19-data:/var/lib/postgresql "$IMG"
+# Bounded wait on TCP (a socket check can pass against the entrypoint's temporary init server). Expect READY.
+for i in $(seq 1 60); do
+  docker exec dev-usage-seed19 pg_isready -h 127.0.0.1 -U dev_usage -d dev_usage -q 2>/dev/null && { echo READY; break; }
+  [ "$(docker inspect -f '{{.State.Running}}' dev-usage-seed19)" = true ] || { echo EXITED; docker logs dev-usage-seed19 2>&1 | tail -30; break; }
+  sleep 2
+done
+docker exec dev-usage-seed19 psql -U dev_usage -d dev_usage -Atc 'show server_version_num; show data_directory'   # 19xxxx, /var/lib/postgresql/19/docker
+docker exec -i dev-usage-seed19 psql -U dev_usage -d postgres -q < "$DIR/dev-usage-18.sql" > /dev/null 2> "$DIR/restore.err"
+cat "$DIR/restore.err"     # EXACTLY: role "dev_usage" already exists / database "dev_usage" already exists
+docker exec dev-usage-seed19 psql -U dev_usage -d dev_usage -Atc "$Q" > "$DIR/counts-19.txt"
+diff "$DIR/counts-18.txt" "$DIR/counts-19.txt" && echo COUNTS-EQUAL                  # MUST print COUNTS-EQUAL
+```
+
+```sh
+# Only after COUNTS-EQUAL: free the volume for the stack.
+docker stop dev-usage-seed19 && docker rm dev-usage-seed19
+
+# ── 5. MERGE the PR, then redeploy `prod-dev-usage` in Komodo EXPLICITLY ──────────────────────────
+#    Do not wait on a webhook. The deploy builds mcm-postgres:19, recreates the store on the new volume,
+#    re-applies the schema (idempotent) and starts PostgREST again.
+
+# ── 6. VERIFY (usually a new shell: set DIR and Q again) ────────────────────────────────────────────
+docker ps --filter name=dev-usage --format '{{.Names}}\t{{.Image}}\t{{.Status}}'   # all on mcm-postgres:19 / postgrest, healthy
+docker inspect dev-usage-postgres --format '{{range .Mounts}}{{.Name}} -> {{.Destination}} {{end}}'
+#                                     dev-usage-postgres-v19-data -> /var/lib/postgresql  (nothing else)
+docker exec dev-usage-postgres psql -U dev_usage -d dev_usage -Atc 'show server_version'   # 19.x
+docker exec dev-usage-postgres psql -U dev_usage -d dev_usage -Atc "$Q" > "$DIR/counts-live19.txt"
+diff "$DIR/counts-18.txt" "$DIR/counts-live19.txt" && echo LIVE-COUNTS-EQUAL       # MUST print LIVE-COUNTS-EQUAL
+```
+
+Then the app-level check, from the dev container (§4): after the next ship, `node scripts/cc-usage.mjs doctor`
+shows a recent `last ship:`, `spool: 0 files` and no `back-off:` line. Counts may then **exceed** the 18 ones:
+that is the spooled capture arriving. The §3.4 `curl` still answers `401`.
+
+**Rollback** (any time after step 5): revert the merge in a pull request (`main` is protected), merge it, and
+redeploy `prod-dev-usage`. 18 restarts on `dev-usage-postgres-data`, which holds the store as it was at step
+1. Capture shipped to 19 after the cutover is **not** carried back. `"$DIR/dev-usage-18.sql"` is a second
+way back.
+
+**Afterwards**: once 19 has run for a while, delete `dev-usage-postgres-data` and `$DIR`. Neither deletion
+is part of this procedure.

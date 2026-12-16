@@ -221,4 +221,6 @@ DEV_USAGE_READER_PASSWORD=[[DEV_USAGE_READER_PASSWORD]]
 """
 # ↑ All three Variables are NEW (docs/runbooks/dev-usage.md): the superuser, PostgREST's `authenticator`
 #   login, and Grafana's `usage_reader` login (read by prod-observability from US3). Create them, and the
-#   external volumes `dev-usage-postgres-data` and `dev-usage-jwks-data`, BEFORE the first deploy.
+#   external volumes `dev-usage-postgres-v19-data` and `dev-usage-jwks-data`, BEFORE the first deploy. The store
+#   moved to PostgreSQL 19 in feature 120: its 18 volume, `dev-usage-postgres-data`, is the rollback
+#   (docs/runbooks/dev-usage.md §10).

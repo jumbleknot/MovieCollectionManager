@@ -3,10 +3,10 @@ type: Architecture
 title: Infrastructure-as-code stacks (local Compose + production Komodo)
 description: How the four named local Docker Compose stacks (auth, mcm, audit, observability) and the eight production Komodo ResourceSync stacks are defined as config-as-code, the side artifacts that ship with them, and the deploy ordering, interpolation/env_file contract, published-port carve-out and topology rules that keep them from colliding or drifting.
 resource: infrastructure-as-code/komodo/stacks.toml
-resource-sha256: 5eab18711b42fabea3140390534f35635ddd52626e7617c840050d2a1fa2d9c0
+resource-sha256: d3dd880535a99765e9a508d2d252584bcd6e1e17325deb9b28ade2f086f2b7f2
 tags: [infrastructure, docker-compose, komodo, deployment, nx]
 generated: { by: "openwiki/0.7.1", at: "2026-11-07T15:45:38.591Z" }
-timestamp: 2026-11-22T01:41:33.116Z
+timestamp: 2026-12-16T03:00:57.805Z
 ---
 
 # Infrastructure-as-code stacks (local Compose + production Komodo)
@@ -198,7 +198,9 @@ and the one-time cutover on a host still carrying the pre-029 external net is
 
 The second exception follows the same reasoning: `prod-dev-usage`'s `dev-usage-network: {}` carries only
 its intra-stack link between `dev-usage-postgres` and `dev-usage-postgrest`, so Compose owns it as
-`prod-dev-usage_dev-usage-network`. Its two volumes are external like everyone else's.
+`prod-dev-usage_dev-usage-network`. Its two volumes are external like everyone else's. Since feature 120 the
+store's is `dev-usage-postgres-v19-data` (PostgreSQL 19, the first database moved), and its 18 volume
+`dev-usage-postgres-data` stays unreferenced as the rollback; the stacks.toml note says to create the new name.
 
 Exposure is the other half of that contract, and it is deliberately tiny: only four host ports are
 published anywhere in production, all bound plainly to `0.0.0.0` rather than to the tailnet IP —

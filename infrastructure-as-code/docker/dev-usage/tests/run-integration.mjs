@@ -18,8 +18,8 @@ const REPO = resolve(STACK, '..', '..', '..');
 const COMPOSE = join(STACK, 'compose.yaml');
 const PROJECT = process.env.DEV_USAGE_IT_PROJECT || 'dev-usage-it';
 // The volume-seeding container reuses the stack's own PostgreSQL image (feature 119): `compose create` above
-// has just built mcm-postgres:18 from infrastructure-as-code/docker/postgres, so no second image is pulled.
-const SEED_IMAGE = 'mcm-postgres:18';
+// has just built mcm-postgres:19 from infrastructure-as-code/docker/postgres-19, so no second image is pulled.
+const SEED_IMAGE = 'mcm-postgres:19';
 const requireLive = process.env.MCM_REQUIRE_LIVE_STACK === '1';
 
 const mint = () => randomBytes(18).toString('hex');
