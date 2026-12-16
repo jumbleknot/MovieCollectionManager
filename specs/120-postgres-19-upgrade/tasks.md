@@ -1,0 +1,247 @@
+---
+description: "Tasks for feature 120: PostgreSQL 19, one database stack at a time"
+---
+
+# Tasks: PostgreSQL 19, one database stack at a time
+
+**Input**: Design documents from `specs/120-postgres-19-upgrade/`
+
+**Prerequisites**: plan.md, spec.md, research.md, data-model.md, contracts/, quickstart.md
+
+**Tests**: REQUIRED (constitution "Test-Driven Development"). Guard changes use the Verify RED / Verify GREEN
+checkpoint format. Documentation, config and operator tasks use "Done when".
+
+**Delivery**: ONE PR PER STORY (operator decision, 2026-12-16). US1 is safe to merge on green CI. Each of US2-US5
+merges ONLY after the operator has pre-seeded that stack's 19 volume (contracts/stack-move.md). US6 follows US5.
+Every PR title ends `[Partial Feature]` except US6's, which ends `[Full Feature]`.
+
+## Format: `[ID] [P?] [Story] Description`
+
+---
+
+## Phase 1: Setup
+
+- [x] T001 **Doc-impact sweep**. Terms: `mcm-postgres:18`, `postgres-image`, `docker/postgres`,
+  `keycloak-store-postgres-data`, `movie-assistant-store-postgres-data`, `dev-usage-postgres-data`,
+  `postgres-v18-data`, `in-tree-image-scan`. Command, per term:
+  `git grep --untracked -n -F "<term>" -- '*.md' ':!specs/' ':!docs/proposals/' ':!docs/decisions/'` (run 2026-12-16).
+  - `docs/runbooks/infra-image-scanning.md:63-86` (the image, the Nx target, the in-tree job) → T008
+  - `openwiki/runbooks/infra-image-scanning.md:123-128,355` (summary of the runbook above) → T009
+  - `docs/MCM-Architecture.md:629` (`mcm-postgres:18` for every service) → no change in US1 (still true); T040 (US6)
+  - `docs/runbooks/dev-usage.md:89`, `openwiki/projects/infrastructure-stacks.md:499` → T016 (US2)
+  - `docs/runbooks/local-dev.md:19`, `docs/runbooks/Server-Setup-Runbook.md:310`,
+    `docs/runbooks/Phase-15-Operator-Checklist.md:59-61`, `docs/runbooks/agent-layer.md:81` → T022 (US3)
+  - `docs/runbooks/prod-control-tower.md` (32, 40, 253, 450-657), `openwiki/runbooks/prod-control-tower.md:517`,
+    `openwiki/projects/infrastructure-stacks.md:174-175` → T028 (US4); the 081 US8b record lines are history
+    ("Done in prod 2026-10-20 …"): no change
+  - `README.md:115`, `docs/runbooks/local-dev.md:16,50,54,118,294`, `docs/runbooks/Server-Setup-Runbook.md:307`,
+    `infrastructure-as-code/docker/keycloak/README.md:44`, `openwiki/projects/keycloak.md:121,142,531,630`,
+    `openwiki/runbooks/local-dev.md:382` → T034 (US5); `docs/runbooks/devcontainer.md:529` and
+    `docs/runbooks/prod-reboot-resilience.md:119` → decided in T034 (they name the volume as history or as a
+    wipe instruction)
+- [x] T002 **Record the test baseline**: `node scripts/backlog.mjs record-tests --spec specs/120-postgres-19-upgrade
+  --point baseline`; record the count, the commit and the exit code here.
+  **Recorded 2026-12-16**: 6932 test declarations at `b633264` (nodeTest 2940, jest 2160, playwright 214, pytest
+  1212, rust 348, maestro 47, rego 9, shell 2); posted on proposal #1269; exit 0.
+
+---
+
+## Phase 2: Foundational
+
+None: US1 is itself the foundation of US2-US6.
+
+---
+
+## Phase 3: User Story 1 - A PostgreSQL 19 image is ready, and no database has moved (P1) 🎯 MVP
+
+**Goal**: `mcm-postgres:19` is built, scanned and guarded beside `mcm-postgres:18`; nothing that runs changes.
+
+**Independent Test**: quickstart.md § US1.
+
+- [x] T003 [US1] Guard RED: update `scripts/__tests__/postgres-image.guard.test.mjs` at the cause (research R5).
+  Replace the single `IMAGE_DIR`/`VARIANT` with the table `mcm-postgres:18 → infrastructure-as-code/docker/postgres`,
+  `mcm-postgres:19 → infrastructure-as-code/docker/postgres-19`. Run every 119 hardening test per Dockerfile. FROM
+  must be `postgres:<M>[.x]-alpine<y>@sha256:<64>` with M equal to the tag's major. Every compose service on
+  `mcm-postgres:<M>` builds from M's directory with `pull_policy: build`. No compose service names an
+  `mcm-postgres` tag outside the table. The Nx `postgres-image` command builds exactly the table's tags from their
+  directories. The ≥14 service count is kept across the table. Covers US1-AC2, US1-AC3.
+  **Verify RED**: `node --test scripts/__tests__/postgres-image.guard.test.mjs`
+  **Expected RED**: the 19 Dockerfile tests fail (`ENOENT … postgres-19/Dockerfile`) and the Nx-target test fails
+  (it builds only `mcm-postgres:18`). **Observed RED** (Dockerfile moved aside): 14 tests, 8 pass, 6 fail, exactly
+  those.
+- [x] T004 [US1] Add `infrastructure-as-code/docker/postgres-19/Dockerfile`: 119's body on
+  `FROM postgres:19.0-alpine3.25@sha256:5ff02674c0b20dbb699e58729e56619dec69c9f3f691f303b629c0326f552c89`. Its header
+  says why (research R1). Change the Nx `postgres-image` target in `infrastructure-as-code/project.json` to build both
+  tags, and update its description.
+  **Verify GREEN**: `node --test scripts/__tests__/postgres-image.guard.test.mjs` → 0 failures. **Observed**: 14/14.
+- [x] T005 [US1] Guard RED: update `scripts/__tests__/in-tree-image-scan.guard.test.mjs` at the cause: for EACH
+  tag (18, 19) the job runs `infra-image-scan.mjs --image mcm-postgres:<M>` followed by a
+  `check-infra-image-findings.mjs` gate before the next scan (the report is rewritten per scan, research R3), and an
+  `always()` step removes both tags. Update the uncalibrated-step list if the guard in
+  `scripts/__tests__` that pairs `ci-log-step.sh` names with `scripts/ci-step-ceilings.tsv` requires it.
+  **Verify RED**: `node --test scripts/__tests__/in-tree-image-scan.guard.test.mjs`
+  **Expected RED**: fails: no `--image mcm-postgres:19` scan, and no removal of `mcm-postgres:19`. **Observed**:
+  1 of 3 fails, `mcm-postgres:19 is built but never scanned`. No ceiling row is needed: uncalibrated steps fall
+  back to the job-wide bound.
+- [x] T006 [US1] Edit `.forgejo/workflows/infra-image-scan.yml` `in-tree-image-scan`: rename the build step
+  (both tags), add a `mcm-postgres:19` scan and gate after the 18 pair, and remove both tags in the `always()`
+  step. Covers US1-AC1.
+  **Verify GREEN**: `node --test scripts/__tests__/in-tree-image-scan.guard.test.mjs scripts/__tests__/host-runner-shared-state.guard.test.mjs scripts/__tests__/ci-log-step*.test.mjs`
+  → 0 failures. **Observed**: 46/46.
+- [x] T007 [US1] Renovate hold (research R4). Guard RED in `scripts/__tests__/renovate-workflow.guard.test.mjs`: a
+  postgres dep in `infrastructure-as-code/docker/postgres/Dockerfile` resolves `allowedVersions` `<19`; the same dep
+  in `infrastructure-as-code/docker/postgres-19/Dockerfile` and in a compose file resolves none; and a postgres major
+  still resolves `dependencyDashboardApproval: true`. Then add the `matchFileNames`-scoped rule to `renovate.json`,
+  with its reason inline.
+  **Verify RED**: `node --test scripts/__tests__/renovate-workflow.guard.test.mjs` → **Expected RED**: the new
+  test fails (no hold on the 18 Dockerfile).
+  **Verify GREEN**: the same command → 0 failures; also `node scripts/check-renovate-config.mjs` if present, else
+  the guardrails `renovate-config` job's command. **Observed**: RED `the mcm-postgres:18 Dockerfile is not held below
+  19 (patch)`; GREEN 185/185; `renovate-config-validator --strict` "Config validated successfully";
+  `check-version-pins` 0 stale/invalid.
+- [x] T008 [P] [US1] Update `docs/runbooks/infra-image-scanning.md` § "Images built in the tree": two tags, one
+  directory each, name ↔ major (guarded), the per-tag scan and gate, and the 18 Dockerfile's Renovate hold.
+  **Done when**: it names both tags, both directories, and the rehearsal target.
+- [x] T009 [US1] Refresh `openwiki/runbooks/infra-image-scanning.md` with the wiki-refresh skill
+  (`node scripts/wiki-refresh.mjs --stale`, `--diff`, edit, `--record`), and any other page `--stale` names for the
+  files this story touched. **Done when**: `node scripts/wiki-refresh.mjs --stale` lists none of them.
+  **Done**: `openwiki/runbooks/infra-image-scanning.md` (body edited), `openwiki/process/wiki-maintenance.md`
+  (fingerprint only: it does not describe these targets); `--stale` exit 0.
+- [x] T010 [US1] Add the Nx target `postgres-major-rehearsal` (dependsOn `postgres-image`) running
+  `infrastructure-as-code/docker/postgres-19/rehearse-major-move.sh`. Covers US1-AC2 (start on an empty volume and on
+  a volume restored from an 18 dump).
+  **Done when**: `pnpm nx postgres-major-rehearsal infrastructure-as-code --output-style=static` prints
+  `rehearse: 18 -> dump -> 19 restore matched, and the 18 volume rolled back unchanged`. Pre-implementation run of
+  the script, 2026-12-16: `18=1000:f138b8f3… 19=1000:f138b8f3… rollback=1000:f138b8f3… 19-refused-18-volume=yes
+  19-version=190000`. **Through Nx, 2026-12-16**: the same line, "rehearse: 18 -> dump -> 19 restore matched, and the
+  18 volume rolled back unchanged", "Successfully ran target postgres-major-rehearsal … and 1 task it depends on".
+- [x] T011 [US1] Prove US1-AC4: `git grep -n 'mcm-postgres:19' -- 'infrastructure-as-code/**/compose*.yaml'` prints
+  nothing, and `git diff origin/main --stat -- 'infrastructure-as-code/docker/*/compose*.yaml'` is empty.
+  Prove US1-AC1 locally: the scanner with the Trivy shim, then the gate, on `mcm-postgres:19` → 0 blocking.
+  **Done when**: both outputs are recorded here; then `docker image rm mcm-postgres:19`.
+  **Recorded 2026-12-16**: the grep and the compose diff both print nothing. Scan (Trivy 0.77.0 via the runbook
+  shim): `scanned 1 images → 19 findings (0 blocking)`, then "Infra-image gate passed". The upstream base
+  `postgres:19.0-alpine3.25` alone reports CVE-2025-68121 CRITICAL in `usr/local/bin/gosu` (research R1).
+- [x] T012 [US1] Run the touched suites: `node --test scripts/__tests__/*.test.mjs`,
+  `pnpm nx okf-lint infrastructure-as-code --output-style=static`,
+  `pnpm nx okf-governance infrastructure-as-code --output-style=static`.
+  **Done when**: 0 failures (record the counts). **Recorded 2026-12-16**: `node --test scripts/__tests__/*.test.mjs`
+  3161 tests, 3160 pass, 1 fail: `cc-usage-findings.test.mjs` ("store unreachable" under full-suite load); that file
+  alone passes 6/6 and this feature does not touch it. okf-lint "78 concepts conformant", okf-governance "protected
+  passages intact". The guardrails naming gates (`check-resource-naming`, `check-komodo-sync`,
+  `check-ci-digest-coverage`, `check-no-*-secrets`, `check-speckit-overrides`, `check-toolchain-consistency`,
+  `check-topology-scrub`, `check-prod-restart-policy`, `check-override-consistency`): all exit 0.
+- [x] T013 [US1] **Open the PR** for US1 from the real branch `120-postgres-19-upgrade`: title
+  `feat(infra): mcm-postgres:19 image beside 18, no database moved (120 US1) [Partial Feature]`. Tick this task in
+  the branch's last commit; quote the PR number and the sha.
+  **Opened**: PR #1276 from `120-postgres-19-upgrade`; implementation commit `f7b4630b`; this tick is the branch's
+  last commit.
+
+**Checkpoint**: US1 is green and safe to merge. No operator action is needed.
+
+---
+
+## Phase 4: User Story 2 - The token usage store runs 19 (P2), its own PR
+
+- [ ] T014 [US2] Guard RED: extend `scripts/__tests__/postgres-image.guard.test.mjs` (or the dev-usage stack guard)
+  with: dev-usage's three services in `infrastructure-as-code/docker/dev-usage/compose.yaml` and `compose.prod.yaml`
+  are on `mcm-postgres:19`, and the prod store mounts the external volume `dev-usage-postgres-v19-data`, never
+  `dev-usage-postgres-data`. **Verify RED**: that test file → fails (still 18).
+- [ ] T015 [US2] Move dev-usage (local + prod compose, and `SEED_IMAGE` in
+  `infrastructure-as-code/docker/dev-usage/tests/run-integration.mjs`) to `mcm-postgres:19`, `build: ../postgres-19`
+  and the new volume. **Verify GREEN**: the guard → 0 failures; then
+  `pnpm nx dev-usage-integration infrastructure-as-code --output-style=static` passes (US2-AC4, FR-009: PostgREST and
+  both init jobs on 19).
+- [ ] T016 [US2] Runbook: add the dev-usage move to `docs/runbooks/dev-usage.md` (contracts/stack-move.md shape, with
+  the per-table counts of the `usage` schema), update its §3.3 volume creation, and refresh
+  `openwiki/projects/infrastructure-stacks.md` and the dev-usage wiki page through wiki-refresh.
+- [ ] T017 [US2] Local rehearsal on representative data (FR-007): seed the local 18 store, run the runbook's steps
+  against the local stack, then show counts equal and a rollback to 18. **Done when**: the evidence is recorded here.
+- [ ] T018 [US2] Open the PR (`… (120 US2) [Partial Feature]`), its description headed **DO NOT MERGE until
+  `dev-usage-postgres-v19-data` is pre-seeded**.
+- [ ] T019 [US2] (after merge) Operator: run the runbook's production steps; record the counts and the verification
+  on proposal #1269.
+
+## Phase 5: User Story 3 - The assistant checkpoint store runs 19 (P3), its own PR
+
+- [ ] T020 [US3] Guard RED: `movie-assistant-store-postgres` in `infrastructure-as-code/docker/agent-db/compose.yaml`
+  and `infrastructure-as-code/docker/agents/compose.prod.yaml` is on `mcm-postgres:19` with the external volume
+  `movie-assistant-store-postgres-v19-data`; app-ci creates and removes the new name. **Verify RED** → fails.
+- [ ] T021 [US3] Move it; rename the volume in `.forgejo/workflows/app-ci.yml` (the three jobs that create or remove
+  it). **Verify GREEN**: the guard → 0 failures. The local agents stack starts, and an assistant turn on an existing
+  thread succeeds on 19 (FR-009: the checkpointer).
+- [ ] T022 [US3] Runbooks: the agents move section (contracts/stack-move.md; counts of the checkpoint tables) and the
+  volume-name hits listed in T001 for US3; refresh the wiki pages `--stale` names.
+- [ ] T023 [US3] Local rehearsal with evidence (FR-007).
+- [ ] T024 [US3] Open the PR (`… (120 US3) [Partial Feature]`), DO NOT MERGE until the volume is pre-seeded; app-e2e
+  green.
+- [ ] T025 [US3] (after merge) Operator production move; record the evidence on #1269.
+
+## Phase 6: User Story 4 - The feature flag and trace stores run 19 (P4), its own PR
+
+- [ ] T026 [US4] Guard RED: update `scripts/__tests__/langfuse-postgres-shared-pin.guard.test.mjs` at the cause: both
+  services share ONE image and it is `mcm-postgres:19`, and the volumes are
+  `observability-{langfuse,unleash}-postgres-v19-data`. **Verify RED** → fails.
+- [ ] T027 [US4] Move both services in `infrastructure-as-code/docker/observability/compose.yaml` and
+  `compose.prod.yaml`. **Verify GREEN**: the guard → 0 failures; `pnpm nx up-observability infrastructure-as-code`:
+  Unleash API serves its flags, and Langfuse migrates and records a trace (FR-009).
+- [ ] T028 [US4] Runbook: `docs/runbooks/prod-control-tower.md` gains the 18 → 19 section (081 US8b's corrected
+  blocks, with the 19 image and the volumes), and its volume-creation lines move to `-v19-data`; refresh the wiki pages.
+- [ ] T029 [US4] Local rehearsal: Unleash counts (features, strategies, tokens, env_enabled, migrations) equal, and a
+  rollback to 18.
+- [ ] T030 [US4] Open the PR (`… (120 US4) [Partial Feature]`), DO NOT MERGE until the Unleash volume is pre-seeded
+  and the Langfuse volume created.
+- [ ] T031 [US4] (after merge) Operator production move; record the evidence on #1269.
+
+## Phase 7: User Story 5 - The identity provider store runs 19 (P5), its own PR
+
+- [ ] T032 [US5] Guard RED: `keycloak-store-postgres` in `infrastructure-as-code/docker/keycloak/compose.yaml` and
+  `compose.prod.yaml` is on `mcm-postgres:19` with the external volume `keycloak-store-postgres-v19-data`; app-ci
+  creates and removes the new name. **Verify RED** → fails.
+- [ ] T033 [US5] Move it; rename the volume in `.forgejo/workflows/app-ci.yml`. **Verify GREEN**: the guard → 0
+  failures; `pnpm nx up-auth infrastructure-as-code` imports the realm on the fresh 19 volume, and Keycloak's
+  Liquibase runs clean (FR-009); app-e2e green in CI.
+- [ ] T034 [US5] Docs: the Keycloak move section (counts: users, clients, roles, credentials), and the T001 US5 hits
+  (README, local-dev, Server-Setup, keycloak README, the openwiki pages).
+- [ ] T035 [US5] Local rehearsal with a realm that carries users, plus sign-in after the restore.
+- [ ] T036 [US5] Open the PR (`… (120 US5) [Partial Feature]`), DO NOT MERGE until the volume is pre-seeded.
+- [ ] T037 [US5] (after merge) Operator production move; record the evidence on #1269.
+
+## Phase 8: User Story 6 - The 18 image is retired (P6), its own PR
+
+- [ ] T038 [US6] Guard RED: the image table holds only `mcm-postgres:19`, and `infrastructure-as-code/docker/postgres`
+  does not exist. **Verify RED** → fails.
+- [ ] T039 [US6] Delete `infrastructure-as-code/docker/postgres/` (move `rehearse-volume-move.sh` into history or
+  delete it with its Nx target), drop the 18 tag from `postgres-image`, the in-tree job and the Renovate hold.
+  **Verify GREEN**: the guards → 0 failures.
+- [ ] T040 [US6] Docs: `docs/MCM-Architecture.md:629`, the infra-image-scanning runbook and its wiki page, and a
+  runbook note on retiring the 18 volumes after the soak (US6-AC2).
+
+---
+
+## Phase 9: Polish
+
+- [ ] T041 **Close-out re-search**: re-run T001's searches for the old identifiers. Every remaining hit in a doc that
+  states current procedure is fixed or justified here.
+- [ ] T042 Run quickstart.md validation end to end.
+- [ ] T043 **Record the test count**: `node scripts/backlog.mjs record-tests --spec specs/120-postgres-19-upgrade
+  --point close-out`; record the count, the delta and the exit code.
+- [ ] T044 **Open the PR** for US6 with the title ending `[Full Feature]`; tick this task in the branch's last commit.
+
+---
+
+## Dependencies & Execution Order
+
+- US1 → (US2 → US3 → US4 → US5, strictly in order: one production stack at a time, the identity provider last) → US6.
+- US2-US5 are each mergeable only after that stack's operator pre-seed; each depends on US1 being merged.
+- Within a story: guard RED → move → GREEN → runbook → rehearsal → PR → operator.
+
+### Parallel Opportunities
+
+- US1: T008 (docs) can run alongside T005-T007. Guards share no file except T003/T014, which are sequential.
+- Stories are serial by design (SC-002).
+
+## Implementation Strategy
+
+MVP = US1: it is mergeable at once and removes the dashboard's pending row without moving any data. Each later
+story is one PR and one maintenance window.

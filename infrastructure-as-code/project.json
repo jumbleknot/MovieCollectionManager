@@ -275,11 +275,11 @@
       "executor": "nx:run-commands",
       "cache": false,
       "options": {
-        "command": "docker build -t mcm-postgres:18 infrastructure-as-code/docker/postgres",
+        "command": "docker build -t mcm-postgres:18 infrastructure-as-code/docker/postgres && docker build -t mcm-postgres:19 infrastructure-as-code/docker/postgres-19",
         "cwd": "{workspaceRoot}"
       },
       "metadata": {
-        "description": "Feature 119 \u2014 build mcm-postgres:18: the official alpine PostgreSQL image with gosu removed and Alpine's su-exec in its place, which fixes CVE-2025-68121 instead of allowlisting it. Every PostgreSQL service in infrastructure-as-code/ builds this image through compose (`build: ../postgres`, `pull_policy: build`). This target is the explicit entry point that CI's in-tree-image-scan job uses. It is uncached because the result depends on the base digest and the Alpine package index. See docs/runbooks/infra-image-scanning.md."
+        "description": "Features 119 and 120 \u2014 build the in-tree PostgreSQL images, mcm-postgres:18 (infrastructure-as-code/docker/postgres) and mcm-postgres:19 (infrastructure-as-code/docker/postgres-19): the official alpine PostgreSQL image of that major with gosu removed and Alpine's su-exec in its place, which fixes CVE-2025-68121 instead of allowlisting it. Each PostgreSQL service in infrastructure-as-code/ builds the tag it names through compose (`build: ../postgres` or `../postgres-19`, `pull_policy: build`); the databases move from 18 to 19 one stack at a time (specs/120-postgres-19-upgrade). This target is the explicit entry point that CI's in-tree-image-scan job uses. It is uncached because the result depends on the base digest and the Alpine package index. See docs/runbooks/infra-image-scanning.md."
       }
     },
     "postgres-volume-rehearsal": {
@@ -292,6 +292,18 @@
       },
       "metadata": {
         "description": "Feature 119 \u2014 prove an existing PostgreSQL data volume starts unchanged on mcm-postgres:18. For each base image that production volumes were created by, it initialises a throwaway volume, writes 1000 rows, then starts the same volume on the variant. It requires the same row count and checksum, \"Skipping initialization\" in the log, and the server running as postgres. Everything it creates is removed. Needs Docker and network access to pull the two bases."
+      }
+    },
+    "postgres-major-rehearsal": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "dependsOn": ["postgres-image"],
+      "options": {
+        "command": "bash infrastructure-as-code/docker/postgres-19/rehearse-major-move.sh",
+        "cwd": "{workspaceRoot}"
+      },
+      "metadata": {
+        "description": "Feature 120 \u2014 rehearse the 18 -> 19 move every PostgreSQL stack makes, on synthetic data: 1000 rows on mcm-postgres:18, pg_dumpall with its completion marker checked, mcm-postgres:19 refusing the 18 volume, a restore into a fresh 19 volume initialised with the same user and database (only the 'already exists' errors allowed), equal count and checksum, and the rollback (18 restarts on its untouched volume with the same rows). Everything it creates is removed. Needs Docker. See specs/120-postgres-19-upgrade/contracts/stack-move.md."
       }
     },
     "preflight": {

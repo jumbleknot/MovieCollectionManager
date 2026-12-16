@@ -1,10 +1,14 @@
-// Feature 119 (item #1262): every PostgreSQL database runs mcm-postgres:18, our variant of the official image
-// without the gosu binary. Contract: specs/119-postgres-su-exec/contracts/postgres-image.md.
+// Feature 119 (item #1262): every PostgreSQL database runs an mcm-postgres variant of the official image without
+// the gosu binary. Contract: specs/119-postgres-su-exec/contracts/postgres-image.md.
+// Feature 120 (proposal #1269): there is one variant per server major while the databases move from 18 to 19
+// one stack at a time, and each variant's NAME states the major it is BUILT FROM. Contract:
+// specs/120-postgres-19-upgrade/contracts/postgres-images.md.
 //
 // WHY THE VARIANT EXISTS. The official image drops from root to the database user through gosu, and every gosu
 // release up to 1.20 (2026-10-25) is built with Go 1.24.6, which carries CVE-2025-68121 (Critical, fixable) and
-// 25 fixable Highs. No upstream image fixes it (measured 2026-12-13, research R1). The variant deletes gosu and
-// puts Alpine's su-exec in its place, so the official entrypoint runs unchanged.
+// 25 fixable Highs. No upstream image fixes it (measured 2026-12-13 for 18, research R1; and 2026-12-16 for 19.0,
+// feature 120 research R1). The variant deletes gosu and puts Alpine's su-exec in its place, so the official
+// entrypoint runs unchanged.
 //
 // WHY THE REPLACEMENT IS NOT AT THE OLD PATH (research R3). Trivy drops a lower layer's result for a path only
 // when a later layer DELETES the path. A symlink, a hardlink or even a shell wrapper written back to
@@ -12,6 +16,12 @@
 // deleted Go binary: measured, all three still showed the Critical. So gosu is deleted, and the replacement
 // lives at /usr/local/sbin/gosu, which comes earlier on PATH. A tidy-up that "puts it back where it was"
 // re-blocks the scan gate; this guard fails first.
+//
+// UPDATED AT THE CAUSE (feature 120). This guard used to assert that THE variant's base was on the 18 line ("a 19
+// is a data migration of five production stores: a new spec, not a diff"). That spec is 120, and the premise it
+// protected is kept, generalised: a Dockerfile's base major and its image's tag must agree, so moving `FROM` to 19
+// under the 18 name (what ticking the Renovate dashboard row would have done) still fails here, and so does a
+// rename without a base change.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -21,62 +31,85 @@ import { fileURLToPath } from 'node:url';
 import { parse as parseYaml } from 'yaml';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-const IMAGE_DIR = 'infrastructure-as-code/docker/postgres';
-const DOCKERFILE = `${IMAGE_DIR}/Dockerfile`;
-const VARIANT = 'mcm-postgres:18';
+
+// The in-tree images: tag → build directory. A tag's major must equal its Dockerfile's base major.
+const IMAGES = {
+  'mcm-postgres:18': 'infrastructure-as-code/docker/postgres',
+  'mcm-postgres:19': 'infrastructure-as-code/docker/postgres-19',
+};
+const majorOf = (tag) => tag.split(':')[1];
 
 const read = (rel) => readFileSync(resolve(REPO_ROOT, rel), 'utf8');
 // Instructions, with line continuations joined and comments dropped, so a rule cannot hide in a comment.
-const instructions = () =>
-  read(DOCKERFILE)
+const instructions = (dockerfile) =>
+  read(dockerfile)
     .replace(/\\\r?\n/g, ' ')
     .split(/\r?\n/)
     .map((l) => l.trim())
     .filter((l) => l && !l.startsWith('#'));
+const runOf = (dockerfile) => instructions(dockerfile).filter((l) => /^RUN\s/i.test(l)).join(' ');
 
-test('the variant has exactly one FROM: the official image on the 18 line, pinned by digest', () => {
-  const froms = instructions().filter((l) => /^FROM\s/i.test(l));
-  assert.equal(froms.length, 1, `${DOCKERFILE}: expected one FROM, found ${froms.length}`);
-  assert.match(
-    froms[0],
-    /^FROM\s+postgres:18(\.\d+)?-alpine\d+\.\d+@sha256:[0-9a-f]{64}$/i,
-    `${DOCKERFILE}: the base must be postgres:18.x-alpine<y> pinned by digest (got "${froms[0]}"). A 19 is a data ` +
-      'migration of five production stores: a new spec, not a diff.',
+for (const [tag, dir] of Object.entries(IMAGES)) {
+  const DOCKERFILE = `${dir}/Dockerfile`;
+  const major = majorOf(tag);
+
+  test(`${tag}: exactly one FROM, the official image on the ${major} line, pinned by digest`, () => {
+    const froms = instructions(DOCKERFILE).filter((l) => /^FROM\s/i.test(l));
+    assert.equal(froms.length, 1, `${DOCKERFILE}: expected one FROM, found ${froms.length}`);
+    assert.match(
+      froms[0],
+      new RegExp(`^FROM\\s+postgres:${major}(\\.\\d+)?-alpine\\d+\\.\\d+@sha256:[0-9a-f]{64}$`, 'i'),
+      `${DOCKERFILE}: the base must be postgres:${major}.x-alpine<y> pinned by digest (got "${froms[0]}"). The image ` +
+        `is named ${tag}: a base on another major runs a server the name does not state, and a data volume written ` +
+        'by one major does not start on the next. A new major is a new directory and a new tag (feature 120).',
+    );
+  });
+
+  test(`${tag}: gosu is DELETED from /usr/local/bin and nothing is written back to that path`, () => {
+    const run = runOf(DOCKERFILE);
+    assert.match(run, /\brm\b[^;&|]*\/usr\/local\/bin\/gosu\b/, `${DOCKERFILE}: /usr/local/bin/gosu is not removed`);
+    // Anything that writes to the old path: a link target, a redirect, a copy or a move.
+    const writesBack = /(\bln\b[^;&|]*|>\s*|\bcp\b[^;&|]*|\bmv\b[^;&|]*|\binstall\b[^;&|]*)\/usr\/local\/bin\/gosu\b/;
+    assert.doesNotMatch(
+      run,
+      writesBack,
+      `${DOCKERFILE}: something is written back to /usr/local/bin/gosu. Trivy then keeps reporting the deleted ` +
+        'binary (research R3): put the replacement at /usr/local/sbin/gosu.',
+    );
+  });
+
+  test(`${tag}: the replacement is su-exec at /usr/local/sbin/gosu, and the build proves it resolves and drops to uid 70`, () => {
+    const run = runOf(DOCKERFILE);
+    assert.match(run, /\bln\s+-s\s+\/sbin\/su-exec\s+\/usr\/local\/sbin\/gosu\b/, `${DOCKERFILE}: no /usr/local/sbin/gosu -> /sbin/su-exec link`);
+    assert.match(run, /command -v gosu\)?"?\s*=\s*\/usr\/local\/sbin\/gosu/, `${DOCKERFILE}: the build does not assert which gosu PATH resolves`);
+    assert.match(run, /gosu postgres id -u\)?"?\s*=\s*70\b/, `${DOCKERFILE}: the build does not assert the drop to uid 70`);
+  });
+
+  test(`${tag}: su-exec comes from the dl-cdn mirror via --repositories-file, and the image keeps its own repositories file`, () => {
+    const run = runOf(DOCKERFILE);
+    assert.match(run, /apk add[^;&|]*--repositories-file[^;&|]*\bsu-exec\b/, `${DOCKERFILE}: su-exec is not installed with --repositories-file`);
+    assert.match(run, /https:\/\/dl-cdn\.alpinelinux\.org\/alpine\//, `${DOCKERFILE}: the mirror must be dl-cdn (the dev container's egress allows only it)`);
+    assert.doesNotMatch(run, /\/etc\/apk\/repositories/, `${DOCKERFILE}: /etc/apk/repositories must not be modified`);
+  });
+
+  test(`${tag}: the variant inherits the base: no USER, ENTRYPOINT, CMD, PGDATA or VOLUME override`, () => {
+    for (const l of instructions(DOCKERFILE)) {
+      assert.doesNotMatch(l, /^(USER|ENTRYPOINT|CMD|VOLUME)\s/i, `${DOCKERFILE}: "${l}" overrides what existing volumes rely on`);
+      assert.doesNotMatch(l, /^ENV\s+.*\bPGDATA\b/i, `${DOCKERFILE}: "${l}" moves PGDATA away from the existing volumes`);
+    }
+  });
+}
+
+test('the Nx postgres-image target builds exactly the in-tree tags, each from its own directory', () => {
+  const project = JSON.parse(read('infrastructure-as-code/project.json'));
+  const command = String(project.targets?.['postgres-image']?.options?.command ?? '');
+  const builds = [...command.matchAll(/docker build -t (\S+) (\S+)/g)].map(([, t, d]) => `${t} ${d.replace(/\/$/, '')}`);
+  assert.deepEqual(
+    builds.sort(),
+    Object.entries(IMAGES).map(([t, d]) => `${t} ${d}`).sort(),
+    `postgres-image must build every in-tree tag from its directory (got: ${command}). CI's in-tree scan builds ` +
+      'through this target, so a tag it skips is scanned by nobody.',
   );
-});
-
-test('gosu is DELETED from /usr/local/bin and nothing is written back to that path', () => {
-  const run = instructions().filter((l) => /^RUN\s/i.test(l)).join(' ');
-  assert.match(run, /\brm\b[^;&|]*\/usr\/local\/bin\/gosu\b/, `${DOCKERFILE}: /usr/local/bin/gosu is not removed`);
-  // Anything that writes to the old path: a link target, a redirect, a copy or a move.
-  const writesBack = /(\bln\b[^;&|]*|>\s*|\bcp\b[^;&|]*|\bmv\b[^;&|]*|\binstall\b[^;&|]*)\/usr\/local\/bin\/gosu\b/;
-  assert.doesNotMatch(
-    run,
-    writesBack,
-    `${DOCKERFILE}: something is written back to /usr/local/bin/gosu. Trivy then keeps reporting the deleted ` +
-      'binary (research R3): put the replacement at /usr/local/sbin/gosu.',
-  );
-});
-
-test('the replacement is su-exec at /usr/local/sbin/gosu, and the build proves it resolves and drops to uid 70', () => {
-  const run = instructions().filter((l) => /^RUN\s/i.test(l)).join(' ');
-  assert.match(run, /\bln\s+-s\s+\/sbin\/su-exec\s+\/usr\/local\/sbin\/gosu\b/, `${DOCKERFILE}: no /usr/local/sbin/gosu -> /sbin/su-exec link`);
-  assert.match(run, /command -v gosu\)?"?\s*=\s*\/usr\/local\/sbin\/gosu/, `${DOCKERFILE}: the build does not assert which gosu PATH resolves`);
-  assert.match(run, /gosu postgres id -u\)?"?\s*=\s*70\b/, `${DOCKERFILE}: the build does not assert the drop to uid 70`);
-});
-
-test('su-exec comes from the dl-cdn mirror via --repositories-file, and the image keeps its own repositories file', () => {
-  const run = instructions().filter((l) => /^RUN\s/i.test(l)).join(' ');
-  assert.match(run, /apk add[^;&|]*--repositories-file[^;&|]*\bsu-exec\b/, `${DOCKERFILE}: su-exec is not installed with --repositories-file`);
-  assert.match(run, /https:\/\/dl-cdn\.alpinelinux\.org\/alpine\//, `${DOCKERFILE}: the mirror must be dl-cdn (the dev container's egress allows only it)`);
-  assert.doesNotMatch(run, /\/etc\/apk\/repositories/, `${DOCKERFILE}: /etc/apk/repositories must not be modified`);
-});
-
-test('the variant inherits the base: no USER, ENTRYPOINT, CMD, PGDATA or VOLUME override', () => {
-  for (const l of instructions()) {
-    assert.doesNotMatch(l, /^(USER|ENTRYPOINT|CMD|VOLUME)\s/i, `${DOCKERFILE}: "${l}" overrides what existing volumes rely on`);
-    assert.doesNotMatch(l, /^ENV\s+.*\bPGDATA\b/i, `${DOCKERFILE}: "${l}" moves PGDATA away from the existing volumes`);
-  }
 });
 
 const composeFiles = () =>
@@ -95,24 +128,26 @@ test('no service under infrastructure-as-code/ runs the unmodified official post
   assert.deepEqual(offenders, [], `services still on the official image (they ship gosu):\n  ${offenders.join('\n  ')}`);
 });
 
-test(`every ${VARIANT} service builds from ${IMAGE_DIR} with pull_policy: build`, () => {
+test('every mcm-postgres service names an in-tree tag and builds it from that tag\'s directory with pull_policy: build', () => {
   const users = [];
   for (const p of composeFiles()) {
     for (const [name, svc] of Object.entries(parseYaml(read(p)).services)) {
-      if (svc?.image !== VARIANT) continue;
+      const image = String(svc?.image ?? '');
+      if (!/^mcm-postgres(:|$)/.test(image)) continue;
       users.push(`${p} › ${name}`);
+      assert.ok(image in IMAGES, `${p} › ${name}: ${image} is not an in-tree tag (${Object.keys(IMAGES).join(', ')})`);
       const context = typeof svc.build === 'string' ? svc.build : svc.build?.context;
-      assert.ok(context, `${p} › ${name}: ${VARIANT} without a build (compose would try to pull it from Docker Hub)`);
+      assert.ok(context, `${p} › ${name}: ${image} without a build (compose would try to pull it from Docker Hub)`);
       assert.equal(
         relative(REPO_ROOT, resolve(REPO_ROOT, dirname(p), context)).replaceAll('\\', '/'),
-        IMAGE_DIR,
-        `${p} › ${name}: build context ${context} does not resolve to ${IMAGE_DIR}`,
+        IMAGES[image],
+        `${p} › ${name}: build context ${context} does not resolve to ${IMAGES[image]}, the directory ${image} is built from`,
       );
       assert.equal(svc.pull_policy, 'build', `${p} › ${name}: pull_policy must be build (Komodo runs compose pull first)`);
     }
   }
-  // The count-of-zero shape: a rename of the variant would make every check above pass vacuously.
-  assert.ok(users.length >= 14, `expected at least 14 services on ${VARIANT}, found ${users.length}:\n  ${users.join('\n  ')}`);
+  // The count-of-zero shape: a rename of the variants would make every check above pass vacuously.
+  assert.ok(users.length >= 14, `expected at least 14 services on an mcm-postgres tag, found ${users.length}:\n  ${users.join('\n  ')}`);
 });
 
 // FR-008: the vulnerability is FIXED, so its acceptance goes. Two entries suppressed CVE-2025-68121 on the
