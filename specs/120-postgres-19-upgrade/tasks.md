@@ -131,9 +131,11 @@ None: US1 is itself the foundation of US2-US6.
   passages intact". The guardrails naming gates (`check-resource-naming`, `check-komodo-sync`,
   `check-ci-digest-coverage`, `check-no-*-secrets`, `check-speckit-overrides`, `check-toolchain-consistency`,
   `check-topology-scrub`, `check-prod-restart-policy`, `check-override-consistency`): all exit 0.
-- [ ] T013 [US1] **Open the PR** for US1 from the real branch `120-postgres-19-upgrade`: title
+- [x] T013 [US1] **Open the PR** for US1 from the real branch `120-postgres-19-upgrade`: title
   `feat(infra): mcm-postgres:19 image beside 18, no database moved (120 US1) [Partial Feature]`. Tick this task in
   the branch's last commit; quote the PR number and the sha.
+  **Opened**: PR #1276 from `120-postgres-19-upgrade`; implementation commit `f7b4630b`; this tick is the branch's
+  last commit.
 
 **Checkpoint**: US1 is green and safe to merge. No operator action is needed.
 
