@@ -78,7 +78,7 @@ measurements are in [model-provider scoping](../../openwiki/invariants/model-pro
 The host
 gateway runs on the Metro loopback `127.0.0.1:8123` with production nodes when `WEB_API_MCP_URL`
 + `MOVIE_MCP_URL` are set (see HANDOFF "How to bring the agent stack up"); the full containerised
-stack is `docker compose -p mcm -f infrastructure-as-code/docker/stacks/mcm.compose.yaml --profile agents up -d` (needs the `movie-assistant-store-postgres-data`
+stack is `docker compose -p mcm -f infrastructure-as-code/docker/stacks/mcm.compose.yaml --profile agents up -d` (needs the `movie-assistant-store-postgres-v19-data`
 volume + **host Ollama** running with the models pulled — feature 019 removed the containerized
 `ollama` service, so host Ollama is the only supported model-serving path). The gateway is
 private-network only (the BFF is the sole caller).
@@ -479,3 +479,96 @@ Not part of the normal dev stack — config-deployable only.
   reported as verification when the same suite with every server up is `95 passed / 11 skipped` —
   and one of those six was a genuine break that reached CI. Run with `MCM_REQUIRE_LIVE_STACK=1`,
   which escalates a non-allowlisted skip to a failure naming the unreachable server.
+
+## Moving the checkpoint store to PostgreSQL 19 (feature 120, once)
+
+`movie-assistant-store-postgres` moved to PostgreSQL 19 in feature 120 (proposal #1269), the second of the
+five databases, one stack per pull request. 19 does **not** start on an 18 data directory, so the merge mounts
+a **new** external volume, `movie-assistant-store-postgres-v19-data`; the 18 volume,
+`movie-assistant-store-postgres-data`, stays untouched as the rollback. Shape and reasons:
+[specs/120-postgres-19-upgrade/contracts/stack-move.md](../../specs/120-postgres-19-upgrade/contracts/stack-move.md);
+the same steps moved the usage store ([dev-usage.md](dev-usage.md) §10).
+
+**This database holds no application data.** The gateway checkpoints in memory (`BoundedInMemorySaver`, spec
+102) and never opens `AGENT_DB_URL`; `backup.sh` says so too ("agent_db has no tables by design"). So no
+writer is stopped and the assistant stays up until the redeploy. The procedure still dumps and pre-seeds, so
+anything that IS there (a table nobody expected) moves with it, and pre-flight checks that nothing is
+connected. The redeploy restarts the gateway, which drops in-flight conversations, as every agents deploy does.
+
+**Merging the PR is the deploy, so the 19 volume is created and seeded BEFORE the merge.** Merging before step
+3 fails the deploy safely (`external volume "movie-assistant-store-postgres-v19-data" not found`, 18 keeps
+running). The pre-seed runs the official `postgres:19` image that `infrastructure-as-code/docker/postgres-19/Dockerfile`
+is built `FROM`, by the same digest, because the host has no `mcm-postgres:19` until Komodo builds it.
+
+Paste each block on its own and check its stated output. If a block opens a new shell, set `IMG`, `DIR`
+and `Q` again first.
+
+```sh
+# Run on the prod host (`sudo machinectl shell prod@`) against the PROD rootless daemon; containers are
+# Komodo-managed, so use their names, never a hand-run `docker compose`.
+IMG='postgres:19.0-alpine3.25@sha256:5ff02674c0b20dbb699e58729e56619dec69c9f3f691f303b629c0326f552c89'
+DIR=$HOME/120-agent-db-v19; mkdir -p "$DIR" && chmod 700 "$DIR"
+# Every base table in every non-system schema with its row count (empty output = no tables).
+Q="select table_schema||'.'||table_name, (xpath('/row/n/text()', query_to_xml(format('select count(*) as n from %I.%I', table_schema, table_name), false, true, '')))[1]::text from information_schema.tables where table_schema not in ('pg_catalog','information_schema') and table_type = 'BASE TABLE' order by 1"
+
+# ── 0. PRE-FLIGHT (read-only) ─────────────────────────────────────────────────────────────────────
+docker ps --filter name=movie-assistant-store-postgres --format '{{.Names}}\t{{.Image}}\t{{.Status}}'   # healthy
+docker exec movie-assistant-store-postgres psql -U agent -d agent_db -Atc 'show server_version'          # 18.x
+docker volume ls --format '{{.Name}}' | grep '^movie-assistant-store-postgres'   # ONLY movie-assistant-store-postgres-data
+docker exec movie-assistant-store-postgres psql -U agent -d agent_db -Atc \
+  "select count(*) from pg_stat_activity where datname is not null and pid <> pg_backend_pid()"          # 0 (a 1 can be the health check: run it again)
+docker exec movie-assistant-store-postgres psql -U agent -d agent_db -Atc "$Q" | tee "$DIR/counts-18.txt"; wc -l < "$DIR/counts-18.txt"   # expect 0 tables
+docker pull -q "$IMG"
+```
+
+A non-zero connection count means something does use the database after all: stop and investigate before
+going on (then also `docker stop movie-assistant-gateway` before step 2, and expect an assistant outage
+until step 5).
+
+```sh
+# ── 2. DUMP the 18 instance ───────────────────────────────────────────────────────────────────────
+docker exec movie-assistant-store-postgres pg_dumpall -U agent > "$DIR/agent-db-18.sql"
+grep -c 'PostgreSQL database cluster dump complete' "$DIR/agent-db-18.sql"          # 1
+
+# ── 3 + 4. CREATE the 19 volume and PRE-SEED it in a throwaway container ─────────────────────────
+AGENT_DB_PASSWORD=$(docker exec movie-assistant-store-postgres printenv POSTGRES_PASSWORD)
+echo "password length: ${#AGENT_DB_PASSWORD}"                                       # non-zero
+docker volume create movie-assistant-store-postgres-v19-data
+docker run -d --name agent-db-seed19 --network none \
+  -e POSTGRES_USER=agent -e POSTGRES_PASSWORD="$AGENT_DB_PASSWORD" -e POSTGRES_DB=agent_db \
+  -v movie-assistant-store-postgres-v19-data:/var/lib/postgresql "$IMG"
+for i in $(seq 1 60); do
+  docker exec agent-db-seed19 pg_isready -h 127.0.0.1 -U agent -d agent_db -q 2>/dev/null && { echo READY; break; }
+  [ "$(docker inspect -f '{{.State.Running}}' agent-db-seed19)" = true ] || { echo EXITED; docker logs agent-db-seed19 2>&1 | tail -30; break; }
+  sleep 2
+done
+```
+
+```sh
+# Only after READY.
+docker exec agent-db-seed19 psql -U agent -d agent_db -Atc 'show server_version_num; show data_directory'   # 19xxxx, /var/lib/postgresql/19/docker
+docker exec -i agent-db-seed19 psql -U agent -d postgres -q < "$DIR/agent-db-18.sql" > /dev/null 2> "$DIR/restore.err"
+cat "$DIR/restore.err"     # EXACTLY: role "agent" already exists / database "agent_db" already exists
+docker exec agent-db-seed19 psql -U agent -d agent_db -Atc "$Q" > "$DIR/counts-19.txt"
+diff "$DIR/counts-18.txt" "$DIR/counts-19.txt" && echo COUNTS-EQUAL                 # MUST print COUNTS-EQUAL
+docker stop agent-db-seed19 && docker rm agent-db-seed19                             # frees the volume
+```
+
+```sh
+# ── 5. MERGE the PR, then redeploy `prod-movie-assistant` in Komodo EXPLICITLY ───────────────────
+
+# ── 6. VERIFY (usually a new shell: set DIR and Q again) ──────────────────────────────────────────
+docker ps --filter name=movie-assistant --format '{{.Names}}\t{{.Image}}\t{{.Status}}'   # store on mcm-postgres:19; all healthy
+docker inspect movie-assistant-store-postgres --format '{{range .Mounts}}{{.Name}} -> {{.Destination}} {{end}}'
+#                                     movie-assistant-store-postgres-v19-data -> /var/lib/postgresql  (nothing else)
+docker exec movie-assistant-store-postgres psql -U agent -d agent_db -Atc 'show server_version'   # 19.x
+docker exec movie-assistant-store-postgres psql -U agent -d agent_db -Atc "$Q" > "$DIR/counts-live19.txt"
+diff "$DIR/counts-18.txt" "$DIR/counts-live19.txt" && echo LIVE-COUNTS-EQUAL        # MUST print LIVE-COUNTS-EQUAL
+```
+
+Then the app-level check: one assistant turn in the app answers normally.
+
+**Rollback** (any time after step 5): revert the merge in a pull request (`main` is protected), merge it, and
+redeploy `prod-movie-assistant`: 18 restarts on `movie-assistant-store-postgres-data`, untouched. **Afterwards**:
+once 19 has run for a while, delete `movie-assistant-store-postgres-data` and `$DIR`; neither is part of
+this procedure.

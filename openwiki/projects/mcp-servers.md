@@ -3,10 +3,10 @@ type: Service
 title: The three scoped MCP servers
 description: The three purpose-scoped MCP (Model Context Protocol) servers the Agent Gateway calls as tools — movie-mcp (mc-service proxy carrying the caller's downscoped token), web-api-mcp (outbound TMDB enrichment under the requesting user's own key), and spreadsheet-mcp (token-free file processing over a transient handle) — each with a deliberately narrow identity and network footprint.
 resource: docs/MCM-Architecture.md
-resource-sha256: dca2f62fe811dc1ebf09ab79d40034b6f4452dca9abc9b11190e7a28b56f0a92
+resource-sha256: 1752faf525b3b545c04e5f4ff40d3da7feb7b49949191f0e956cadfdf940a48b
 tags: [mcp, agents, python, scoped-capability, security]
 generated: { by: "openwiki/0.7.1", at: "2026-11-03T01:23:06.490Z" }
-timestamp: 2026-12-13T23:53:51.208Z
+timestamp: 2026-12-16T12:07:46.214Z
 ---
 
 # The three scoped MCP servers

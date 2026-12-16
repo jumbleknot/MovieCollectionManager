@@ -90,8 +90,8 @@ services:
         max-file: "10"
 
   movie-assistant-store-postgres:
-    build: ../postgres
-    image: mcm-postgres:18
+    build: ../postgres-19
+    image: mcm-postgres:19
     pull_policy: build
     container_name: movie-assistant-store-postgres
     restart: always
@@ -104,7 +104,7 @@ services:
       # #PROD postgres 18 moved PGDATA to a version-specific dir (/var/lib/postgresql/18/docker), so the
       # volume mounts the PARENT /var/lib/postgresql — NOT the pre-18 /data path (which would leave the
       # real data on an anonymous volume → non-persistent). Matches keycloak-store-postgres (works in prod).
-      - movie-assistant-store-postgres-data:/var/lib/postgresql
+      - movie-assistant-store-postgres-v19-data:/var/lib/postgresql
     networks:
       - backend-network
     healthcheck:
@@ -174,7 +174,11 @@ networks:
   agent-audit-network:
     external: true     # #PROD feature 025 — isolated audit sink net (docker network create agent-audit-network)
 
+# The checkpoint store runs PostgreSQL 19 (feature 120) on its own -v19 volume: 19 refuses an 18 data
+# directory, so the 18 volume it replaced is kept, unreferenced, as the rollback (prod: pre-seeded by dump
+# and restore BEFORE this file deploys, docs/runbooks/agent-layer.md "Moving the checkpoint store to
+# PostgreSQL 19"; local: create the new volume, checkpoints are disposable there).
 volumes:
-  movie-assistant-store-postgres-data:
+  movie-assistant-store-postgres-v19-data:
     external: true
-    name: movie-assistant-store-postgres-data   # pre-created on the prod host (runbook Phase 5)
+    name: movie-assistant-store-postgres-v19-data   # pre-created on the prod host (runbook Phase 5)

@@ -164,22 +164,28 @@ None: US1 is itself the foundation of US2-US6.
 - [x] T018 [US2] Open the PR (`… (120 US2) [Partial Feature]`), its description headed **DO NOT MERGE until
   `dev-usage-postgres-v19-data` is pre-seeded**.
   **Done**: PR #1277, held for the pre-seed.
-- [ ] T019 [US2] (after merge) Operator: run the runbook's production steps; record the counts and the verification
+- [x] T019 [US2] (after merge) Operator: run the runbook's production steps; record the counts and the verification
   on proposal #1269.
+  **Done (2026-12-16)**: PR #1277 merged as `ccc58ff8` after the pre-seed (`COUNTS-EQUAL`); after the redeploy 19.0 on `dev-usage-postgres-v19-data` only, `LIVE-COUNTS-EQUAL` (features 46, findings 0, model_calls 11971, sessions 65, skill_use 120, token_weights 1, tool_use 3983, turns 868); a forced `cc-usage sync` shipped to 19 (`spool: 0`, no back-off). Recorded on #1269.
 
 ## Phase 5: User Story 3 - The assistant checkpoint store runs 19 (P3), its own PR
 
-- [ ] T020 [US3] Guard RED: `movie-assistant-store-postgres` in `infrastructure-as-code/docker/agent-db/compose.yaml`
+- [x] T020 [US3] Guard RED: `movie-assistant-store-postgres` in `infrastructure-as-code/docker/agent-db/compose.yaml`
   and `infrastructure-as-code/docker/agents/compose.prod.yaml` is on `mcm-postgres:19` with the external volume
   `movie-assistant-store-postgres-v19-data`; app-ci creates and removes the new name. **Verify RED** → fails.
-- [ ] T021 [US3] Move it; rename the volume in `.forgejo/workflows/app-ci.yml` (the three jobs that create or remove
+  **RED (2026-12-16)**: 16 pass, 2 fail (both new `(120) agents` tests). The guard now also checks the LOCAL file's external volume and that `app-ci.yml` names only the new volume (a suffix-safe match, so `…-v19-data` never counts as `…-data`).
+- [x] T021 [US3] Move it; rename the volume in `.forgejo/workflows/app-ci.yml` (the three jobs that create or remove
   it). **Verify GREEN**: the guard → 0 failures. The local agents stack starts, and an assistant turn on an existing
   thread succeeds on 19 (FR-009: the checkpointer).
-- [ ] T022 [US3] Runbooks: the agents move section (contracts/stack-move.md; counts of the checkpoint tables) and the
+  **GREEN**: postgres-image + app-ci-stateful-reset + host-runner-shared-state guards 28/28; the four app-ci create/remove lines renamed. **Finding**: the gateway never opens `AGENT_DB_URL` (checkpoints are in memory, `BoundedInMemorySaver`, spec 102; `backup.sh` already says "agent_db has no tables by design"), so "an assistant turn on an existing thread" exercises no database. What proves FR-009 here is the store starting on 19 with the gateway's URL credentials (rehearsal) and app-e2e bringing the agents stack up on 19 in CI.
+- [x] T022 [US3] Runbooks: the agents move section (contracts/stack-move.md; counts of the checkpoint tables) and the
   volume-name hits listed in T001 for US3; refresh the wiki pages `--stale` names.
-- [ ] T023 [US3] Local rehearsal with evidence (FR-007).
-- [ ] T024 [US3] Open the PR (`… (120 US3) [Partial Feature]`), DO NOT MERGE until the volume is pre-seeded; app-e2e
+  **Done**: `docs/runbooks/agent-layer.md` "Moving the checkpoint store to PostgreSQL 19" (no writer stopped; pre-flight asserts nothing is connected; counts over every non-system schema). First-install volume names in `local-dev.md`, `Server-Setup-Runbook.md`, `agent-layer.md`; `MCM-Architecture.md` image row. Seven wiki pages recorded; `--stale` clean.
+- [x] T023 [US3] Local rehearsal with evidence (FR-007).
+  **Evidence (2026-12-16)**: the runbook's own four blocks, names prefixed `rh120-` (a real local `movie-assistant-store-postgres-data` exists and was not touched), twice: (a) an empty `agent_db`, as prod: pre-flight 18.7, 0 connections, 0 tables; dump marker 1; `READY`; 190000 at `/var/lib/postgresql/19/docker`; only the two expected restore errors; `COUNTS-EQUAL`; the simulated deploy on `mcm-postgres:19` accepts the gateway's password login over TCP; `LIVE-COUNTS-EQUAL` on 19.0 with only the -v19 volume; rollback 18.7 `ROLLBACK-COUNTS-EQUAL`. (b) the same with a 250-row probe table: all equal, `public.rehearsal_probe|250` on 18, 19 and rollback.
+- [x] T024 [US3] Open the PR (`… (120 US3) [Partial Feature]`), DO NOT MERGE until the volume is pre-seeded; app-e2e
   green.
+  **Done**: PR #1278, held for the pre-seed.
 - [ ] T025 [US3] (after merge) Operator production move; record the evidence on #1269.
 
 ## Phase 6: User Story 4 - The feature flag and trace stores run 19 (P4), its own PR
