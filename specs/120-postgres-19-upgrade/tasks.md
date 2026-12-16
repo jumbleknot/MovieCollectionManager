@@ -183,8 +183,9 @@ None: US1 is itself the foundation of US2-US6.
   **Done**: `docs/runbooks/agent-layer.md` "Moving the checkpoint store to PostgreSQL 19" (no writer stopped; pre-flight asserts nothing is connected; counts over every non-system schema). First-install volume names in `local-dev.md`, `Server-Setup-Runbook.md`, `agent-layer.md`; `MCM-Architecture.md` image row. Seven wiki pages recorded; `--stale` clean.
 - [x] T023 [US3] Local rehearsal with evidence (FR-007).
   **Evidence (2026-12-16)**: the runbook's own four blocks, names prefixed `rh120-` (a real local `movie-assistant-store-postgres-data` exists and was not touched), twice: (a) an empty `agent_db`, as prod: pre-flight 18.7, 0 connections, 0 tables; dump marker 1; `READY`; 190000 at `/var/lib/postgresql/19/docker`; only the two expected restore errors; `COUNTS-EQUAL`; the simulated deploy on `mcm-postgres:19` accepts the gateway's password login over TCP; `LIVE-COUNTS-EQUAL` on 19.0 with only the -v19 volume; rollback 18.7 `ROLLBACK-COUNTS-EQUAL`. (b) the same with a 250-row probe table: all equal, `public.rehearsal_probe|250` on 18, 19 and rollback.
-- [ ] T024 [US3] Open the PR (`… (120 US3) [Partial Feature]`), DO NOT MERGE until the volume is pre-seeded; app-e2e
+- [x] T024 [US3] Open the PR (`… (120 US3) [Partial Feature]`), DO NOT MERGE until the volume is pre-seeded; app-e2e
   green.
+  **Done**: PR #1278, held for the pre-seed.
 - [ ] T025 [US3] (after merge) Operator production move; record the evidence on #1269.
 
 ## Phase 6: User Story 4 - The feature flag and trace stores run 19 (P4), its own PR
