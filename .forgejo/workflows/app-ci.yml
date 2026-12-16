@@ -1068,7 +1068,7 @@ jobs:
           # a session cache; setup recreates it. app-ci-stateful-reset.guard.test.mjs asserts every
           # volume setup creates is listed here.
           docker volume rm keycloak-store-postgres-data mc-service-store-mongo-data \
-            mcm-bff-store-mongo-data movie-assistant-store-postgres-data mcm-bff-cache-redis-data 2>/dev/null || true
+            mcm-bff-store-mongo-data movie-assistant-store-postgres-v19-data mcm-bff-cache-redis-data 2>/dev/null || true
           CI_LOG_STEP
 
       - name: First-time docker setup (networks + volumes)
@@ -1077,7 +1077,7 @@ jobs:
           for n in backend-network keycloak-network movie-assistant-mcp-network; do docker network create "$n" || true; done
           # All external volumes the auth + mcm(app) + agents stacks declare by name (must pre-exist).
           for v in mc-service-store-mongo-data keycloak-store-postgres-data mcm-bff-cache-redis-data \
-                   mcm-bff-store-mongo-data movie-assistant-store-postgres-data; do docker volume create "$v" || true; done
+                   mcm-bff-store-mongo-data movie-assistant-store-postgres-v19-data; do docker volume create "$v" || true; done
           CI_LOG_STEP
 
       - name: Mint per-stack secrets (stacks/*.env)
@@ -2252,7 +2252,7 @@ jobs:
           # a session cache; setup recreates it. app-ci-stateful-reset.guard.test.mjs asserts every
           # volume setup creates is listed here.
           docker volume rm keycloak-store-postgres-data mc-service-store-mongo-data \
-            mcm-bff-store-mongo-data movie-assistant-store-postgres-data mcm-bff-cache-redis-data 2>/dev/null || true
+            mcm-bff-store-mongo-data movie-assistant-store-postgres-v19-data mcm-bff-cache-redis-data 2>/dev/null || true
           CI_LOG_STEP
 
       - name: First-time docker setup (networks + volumes)
@@ -2260,7 +2260,7 @@ jobs:
           bash scripts/ci-log-step.sh dast-first-time-docker-setup bash -e /dev/stdin <<'CI_LOG_STEP'
           for n in backend-network keycloak-network movie-assistant-mcp-network; do docker network create "$n" || true; done
           for v in mc-service-store-mongo-data keycloak-store-postgres-data mcm-bff-cache-redis-data \
-                   mcm-bff-store-mongo-data movie-assistant-store-postgres-data; do docker volume create "$v" || true; done
+                   mcm-bff-store-mongo-data movie-assistant-store-postgres-v19-data; do docker volume create "$v" || true; done
           CI_LOG_STEP
 
       - name: Mint per-stack secrets (stacks/*.env)

@@ -16,7 +16,8 @@ docker volume create mc-service-store-mongo-data
 docker volume create keycloak-store-postgres-data
 docker volume create mcm-bff-cache-redis-data
 docker volume create mcm-bff-store-mongo-data
-docker volume create movie-assistant-store-postgres-data   # agents
+docker volume create movie-assistant-store-postgres-v19-data   # agents (PostgreSQL 19 since feature 120; an old
+                                                            # movie-assistant-store-postgres-data is unused and can be removed)
 docker volume create agent-audit-opensearch-v3-data     # audit (OpenSearch 3)
 docker volume create agent-audit-opensearch-snapshots   # audit snapshot repo — chown to the node uid before first use
 pnpm nx build mc-service                                # builds mc-service:latest — up-mcm and up-all need it

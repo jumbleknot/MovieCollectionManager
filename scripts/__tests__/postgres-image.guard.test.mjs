@@ -176,6 +176,21 @@ const MOVED_STACKS = {
     // The integration runner seeds its project volumes with the stack's own image, so it must name the same tag.
     alsoNames19: ['infrastructure-as-code/docker/dev-usage/tests/run-integration.mjs'],
   },
+  // The checkpoint store's LOCAL volume is external too (the stack include: keeps its name), so the local file
+  // must name the new volume as well, and CI, which creates and removes it by name on every app-e2e/dast run,
+  // must handle the new name only.
+  agents: {
+    files: ['infrastructure-as-code/docker/agent-db/compose.yaml', 'infrastructure-as-code/docker/agents/compose.prod.yaml'],
+    prod: 'infrastructure-as-code/docker/agents/compose.prod.yaml',
+    local: 'infrastructure-as-code/docker/agent-db/compose.yaml',
+    stores: {
+      'movie-assistant-store-postgres': {
+        volume: 'movie-assistant-store-postgres-v19-data',
+        replaced: 'movie-assistant-store-postgres-data',
+      },
+    },
+    volumeRefs: ['.forgejo/workflows/app-ci.yml'],
+  },
 };
 
 for (const [stack, move] of Object.entries(MOVED_STACKS)) {
@@ -196,16 +211,28 @@ for (const [stack, move] of Object.entries(MOVED_STACKS)) {
   });
 
   test(`(120) ${stack}: the prod store mounts its NEW external 19 volume, and the 18 volume (the rollback) is not referenced`, () => {
-    const doc = parseYaml(read(move.prod));
-    for (const [service, { volume, replaced }] of Object.entries(move.stores)) {
-      const mounts = (doc.services[service]?.volumes ?? []).map(String).filter((m) => m.endsWith(':/var/lib/postgresql'));
-      assert.equal(mounts.length, 1, `${move.prod} › ${service}: expected one mount at /var/lib/postgresql, got ${mounts.length}`);
-      const key = mounts[0].split(':')[0];
-      const decl = doc.volumes?.[key];
-      assert.equal(decl?.external, true, `${move.prod}: volume ${key} must be external (a missing one then fails the deploy safely)`);
-      assert.equal(decl?.name, volume, `${move.prod} › ${service}: the data volume must be ${volume} (got ${decl?.name})`);
+    for (const file of [move.prod, move.local].filter(Boolean)) {
+      const doc = parseYaml(read(file));
+      for (const [service, { volume }] of Object.entries(move.stores)) {
+        const mounts = (doc.services[service]?.volumes ?? []).map(String).filter((m) => m.endsWith(':/var/lib/postgresql'));
+        assert.equal(mounts.length, 1, `${file} › ${service}: expected one mount at /var/lib/postgresql, got ${mounts.length}`);
+        const key = mounts[0].split(':')[0];
+        const decl = doc.volumes?.[key];
+        assert.equal(decl?.external, true, `${file}: volume ${key} must be external (a missing one then fails the deploy safely)`);
+        assert.equal(decl?.name, volume, `${file} › ${service}: the data volume must be ${volume} (got ${decl?.name})`);
+      }
+    }
+    for (const { volume, replaced } of Object.values(move.stores)) {
       for (const p of move.files) {
         assert.ok(!read(p).includes(replaced), `${p} still names ${replaced}, the 18 volume kept for rollback`);
+      }
+      // A replaced name is a prefix-free match only when followed by a non-name character, so the new
+      // `…-v19-data` never counts as the old `…-data`.
+      const oldName = new RegExp(`${replaced.replace(/[-]/g, '\\-')}(?![\\w-])`);
+      for (const p of move.volumeRefs ?? []) {
+        const text = read(p);
+        assert.ok(text.includes(volume), `${p} never names ${volume}: the volume the stack now mounts is not created/removed there`);
+        assert.doesNotMatch(text, oldName, `${p} still creates or removes ${replaced}, the 18 volume`);
       }
     }
   });

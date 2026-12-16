@@ -307,7 +307,7 @@ prod$ docker volume create mc-service-store-mongo-data          # mc-service dom
 prod$ docker volume create keycloak-store-postgres-data         # Keycloak DB (was localdev-auth_keycloak-db-data)
 prod$ docker volume create mcm-bff-cache-redis-data             # BFF session store (was mcm-redis-data)
 prod$ docker volume create mcm-bff-store-mongo-data             # BFF agent-config store (feature 018)
-prod$ docker volume create movie-assistant-store-postgres-data  # agents profile (LangGraph checkpointer)
+prod$ docker volume create movie-assistant-store-postgres-v19-data  # agents profile (LangGraph checkpointer, PostgreSQL 19)
 prod$ docker volume create agent-audit-opensearch-v3-data       # audit stack only
 ```
 

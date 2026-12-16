@@ -6,8 +6,8 @@ name: agent-db
 
 services:
   movie-assistant-store-postgres:
-    build: ../postgres
-    image: mcm-postgres:18
+    build: ../postgres-19
+    image: mcm-postgres:19
     pull_policy: build
     container_name: movie-assistant-store-postgres
     profiles: [agents]   # feature 039 Workstream B: profile lives here, not re-declared in the stack
@@ -19,7 +19,7 @@ services:
     volumes:
       # postgres 18 moved PGDATA to /var/lib/postgresql/18/docker → mount the PARENT, not the pre-18
       # /data path (same fix as keycloak-store-postgres; /data leaves real data on an anonymous volume).
-      - movie-assistant-store-postgres-data:/var/lib/postgresql
+      - movie-assistant-store-postgres-v19-data:/var/lib/postgresql
     networks:
       - backend-network
     healthcheck:
@@ -33,10 +33,14 @@ services:
         max-size: "10m"
         max-file: "3"
 
+# The checkpoint store runs PostgreSQL 19 (feature 120) on its own -v19 volume: 19 refuses an 18 data
+# directory, so the 18 volume it replaced is kept, unreferenced, as the rollback (prod: pre-seeded by dump
+# and restore BEFORE this file deploys, docs/runbooks/agent-layer.md "Moving the checkpoint store to
+# PostgreSQL 19"; local: create the new volume, checkpoints are disposable there).
 volumes:
-  movie-assistant-store-postgres-data:
+  movie-assistant-store-postgres-v19-data:
     external: true
-    name: movie-assistant-store-postgres-data  # declared external so the stack include: preserves the name (no project prefix)
+    name: movie-assistant-store-postgres-v19-data  # declared external so the stack include: preserves the name (no project prefix)
 
 networks:
   backend-network:
