@@ -253,9 +253,11 @@ None: US1 is itself the foundation of US2-US6.
   **Done**: T001's searches re-run. Every remaining hit is justified: the pre-flight lines of the finished one-time move sections (dev-usage.md §10, prod-control-tower 637, keycloak README 230) describe the state before each move; the rollback volume names in each move section, the infra-image-scanning retirement note and local-dev's "old volume" notes are deliberate; `Phase-15-Operator-Checklist.md` is marked a historical record; `prod-reboot-resilience.md:119` is a finished feature 029 procedure; the 081 US8b section is marked history; guard comments record their history. `infrastructure-as-code/docker/postgres-19/Dockerfile`'s header still mentions the 18 directory: left untouched on purpose, because it is the build context of all five stacks and this PR otherwise changes no file any stack deploys from (so merging it redeploys nothing).
 - [x] T042 Run quickstart.md validation end to end.
   **Done (2026-12-17)**: `pnpm nx postgres-image` built `mcm-postgres:19` only; `postgres (PostgreSQL) 19.0`, `/usr/local/bin/gosu: No such file`, `/usr/local/sbin/gosu`, `70`; Trivy (shim) 22 findings, 0 blocking, "Infra-image gate passed"; the three guards 206/206; the US6 search returns only the T041-justified history; image removed. US2-US5 validated per stack (T018/T023/T029/T035) and in production (T019/T025/T031/T037). quickstart.md updated for the retirement.
-- [ ] T043 **Record the test count**: `node scripts/backlog.mjs record-tests --spec specs/120-postgres-19-upgrade
+- [x] T043 **Record the test count**: `node scripts/backlog.mjs record-tests --spec specs/120-postgres-19-upgrade
   --point close-out`; record the count, the delta and the exit code.
-- [ ] T044 **Open the PR** for US6 with the title ending `[Full Feature]`; tick this task in the branch's last commit.
+  **Recorded 2026-12-17**: 6937 test declarations at `5104256` (nodeTest 2945, jest 2160, playwright 214, pytest 1212, rust 348, maestro 47, rego 9, shell 2): **+5 over the 6932 baseline** at `b633264` (+1 in this PR over its merge base `f2ec1ea`); posted on proposal #1269; exit 0.
+- [x] T044 **Open the PR** for US6 with the title ending `[Full Feature]`; tick this task in the branch's last commit.
+  **Done**: the US6 PR opened with the title ending `[Full Feature]`; this tick is in the branch's last commit.
 
 ---
 
