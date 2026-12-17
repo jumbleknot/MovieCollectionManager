@@ -130,6 +130,15 @@ Find your real tailnet name/IP with the commands above — wherever this runbook
 the `100.x` IP. **Also install Tailscale on any device you'll browse from** (your Windows
 PC, phone) and sign into the same tailnet, or `.ts.net`/`100.x` addresses won't resolve.
 
+**Disable key expiry for this host** (admin console → Machines → the server → ⋯ → *Disable key
+expiry*). By default a node's key expires after 180 days and the node silently drops off the
+tailnet: on 2026-12-17 it did, about six months after setup. The open SSH session was reset,
+new ones timed out (`ssh: connect to host homelab port 22: Connection timed out`), and the runner,
+Komodo and registry pulls by tailnet name all stopped together. Diagnose it from a client with
+`tailscale ping homelab`: it answers `peer's node key has expired`. To recover, run
+`sudo tailscale up` **at the console or over the LAN** (over Tailscale it would cut its own
+session), open the login URL it prints, then disable key expiry.
+
 **Open the firewall to the tailnet** (Phase 2's `default deny incoming` otherwise blocks
 every admin UI — Cockpit, Forgejo, Komodo, Grafana — even over Tailscale):
 
@@ -324,7 +333,7 @@ Run Forgejo on the **prod** daemon (it's a long-lived service, not a build artif
 ```yaml
 services:
   forgejo:
-    image: codeberg.org/forgejo/forgejo:15      # current stable LTS (Apr 2026); no `latest` tag exists
+    image: codeberg.org/forgejo/forgejo:15      # LTS line (EOL 2027-07-15); `:15` floats to the newest 15.0.x — running 15.0.14 since 2026-12-17; no `latest` tag exists
     restart: always
     environment:
       - FORGEJO__database__DB_TYPE=postgres
@@ -365,6 +374,46 @@ prod$ cd ~/forgejo && docker compose up -d
 ```
 
 Open `http://server.tailnet.ts.net:3000`, complete the install wizard, create your admin user, and **disable open registration** (Site Admin → Settings) since this is single-tenant.
+
+#### Upgrading Forgejo
+
+**A patch within the LTS line** (e.g. 15.0.3 → 15.0.14, done 2026-12-17): `:15` already names the
+newest 15.0.x, so pull the image while the old one still runs, then swap. Downtime is seconds.
+
+```bash
+prod$ cd ~/forgejo
+prod$ docker compose pull forgejo && docker compose up -d forgejo
+prod$ for i in $(seq 1 45); do curl -sf http://localhost:3000/api/v1/version && break; sleep 2; done; echo
+prod$ docker compose exec -T -u git forgejo forgejo doctor check --all
+```
+
+On 2026-12-17 doctor reported every check `OK`, with one harmless warning (`Found 514 Action
+entries without existing user`: old activity-feed rows of deleted users).
+
+**A major version is one-way.** The database migrates and Forgejo refuses to start on an older
+version afterwards, so the only rollback is restoring a backup. Prefer LTS → LTS (15 → 19, released
+April 2027); the releases in between are supported for about three months each. Before going past 15,
+check one change made in 16.0: *"Skipped checks are marked as skipped"*, where earlier versions reported
+them as succeeded. `main`'s required globs (`app-ci*`, `infra-image-scan*`) match jobs that a
+`changes` gate skips on purpose, so a docs-only PR could stop merging.
+
+**Back up by running the nightly backup now, not with a hand-made tarball.** The nightly backup
+(Phase 14) already takes what an upgrade needs: `forge-db` (a `pg_dump`) and `forge-data` (the
+repositories and config, leaving out the registry, which CI rebuilds; release APKs are kept
+separately as `release-apks`). On 2026-12-17 a `tar czf` of the whole `forgejo_forgejo-data` volume
+came to 158 GB, because doctor counted 12,289 package blobs (146 GiB). It took about 70 minutes with
+Forgejo stopped, and none of it was needed. Run the backup on demand as `prod`, wait for it to
+finish, and check that it worked, before you pull:
+
+```bash
+prod$ cd ~/forgejo && docker compose exec -T -u git forgejo forgejo manager flush-queues
+prod$ systemctl --user start homelab-backup.service     # returns when the run ends (about a minute)
+prod$ journalctl --user -u homelab-backup --since '15 min ago' --no-pager | grep -E ' [a-z-]+: [0-9]+ bytes, |Added to the repository'
+```
+
+If you ever do copy the raw volume, measure it and the free disk first
+(`docker run --rm -v forgejo_forgejo-data:/data:ro alpine du -sh /data` and `df -h ~`), and write the
+copy to another disk.
 
 ### 6.2 Create the repo as SSOT and push your monorepo
 

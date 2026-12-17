@@ -3,10 +3,10 @@ type: Runbook
 title: Homelab server setup (CI/CD + production host)
 description: The phase-ordered from-scratch bring-up runbook for the single physical homelab host running two segregated rootless Docker daemons (CI and prod), Forgejo as source-of-truth forge with its own OCI and generic package registries and a registry-retention job whose weekly run only reports while deleting needs a committed apply mode plus an apply dispatch, a RustFS-backed Nx remote cache whose feature-080 store cutovers are complete and whose temporary migration tooling has since been deleted, a config-as-code nightly host backup whose post-spec-084 restore format the 2026-10-31 restore drill proved, and Komodo for CD to production — summarized phase by phase (0 through 17 plus the quick-reference appendix), with the load-bearing gotchas and the two risks the hardening phase consciously defers.
 resource: docs/runbooks/Server-Setup-Runbook.md
-resource-sha256: 25b3e704da26af78f4cfd6f94d38e012a592739ffea570a501524cec7aea64dd
+resource-sha256: f06b450d8350d0c2aae97ce402411fb8fac8d427ddf5504aaafda10c613bc351
 tags: [infrastructure, homelab, rootless-docker, forgejo, registry, komodo, rustfs, backups, runbook]
 generated: { by: "openwiki/0.7.1", at: "2026-11-07T15:45:38.591Z" }
-timestamp: 2026-12-17T01:15:06.050Z
+timestamp: 2026-12-17T23:52:28.519Z
 ---
 
 # Homelab server setup (CI/CD + production host)
@@ -48,7 +48,9 @@ stacks are deployed), so a partial rebuild cannot skip ahead. The phases, in ord
   `ufw` default-deny inbound with only OpenSSH allowed, unattended-upgrades, fail2ban.
 - **3 — Remote management.** Tailscale with `--ssh`, plus the `ufw allow in on tailscale0` rule —
   without it, Phase 2's default-deny blocks every admin UI (Cockpit, Forgejo, Komodo, Grafana) even
-  over the tailnet. Cockpit for browser-based host admin.
+  over the tailnet. Cockpit for browser-based host admin. Disable the host's Tailscale **key expiry**:
+  the 180-day default dropped the server off the tailnet on 2026-12-17 (SSH timed out, and the runner,
+  Komodo and registry pulls stopped with it), and `tailscale ping` names the cause as an expired node key.
 - **4 — KVM.** Enable hardware virtualization and put the (future) `ci` user in the `kvm` group so
   the emulator job can use `/dev/kvm`. The device is **not** passed into a job container: the job
   executes **on the host** as the unprivileged `ci` user through a host-type runner label defined as
@@ -73,6 +75,11 @@ stacks are deployed), so a partial rebuild cannot skip ahead. The phases, in ord
   APK, and — since spec 084 US5 — the **registry retention** sweep that is the only thing that ever
   deletes from the OCI registry; the weekly schedule only ever reports, and a delete needs both
   `mode: apply` in the committed config and a dispatch with `apply: true`. Its gotchas are below.
+  **Upgrades:** `:15` floats on the LTS line, so a patch is `pull` + `up -d` (15.0.14 since 2026-12-17).
+  A major version cannot be rolled back, and 16.0 started reporting skipped checks as skipped rather
+  than succeeded, which matters to `main`'s required globs. Back up by running the nightly
+  `homelab-backup.service` on demand: it already leaves out the 146 GiB registry, which a hand-made
+  tarball of the volume does not.
 - **7 — Forgejo Actions runner.** `forgejo-runner` v12 as a **binary** under the `ci` user's
   systemd-user manager (a container runner would fight container↔Forgejo networking), registered with
   the UUID + secret the web UI hands out — the older registration-token flow is deprecated. The runner
