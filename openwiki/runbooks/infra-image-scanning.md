@@ -3,10 +3,10 @@ type: Runbook
 title: Infra-image CVE scanning
 description: Trivy's keyless, twice-weekly sweep over the third-party server images this project pulls but does not build (Keycloak, Mongo, Vault, OpenSearch, Langfuse, Grafana, Unleash, Caddy, RustFS and the rest of infrastructure-as-code), plus how to read or triage a red result — one scanner per image, the fixable-Critical-only gate, the allowlist cohorts and how an entry is discharged, the bounded retry, the in-tree PostgreSQL variant and the job that builds and scans it, the one pinned installer all three scanning workflows share, the shared per-image pipeline both the PR and the deploy call, the labelled container holds that keep the PR's run-scoped scan tags alive across another run's prune, and the publish-versus-promote split.
 resource: docs/runbooks/infra-image-scanning.md
-resource-sha256: f81c890941b194baf4de8717c210ed7bfa14cf3cc4cd0a1812b2d161702669ba
+resource-sha256: 480f5ca811edf2b6232b2258fe4c7284776580dc6a7a275bf894db37921dbd11
 tags: [security, cve, trivy, ci, runbook]
 generated: { by: "openwiki/0.7.1", at: "2026-11-07T19:55:04.696Z" }
-timestamp: 2026-12-16T01:02:08.038Z
+timestamp: 2026-12-17T03:01:20.103Z
 ---
 
 # Infra-image CVE scanning
@@ -120,16 +120,19 @@ findings readable.
   it; everything else belongs here. `cd-deploy` owns its six app images (see
   [CI/CD pipeline](../projects/ci-cd-pipeline.md)), so `BUILT_IMAGE_NAMES` is exactly those six, and
   every pulled third-party image, RustFS included, is enumerated here. Since feature 119 there is a third
-  owner. Every PostgreSQL service builds an in-tree variant through compose: `mcm-postgres:18` from
-  `infrastructure-as-code/docker/postgres` or, since feature 120, `mcm-postgres:19` from
-  `infrastructure-as-code/docker/postgres-19`. The databases move to 19 one production stack at a time, and a
-  guard fails when a tag and its base image's major disagree. Renovate holds the 18 Dockerfile below 19. Each
-  variant is the official alpine image with `gosu` deleted and Alpine's `su-exec` at `/usr/local/sbin/gosu`.
+  owner. Every PostgreSQL service builds the in-tree variant through compose: `mcm-postgres:19` from
+  `infrastructure-as-code/docker/postgres-19`. Feature 120 moved the databases from 18 one production stack at
+  a time, then retired `mcm-postgres:18`, its directory, its Renovate hold and the two rehearsal targets. A guard
+  fails when a tag and its base image's major disagree, or when the 18 directory comes back. The next major is
+  a new directory and a new tag beside 19, never a bump of this Dockerfile under the 19 name. The variant is
+  the official alpine image with `gosu` deleted and Alpine's `su-exec` at `/usr/local/sbin/gosu`.
   Every official tag's gosu (19.0 included) carries CVE-2025-68121, and its two allowlist entries were
   deleted. That name is in `IN_TREE_IMAGE_NAMES`, and the sweep skips it because it only pulls and the
-  image exists only where it is built. The `in-tree-image-scan` job (`kvm`) builds both tags with
-  `pnpm nx postgres-image infrastructure-as-code`, then judges each in turn with `--image` and the same gate,
-  because each scan rewrites the report. The required
+  image exists only where it is built. The `in-tree-image-scan` job (`kvm`) builds the image with
+  `pnpm nx postgres-image infrastructure-as-code` and judges it with `--image` and the same gate (during a
+  future major's move, each tag in turn, because each scan rewrites the report). The runbook also says when
+  and how the operator removes the 18 rollback volumes after the soak: by hand, one at a time, and with no
+  rollback afterwards. The required
   `infra-image-scan` job needs it and fails unless it succeeded, or was skipped on a PR with no infra change.
   The replacement is not at the old `/usr/local/bin/gosu` path because Trivy kept the deleted binary's
   finding for anything re-created there. Those six are not unscanned, though: since spec 084 US3 the same per-image pipeline
@@ -356,7 +359,7 @@ findings readable.
     above an absent entry are the file's history, not a live suppression.
   - **The postgres baseline entries are gone (feature 119, 2026-12-13).** Two un-expiring BASELINE entries
     used to carry the same Go-stdlib Critical (`CVE-2025-68121`) on the official postgres images, because no
-    tag cleared the `usr/local/bin/gosu` that carries it. Every PostgreSQL service now builds `mcm-postgres:18`,
+    tag cleared the `usr/local/bin/gosu` that carries it. Every PostgreSQL service then built `mcm-postgres:18` (now `:19`),
     which deletes gosu, and both entries were deleted rather than re-keyed. The last live entry, the cross-spawn
     `CVE-2026-137199` acceptance on the unleash image, was discharged on 2026-12-14 by the move to Unleash 8.4.0,
     so the file now holds **no live entries**: it parses to an empty list, which the gate accepts. The OpenSearch netty key

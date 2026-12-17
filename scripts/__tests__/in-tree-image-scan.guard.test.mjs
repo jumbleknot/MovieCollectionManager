@@ -38,7 +38,9 @@ test('the in-tree-image-scan job exists on the Docker-capable host runner and fo
 // (specs/120-postgres-19-upgrade/contracts/postgres-images.md). UPDATED AT THE CAUSE: this test used to name
 // mcm-postgres:18 alone; every tag the Nx target builds must now be scanned and gated. The scanner takes ONE
 // --image and REWRITES findings.json on each run, so each scan must be gated before the next one overwrites it.
-const IN_TREE_TAGS = ['mcm-postgres:18', 'mcm-postgres:19'];
+// UPDATED AT THE CAUSE AGAIN — feature 120 US6 retired mcm-postgres:18 (every database runs 19), so the job scans
+// and removes 19 alone, and a scan or removal of any tag outside this list is a leftover that fails.
+const IN_TREE_TAGS = ['mcm-postgres:19'];
 
 test('it builds every in-tree image through Nx, scans and gates each tag in turn, and removes them all', () => {
   const r = runs(jobs['in-tree-image-scan']);
@@ -58,6 +60,9 @@ test('it builds every in-tree image through Nx, scans and gates each tag in turn
     const gated = steps.slice(i + 1, until).some((s) => gate.test(String(s?.run ?? '')));
     assert.ok(gated, `${IN_TREE_TAGS[n]}: no gate between its scan and the next scan — the next run rewrites findings.json, so this tag would never be judged`);
   });
+  const named = steps.flatMap((s) => [...String(s?.run ?? '').matchAll(/mcm-postgres:\d+/g)].map((m) => m[0]));
+  assert.deepEqual([...new Set(named)].filter((t) => !IN_TREE_TAGS.includes(t)), [],
+    'the job still builds, scans, gates or removes a retired in-tree tag (feature 120 US6 retired mcm-postgres:18)');
   for (const tag of IN_TREE_TAGS) {
     const removes = new RegExp(`docker (image )?rm[i]? [^\\n]*${tag}(\\s|$)`);
     const rm = steps.findIndex((s) => removes.test(String(s?.run ?? '')));

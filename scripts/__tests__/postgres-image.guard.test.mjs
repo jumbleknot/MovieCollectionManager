@@ -25,7 +25,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, globSync } from 'node:fs';
+import { readFileSync, globSync, existsSync } from 'node:fs';
 import { resolve, dirname, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse as parseYaml } from 'yaml';
@@ -33,10 +33,13 @@ import { parse as parseYaml } from 'yaml';
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 
 // The in-tree images: tag → build directory. A tag's major must equal its Dockerfile's base major.
+// UPDATED AT THE CAUSE — feature 120 US6: every database moved to 19 (US2-US5, all done in production), so the
+// 18 variant and its directory are retired. The next major is again a new directory and a new tag, added here.
 const IMAGES = {
-  'mcm-postgres:18': 'infrastructure-as-code/docker/postgres',
   'mcm-postgres:19': 'infrastructure-as-code/docker/postgres-19',
 };
+// Retired variants: their directories must stay gone, or a stray `build:` could bring an old server back.
+const RETIRED_DIRS = ['infrastructure-as-code/docker/postgres'];
 const majorOf = (tag) => tag.split(':')[1];
 
 const read = (rel) => readFileSync(resolve(REPO_ROOT, rel), 'utf8');
@@ -99,6 +102,12 @@ for (const [tag, dir] of Object.entries(IMAGES)) {
     }
   });
 }
+
+test('(120 US6) the retired 18 variant is gone: its directory does not exist', () => {
+  for (const dir of RETIRED_DIRS) {
+    assert.ok(!existsSync(resolve(REPO_ROOT, dir)), `${dir} still exists: mcm-postgres:18 was retired by feature 120 US6 (every database runs 19)`);
+  }
+});
 
 test('the Nx postgres-image target builds exactly the in-tree tags, each from its own directory', () => {
   const project = JSON.parse(read('infrastructure-as-code/project.json'));

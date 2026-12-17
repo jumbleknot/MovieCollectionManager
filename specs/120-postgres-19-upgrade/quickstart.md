@@ -2,8 +2,11 @@
 
 ## US1: the 19 image, with no database moved
 
+As of US1. Since US6 the target builds `mcm-postgres:19` alone, and `postgres-major-rehearsal` is retired (its
+result is research R8); the rest of this block still holds.
+
 ```bash
-pnpm nx postgres-image infrastructure-as-code            # builds mcm-postgres:18 and mcm-postgres:19
+pnpm nx postgres-image infrastructure-as-code            # builds mcm-postgres:18 and mcm-postgres:19 (US1); :19 only (US6)
 docker run --rm --entrypoint sh mcm-postgres:19 -c \
   'postgres --version; ls /usr/local/bin/gosu; command -v gosu; gosu postgres id -u'
 # → PostgreSQL 19.x · "No such file" · /usr/local/sbin/gosu · 70
@@ -34,3 +37,7 @@ data. The shape is contracts/stack-move.md. Then run the CI tier that starts tha
 ```bash
 git grep -n 'mcm-postgres:18\|docker/postgres/' -- ':!specs/' ':!**/CHANGELOG*'   # → nothing current
 ```
+
+"Nothing current" means no hit states present procedure: guard history comments, the retired-name assertions,
+the pre-flight lines of the finished one-time move sections, and the 19 Dockerfile's header (left untouched so the
+retirement PR changes no stack's build context) are history.

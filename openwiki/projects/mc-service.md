@@ -3,10 +3,10 @@ type: Service
 title: mc-service (Rust/Axum movie-collection service)
 description: The Rust/Axum microservice that owns all movie-collection domain logic — CRUD, business-rule validation, and RBAC/DAC enforcement — for MovieCollectionManager, built as four Clean Architecture layers with CQRS, repository, and specification patterns over its own replica-set MongoDB.
 resource: docs/MCM-Architecture.md
-resource-sha256: 1752faf525b3b545c04e5f4ff40d3da7feb7b49949191f0e956cadfdf940a48b
+resource-sha256: df55a13b10807ded7863f987bf8b2c79704562b179703029f06bb9c1ee51b4b6
 tags: [rust, axum, clean-architecture, cqrs, mongodb]
 generated: { by: "openwiki/0.7.1", at: "2026-11-03T01:23:06.490Z" }
-timestamp: 2026-12-16T12:07:46.140Z
+timestamp: 2026-12-17T03:01:19.913Z
 ---
 
 # mc-service (Rust/Axum movie-collection service)

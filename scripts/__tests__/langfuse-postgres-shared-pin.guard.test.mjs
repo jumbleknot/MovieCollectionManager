@@ -65,8 +65,8 @@ test('langfuse-postgres and unleash-postgres share ONE image and ONE build, in b
     assert.ok(un?.image, `${rel}: unleash-postgres has no image (renamed? then re-derive this guard)`);
     // Feature 119: both build the in-tree variant. Without these two asserts, two services that both lost
     // their `build` would compare equal (undefined === undefined) and pass the Dockerfile check below.
-    assert.ok(lf.build, `${rel}: langfuse-postgres has no build — it must build infrastructure-as-code/docker/postgres (feature 119)`);
-    assert.ok(un.build, `${rel}: unleash-postgres has no build — it must build infrastructure-as-code/docker/postgres (feature 119)`);
+    assert.ok(lf.build, `${rel}: langfuse-postgres has no build — it must build the in-tree variant, infrastructure-as-code/docker/postgres-19 (features 119, 120)`);
+    assert.ok(un.build, `${rel}: unleash-postgres has no build — it must build the in-tree variant, infrastructure-as-code/docker/postgres-19 (features 119, 120)`);
 
     const split =
       `  They share one pin by construction. If Langfuse needs a different Postgres, that is a ` +

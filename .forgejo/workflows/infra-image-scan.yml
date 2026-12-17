@@ -142,8 +142,8 @@ jobs:
         run: node scripts/ci-failure-digest.mjs
 
   # ── Images BUILT IN THE TREE (feature 119, item #1262) ──────────────────────────────────────────
-  # mcm-postgres:18 is built by compose from infrastructure-as-code/docker/postgres (the official image with
-  # gosu removed, CVE-2025-68121). The sweep below cannot scan it: that job only PULLS, runs where there is
+  # mcm-postgres:19 is built by compose from infrastructure-as-code/docker/postgres-19 (the official image with
+  # gosu removed, CVE-2025-68121; feature 120 retired the 18 variant). The sweep below cannot scan it: that job only PULLS, runs where there is
   # no Docker daemon, and the image exists only where it is built. So this job builds it on the host runner
   # (which has Docker) and judges it with the SAME pipeline: infra-image-scan.mjs --image, the same Trivy pin,
   # severity map and allowlist, then the same gate. infra-image-scan.mjs excludes IN_TREE_IMAGE_NAMES from
@@ -217,22 +217,16 @@ jobs:
           "$MCM_TRIVY_DIR/bin/trivy" --version
           CI_LOG_STEP
 
-      # Feature 120: the target builds BOTH in-tree tags, mcm-postgres:18 and mcm-postgres:19 (one per server
-      # major while the databases move one stack at a time; specs/120-postgres-19-upgrade).
-      - name: Build mcm-postgres:18 and mcm-postgres:19 (Nx target)
+      # Feature 120: one in-tree tag per server major in use. Every database runs 19 since US6, so the target
+      # builds mcm-postgres:19 alone (specs/120-postgres-19-upgrade).
+      - name: Build mcm-postgres:19 (Nx target)
         run: bash scripts/ci-log-step.sh in-tree-image-scan-build-postgres pnpm nx postgres-image infrastructure-as-code --output-style=static
 
       - name: Gate selftest (prove fail/suppress/expiry before the real scan)
         run: bash scripts/ci-log-step.sh in-tree-image-scan-gate-selftest node scripts/check-infra-image-findings.mjs --selftest
 
-      # Trivy reads the image from the daemon (DOCKER_HOST); nothing is pulled.
-      - name: Scan mcm-postgres:18 (Trivy, shared pipeline)
-        run: bash scripts/ci-log-step.sh in-tree-image-scan-postgres node scripts/infra-image-scan.mjs --image mcm-postgres:18
-
-      - name: Gate mcm-postgres:18 — fail on any un-allowlisted fixable Critical
-        run: bash scripts/ci-log-step.sh in-tree-image-scan-gate node scripts/check-infra-image-findings.mjs
-
-      # The scanner takes ONE --image and rewrites findings.json, so each tag is gated before the next scan.
+      # Trivy reads the image from the daemon (DOCKER_HOST); nothing is pulled. The scanner takes ONE --image
+      # and rewrites findings.json, so a second tag (the next major, during its move) is gated before its scan.
       - name: Scan mcm-postgres:19 (Trivy, shared pipeline)
         run: bash scripts/ci-log-step.sh in-tree-image-scan-postgres-19 node scripts/infra-image-scan.mjs --image mcm-postgres:19
 
@@ -258,7 +252,7 @@ jobs:
         run: node scripts/ci-failure-digest.mjs
       - name: Remove the built images (the daemon is shared)
         if: always()
-        run: bash scripts/ci-log-step.sh in-tree-image-scan-remove-image docker image rm -f mcm-postgres:18 mcm-postgres:19
+        run: bash scripts/ci-log-step.sh in-tree-image-scan-remove-image docker image rm -f mcm-postgres:19
       - name: Remove the job-private pnpm
         if: always()
         env:
@@ -318,7 +312,7 @@ jobs:
             echo "no infra change on this PR: the in-tree scan was correctly skipped."
             exit 0
           fi
-          echo "::error::in-tree-image-scan finished '$IN_TREE_RESULT' (RUN_SCAN=$RUN_SCAN). mcm-postgres:18 was not judged, so this context cannot pass."
+          echo "::error::in-tree-image-scan finished '$IN_TREE_RESULT' (RUN_SCAN=$RUN_SCAN). mcm-postgres:19 was not judged, so this context cannot pass."
           exit 1
 
       - name: Checkout
