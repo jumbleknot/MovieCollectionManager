@@ -112,7 +112,7 @@ docker network create backend-network
 docker network create keycloak-network
 docker network create movie-assistant-mcp-network
 
-docker volume create keycloak-store-postgres-data
+docker volume create keycloak-store-postgres-v19-data
 docker volume create mc-service-store-mongo-data
 docker volume create mcm-bff-cache-redis-data
 docker volume create mcm-bff-store-mongo-data

@@ -726,10 +726,24 @@ diff "$DIR/unleash-keep-18.txt"  "$DIR/unleash-keep-19.txt"  && echo UNLEASH-LIV
 diff "$DIR/langfuse-keep-18.txt" "$DIR/langfuse-keep-19.txt" && echo LANGFUSE-LIVE-EQUAL   # MUST print
 ```
 
-Then, in the apps: the Unleash UI (or its admin API) shows every flag with its per-environment state and
-strategies as before step 1. Langfuse on the tailnet (`:19030`) signs you in as before, and one assistant turn
+Then, in the apps. Production Unleash publishes **no port**, so there is no UI to open: ask its client API from
+inside its own container, with the token the container already holds (nothing typed or printed). Every flag
+must show with the same `enabled` state as before step 1 (measured 2026-12-17: the three `mcm.agent.*` flags,
+all `false`):
+
+```sh
+docker exec unleash-service sh -c 'wget -qO- --header "Authorization: ${INIT_CLIENT_API_TOKENS%%,*}" http://localhost:4242/api/client/features' \
+  | grep -o '"name":"mcm[^"]*"\|"enabled":[a-z]*'
+```
+
+Langfuse on the tailnet (`:19030`) signs you in as before, and one assistant turn
 in the app produces a trace under `movie-assistant`. If `langfuse-web` or `langfuse-worker` log database
 errors from before the redeploy finished: `docker restart langfuse-web langfuse-worker`.
+
+**Done in production 2026-12-17** (PR #1279, `d49c7a42`): both databases on 19.0 on the `-v19-data` volumes,
+`UNLEASH-COUNTS-EQUAL`, `LANGFUSE-COUNTS-EQUAL`, `UNLEASH-LIVE-EQUAL`, `LANGFUSE-LIVE-EQUAL` (Unleash 3 features,
+1 strategy, 2 tokens, 416 migrations; Langfuse 1 organisation, 1 project, 1 user, 520 migrations), the three
+flags served as before, Langfuse working.
 
 **Rehearsed** in the dev container (feature 120 T029): these blocks, run as written against stand-in 18
 databases holding real Unleash 8.4.0 and Langfuse 4.95.0 schemas, print every expected line, and both

@@ -304,7 +304,7 @@ prod$ docker network create mcm-bff-network
 prod$ docker network create mc-service-network
 prod$ docker network create movie-assistant-mcp-network
 prod$ docker volume create mc-service-store-mongo-data          # mc-service domain DB (was mc-service_mc-db-data)
-prod$ docker volume create keycloak-store-postgres-data         # Keycloak DB (was localdev-auth_keycloak-db-data)
+prod$ docker volume create keycloak-store-postgres-v19-data         # Keycloak DB (was localdev-auth_keycloak-db-data)
 prod$ docker volume create mcm-bff-cache-redis-data             # BFF session store (was mcm-redis-data)
 prod$ docker volume create mcm-bff-store-mongo-data             # BFF agent-config store (feature 018)
 prod$ docker volume create movie-assistant-store-postgres-v19-data  # agents profile (LangGraph checkpointer, PostgreSQL 19)

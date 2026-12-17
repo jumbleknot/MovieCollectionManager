@@ -1,5 +1,5 @@
 # Feature 039 (Workstream A) — DEV overlay that seeds the grumpyrobot realm on a fresh
-# keycloak-store-postgres-data volume. The dev twin of compose.ci.yaml: same --import-realm
+# keycloak-store-postgres-v19-data volume. The dev twin of compose.ci.yaml: same --import-realm
 # mechanism, but with the committed dev-realm.json and the dev per-machine secrets from stacks/auth.env
 # (gen-dev-secrets). Applied as a SECOND -f on the dev bring-up (up-auth), so the shared
 # keycloak/compose.yaml base AND the CI compose.ci.yaml overlay are left untouched (FR-012, CI unchanged).

@@ -325,7 +325,7 @@ if (verification.status === 'stale') {
       '      API; the realm converges on the source of truth and nothing else is touched.\n' +
       '    - MOST or ALL drifted -> the realm really was seeded from a different auth.env; re-seed:\n' +
       '      docker rm -f keycloak-service keycloak-store-postgres keycloak-mailpit\n' +
-      '      docker volume rm keycloak-store-postgres-data && docker volume create keycloak-store-postgres-data\n' +
+      '      docker volume rm keycloak-store-postgres-v19-data && docker volume create keycloak-store-postgres-v19-data\n' +
       '      node scripts/gen-dev-secrets.mjs && node scripts/gen-dev-env.mjs\n' +
       '      pnpm nx up-auth infrastructure-as-code\n' +
       '  (docs/runbooks/local-dev.md — "A projected credential can be STALE, not merely absent").\n' +

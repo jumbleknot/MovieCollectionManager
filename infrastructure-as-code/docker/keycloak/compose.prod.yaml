@@ -9,14 +9,14 @@
 name: prod-auth
 services:
   keycloak-store-postgres:
-    build: ../postgres
-    image: mcm-postgres:18
+    build: ../postgres-19
+    image: mcm-postgres:19
     pull_policy: build
     container_name: keycloak-store-postgres
     restart: always
     # #PROD no published port — DB stays internal to the Docker networks only
     volumes:
-      - keycloak-store-postgres-data:/var/lib/postgresql
+      - keycloak-store-postgres-v19-data:/var/lib/postgresql
     environment:
       POSTGRES_USER: keycloak
       # #PROD single source of truth (feature 022): same ${KC_DB_PASSWORD} keycloak-service uses —
@@ -129,6 +129,10 @@ networks:
     external: true
 
 volumes:
-  keycloak-store-postgres-data:
+  # Feature 120 US5 — PostgreSQL 19 refuses an 18 data directory, so the store is on a NEW external volume.
+  # The operator creates and pre-seeds it BEFORE the merge that deploys this file
+  # (infrastructure-as-code/docker/keycloak/README.md, "Moving the store to PostgreSQL 19"); a missing one fails
+  # the deploy before any container is recreated. The 18 volume (the old name) is the rollback.
+  keycloak-store-postgres-v19-data:
     external: true
-    name: keycloak-store-postgres-data
+    name: keycloak-store-postgres-v19-data

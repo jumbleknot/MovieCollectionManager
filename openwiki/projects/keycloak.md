@@ -1,12 +1,12 @@
 ---
 type: Service
 title: Keycloak (Identity and Access Management)
-description: The Keycloak IAM instance that fronts the whole MCM platform — realm grumpyrobot and its clients and client roles, the digest-pinned keycloak-service service head and its Postgres 18 realm store whose volume must mount the parent /var/lib/postgresql, the three realm variants (dev/CI/prod) and why their token lifespans differ, the three separate realm-import paths, the kc-admin-api client scope Keycloak 26.8.2 requires on mcm-bff-service together with the service-account roles and the six redirect addresses production must list by hand, the 2026-11-07 console correction of production's running realm versus what the committed file guarantees for a rebuild, RFC 8693 token exchange, the dedicated backup-consent client that keeps grant revocation from ending a member's session, and the realm guards plus service/network topology rules that keep auth reachable.
+description: The Keycloak IAM instance that fronts the whole MCM platform — realm grumpyrobot and its clients and client roles, the digest-pinned keycloak-service service head and its PostgreSQL 19 realm store (feature 120) whose volume must mount the parent /var/lib/postgresql, the three realm variants (dev/CI/prod) and why their token lifespans differ, the three separate realm-import paths, the kc-admin-api client scope Keycloak 26.8.2 requires on mcm-bff-service together with the service-account roles and the six redirect addresses production must list by hand, the 2026-11-07 console correction of production's running realm versus what the committed file guarantees for a rebuild, RFC 8693 token exchange, the dedicated backup-consent client that keeps grant revocation from ending a member's session, and the realm guards plus service/network topology rules that keep auth reachable.
 resource: infrastructure-as-code/docker/keycloak/README.md
-resource-sha256: 7220c320d5f5e6472d91ea1d703ef542444cf897ad58bf529d7e879a1ab01088
+resource-sha256: c52d02605f8324c995355e448987269ec79cbe58842a61f9b87d2a0465e806cf
 tags: [auth, keycloak, iam, docker, realm, jwt]
 generated: { by: "openwiki/0.7.1", at: "2026-11-07T15:45:38.591Z" }
-timestamp: 2026-11-10T11:40:29.747Z
+timestamp: 2026-12-17T01:15:05.566Z
 ---
 
 # Keycloak (Identity and Access Management)
@@ -64,10 +64,11 @@ carries five facts worth reading directly, because none of them is visible in a 
 - **`depends_on: keycloak-store-postgres: condition: service_healthy`.** Keycloak is not started until
   its own Postgres answers `pg_isready -U keycloak -d keycloak`, so a Keycloak that is up but cannot
   reach its database is a Postgres problem, not a Keycloak one.
-- **The realm store is Postgres 18 (`postgres:18.6-alpine3.23@sha256:697c180d…`, the same digest in
-  `compose.prod.yaml`), and its volume is mounted at the parent `/var/lib/postgresql`** —
-  not the pre-18 `/var/lib/postgresql/data`. Postgres 18 moved `PGDATA` to
-  `/var/lib/postgresql/18/docker` and declares its `VOLUME` at the parent, so a mount left on the old
+- **The realm store is PostgreSQL 19 since feature 120 (`mcm-postgres:19`, built from
+  `infrastructure-as-code/docker/postgres-19` in both compose files, on the external volume
+  `keycloak-store-postgres-v19-data`), and its volume is mounted at the parent `/var/lib/postgresql`** —
+  not the pre-18 `/var/lib/postgresql/data`. Since 18, Postgres keeps `PGDATA` at
+  `/var/lib/postgresql/<major>/docker` and declares its `VOLUME` at the parent, so a mount left on the old
   `/data` path makes the entrypoint **exit 1 even on an empty volume** ("there appears to be
   PostgreSQL data in … (unused mount/volume)") and leaves an anonymous volume behind. Both compose
   files mount the parent and carry the reason as a comment; the pairing of *pin and mount path* is
@@ -118,7 +119,7 @@ flowchart TD
   devo --> devr["dev-realm.json at a project-dir-relative source"]
   cio --> cir["ci-realm.json at the absolute CI_REALM_FILE path"]
   prodo --> pr["prod-realm.rendered.json at the absolute PROD_REALM_FILE path"]
-  devr --> vol["keycloak-store-postgres-data"]
+  devr --> vol["keycloak-store-postgres-v19-data"]
   cir --> vol
   pr --> vol
 ```
@@ -139,7 +140,7 @@ Three details in that picture are load-bearing:
   created an empty **directory** there instead of failing.
 - **Import is `IGNORE_EXISTING`.** An established volume is untouched, which is what makes the dev
   overlay non-destructive on every `up-auth` — and also what means a realm edit changes nothing until
-  the volume is re-imported. Wiping `keycloak-store-postgres-data` re-seeds the realm on the next
+  the volume is re-imported. Wiping `keycloak-store-postgres-v19-data` re-seeds the realm on the next
   `up-auth` instead of dropping you into an empty Keycloak. This is the property that lets production's
   realm drift from the committed file indefinitely without CI noticing (see below).
 
@@ -489,6 +490,32 @@ seed is `verify/verify-fresh-realm-seed.mjs`, which provisions from scratch and 
 real ROPC grant as `e2e-test-user` — a check that can only pass if the realm, the user and the client
 secrets all agree.
 
+## Moving the store to PostgreSQL 19 (feature 120 US5)
+
+The store was the last of the five databases feature 120 moved from 18 to 19, one stack per pull request,
+after the method had run three times in production. 19 refuses an 18 data directory, so the store mounts a
+**new** external volume, `keycloak-store-postgres-v19-data`. The 18 volume, `keycloak-store-postgres-data`,
+stays untouched as the rollback, locally, in CI (app-ci creates and removes the new name) and in production.
+`postgres-image.guard.test.mjs` holds all of that, plus the two dev scripts that tell a developer how to
+wipe the volume.
+
+The production steps live in [the Keycloak README](../../infrastructure-as-code/docker/keycloak/README.md).
+The dump and restore are the whole point here, because the production realm was configured by hand. A
+volume that exists but was never seeded would come up on the committed `prod-realm.json` *template*: the
+start command's `--import-realm` skips only a realm that already exists. Steps 1-6 are a sign-in outage of
+a few minutes. The seed comparison counts every table with Keycloak stopped. The live check after the
+redeploy uses a fixed key set (realms, clients, users, credentials, roles and mappings, groups, components,
+Liquibase changesets), because a running Keycloak adds sessions and events.
+
+**Rehearsed 2026-12-16/17** in the dev container against `rh120-` stand-ins on a private network, leaving the
+shared local stack untouched. A real Keycloak 26.8.2 imported the dev realm on an 18 store, and a realm user
+signed in (password grant on `mcm-bff-test`). The README's own blocks then printed every expected line:
+the two `already exists` restore errors, `COUNTS-EQUAL`, `LIVE-COUNTS-EQUAL` and a log error count of 0. The
+same user signed in **with the same password** against the restored 19 store, the rollback to 18.7 compared
+equal and signed in, and a fresh 19 store took all 237 Liquibase changesets without an error. Locally, a
+developer's existing realm stays on the old volume until they create the new one; `up-auth` then
+re-imports the dev realm on it.
+
 ## Gotchas
 
 **Realm JSON takes NO comments — not even a `_comment` key.** Keycloak's import deserializes realm
@@ -528,7 +555,7 @@ while leaving the literal placeholder where a secret belongs (the ROPC client's 
 **The CI runner is persistent, so `app-ci` deletes the realm volume on every run.** `IGNORE_EXISTING`
 means a stale realm would *never* pick up a `ci-realm.json` change, and stale Mongo/Redis data breaks
 E2E idempotency, so a reset step force-removes the app containers and the stateful volumes
-(`keycloak-store-postgres-data` among them) before provisioning — image build caches are preserved, so
+(`keycloak-store-postgres-v19-data` among them) before provisioning — image build caches are preserved, so
 the rebuild stays fast. That is also why a realm change reaches CI at all; without the reset it would
 silently not.
 
@@ -627,7 +654,7 @@ crashed — pinned by `unauthenticated_401_is_returned_even_when_keycloak_is_unr
 `backend/mc-service/tests/integration/health_test.rs`.
 
 **Stale-password recovery wipes the DB volume — but no longer drops you into an empty Keycloak.**
-Wiping `keycloak-store-postgres-data` and restarting is still the fix for a
+Wiping `keycloak-store-postgres-v19-data` and restarting is still the fix for a
 `password authentication failed for user "keycloak"` crash, and since feature 039 the next
 `pnpm nx up-auth` re-imports the `grumpyrobot` realm automatically; force-remove the containers that
 mount the volume first, or the wipe silently no-ops. See [Local dev](../runbooks/local-dev.md).

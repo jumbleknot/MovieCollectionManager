@@ -3,10 +3,10 @@ type: Runbook
 title: Local dev infrastructure & environment variables
 description: How the four independently operable Compose stacks (auth, mcm, audit, observability) are bootstrapped, credentialed, and brought up/down through their Nx lifecycle targets for local development — the mcm stack's unprofiled stores, their replica-set and MongoDB 9.0 data-ownership rules, and the movie store's dev-only cache/nofile pins — plus the leased test-database pool and the load-bearing ordering, credential-rotation, missing-.env.local and stale-credential gotchas that break a fresh box or a test run if skipped.
 resource: docs/runbooks/local-dev.md
-resource-sha256: 1fc93913bc794639e58be2c65384345d34b2310176734c09e203bb8582432c63
+resource-sha256: d70faa5db9ea294ccf545aba873be39c9128ec7e062ed36b8a8428aba8831da2
 tags: [docker-compose, local-dev, secrets, keycloak, mongodb, runbook]
 generated: { by: "openwiki/0.7.1", at: "2026-11-04T13:09:42.610Z" }
-timestamp: 2026-12-16T12:07:46.303Z
+timestamp: 2026-12-17T01:15:05.849Z
 ---
 
 # Local dev infrastructure & environment variables
@@ -379,7 +379,7 @@ snippet (one ✓/✗ per client, printing no secret values) and the per-case pro
   re-run the audit (expect all ✓), then immediately re-run `node scripts/gen-dev-env.mjs` — the moment
   the realm secret changes, a hand-patched `.env.e2e.local` becomes the stale side.
 - **Most or all drifted** → the realm really was seeded from a different `auth.env`; re-seed it by
-  force-removing the Keycloak containers, recreating `keycloak-store-postgres-data`, re-running both
+  force-removing the Keycloak containers, recreating `keycloak-store-postgres-v19-data`, re-running both
   generators, `pnpm nx up-auth infrastructure-as-code`, and re-running `gen-dev-env.mjs` until it ends
   `VERIFIED against the realm`.
 

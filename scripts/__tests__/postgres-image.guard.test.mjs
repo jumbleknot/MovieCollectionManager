@@ -210,6 +210,18 @@ const MOVED_STACKS = {
       },
     },
   },
+  // The identity provider's store, moved last (US5). Its local volume is external too (the stack include: keeps
+  // its name). CI creates and removes it by name, and the two dev scripts tell a developer how to wipe or
+  // re-create it, so each of them must name the new volume only.
+  keycloak: {
+    files: ['infrastructure-as-code/docker/keycloak/compose.yaml', 'infrastructure-as-code/docker/keycloak/compose.prod.yaml'],
+    prod: 'infrastructure-as-code/docker/keycloak/compose.prod.yaml',
+    local: 'infrastructure-as-code/docker/keycloak/compose.yaml',
+    stores: {
+      'keycloak-store-postgres': { volume: 'keycloak-store-postgres-v19-data', replaced: 'keycloak-store-postgres-data' },
+    },
+    volumeRefs: ['.forgejo/workflows/app-ci.yml', 'scripts/gen-dev-env.mjs', 'verify/verify-fresh-realm-seed.mjs'],
+  },
 };
 
 for (const [stack, move] of Object.entries(MOVED_STACKS)) {
