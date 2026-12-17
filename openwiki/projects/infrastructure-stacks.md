@@ -183,7 +183,10 @@ cluster under `/var/lib/postgresql/18/docker`, so both services mount the **pare
 on an empty volume. `scripts/__tests__/langfuse-postgres-shared-pin.guard.test.mjs` pins all three
 facts together: `langfuse-postgres` and `unleash-postgres` reference one identical digest (so a
 find-and-replace bump cannot migrate Unleash's store as a side effect), the shared pin sits on the 18
-line, and both mount the parent path.
+line, and both mount the parent path. Feature 120 (US4) repeated the rename one major later. Both databases
+now build `mcm-postgres:19` on `observability-{langfuse,unleash}-postgres-v19-data`, and this time the
+Langfuse dump is restored as well. The `-v18-data` volumes are the rollback, and the guard now pins the
+19 line and the `-v19` marker.
 
 The exception is `prod-auth`'s `keycloak-network`, declared `keycloak-network: {}` in
 `keycloak/compose.prod.yaml` and therefore **compose-managed** rather than external — deliberately, since

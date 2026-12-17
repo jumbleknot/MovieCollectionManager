@@ -111,8 +111,8 @@ services:
     logging: *obs-logging
 
   langfuse-postgres:
-    build: ../postgres
-    image: mcm-postgres:18
+    build: ../postgres-19
+    image: mcm-postgres:19
     pull_policy: build
     container_name: langfuse-postgres
     restart: always
@@ -121,7 +121,7 @@ services:
       POSTGRES_PASSWORD: "${LANGFUSE_PG_PASSWORD:?set in .env.prod}"
       POSTGRES_DB: langfuse
     volumes:
-      # postgres 18 moved PGDATA to /var/lib/postgresql/18/docker → mount the PARENT. A mount at the pre-18
+      # postgres 18+ keeps PGDATA at /var/lib/postgresql/<major>/docker → mount the PARENT. A mount at the pre-18
       # /data path makes the 18 entrypoint exit 1, even on an EMPTY volume (measured, spec 081 US8b).
       - langfuse-pg-data:/var/lib/postgresql
     networks:
@@ -339,8 +339,8 @@ services:
     logging: *obs-logging
 
   unleash-postgres:
-    build: ../postgres
-    image: mcm-postgres:18
+    build: ../postgres-19
+    image: mcm-postgres:19
     pull_policy: build
     container_name: unleash-postgres
     restart: always
@@ -349,7 +349,7 @@ services:
       POSTGRES_PASSWORD: "${UNLEASH_PG_PASSWORD:?set in .env.prod}"
       POSTGRES_DB: unleash
     volumes:
-      # postgres 18 moved PGDATA to /var/lib/postgresql/18/docker → mount the PARENT. A mount at the pre-18
+      # postgres 18+ keeps PGDATA at /var/lib/postgresql/<major>/docker → mount the PARENT. A mount at the pre-18
       # /data path makes the 18 entrypoint exit 1, even on an EMPTY volume (measured, spec 081 US8b).
       - unleash-pg-data:/var/lib/postgresql
     networks:
@@ -393,13 +393,14 @@ services:
     logging: *obs-logging
 
 volumes:
-  # Spec 081 US8b — the two postgres-18 volumes are NEW external volumes (`-v18-data`); the operator
-  # creates them and restores the Unleash dump into its one BEFORE the merge that deploys this file
-  # (docs/runbooks/prod-control-tower.md). The pre-18 `-postgres-data` volumes are left untouched as the
-  # rollback. A missing external volume fails the deploy before any container is recreated.
+  # Feature 120 US4 — the two postgres-19 volumes are NEW external volumes (`-v19-data`); the operator
+  # creates them and restores the Unleash and Langfuse dumps into them BEFORE the merge that deploys this
+  # file (docs/runbooks/prod-control-tower.md, "observability postgres 18 -> 19"). The 18 volumes
+  # (`-v18-data`, spec 081 US8b) are left untouched as the rollback, and the 16 ones (`-postgres-data`)
+  # before them. A missing external volume fails the deploy before any container is recreated.
   langfuse-pg-data:
     external: true
-    name: observability-langfuse-postgres-v18-data
+    name: observability-langfuse-postgres-v19-data
   langfuse-clickhouse-data:
     external: true
     name: observability-langfuse-clickhouse-data
@@ -414,7 +415,7 @@ volumes:
     name: observability-otel-lgtm-data
   unleash-pg-data:
     external: true
-    name: observability-unleash-postgres-v18-data
+    name: observability-unleash-postgres-v19-data
 
 networks:
   backend-network:
