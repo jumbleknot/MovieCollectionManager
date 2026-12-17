@@ -107,7 +107,8 @@ test('(080) BUILT_IMAGE_NAMES is exactly the six images cd-deploy builds', () =>
   );
 });
 
-// Feature 119 (item #1262). mcm-postgres:18 is built by compose from infrastructure-as-code/docker/postgres
+// Feature 119 (item #1262). mcm-postgres:<major> is built by compose from its in-tree directory (since feature 120
+// US6: mcm-postgres:19 from infrastructure-as-code/docker/postgres-19)
 // and scanned by the in-tree-image-scan job, which builds it first. This keyless sweep only PULLS, and a
 // local tag cannot be pulled: enumerating it would either fail the sweep or, worse, scan whatever an
 // unrelated registry serves under that name. So it is excluded by membership, beside BUILT_IMAGE_NAMES,
@@ -120,14 +121,14 @@ test('(119) IN_TREE_IMAGE_NAMES is exactly mcm-postgres, and disjoint from BUILT
   }
 });
 
-test('(119) the in-tree mcm-postgres:18 is NOT enumerated, but another bare local name still is', () => {
+test('(119) the in-tree mcm-postgres:19 is NOT enumerated, but another bare local name still is', () => {
   const files = [{
     path: 'keycloak/compose.yaml',
-    content: '    image: mcm-postgres:18\n    image: other-local:1',
+    content: '    image: mcm-postgres:19\n    image: other-local:1',
   }];
   const refs = enumerateImages(files, {}).map((i) => i.ref);
   assert.deepEqual(refs, ['other-local:1'],
-    'mcm-postgres:18 must be left to the in-tree-image-scan job (it cannot be pulled), and the exclusion '
+    'mcm-postgres:19 must be left to the in-tree-image-scan job (it cannot be pulled), and the exclusion '
       + 'must be by exact name, not "any bare local tag" — that would hide an image nobody scans.');
 });
 

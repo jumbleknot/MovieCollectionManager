@@ -200,7 +200,7 @@ test('the scan finds the host-runner installs it guards (not vacuous)', () => {
   // Every host job that runs the Docker CLI, including the two that `docker login` (build-deploy via
   // scripts/cd/scan-push.sh, build-publish inline). If this count drops, a job lost its private config
   // or stopped using Docker — find out which before changing the number. 8 since feature 119 added
-  // infra-image-scan.yml's in-tree-image-scan (it builds and scans mcm-postgres:18 on the host daemon).
+  // infra-image-scan.yml's in-tree-image-scan (it builds and scans mcm-postgres:19 on the host daemon).
   let jobs = 0;
   for (const f of readdirSync(WORKFLOW_DIR).filter((x) => /\.ya?ml$/.test(x))) {
     jobs += [...readFileSync(resolve(WORKFLOW_DIR, f), 'utf8').matchAll(/DOCKER_CONFIG=\$MCM_DOCKER_CONFIG" >> "\$GITHUB_ENV"/g)].length;

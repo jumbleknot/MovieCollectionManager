@@ -226,29 +226,38 @@ None: US1 is itself the foundation of US2-US6.
   **Done**: `infrastructure-as-code/docker/keycloak/README.md` gains "Moving the store to PostgreSQL 19" (all-table seed comparison with Keycloak stopped; key set realm/client/user_entity/credential/keycloak_role/user_role_mapping/keycloak_group/user_group_membership/component/databasechangelog for the live check; sign-in with an existing password). The T001 hits renamed: README, local-dev (with a note for existing developers), Server-Setup, devcontainer (a current statement, so renamed), keycloak README, compose.dev.yaml, auth.env.example, openwiki keycloak/local-dev. `prod-reboot-resilience.md:119` is a finished feature 029 procedure: history, unchanged. Wiki: keycloak (new section, store claim and description corrected), repository, devcontainer, local-dev, server-setup, prod-control-tower recorded.
 - [x] T035 [US5] Local rehearsal with a realm that carries users, plus sign-in after the restore.
   **Done (2026-12-17)**: the README's own 7 blocks against an rh120- 18 store holding a real Keycloak 26.8.2 schema with the dev realm (realm 2, client 21, user_entity 6, credential 3, keycloak_role 92, user_role_mapping 13, component 35, databasechangelog 237): `SIGNIN-18 OK`, the two expected restore errors, `COUNTS-EQUAL`, `SIGNIN-19-RESTORED OK` (same password), `LIVE-COUNTS-EQUAL`, log errors 0, rollback to 18.7 `ROLLBACK-COUNTS-EQUAL` and `SIGNIN-18-ROLLBACK OK`, fresh 19 `SIGNIN-19-FRESH OK`.
-- [ ] T036 [US5] Open the PR (`… (120 US5) [Partial Feature]`), DO NOT MERGE until the volume is pre-seeded.
-- [ ] T037 [US5] (after merge) Operator production move; record the evidence on #1269.
+- [x] T036 [US5] Open the PR (`… (120 US5) [Partial Feature]`), DO NOT MERGE until the volume is pre-seeded.
+  **Done**: PR #1280 opened, held until the pre-seed; merged on the operator's word as `f2ec1ea2`.
+- [x] T037 [US5] (after merge) Operator production move; record the evidence on #1269.
+  **Done (2026-12-17)**: pre-seed 18.7 → 19 (Keycloak stopped; the role/database pair the only restore errors; `COUNTS-EQUAL`); after the redeploy the store on `mcm-postgres:19`, healthy, 19.0, only `keycloak-store-postgres-v19-data` mounted, `LIVE-COUNTS-EQUAL` (client 20 · component 35 · credential 3 · databasechangelog 237 · keycloak_group 0 · keycloak_role 92 · realm 2 · user_entity 5 · user_group_membership 0 · user_role_mapping 12), 0 error lines in the Keycloak log; the operator signed out and back in with their existing password. Recorded on #1269. All five databases run 19.
 
 ## Phase 8: User Story 6 - The 18 image is retired (P6), its own PR
 
-- [ ] T038 [US6] Guard RED: the image table holds only `mcm-postgres:19`, and `infrastructure-as-code/docker/postgres`
+- [x] T038 [US6] Guard RED: the image table holds only `mcm-postgres:19`, and `infrastructure-as-code/docker/postgres`
   does not exist. **Verify RED** → fails.
-- [ ] T039 [US6] Delete `infrastructure-as-code/docker/postgres/` (move `rehearse-volume-move.sh` into history or
+  **Done**: `postgres-image.guard` IMAGES holds only `mcm-postgres:19` and asserts the retired `infrastructure-as-code/docker/postgres` does not exist; `in-tree-image-scan.guard` scans and removes 19 alone and fails on any other `mcm-postgres:<n>` in the job; `renovate-workflow.guard` asserts the successor (no rule names the deleted Dockerfile; the 19 Dockerfile has no ceiling and its major stays approval-gated). RED 202/206 (4 failures, each for its own reason).
+- [x] T039 [US6] Delete `infrastructure-as-code/docker/postgres/` (move `rehearse-volume-move.sh` into history or
   delete it with its Nx target), drop the 18 tag from `postgres-image`, the in-tree job and the Renovate hold.
   **Verify GREEN**: the guards → 0 failures.
-- [ ] T040 [US6] Docs: `docs/MCM-Architecture.md:629`, the infra-image-scanning runbook and its wiki page, and a
+  **Done**: deleted `infrastructure-as-code/docker/postgres/` (Dockerfile, `rehearse-volume-move.sh`) and `postgres-19/rehearse-major-move.sh` (it needs mcm-postgres:18; its result is research R8), with their Nx targets; `postgres-image` builds 19 only; the in-tree job builds, scans, gates and removes 19 only; the Renovate hold rule removed. Test fixtures and comments that described 18 as current updated (infra-image-scan.test, host-runner-shared-state, langfuse shared-pin messages, allowlist note). GREEN 206/206.
+- [x] T040 [US6] Docs: `docs/MCM-Architecture.md:629`, the infra-image-scanning runbook and its wiki page, and a
   runbook note on retiring the 18 volumes after the soak (US6-AC2).
+  **Done**: `docs/MCM-Architecture.md` row (every service on `mcm-postgres:19`, 18 retired); `docs/runbooks/infra-image-scanning.md` section rewritten (one tag, the next major is a new directory and tag beside 19, the rehearsals retired) plus **"Retiring the 18 volumes, after the soak"** (the five names, by hand, one at a time after checking no container uses it, no rollback afterwards) (US6-AC2). Wiki: infra-image-scanning (rewritten), system-overview, mc-service, mcp-servers, wiki-maintenance recorded.
 
 ---
 
 ## Phase 9: Polish
 
-- [ ] T041 **Close-out re-search**: re-run T001's searches for the old identifiers. Every remaining hit in a doc that
+- [x] T041 **Close-out re-search**: re-run T001's searches for the old identifiers. Every remaining hit in a doc that
   states current procedure is fixed or justified here.
-- [ ] T042 Run quickstart.md validation end to end.
-- [ ] T043 **Record the test count**: `node scripts/backlog.mjs record-tests --spec specs/120-postgres-19-upgrade
+  **Done**: T001's searches re-run. Every remaining hit is justified: the pre-flight lines of the finished one-time move sections (dev-usage.md §10, prod-control-tower 637, keycloak README 230) describe the state before each move; the rollback volume names in each move section, the infra-image-scanning retirement note and local-dev's "old volume" notes are deliberate; `Phase-15-Operator-Checklist.md` is marked a historical record; `prod-reboot-resilience.md:119` is a finished feature 029 procedure; the 081 US8b section is marked history; guard comments record their history. `infrastructure-as-code/docker/postgres-19/Dockerfile`'s header still mentions the 18 directory: left untouched on purpose, because it is the build context of all five stacks and this PR otherwise changes no file any stack deploys from (so merging it redeploys nothing).
+- [x] T042 Run quickstart.md validation end to end.
+  **Done (2026-12-17)**: `pnpm nx postgres-image` built `mcm-postgres:19` only; `postgres (PostgreSQL) 19.0`, `/usr/local/bin/gosu: No such file`, `/usr/local/sbin/gosu`, `70`; Trivy (shim) 22 findings, 0 blocking, "Infra-image gate passed"; the three guards 206/206; the US6 search returns only the T041-justified history; image removed. US2-US5 validated per stack (T018/T023/T029/T035) and in production (T019/T025/T031/T037). quickstart.md updated for the retirement.
+- [x] T043 **Record the test count**: `node scripts/backlog.mjs record-tests --spec specs/120-postgres-19-upgrade
   --point close-out`; record the count, the delta and the exit code.
-- [ ] T044 **Open the PR** for US6 with the title ending `[Full Feature]`; tick this task in the branch's last commit.
+  **Recorded 2026-12-17**: 6937 test declarations at `5104256` (nodeTest 2945, jest 2160, playwright 214, pytest 1212, rust 348, maestro 47, rego 9, shell 2): **+5 over the 6932 baseline** at `b633264` (+1 in this PR over its merge base `f2ec1ea`); posted on proposal #1269; exit 0.
+- [x] T044 **Open the PR** for US6 with the title ending `[Full Feature]`; tick this task in the branch's last commit.
+  **Done**: the US6 PR opened with the title ending `[Full Feature]`; this tick is in the branch's last commit.
 
 ---
 

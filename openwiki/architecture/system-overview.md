@@ -3,10 +3,10 @@ type: Architecture
 title: System overview (MCM)
 description: The whole-system map of MovieCollectionManager — the core components (mcm-app/BFF, mc-service, mc-db, mcm-bff-db, Keycloak), the additive AI Agents layer and its boundary, the RBAC/DAC access-control split, and the load-bearing gotchas around them — distilled from the canonical architecture document.
 resource: docs/MCM-Architecture.md
-resource-sha256: 1752faf525b3b545c04e5f4ff40d3da7feb7b49949191f0e956cadfdf940a48b
+resource-sha256: df55a13b10807ded7863f987bf8b2c79704562b179703029f06bb9c1ee51b4b6
 tags: [architecture, overview, rbac, dac, agents, docker-compose]
 generated: { by: "openwiki/0.7.1", at: "2026-11-03T02:11:17.233Z" }
-timestamp: 2026-12-16T12:07:46.048Z
+timestamp: 2026-12-17T03:01:19.722Z
 ---
 
 # System overview (MCM)

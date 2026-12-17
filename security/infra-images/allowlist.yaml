@@ -93,7 +93,8 @@
 # ── postgres CVE-2025-68121 — BOTH ENTRIES DELETED 2026-12-13 (feature 119, item #1262) ──────────────
 # The two seed-era acceptances (postgres:18.7-alpine3.23@sha256:339a86bf4169 and 18-alpine@sha256:0115267ab5a5)
 # covered gosu's Go stdlib v1.24.6, the official entrypoint's privilege-drop helper. FIXED, not re-keyed: every
-# PostgreSQL service now builds mcm-postgres:18 (infrastructure-as-code/docker/postgres), which deletes gosu and
+# PostgreSQL service builds the in-tree variant (mcm-postgres:18 then; mcm-postgres:19 from infrastructure-as-code/
+# docker/postgres-19 since feature 120), which deletes gosu and
 # links Alpine's su-exec in its place. Trivy 0.77.0 scans it at ZERO findings of any severity. The in-tree-image-scan
 # job judges it on every infra change. A re-keyed entry would match nothing; if an official postgres image comes
 # back into a compose file, the CVE re-blocks, and postgres-image.guard.test.mjs fails first.

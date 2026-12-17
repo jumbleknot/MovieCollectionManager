@@ -60,21 +60,23 @@ Guarded by `scripts/__tests__/infra-image-scan.test.mjs`, which asserts the comp
 a **fixture** rather than the live tree. A live-tree assertion would have stopped testing anything the
 day the only such image was removed — which feature 080 then did.
 
-### Images built in the tree — `mcm-postgres:18` and `mcm-postgres:19` (features 119, 120)
+### Images built in the tree — `mcm-postgres:19` (features 119, 120)
 
-There is one in-tree PostgreSQL image per server major:
+There is one in-tree PostgreSQL image per server major **in use**, and since feature 120 that is one:
 
 | Tag | Built from | Used by |
 | --- | --- | --- |
-| `mcm-postgres:18` | `infrastructure-as-code/docker/postgres/Dockerfile` | every PostgreSQL service until its stack moves |
-| `mcm-postgres:19` | `infrastructure-as-code/docker/postgres-19/Dockerfile` | each stack from its feature 120 move on |
+| `mcm-postgres:19` | `infrastructure-as-code/docker/postgres-19/Dockerfile` | every PostgreSQL service |
 
-The databases move from 18 to 19 one production stack at a time (dump, then restore into a new volume:
-`specs/120-postgres-19-upgrade`). The tag always states the major of the base image it is built from, and
-`scripts/__tests__/postgres-image.guard.test.mjs` fails when the two disagree. Renovate holds the 18 Dockerfile
-below 19 with a rule scoped to that one file, so the dashboard never offers to move every database at once
-under the 18 name. Compose builds the tag a service names where it runs (`build: ../postgres` or
-`../postgres-19`, `pull_policy: build`; Komodo's `compose pull` skips it), so neither tag is published to a registry. The image is
+Feature 120 moved every database from 18 to 19, one production stack at a time (dump, then restore into a new
+volume: `specs/120-postgres-19-upgrade`), and US6 then deleted `mcm-postgres:18` and its directory,
+`infrastructure-as-code/docker/postgres`. The tag always states the major of the base image it is built from, and
+`scripts/__tests__/postgres-image.guard.test.mjs` fails when the two disagree, or when the retired 18 directory
+comes back. **The next major is a new directory and a new tag** (`postgres-20`, `mcm-postgres:20`), added beside
+19 while the stacks move, then 19 is retired the same way. The Renovate dashboard's `postgres v20` row would
+instead bump this Dockerfile under the 19 name, so a postgres major stays approval-gated (the stateful-datastore
+rule) and is never ticked. Compose builds the image where it runs (`build: ../postgres-19`, `pull_policy: build`;
+Komodo's `compose pull` skips it), so it is not published to a registry. The image is
 the official alpine PostgreSQL image with `gosu` deleted and Alpine's `su-exec` linked in its place. Every
 official PostgreSQL tag ships a gosu built with a Go stdlib carrying CVE-2025-68121 (Critical, fixable), and
 no upstream tag fixes it (19.0 included, measured 2026-12-16). The two allowlist entries that used to accept it were deleted, not re-keyed.
@@ -88,12 +90,11 @@ That makes a third scanner, and the partition is by exact name in `scripts/infra
 | `mcm-postgres` (`IN_TREE_IMAGE_NAMES`) | the `in-tree-image-scan` job (`kvm`) |
 
 The sweep cannot scan the in-tree image: it only pulls, its runner has no Docker daemon, and the image exists
-only where it is built. `in-tree-image-scan` runs whenever the sweep does. It builds both tags with
-`pnpm nx postgres-image infrastructure-as-code` on the host runner. Then, for each tag in turn, it runs
-`infra-image-scan.mjs --image mcm-postgres:<major>` and the same gate: the scanner rewrites `findings.json` on
-every run, so each tag is gated before the next scan. So it uses the same Trivy pin, severity map and allowlist.
-It removes both images afterwards. `pnpm nx postgres-major-rehearsal infrastructure-as-code` rehearses the
-18 → 19 dump, restore and rollback on synthetic data. The required `infra-image-scan` job needs it and fails unless it succeeded, or was skipped
+only where it is built. `in-tree-image-scan` runs whenever the sweep does. It builds the image with
+`pnpm nx postgres-image infrastructure-as-code` on the host runner, runs `infra-image-scan.mjs --image
+mcm-postgres:19` and the same gate, so it uses the same Trivy pin, severity map and allowlist, and removes the image
+afterwards. During a future major's move it scans both tags, gating each before the next scan, because the
+scanner rewrites `findings.json` on every run. The required `infra-image-scan` job needs it and fails unless it succeeded, or was skipped
 on a PR with no infra change. Guarded by `scripts/__tests__/in-tree-image-scan.guard.test.mjs` and
 `scripts/__tests__/postgres-image.guard.test.mjs`.
 
@@ -103,10 +104,18 @@ a symlink, a hardlink and a wrapper script all kept the finding. The entrypoint 
 `PATH`, and `/usr/local/sbin` comes before `/usr/local/bin` there, so the link moved instead. The build
 asserts that `command -v gosu` resolves there and that `gosu postgres id -u` prints 70.
 
-To prove an existing data volume starts unchanged on a new variant, run
-`pnpm nx postgres-volume-rehearsal infrastructure-as-code`. For each base image that production volumes were
-created by, it writes 1000 rows and moves the volume onto the variant. It requires the same checksum, no
-re-initialisation, and the server running as `postgres`.
+The two rehearsal scripts that served the moves (feature 119's volume move onto the variant, and feature 120's
+18 → 19 dump, restore and rollback on synthetic data) were retired with the 18 image. Their method and results
+are in `specs/119-postgres-su-exec` and `specs/120-postgres-19-upgrade` (research R8 and
+`contracts/stack-move.md`), and each stack's runbook section carries the paste-safe production steps.
+
+**Retiring the 18 volumes, after the soak.** Each stack kept its 18 volume untouched as the rollback:
+`dev-usage-postgres-data`, `movie-assistant-store-postgres-data`, `observability-{unleash,langfuse}-postgres-v18-data`
+and `keycloak-store-postgres-data` (plus the 16 `observability-*-postgres-data` ones, if still there). Once 19 has run
+for a while without a rollback, the operator removes them on the prod host with `docker volume rm <name>`, one at
+a time, after `docker ps -a --filter volume=<name>` shows no container using it, and removes the dump folders
+under `$HOME/120-*`. Nothing deletes them automatically, and **no rollback is possible afterwards**: from then on,
+a restore means restoring a dump into a new 19 volume.
 
 ### A Trivy DB-download blip is bounded-retried — item #495
 

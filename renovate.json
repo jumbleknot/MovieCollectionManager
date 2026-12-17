@@ -1409,22 +1409,6 @@
     },
     {
       "description": [
-        "FEATURE 120 (proposal #1269): THE mcm-postgres:18 DOCKERFILE STAYS ON 18. Every database built this one line,",
-        "so the dashboard's `postgres v19` row would have moved all five production databases at once, under the",
-        "18 image name, onto a server that refuses an 18 data volume (CI starts every database empty, so it would",
-        "have passed). The databases move one stack at a time to mcm-postgres:19, built from",
-        "infrastructure-as-code/docker/postgres-19, by dump and restore into new volumes. This file keeps its 18.x",
-        "patches and digest refreshes until feature 120 US6 deletes it. Scoped by matchFileNames so the 19",
-        "Dockerfile keeps its own patch stream, and its next major stays approval-gated by the rule above.",
-        "renovate-workflow.guard.test.mjs (120) asserts both."
-      ],
-      "matchDatasources": ["docker"],
-      "matchFileNames": ["infrastructure-as-code/docker/postgres/Dockerfile"],
-      "matchPackageNames": ["postgres"],
-      "allowedVersions": "<19"
-    },
-    {
-      "description": [
         "LANGFUSE IS PINNED BY VERSION, NOT BY `:4` — the floating-tag cooldown treadmill (2026-10-02, item #642).",
         "On `:4@sha256` Renovate can only offer the CURRENT digest of `:4`, aged against `:4`'s own",
         "tag_last_pushed. Langfuse re-pushed `:4` on 2026-09-23, 09-24, 09-25, 09-29, 09-30 and 10-01, so the",
