@@ -41,7 +41,7 @@ node scripts/gen-dev-secrets.mjs
 ```
 
 > On an EXISTING Postgres volume, the DB keeps its original password — set `KC_DB_PASSWORD` in
-> `stacks/auth.env` to that value (or wipe `keycloak-store-postgres-data` to re-init with a fresh one).
+> `stacks/auth.env` to that value (or wipe `keycloak-store-postgres-v19-data` to re-init with a fresh one).
 
 ### Running Keycloak
 
@@ -176,3 +176,139 @@ docker run --rm \
 
 The `${VAR}` placeholders are resolved from container env at import time, so any non-empty values do
 for a syntax/schema proof.
+
+## Moving the store to PostgreSQL 19 (feature 120 US5, once)
+
+`keycloak-store-postgres` moved to PostgreSQL 19 in feature 120 (proposal #1269). It was the last of the five
+databases, moved after the method had run three times in production. 19 does **not** start on an 18 data
+directory, so the merge mounts a **new** external volume, `keycloak-store-postgres-v19-data`. The 18 volume,
+`keycloak-store-postgres-data`, stays untouched as the rollback. Shape and reasons:
+[specs/120-postgres-19-upgrade/contracts/stack-move.md](../../../specs/120-postgres-19-upgrade/contracts/stack-move.md).
+The same steps moved the usage store, the assistant's checkpoint store and the two observability databases.
+
+**This database holds the production realm, which was configured by hand (feature 092 above), so the dump and
+restore are the whole point.** That means users, their credentials, clients and their secrets, roles,
+and persisted sessions. Nothing re-creates them: the realm import on start skips a realm that already
+exists, so an empty volume does **not** come back as the production realm.
+
+**Merging the PR is the deploy, so the 19 volume is created and seeded BEFORE the merge.**
+
+- **Merge before the volume exists**: the deploy fails up front (`external volume
+  "keycloak-store-postgres-v19-data" not found`), and 18 keeps running. That outcome is safe.
+- **Merge after creating the volume but before step 5**: Keycloak starts on an empty database and imports
+  the committed `prod-realm.json` *template*, without the hand-made configuration. Sign-in breaks for
+  everyone. This is the outcome to avoid, so backing out before the merge also removes the 19 volume.
+
+The pre-seed runs the official `postgres:19` image that `infrastructure-as-code/docker/postgres-19/Dockerfile`
+is built `FROM`, by the same digest, because the host has no `mcm-postgres:19` until Komodo builds it.
+**Steps 1-6 are a sign-in outage of a few minutes.** While `keycloak-service` is down, nobody can sign in
+and tokens cannot be refreshed. Services that already hold the signing keys (JWKS) go on validating the
+access tokens already issued.
+
+Paste each block on its own and check its stated output before the next one. If a block opens a new shell,
+set `IMG`, `DIR`, `Q` and `QK` again first (the first block). Until step 6 (the merge), `docker start
+keycloak-service` returns you to 18 unchanged; after that start, also run
+`docker volume rm keycloak-store-postgres-v19-data`.
+
+```sh
+# Run on the prod host (`sudo machinectl shell prod@`) against the PROD rootless daemon; containers are
+# Komodo-managed, so use their names, never a hand-run `docker compose`.
+IMG='postgres:19.0-alpine3.25@sha256:5ff02674c0b20dbb699e58729e56619dec69c9f3f691f303b629c0326f552c89'
+DIR=$HOME/120-keycloak-v19; mkdir -p "$DIR" && chmod 700 "$DIR"
+# Q: every base table with its row count, for the seed comparison (Keycloak stopped, so nothing moves).
+Q="select table_schema||'.'||table_name, (xpath('/row/n/text()', query_to_xml(format('select count(*) as n from %I.%I', table_schema, table_name), false, true, '')))[1]::text from information_schema.tables where table_schema not in ('pg_catalog','information_schema') and table_type = 'BASE TABLE' order by 1"
+# QK: the rows that must survive the redeploy. A running Keycloak adds sessions and events, so the live
+# check uses this set instead of Q.
+QK="select 'realm',count(*) from realm union all select 'client',count(*) from client union all select 'user_entity',count(*) from user_entity union all select 'credential',count(*) from credential union all select 'keycloak_role',count(*) from keycloak_role union all select 'user_role_mapping',count(*) from user_role_mapping union all select 'keycloak_group',count(*) from keycloak_group union all select 'user_group_membership',count(*) from user_group_membership union all select 'component',count(*) from component union all select 'databasechangelog',count(*) from databasechangelog order by 1"
+echo "DIR=$DIR"
+```
+
+Expected: `DIR=/home/prod/120-keycloak-v19`.
+
+```sh
+# ── 0. PRE-FLIGHT (read-only) ─────────────────────────────────────────────────────────────────────
+docker ps --filter name=keycloak --format '{{.Names}}\t{{.Image}}\t{{.Status}}'   # both healthy; the store on mcm-postgres:18
+docker exec keycloak-store-postgres psql -U keycloak -d keycloak -Atc 'show server_version'    # 18.x
+docker volume ls --format '{{.Name}}' | grep '^keycloak-store-postgres'           # ONLY keycloak-store-postgres-data
+docker exec keycloak-store-postgres psql -U keycloak -d keycloak -Atc "select pg_size_pretty(pg_database_size('keycloak'))"
+df -h "$HOME" | tail -1                                     # Avail far above the size above
+docker pull -q "$IMG"                                       # pull now, not mid-outage
+```
+
+```sh
+# ── 1. FREEZE: stop Keycloak (its database keeps running for the dump) ────────────────────────────
+docker stop keycloak-service                                # keycloak-service
+# ── 2. COUNT the 18 state, now that nothing writes ────────────────────────────────────────────────
+docker exec keycloak-store-postgres psql -U keycloak -d keycloak -Atc "$Q"  > "$DIR/keycloak-18.txt"
+docker exec keycloak-store-postgres psql -U keycloak -d keycloak -Atc "$QK" > "$DIR/keycloak-keep-18.txt"
+cat "$DIR/keycloak-keep-18.txt"
+#   10 lines; realm 2 (master + grumpyrobot), user_entity = your users + service accounts, credential >= 1
+```
+
+```sh
+# ── 3. DUMP the 18 instance ───────────────────────────────────────────────────────────────────────
+docker exec keycloak-store-postgres pg_dumpall -U keycloak > "$DIR/keycloak-18.sql"
+grep -c 'PostgreSQL database cluster dump complete' "$DIR/keycloak-18.sql"         # 1
+```
+
+```sh
+# ── 4. CREATE the 19 volume, start a throwaway 19 container on it (no network), wait ──────────────
+KC_DB_PASSWORD=$(docker exec keycloak-store-postgres printenv POSTGRES_PASSWORD)
+echo "password length: ${#KC_DB_PASSWORD}"                                         # non-zero; STOP on a 0
+docker volume create keycloak-store-postgres-v19-data
+docker run -d --name keycloak-seed19 --network none \
+  -e POSTGRES_USER=keycloak -e POSTGRES_PASSWORD="$KC_DB_PASSWORD" -e POSTGRES_DB=keycloak \
+  -v keycloak-store-postgres-v19-data:/var/lib/postgresql "$IMG"
+for i in $(seq 1 60); do
+  docker exec keycloak-seed19 pg_isready -h 127.0.0.1 -U keycloak -d keycloak -q 2>/dev/null && { echo READY; break; }
+  [ "$(docker inspect -f '{{.State.Running}}' keycloak-seed19)" = true ] || { echo EXITED; docker logs keycloak-seed19 2>&1 | tail -30; break; }
+  sleep 2
+done
+#   READY. On EXITED: stop here and read the logs.
+```
+
+```sh
+# ── 5. RESTORE, compare every table, then free the volume ─────────────────────────────────────────
+docker exec keycloak-seed19 psql -U keycloak -d keycloak -Atc 'show server_version_num; show data_directory'
+#   190000 / /var/lib/postgresql/19/docker
+docker exec -i keycloak-seed19 psql -U keycloak -d postgres -q < "$DIR/keycloak-18.sql" > /dev/null 2> "$DIR/restore.err"
+cat "$DIR/restore.err"
+#   EXACTLY: ERROR:  role "keycloak" already exists / ERROR:  database "keycloak" already exists
+docker exec keycloak-seed19 psql -U keycloak -d keycloak -Atc "$Q" > "$DIR/keycloak-19.txt"
+diff "$DIR/keycloak-18.txt" "$DIR/keycloak-19.txt" && echo COUNTS-EQUAL            # MUST print COUNTS-EQUAL
+docker stop keycloak-seed19 && docker rm keycloak-seed19                         # only after COUNTS-EQUAL
+```
+
+**6. Merge the PR, then redeploy `prod-auth` in Komodo explicitly** (Stacks → `prod-auth` → Deploy). The
+deploy builds `mcm-postgres:19`, recreates the store on the new volume and starts Keycloak, which finds its
+realm and skips the import.
+
+```sh
+# ── 7. VERIFY (a new shell? run the first block again) ────────────────────────────────────────────
+docker ps --filter name=keycloak --format '{{.Names}}\t{{.Image}}\t{{.Status}}'   # store on mcm-postgres:19; both healthy
+docker inspect keycloak-store-postgres --format '{{range .Mounts}}{{.Name}} -> {{.Destination}} {{end}}'
+#   keycloak-store-postgres-v19-data -> /var/lib/postgresql  (nothing else)
+docker exec keycloak-store-postgres psql -U keycloak -d keycloak -Atc 'show server_version'    # 19.x
+docker exec keycloak-store-postgres psql -U keycloak -d keycloak -Atc "$QK" > "$DIR/keycloak-keep-19.txt"
+diff "$DIR/keycloak-keep-18.txt" "$DIR/keycloak-keep-19.txt" && echo LIVE-COUNTS-EQUAL   # MUST print
+docker logs --since 10m keycloak-service 2>&1 | grep -c -E 'ERROR|Liquibase.*(fail|error)'   # 0
+```
+
+Then sign out of the app and sign in again with your own account. The sign-in must work with your existing
+password, which proves the credentials came across. Open the admin console on the tailnet (`:19099`), sign in
+as before, and check that the `grumpyrobot` realm shows your users and clients.
+
+**Rehearsed** in the dev container (feature 120 T035): these blocks, run as written against a stand-in 18
+store that holds a real Keycloak 26.8.2 schema with the dev realm imported, print every expected line, and a
+realm user signs in with the same password against the restored 19 store (FR-009).
+
+### Rollback (feature 120 US5)
+
+Revert the merge through a pull request, merge it, and redeploy `prod-auth`. 18 starts again on the untouched
+`keycloak-store-postgres-data`, in the state of step 1. Users, passwords and settings changed on 19 after the
+cutover are **not** carried back. The dump in `$DIR` is a second way back.
+
+### Afterwards
+
+Once 19 has run for a while: delete `keycloak-store-postgres-data` and `$DIR`. **Neither deletion is part of
+this procedure.**

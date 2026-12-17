@@ -2,7 +2,7 @@
 /**
  * Feature 039 (Workstream A, FR-015) — regression guard for the from-scratch dev realm seed.
  *
- * Proves that a FRESH keycloak-store-postgres-data volume, brought up with the standard dev path,
+ * Proves that a FRESH keycloak-store-postgres-v19-data volume, brought up with the standard dev path,
  * yields a working grumpyrobot realm — the realm, the e2e-test-user, and the app clients all present
  * AND internally consistent (the imported client secrets == the values in stacks/auth.env). The proof
  * is a real ROPC token grant: e2e-test-user authenticates against the mcm-bff-test client using the
@@ -26,7 +26,7 @@ const KC_BASE = process.env.KC_BASE_URL || 'http://localhost:8099';
 const REALM = 'grumpyrobot';
 const ROPC_CLIENT_ID = 'mcm-bff-test';
 const TEST_USER = process.env.E2E_TEST_USER || 'e2e-test-user';
-const VOLUME = 'keycloak-store-postgres-data';
+const VOLUME = 'keycloak-store-postgres-v19-data';
 
 const args = process.argv.slice(2);
 const assertOnly = args.includes('--assert-only');

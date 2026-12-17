@@ -3,10 +3,10 @@ type: Runbook
 title: Prod control tower (observability / audit / dormant Vault)
 description: The three independently up/down-able production support stacks — prod-audit, prod-observability and the deliberately dormant prod-vault — how consumer env alone turns each capability on, and the six one-time stateful cutovers they have carried — the completed and closed-out RustFS object-store swap on the shipped 1.0.4 line, Langfuse 4 + ClickHouse 25 on recreated volumes, OpenSearch 2→3 with history preserved, the spec-081 US8b observability Postgres 16→18 move, and the two schema-carrying Langfuse minors (4.56.0 → 4.68.0, item 839, and 4.68.0 → 4.72.0, item 895) whose merge is the migration — with their measured traps.
 resource: docs/runbooks/prod-control-tower.md
-resource-sha256: 923db1cacf5e59c47f652c76e8b8e38ae329dd4e7f6a88a37b6e6004e84829c5
+resource-sha256: 2fb9d0b6b423d4bcd688a7799397df2110dd362dad53e6497de6e99a3d63d141
 tags: [production, observability, audit, vault, komodo, opensearch, langfuse, rustfs, postgres, clickhouse, cutover, runbook]
 generated: { by: "openwiki/0.7.1", at: "2026-11-07T15:45:38.591Z" }
-timestamp: 2026-12-16T23:50:06.604Z
+timestamp: 2026-12-17T01:15:05.953Z
 ---
 
 # Prod control tower (observability / audit / dormant Vault)
@@ -650,6 +650,12 @@ database, the live key sets were still equal after Unleash had started writing, 
 compared equal. Both clients also ran against a fresh 19 stack: Langfuse applied its 520 migrations and
 stored an OpenTelemetry trace (Langfuse 4 takes traces only on `/api/public/otel/v1/traces`; they land in
 ClickHouse `events_full`), and Unleash served its flags.
+
+**Done in production 2026-12-17** (PR #1279, `d49c7a42`): both databases on 19.0 on the `-v19-data` volumes,
+every comparison equal (Unleash 3 features, 1 strategy, 2 tokens, 416 migrations; Langfuse 1 organisation,
+1 project, 1 user, 520 migrations), the three `mcm.agent.*` flags served as before (all off) and Langfuse
+working. Production Unleash publishes **no port**, so the runbook's flag check asks the client API from
+inside `unleash-service` with the token that container already holds. There is no UI to open.
 
 A rehearsal trap worth knowing: `pg_dumpall` carries each role's **password hash**, so a restore resets the
 role's password to the one in the dump. In production that is the same password (the seed is started

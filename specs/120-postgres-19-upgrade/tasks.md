@@ -205,21 +205,27 @@ None: US1 is itself the foundation of US2-US6.
 - [x] T029 [US4] Local rehearsal: Unleash counts (features, strategies, tokens, env_enabled, migrations) equal, and a
   rollback to 18.
   **Done (2026-12-16)**: the runbook's own 9 blocks, run against `rh120-` stand-in 18 databases holding the real Unleash/Langfuse schemas: only the two expected restore errors each, `UNLEASH-COUNTS-EQUAL`, `LANGFUSE-COUNTS-EQUAL`, the client API served `rh120.probe` (flexibleRollout, enabled) from 19, `UNLEASH-LIVE-EQUAL` and `LANGFUSE-LIVE-EQUAL` after Unleash had written, rollback to 18.7 equal for both. Key sets: api_tokens 2, env_enabled 1, feature_strategies 1, features 4, migrations 416; api_keys 1, organizations 1, prisma_migrations 520, projects 1, prompts 0, users 1.
-- [ ] T030 [US4] Open the PR (`… (120 US4) [Partial Feature]`), DO NOT MERGE until the Unleash volume is pre-seeded
+- [x] T030 [US4] Open the PR (`… (120 US4) [Partial Feature]`), DO NOT MERGE until the Unleash volume is pre-seeded
   and the Langfuse volume created.
-- [ ] T031 [US4] (after merge) Operator production move; record the evidence on #1269.
+  **Done**: PR #1279 opened, held until the pre-seed; merged on the operator's word as `d49c7a42`.
+- [x] T031 [US4] (after merge) Operator production move; record the evidence on #1269.
+  **Done (2026-12-17)**: pre-seed 18.7 → 19 for both (writers stopped; the role/database pair the only restore errors each; `UNLEASH-COUNTS-EQUAL`, `LANGFUSE-COUNTS-EQUAL`); after the redeploy both on `mcm-postgres:19`, healthy, 19.0, only the `-v19-data` volumes mounted, `UNLEASH-LIVE-EQUAL`, `LANGFUSE-LIVE-EQUAL` (Unleash api_tokens 2 · env_enabled 0 · feature_strategies 1 · features 3 · migrations 416; Langfuse api_keys 1 · organizations 1 · prisma_migrations 520 · projects 1 · prompts 0 · users 1); the three `mcm.agent.*` flags served from the client API, all off as before; Langfuse working. Recorded on #1269. Found: prod Unleash publishes no port, so the runbook's "open the Unleash UI" became the in-container client-API command (fixed in the US5 PR).
 
 ## Phase 7: User Story 5 - The identity provider store runs 19 (P5), its own PR
 
-- [ ] T032 [US5] Guard RED: `keycloak-store-postgres` in `infrastructure-as-code/docker/keycloak/compose.yaml` and
+- [x] T032 [US5] Guard RED: `keycloak-store-postgres` in `infrastructure-as-code/docker/keycloak/compose.yaml` and
   `compose.prod.yaml` is on `mcm-postgres:19` with the external volume `keycloak-store-postgres-v19-data`; app-ci
   creates and removes the new name. **Verify RED** → fails.
-- [ ] T033 [US5] Move it; rename the volume in `.forgejo/workflows/app-ci.yml`. **Verify GREEN**: the guard → 0
+  **Done**: `MOVED_STACKS.keycloak` (local and prod external, `volumeRefs`: app-ci.yml, scripts/gen-dev-env.mjs, verify/verify-fresh-realm-seed.mjs). RED 20/22.
+- [x] T033 [US5] Move it; rename the volume in `.forgejo/workflows/app-ci.yml`. **Verify GREEN**: the guard → 0
   failures; `pnpm nx up-auth infrastructure-as-code` imports the realm on the fresh 19 volume, and Keycloak's
   Liquibase runs clean (FR-009); app-e2e green in CI.
-- [ ] T034 [US5] Docs: the Keycloak move section (counts: users, clients, roles, credentials), and the T001 US5 hits
+  **Done**: both compose files on `build: ../postgres-19`, `image: mcm-postgres:19`, volume `keycloak-store-postgres-v19-data`; app-ci's six create/remove lines renamed, as are the two dev scripts. GREEN 22/22. FR-009 proven without disturbing the shared local Keycloak (rh120- stand-ins): Keycloak 26.8.2 on a fresh 19 store took all 237 Liquibase changesets with 0 errors, imported the dev realm and signed a user in. app-e2e: CI.
+- [x] T034 [US5] Docs: the Keycloak move section (counts: users, clients, roles, credentials), and the T001 US5 hits
   (README, local-dev, Server-Setup, keycloak README, the openwiki pages).
-- [ ] T035 [US5] Local rehearsal with a realm that carries users, plus sign-in after the restore.
+  **Done**: `infrastructure-as-code/docker/keycloak/README.md` gains "Moving the store to PostgreSQL 19" (all-table seed comparison with Keycloak stopped; key set realm/client/user_entity/credential/keycloak_role/user_role_mapping/keycloak_group/user_group_membership/component/databasechangelog for the live check; sign-in with an existing password). The T001 hits renamed: README, local-dev (with a note for existing developers), Server-Setup, devcontainer (a current statement, so renamed), keycloak README, compose.dev.yaml, auth.env.example, openwiki keycloak/local-dev. `prod-reboot-resilience.md:119` is a finished feature 029 procedure: history, unchanged. Wiki: keycloak (new section, store claim and description corrected), repository, devcontainer, local-dev, server-setup, prod-control-tower recorded.
+- [x] T035 [US5] Local rehearsal with a realm that carries users, plus sign-in after the restore.
+  **Done (2026-12-17)**: the README's own 7 blocks against an rh120- 18 store holding a real Keycloak 26.8.2 schema with the dev realm (realm 2, client 21, user_entity 6, credential 3, keycloak_role 92, user_role_mapping 13, component 35, databasechangelog 237): `SIGNIN-18 OK`, the two expected restore errors, `COUNTS-EQUAL`, `SIGNIN-19-RESTORED OK` (same password), `LIVE-COUNTS-EQUAL`, log errors 0, rollback to 18.7 `ROLLBACK-COUNTS-EQUAL` and `SIGNIN-18-ROLLBACK OK`, fresh 19 `SIGNIN-19-FRESH OK`.
 - [ ] T036 [US5] Open the PR (`… (120 US5) [Partial Feature]`), DO NOT MERGE until the volume is pre-seeded.
 - [ ] T037 [US5] (after merge) Operator production move; record the evidence on #1269.
 

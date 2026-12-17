@@ -526,7 +526,7 @@ sudo nohup /usr/local/share/docker-init.sh >/tmp/dind-init.log 2>&1 &
 > Do not use `pgrep -f <pattern>` to check for leftover daemons either — it matches its own command
 > line and reports phantom processes. Use `pgrep -a dockerd` / `pgrep -a containerd`.
 
-**Fresh-container auth just works (feature 039).** In a first-time container (a clean clone-in-volume, empty `keycloak-store-postgres-data`), the standard bring-up seeds the dev realm automatically — no bespoke realm-import dance:
+**Fresh-container auth just works (feature 039).** In a first-time container (a clean clone-in-volume, empty `keycloak-store-postgres-v19-data`), the standard bring-up seeds the dev realm automatically — no bespoke realm-import dance:
 
 ```bash
 node scripts/gen-dev-secrets.mjs          # mint stacks/*.env (incl. the realm client secrets)

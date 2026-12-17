@@ -2,15 +2,15 @@ name: localdev-auth
 
 services:
   keycloak-store-postgres:
-    build: ../postgres
-    image: mcm-postgres:18
+    build: ../postgres-19
+    image: mcm-postgres:19
     pull_policy: build
     container_name: keycloak-store-postgres
     restart: unless-stopped
     ports:
       - "127.0.0.1:5432:5432"
     volumes:
-      - keycloak-store-postgres-data:/var/lib/postgresql #Environment variable PGDATA changed to version specific (/var/lib/postgresql/18/docker) so volume also changed from /var/lib/postgresql/data
+      - keycloak-store-postgres-v19-data:/var/lib/postgresql #Environment variable PGDATA is version specific since 18 (/var/lib/postgresql/<major>/docker) so the volume is mounted at the parent, not /var/lib/postgresql/data
     environment:
       POSTGRES_USER: keycloak
       # Single source of truth (feature 022): same ${KC_DB_PASSWORD} the keycloak-service uses.
@@ -113,8 +113,8 @@ networks:
     external: true  # Assumes the network is already created outside of this compose file.
 
 volumes:
-  keycloak-store-postgres-data:
+  keycloak-store-postgres-v19-data:
     external: true
-    name: keycloak-store-postgres-data  # volume owned by this compose; declared external so the stack include: preserves the name
+    name: keycloak-store-postgres-v19-data  # volume owned by this compose; declared external so the stack include: preserves the name
   keycloak-mailpit-data:
     name: keycloak-mailpit-data  # explicit (feature 019): no mcm_ project prefix
