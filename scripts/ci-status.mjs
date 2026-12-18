@@ -173,6 +173,14 @@ export function requireToken(env = process.env) {
  * revision cycle to diagnose — never surface one on its own.
  */
 export function describeAuthFailure(status, endpoint) {
+  // Item #1283: no scope fixes this one. Forgejo serves branch protection to repository ADMINS only, so a Write
+  // collaborator's token (or the Forgejo per-run token) gets 403 whatever its scopes.
+  if (status === 403 && /\/branch_protections\b/.test(endpoint)) {
+    return (
+      `Forge returned 403 for ${endpoint} — branch protection is readable by a repository admin only, so no ` +
+      'scope fixes this: read it with an admin\'s token (in CI, the owner\'s CI_DIGEST_TOKEN).'
+    );
+  }
   const hit = SCOPE_BY_ENDPOINT.find(([re]) => re.test(endpoint));
   const scope = hit ? hit[1] : 'read:repository';
   return (
@@ -550,6 +558,10 @@ export const REQUIRED_CONTEXT_GLOBS = [
   'infra-image-scan / infra-image-scan*',
   // Spec 084 US3: the PR-time scan of the six app images (an operator adds it to protection at merge).
   'app-ci / app-image-scan*',
+  // Item #1283: main's protection has required this for weeks and the list drifted again. The automerge
+  // controller no longer judges against this list at all (it refuses a fallback verdict); the list is mirrored
+  // anyway so a by-hand `ci-status` with a non-admin token does not under-report what blocks a merge.
+  'app-ci / coverage*',
 ];
 
 /**
@@ -1619,6 +1631,27 @@ export function watchExitCode(verdict) {
   return code === EXIT.OK && verdict.deploy?.state === 'failed' ? EXIT.DEPLOY_FAILED : code;
 }
 
+/**
+ * The required set for `branch`, read from branch protection — the whole point, since the hand-maintained mirror
+ * drifted and over-reported mergeable (see REQUIRED_CONTEXT_GLOBS).
+ *
+ * THE ENDPOINT IS ADMIN-ONLY (item #1283). Forgejo answers 403 on `/branch_protections` to any token whose account is
+ * not a repository admin — measured for the Forgejo per-run token and for a Write collaborator such as
+ * `mcm-automerge`. So a token that reads statuses fine can still fall back here. `conn.protectionToken`, when set,
+ * is used for this one read only (the automerge controller passes the owner's CI_DIGEST_TOKEN); otherwise
+ * `conn.token`. A caller that DECIDES something (a merge) must check `source` and refuse 'fallback'.
+ *
+ * @returns {Promise<{globs: string[], source: 'branch-protection'|'fallback', note: string}>}
+ */
+export async function readRequiredGlobs(conn, branch = DEFAULT_PROTECTED_BRANCH) {
+  const reader = { ...conn, token: conn.protectionToken || conn.token };
+  return resolveRequiredGlobs(
+    async () =>
+      (await fetchCached(`/repos/${conn.owner}/${conn.repo}/branch_protections`, reader, `protections-${branch.replace(/[^\w.-]/g, '_')}`)).data,
+    branch,
+  );
+}
+
 export async function loadVerdict(target, conn) {
   const { sha, pr, base, headRef, prState, run } = await resolveSha(target, conn);
   const statuses = await fetchCached(
@@ -1628,14 +1661,7 @@ export async function loadVerdict(target, conn) {
   const runs = await fetchCached(
     `/repos/${conn.owner}/${conn.repo}/actions/runs?${buildRunsQuery({ sha })}`, conn, `runs-${sha.slice(0, 8)}`,
   );
-  // The required set is whatever branch protection SAYS it is — reading it is the whole point, since
-  // the hand-maintained mirror drifted and over-reported mergeable (see REQUIRED_CONTEXT_GLOBS).
-  // The endpoint is repository-scoped, so the same read token that fetches statuses can read it.
-  const requiredGlobs = await resolveRequiredGlobs(
-    async () =>
-      (await fetchCached(`/repos/${conn.owner}/${conn.repo}/branch_protections`, conn, `protections-${base.replace(/[^\w.-]/g, '_')}`)).data,
-    base,
-  );
+  const requiredGlobs = await readRequiredGlobs(conn, base);
   const workflowRuns = runs.data.workflow_runs ?? [];
   const verdict = computeMergeVerdict(statuses.data.statuses ?? [], {
     // A commit can carry BOTH push and pull_request contexts, from separate runs whose outcomes

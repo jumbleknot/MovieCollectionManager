@@ -58,7 +58,10 @@ const comment = (c, login = AUTOMERGER) => {
 const commit = (author = BOT, committer = author) => ({ sha: sha(String(commentSeq % 10)), author, committer });
 
 /** A fake forge for one or more passes. `checks` maps a sha to a verdict (or a list of successive verdicts). */
-function forge({ prs = [], checks = {}, labels = [], state = 'open', comments = [], mainHead = MAIN, policy = POLICY, dashboard = '' } = {}) {
+const PROTECTED = { globs: ['guardrails*', 'app-ci / coverage*'], source: 'branch-protection', note: 'branch protection for `main`' };
+const UNREADABLE = { globs: ['guardrails*'], source: 'fallback', note: 'could not read branch protection (Forge returned 403 for /repos/o/r/branch_protections — branch protection is readable by a repository admin only) — using the built-in list, which may be stale' };
+
+function forge({ prs = [], checks = {}, labels = [], state = 'open', comments = [], mainHead = MAIN, policy = POLICY, dashboard = '', protection = PROTECTED } = {}) {
   const f = {
     prs: prs.map((p) => ({ ...p })),
     issue: { state, labels: [...labels] },
@@ -74,6 +77,7 @@ function forge({ prs = [], checks = {}, labels = [], state = 'open', comments = 
     sleep: async () => {},
     log: () => {},
     readPolicy: async () => policy,
+    requiredChecks: async () => { f.calls.protection = (f.calls.protection ?? 0) + 1; return protection; },
     getIssue: async (n) => (n === LEDGER ? { number: n, state: f.issue.state, labels: f.issue.labels.map((name) => ({ name })) } : null),
     listComments: async () => f.comments.map((c) => ({ ...c })),
     postComment: async (_n, body) => { f.calls.post.push(body); f.comments.push(comment(body)); },
@@ -222,6 +226,54 @@ test('paused gives one skipped record per state change and no merge', async () =
   assert.equal(await am.pass({}, f.io), 0);
   assert.deepEqual(records(f).map((r) => [r.kind, r.outcome]), [['skipped', 'paused']], 'posted once, not every pass');
   assert.equal(f.calls.merge.length, 0);
+});
+
+// ── item #1283: the required set comes from branch protection, or nothing is judged ──────────────
+
+test('unreadable branch protection: no merge, one skipped record per state change, exit 1 every pass', async () => {
+  const f = forge({ protection: UNREADABLE, prs: [pr(7, 'renovate/ci-tooling', sha('a'))], checks: { [sha('a')]: GREEN } });
+  assert.equal(await am.pass({}, f.io), 1);
+  assert.equal(await am.pass({}, f.io), 1, 'still failing, so the run stays red where the weekly report counts it');
+  assert.deepEqual(records(f).map((r) => [r.kind, r.outcome]), [['skipped', ledger.PROTECTION_UNREADABLE]], 'posted once, not every pass');
+  assert.match(f.calls.post[0], /cannot tell which checks main requires \(could not read branch protection/);
+  assert.doesNotMatch(f.calls.post[0], /built-in list, which may be stale/);
+  assert.equal(f.calls.merge.length, 0);
+});
+
+test('unreadable branch protection: a dry run fails the same way, though no bot PR is open, and writes nothing', async () => {
+  const f = forge({ protection: UNREADABLE });
+  const log = [];
+  f.io.log = (l) => log.push(l);
+  assert.equal(await am.pass({ dryRun: true }, f.io), 1, 'a dry run with nothing to judge must still prove the read');
+  assert.equal(f.calls.post.length, 0);
+  assert.ok(log.some((l) => /required checks: ⚠ could not read branch protection/.test(l)));
+});
+
+test('readable branch protection: the pass names it as the source of the required set, with nothing to judge', async () => {
+  const f = forge();
+  const log = [];
+  f.io.log = (l) => log.push(l);
+  assert.equal(await am.pass({ dryRun: true }, f.io), 0);
+  assert.equal(f.calls.protection, 1, 'read once, up front');
+  assert.ok(log.some((l) => l === 'required checks: from branch protection for `main` (2: guardrails*, app-ci / coverage*)'), log.join('\n'));
+});
+
+test('a paused controller does not read branch protection at all', async () => {
+  const f = forge({ protection: UNREADABLE, labels: [ledger.PAUSED] });
+  assert.equal(await am.pass({}, f.io), 0);
+  assert.equal(f.calls.protection ?? 0, 0);
+  assert.deepEqual(records(f).map((r) => r.outcome), ['paused']);
+});
+
+test('a verdict read that falls back mid-pass stops the pass with exit 1 and merges nothing', async () => {
+  const f = forge({ prs: [pr(7, 'renovate/ci-tooling', sha('a'))], checks: { [sha('a')]: GREEN } });
+  const { ProtectionUnreadableError } = await import('../dependency-batch.mjs');
+  f.io.checkSha = async () => { throw new ProtectionUnreadableError('required checks unknown: could not read branch protection (403)'); };
+  const log = [];
+  const code = await am.main(['pass'], { env: { DEP_AUTOMERGE_TOKEN: 'am' }, log: (l) => log.push(l), makeIo: () => f.io });
+  assert.equal(code, 1);
+  assert.equal(f.calls.merge.length, 0);
+  assert.ok(log.some((l) => /required checks unknown.*the pass stopped there/.test(l)), log.join('\n'));
 });
 
 test('stopped gives no merge while no deploy on main has succeeded since', async () => {

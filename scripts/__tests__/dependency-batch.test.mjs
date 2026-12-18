@@ -256,6 +256,23 @@ test('CLI: the last line is always outcome=… reason=…, with the contract exi
   assert.deepEqual(Object.values(batch.EXIT_CODES), [0, 1, 2, 3, 4]);
 });
 
+// Item #1283: /branch_protections is admin-only, and the merging account is a Write collaborator.
+test('resolveTokens: the branch-protection read uses CI_DIGEST_TOKEN when set, else the read token', () => {
+  assert.equal(batch.resolveTokens({ command: 'merge-when-green' }, { DEP_AUTOMERGE_TOKEN: 'am', CI_DIGEST_TOKEN: 'owner' }).protection, 'owner');
+  const byHand = batch.resolveTokens({ command: 'merge-when-green' }, { MCM_FORGE_TOKEN: 'r' });
+  assert.equal(byHand.protection, 'r');
+  assert.equal(byHand.read, 'r', 'the protection token never replaces the read token');
+});
+
+test('CLI: a required set that could not be read from branch protection merges nothing (failed, not unexpected)', async () => {
+  const io = fakeIo({ prs: { 7: [openPr()] } });
+  io.checkSha = async () => { throw new batch.ProtectionUnreadableError('required checks unknown: could not read branch protection (403)'); };
+  const r = await runCli(['merge-when-green', '7'], undefined, io);
+  assert.equal(r.code, 1);
+  assert.equal(io.calls.merge.length, 0);
+  assert.match(r.last, /^outcome=failed reason=nothing done: required checks unknown/);
+});
+
 test('CLI: --help and a bare call print usage, exit 0 and touch nothing', async () => {
   for (const argv of [['--help'], [], ['merge-when-green', '-h']]) {
     const r = await runCli(argv);

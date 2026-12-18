@@ -73,6 +73,12 @@ Each decision states what was measured and what was only read.
 - **Decision**: one `GET /pulls/{n}/commits` per open bot PR per pass. The PR carries non-bot work when any
   commit has `author?.login !== accounts.dependencyBot` **or** `committer?.login !== accounts.dependencyBot`.
   A commit whose email maps to no forge account (`author: null`) counts as non-bot. The rule fails closed.
+- **Consequence for any bot that commits (item #1283, from BELAY's first live window)**: because an unmapped email
+  is non-bot, a bot must commit with the email the forge holds for its account. Renovate does this by default
+  (`gitAuthor` from `GET /user`; never set `gitAuthor`). Any other script that commits as a bot sets `user.email`
+  from `GET /user` called with that bot's token. BELAY's security heal committed as `<bot>@noreply.invalid`, so its
+  own PR was labelled non-bot work and the heal refused to update it. Check: every `author.login` and
+  `committer.login` in `GET /pulls/{n}/commits` on a bot PR is the bot's login.
 - **Rationale, measured from Renovate 45.25.0 source** (`util/git/index.js` `isBranchModified`): Renovate
   treats a branch as modified when any commit between base and branch has an author **or committer** email
   that is not its `gitAuthor`. The forge maps email to login the same way, so the controller's view matches

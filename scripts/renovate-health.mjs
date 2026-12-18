@@ -62,6 +62,11 @@ const PROTECTED_BRANCH = 'main';
 // The weekly CVE sweep. Its `main` run gates every infra-touching PR, and it posts no required
 // context of its own — see selectNewestScheduledRun() for why this digest goes and reads it.
 const SWEEP_WORKFLOW = 'infra-image-scan.yml';
+// Item #1283: the automerge controller, every 30 minutes. It posts no commit status and deduplicates its ledger
+// records, so a controller failing every pass leaves one ledger comment and nothing else; this digest reads its runs.
+const CONTROLLER_WORKFLOW = 'dependency-automerge.yml';
+// Six missed half-hourly passes. BELAY's forge scheduler (the same Forgejo) skipped ~12 hours on 2026-12-17.
+export const CONTROLLER_GAP_HOURS = 3;
 
 // ── Pure logic (unit-tested in __tests__/renovate-health.test.mjs) ───────────
 
@@ -406,6 +411,52 @@ export function automergeSection({ issue, comments, now = new Date(), author }) 
   return lines;
 }
 
+/**
+ * Item #1283 — the automerge controller's passes this week, from its workflow runs on `main`.
+ *
+ * Why here: BELAY's controller (the same code) failed ~70 passes in a row with one deduplicated ledger comment as the
+ * only trace — no commit status, so `ci-status failure` never showed it, and the weekly report did not either. A
+ * run's `status` carries the terminal verdict on this forge (see sweepVerdict). Scheduled AND dispatched runs count:
+ * both are passes. A gap between consecutive passes longer than CONTROLLER_GAP_HOURS is reported too, since a
+ * skipped schedule is a pass that silently did not happen.
+ *
+ * @param {object[]|null} runs workflow_runs for dependency-automerge.yml (any order); null when they could not be read
+ * @returns {{state: 'ok'|'failing'|'absent'|'unknown', lines: string[]}}
+ */
+export function controllerPassesSection(runs, now = new Date()) {
+  if (!Array.isArray(runs)) return { state: 'unknown', lines: ['⚠️ **Automerge controller passes**: its runs could not be read — UNKNOWN.'] };
+  const week = runs
+    .filter((r) => r?.workflow_id === CONTROLLER_WORKFLOW && r?.prettyref === PROTECTED_BRANCH && inWeek(r.started, now))
+    .sort((a, b) => Date.parse(a.started) - Date.parse(b.started));
+  if (!week.length) {
+    return { state: 'absent', lines: [`❌ **Automerge controller passes**: no \`${CONTROLLER_WORKFLOW}\` run on \`main\` in the last 7 days — the controller did not run.`] };
+  }
+  const failed = week.filter((r) => String(r.status).toLowerCase() === 'failure');
+  let streak = 0;
+  let longest = 0;
+  for (const r of week) {
+    streak = String(r.status).toLowerCase() === 'failure' ? streak + 1 : 0;
+    longest = Math.max(longest, streak);
+  }
+  let gap = { hours: 0, after: null };
+  for (let i = 1; i < week.length; i += 1) {
+    const hours = (Date.parse(week[i].started) - Date.parse(week[i - 1].started)) / 36e5;
+    if (hours > gap.hours) gap = { hours, after: week[i - 1] };
+  }
+  const newest = week.at(-1);
+  const lines = [];
+  if (failed.length) {
+    lines.push(`❌ **Automerge controller passes**: ${failed.length} of ${week.length} FAILED this week (longest run of failures: ${longest}; newest pass: run ${newest.id}, ${String(newest.status).toLowerCase()}). Its failure digest names why; a \`skipped\` record on the ledger with outcome \`protection-unreadable\` means it could not read branch protection.`);
+  } else {
+    lines.push(`**Automerge controller passes**: ${week.length} this week, none failed.`);
+  }
+  if (gap.hours > CONTROLLER_GAP_HOURS) {
+    lines.push(`⚠️ **Automerge controller schedule gap**: ${gap.hours.toFixed(1)} hours without a pass after run ${gap.after.id} (${gap.after.started}) — the forge's scheduler skipped runs.`);
+  }
+  const bad = failed.length > 0 || gap.hours > CONTROLLER_GAP_HOURS;
+  return { state: bad ? 'failing' : 'ok', lines };
+}
+
 const inWeek = (at, now) => {
   const t = Date.parse(at ?? '');
   return Number.isFinite(t) && t >= now.getTime() - 7 * 864e5 && t <= now.getTime();
@@ -500,7 +551,7 @@ export function mobileFreshness(newest, now = new Date()) {
     : { state: 'fresh', text: `the newest mobile model-decision results are from ${where}` };
 }
 
-export function buildDigest({ problems, branches, budgetInfo, rows, blocked = [], sweep = null, requiredGlobs = null, windowRun = null, sharedFailure = [], weekly = null, ignored = [], nonBotWork = null }) {
+export function buildDigest({ problems, branches, budgetInfo, rows, blocked = [], sweep = null, requiredGlobs = null, windowRun = null, sharedFailure = [], weekly = null, ignored = [], nonBotWork = null, controller = null }) {
   // Item #485. `✅ Healthy` used to be decided by four branch/dashboard counters alone, so it could
   // be — and on 2026-09-18 was — printed while `main` was five hours into failing a required gate
   // and a listed PR was unmergeable on it. Every signal the line claims to cover must now be in
@@ -508,8 +559,10 @@ export function buildDigest({ problems, branches, budgetInfo, rows, blocked = []
   const requiredUnreadable = !Array.isArray(requiredGlobs) || requiredGlobs.length === 0;
   const sweepBad = sweep && sweep.state !== 'success';
   const windowBad = windowRun && windowRun.state !== 'success';
+  const controllerBad = controller && controller.state !== 'ok';
   const anomalies =
     (windowBad ? 1 : 0) +
+    (controllerBad ? 1 : 0) +
     problems.length +
     branches.emptyPr.length +
     branches.stale.length +
@@ -534,6 +587,9 @@ export function buildDigest({ problems, branches, budgetInfo, rows, blocked = []
     if (sweep?.run) lines.push('', `  Read from ${sweep.text}.`);
     if (windowRun?.run) lines.push('', `  Renovate's window run: ${windowRun.text}.`);
   }
+
+  // Item #1283: a controller that is down is named next to the window run it would have merged after.
+  if (controllerBad) lines.push(...controller.lines, '');
 
   if (windowBad) {
     lines.push(
@@ -628,6 +684,7 @@ export function buildDigest({ problems, branches, budgetInfo, rows, blocked = []
     lines.push(`- **Routine PRs**: ${weekly.routine.count} of the cap of ${weekly.routine.cap}${weekly.routine.exceeded ? ` — ⚠️ ${weekly.routine.reason}` : ''}.`);
     lines.push(`- **Mobile model-decision flows**: ${weekly.mobile.state === 'fresh' ? '' : '⚠️ '}${weekly.mobile.text}.`);
     lines.push('', ...weekly.automerge);
+    if (controller && !controllerBad) lines.push(...controller.lines);
   }
   // Feature 118: always present, so an empty week says so rather than vanishing (AS 2.8).
   lines.push('', ...ignoredSection(ignored));
@@ -819,6 +876,23 @@ async function main(command = 'post') {
     automerge = automergeSection({ issue: null });
   }
 
+  // Item #1283: every half-hourly pass of the week is ~336 runs. Pages are newest-first, so stop at the first page
+  // that reaches back past the week.
+  let controller;
+  try {
+    const cutoff = Date.now() - 7 * 864e5;
+    const runs = [];
+    for (let page = 1; page <= 12; page++) {
+      const batch = (await call('GET', `/repos/${owner}/${repo}/actions/runs?workflow_id=${CONTROLLER_WORKFLOW}&page=${page}&limit=50`)).workflow_runs ?? [];
+      runs.push(...batch);
+      if (batch.length < 50 || batch.some((r) => Date.parse(r.started ?? '') < cutoff)) break;
+    }
+    controller = controllerPassesSection(runs);
+  } catch (err) {
+    console.error(`[renovate-health] could not read the automerge controller's runs: ${err.message}`);
+    controller = controllerPassesSection(null);
+  }
+
   let weekPrs = openPrs;
   try {
     const cutoff = Date.now() - 7 * 864e5;
@@ -891,9 +965,10 @@ async function main(command = 'post') {
     windowRun,
     ignored,
     nonBotWork: nonBotWorkSection(openPrs, policy.accounts),
+    controller,
   });
 
-  console.log(`[renovate-health] problems=${problems.length} emptyPr=${branches.emptyPr.length} stale=${branches.stale.length} unknown=${branches.unknown.length} openPrs=${openPrs.length} blocked=${blocked.length} sweep=${sweep.state} required=${requiredGlobs?.length ?? 'unreadable'} windowRun=${windowRun.state} shared=${sharedFailure.length ? 'yes' : 'no'} waiting=${waiting} advisory=${advisory.state} routine=${routine.count} mobile=${mobile.state}`);
+  console.log(`[renovate-health] problems=${problems.length} emptyPr=${branches.emptyPr.length} stale=${branches.stale.length} unknown=${branches.unknown.length} openPrs=${openPrs.length} blocked=${blocked.length} sweep=${sweep.state} required=${requiredGlobs?.length ?? 'unreadable'} windowRun=${windowRun.state} shared=${sharedFailure.length ? 'yes' : 'no'} waiting=${waiting} advisory=${advisory.state} routine=${routine.count} mobile=${mobile.state} controller=${controller.state}`);
   const code = windowRun.state === 'absent' ? 1 : 0;
   if (code) console.error(`[renovate-health] ${windowRun.text} — exiting 1 after the digest.`);
   if (command === 'dry-run') {

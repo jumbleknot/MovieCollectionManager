@@ -26,13 +26,15 @@
 //   MCM_FORGE_ISSUE_TOKEN  dashboard edits
 //   the origin credential  merges (`git credential fill`, as forge-pr.mjs)
 //   DEP_AUTOMERGE_TOKEN    in CI, all three
+//   CI_DIGEST_TOKEN        in CI, the branch-protection read ONLY (item #1283): that endpoint is admin-only, and
+//                          mcm-automerge is a Write collaborator, so its own token gets 403 there
 
 import { ArgvError, wantsHelp } from './lib/argv-contract.mjs';
 import { isMain } from './lib/is-main.mjs';
 import { parseCheckboxes, tickCheckbox } from './lib/renovate-dashboard.mjs';
 import { forgeWriteToken, parseOrigin, readOrigin } from './lib/forge-credential.mjs';
 import { cmdMerge, forgeClient } from './forge-pr.mjs';
-import { CiStatusError, exitCodeForVerdict, loadVerdict, outstandingContexts } from './ci-status.mjs';
+import { CiStatusError, exitCodeForVerdict, loadVerdict, outstandingContexts, readRequiredGlobs } from './ci-status.mjs';
 import { SKIP_CI_RE, STATUS_CONTEXT as CD_STATUS_CONTEXT, outcomeOfDescription } from './cd-dispatch-gate.mjs';
 import { readPolicyFile } from './lib/automerge-policy.mjs';
 
@@ -65,6 +67,12 @@ export const USAGE = `Usage:
 --section is one of: ${Object.keys(SECTION_FLAGS).join(', ')} (default: ${DEFAULT_SECTIONS.join(', ')}).
 Exit codes: 0 achieved · 1 failed · 2 usage · 3 auth · 4 timed-out. The last line is outcome=<word> reason=<text>.
 A dry run does nothing, so it never reports achieved.`;
+
+/**
+ * Item #1283: the required set could not be read from branch protection, so ci-status fell back to its built-in list.
+ * No merge decision is ever made against that list (it has drifted twice), so every verdict read throws this instead.
+ */
+export class ProtectionUnreadableError extends Error {}
 
 /** A missing or refused credential: exit 3. */
 export class AuthError extends Error {
@@ -178,7 +186,10 @@ export function resolveTokens(cmd, env = process.env) {
       throw new AuthError(`no merge credential: ${err.message}`);
     }
   };
-  return { read, issue, write };
+  // Item #1283: /branch_protections answers 403 to a non-admin, so the merging account cannot read it. The owner's
+  // CI_DIGEST_TOKEN reads it, for that one call only; by hand the read token is the owner's and needs no second one.
+  const protection = env.CI_DIGEST_TOKEN || read;
+  return { read, issue, write, protection };
 }
 
 // ── the three helpers (pure over `io`) ───────────────────────────────────────────────────────────
@@ -322,10 +333,14 @@ export function makeRealIo(tokens, { log = console.log } = {}) {
     if (res.status !== 200) throw new Error(`${what} answered ${res.status}${res.data?.message ? ` ${res.data.message}` : ''}`);
     return res.data;
   };
-  const conn = { token: tokens.read, base: apiBase, owner, repo };
+  const conn = { token: tokens.read, protectionToken: tokens.protection, base: apiBase, owner, repo };
+  const unreadable = (r) => new ProtectionUnreadableError(`required checks unknown: ${r.note}; nothing is judged against the built-in list`);
   const checkSha = async ({ sha, event }) => {
     try {
-      const { verdict } = await loadVerdict({ sha, event }, conn);
+      const { verdict, requiredGlobs } = await loadVerdict({ sha, event }, conn);
+      // Fail closed (item #1283): a verdict judged against the built-in list can call a PR green while a check
+      // branch protection requires is pending or red.
+      if (requiredGlobs.source !== 'branch-protection') throw unreadable(requiredGlobs);
       const d = verdict.deploy;
       const gate = (verdict.gate?.all ?? verdict.all ?? []).find((c) => String(c.context ?? '').startsWith(CD_STATUS_CONTEXT));
       return {
@@ -353,6 +368,8 @@ export function makeRealIo(tokens, { log = console.log } = {}) {
       return ok(res, `GET pulls/${n}`);
     },
     checkSha,
+    /** The required set main's branch protection names, and where it came from: the controller's preflight. */
+    requiredChecks: () => readRequiredGlobs(conn, 'main'),
     async merge({ pr, expectHead }) {
       const forge = forgeClient({ apiBase, token: tokens.write() });
       return cmdMerge({ pr, expectHead }, {
@@ -417,6 +434,7 @@ export async function run(argv, { env = process.env, log = console.log, makeIo =
     return finish(r.outcome, r.reason);
   } catch (err) {
     if (err instanceof AuthError) return finish('auth', err.message);
+    if (err instanceof ProtectionUnreadableError) return finish('failed', `nothing done: ${err.message}`);
     return finish('failed', `unexpected error: ${err?.message ?? err}`);
   }
 }

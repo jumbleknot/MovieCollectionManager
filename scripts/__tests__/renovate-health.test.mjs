@@ -8,6 +8,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  controllerPassesSection,
+  CONTROLLER_GAP_HOURS,
   parseRepositoryProblems,
   classifyRenovateBranches,
   budget,
@@ -596,4 +598,49 @@ test('nonBotWorkSection: open bot PRs carrying automerge/non-bot-work, listed by
   const base = { problems: [], branches: { emptyPr: [], stale: [], unknown: [], active: [] }, budgetInfo: { open: 0, limit: 7, headroom: 7 }, rows: [], requiredGlobs: ['x'] };
   assert.match(rh.buildDigest(base), /^Bot pull requests carrying non-bot work: none$/m, 'always present');
   assert.match(rh.buildDigest({ ...base, nonBotWork: rh.nonBotWorkSection(prs, ACCOUNTS) }), /^- #1302 renovate\/patch-and-minor$/m);
+});
+
+// ── item #1283: a controller that fails every pass is reported where someone looks ───────────────
+
+const WEEK_END = new Date('2026-12-18T12:00:00Z');
+const ctrlPass = (id, started, status = 'success', extra = {}) => ({ id, workflow_id: 'dependency-automerge.yml', prettyref: 'main', trigger_event: 'schedule', started, status, ...extra });
+const halfHourly = (n, status = 'success', from = Date.parse('2026-12-18T11:30:00Z')) =>
+  Array.from({ length: n }, (_, i) => ctrlPass(1000 - i, new Date(from - i * 18e5).toISOString(), status));
+
+test('(1283) a week of green passes is ok and names the count', () => {
+  const r = controllerPassesSection(halfHourly(10), WEEK_END);
+  assert.equal(r.state, 'ok');
+  assert.match(r.lines.join('\n'), /10 this week, none failed/);
+});
+
+test('(1283) failed passes are counted with the longest run of failures, and the digest is not healthy', () => {
+  const runs = [...halfHourly(3, 'failure'), ...halfHourly(2, 'success', Date.parse('2026-12-18T10:00:00Z')), ctrlPass(1, '2026-12-18T09:00:00Z', 'failure')];
+  const r = controllerPassesSection(runs, WEEK_END);
+  assert.equal(r.state, 'failing');
+  assert.match(r.lines[0], /4 of 6 FAILED this week \(longest run of failures: 3; newest pass: run 1000, failure\)/);
+  assert.match(r.lines[0], /protection-unreadable/);
+  const md = buildDigest({ ...CLEAN, controller: r });
+  assert.doesNotMatch(md, /✅ \*\*Healthy/);
+  assert.match(md, /❌ \*\*Automerge controller passes\*\*: 4 of 6 FAILED/);
+});
+
+test('(1283) a scheduler gap longer than the threshold is reported; a run off main, or older than a week, is not counted', () => {
+  const runs = [
+    ctrlPass(3, '2026-12-18T11:30:00Z'),
+    ctrlPass(2, '2026-12-17T20:00:00Z'), // 15.5 h before the next pass
+    ctrlPass(9, '2026-12-18T11:00:00Z', 'failure', { prettyref: 'renovate/x' }),
+    ctrlPass(8, '2026-12-01T00:00:00Z', 'failure'),
+  ];
+  const r = controllerPassesSection(runs, WEEK_END);
+  assert.equal(r.state, 'failing');
+  assert.match(r.lines.join('\n'), /2 this week, none failed/);
+  assert.match(r.lines.join('\n'), /15\.5 hours without a pass after run 2/);
+  assert.ok(CONTROLLER_GAP_HOURS < 15.5);
+});
+
+test('(1283) no pass this week is absent, unreadable runs are unknown — neither is healthy', () => {
+  assert.equal(controllerPassesSection([], WEEK_END).state, 'absent');
+  assert.equal(controllerPassesSection(null, WEEK_END).state, 'unknown');
+  assert.doesNotMatch(buildDigest({ ...CLEAN, controller: controllerPassesSection(null, WEEK_END) }), /✅ \*\*Healthy/);
+  assert.match(buildDigest({ ...CLEAN, controller: controllerPassesSection(halfHourly(2), WEEK_END) }), /✅ \*\*Healthy/);
 });
