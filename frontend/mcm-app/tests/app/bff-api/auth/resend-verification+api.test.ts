@@ -42,6 +42,21 @@ describe('POST /bff-api/auth/resend-verification', () => {
     );
   });
 
+  it('builds the verification link on BFF_PUBLIC_ORIGIN when it is set (item #1296)', async () => {
+    const saved = process.env['BFF_PUBLIC_ORIGIN'];
+    process.env['BFF_PUBLIC_ORIGIN'] = 'https://mcm.example.test';
+    try {
+      await POST(makeRequest({ email: 'test@example.com' }));
+      expect(sendVerificationEmail).toHaveBeenCalledWith(
+        'user-123',
+        'https://mcm.example.test/login?verified=true',
+      );
+    } finally {
+      if (saved === undefined) delete process.env['BFF_PUBLIC_ORIGIN'];
+      else process.env['BFF_PUBLIC_ORIGIN'] = saved;
+    }
+  });
+
   it('returns 200 even when email not found (prevents enumeration)', async () => {
     (getUserIdByEmail as jest.Mock).mockResolvedValueOnce(null);
 

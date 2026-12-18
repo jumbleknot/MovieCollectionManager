@@ -9,6 +9,7 @@
 import { checkResendVerificationRateLimit } from '@/bff-server/rate-limiter';
 import { sendVerificationEmail } from '@/bff-server/email-service';
 import { getUserIdByEmail } from '@/bff-server/keycloak';
+import { verificationOrigin } from '@/bff-server/public-origin';
 import { AuthError, AuthErrorCode } from '@/types/errors';
 import { isValidEmail } from '@/utils/validators';
 import type { ResendVerificationRequest, ResendVerificationResponse } from '@/types/auth';
@@ -49,8 +50,8 @@ async function _post(request: Request): Promise<Response> {
     }
 
     // Send verification email with redirect back to the app login page
-    const origin = request.headers.get('origin') ?? 'http://localhost:8081';
-    await sendVerificationEmail(userId, `${origin}/login?verified=true`);
+    // Item #1296: the configured public origin when there is one (public-origin.ts).
+    await sendVerificationEmail(userId, `${verificationOrigin(request)}/login?verified=true`);
 
     const response: ResendVerificationResponse = {
       success: true,

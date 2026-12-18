@@ -230,6 +230,16 @@ shared work sits in Phase 5, not at the front as the template suggests, because 
 - [x] T063 **Found by the completion checklist, not in the original list.** Running `nx test mcm-app` with coverage, as the checklist requires, failed `zod-jitless.test.ts` (feature 089): `Expected: 0`, `Received: 1`, because istanbul's instrumentation builds `new Function("return this")` in every instrumented module and the counter counted it. Narrow the counter to zod's own probe, `new Function("")`; the control test must still see a probe
 - [x] T062 Close items only after their criteria are verified: item #792 once T044 is on `main`. Then items #937 (R8) and #938 (async routes) become startable; add a comment to each saying so
 
+## Phase 9: Follow-up, the public origin (item #1296, 2026-12-18)
+
+`expo-server` 58.1.2 undid R1's scheme fix on a patch release (PR #1288). [R16](./research.md) and the revised FR-002 and
+[contract](./contracts/hosting.md) replace it with a configured origin.
+
+- [x] T064 [US1] RED: add `src/bff-server/unit-tests/public-origin.test.ts` (origin rule; guard that no route derives a callback origin from the request) and rewrite `tests/unit/bff-server-trust-proxy.test.ts` around the boot refusal. Quote the guard's offenders and the boot rows failing before T065. **RED (2026-12-18), on the pre-T065 code: 2 suites failed, 7 tests failed, 18 passed.** The guard listed exactly four offenders: `register+api.ts:86` and `resend-verification+api.ts:52` (`headers.get('origin')`), `consent+api.ts:46` and `account-route-support.ts:18` (`new URL(req.url).origin`); the six boot-refusal rows failed because the old `server.js` started
+- [x] T065 [US1] GREEN: add `src/bff-server/public-origin.ts`; build the backup-consent callback and completion redirect, the account-deletion callback and the verification-email redirect (register, resend) on it; in `server.js` add the boot check and remove the absolute-URL rewrite and `trust proxy`. **GREEN**: `pnpm nx test mcm-app` 175 suites, 1909 tests passed, 0 skipped; `bff-server-adapter.test.ts` updated at the cause (the stub now receives the path untouched); lint 0 errors and 171 warnings, as on `main`; typecheck clean
+- [x] T066 [US1] Set `BFF_PUBLIC_ORIGIN: "https://mcm.${BASE_DOMAIN}"` in `infrastructure-as-code/docker/bff/compose.prod.yaml`; document it in `docs/runbooks/local-dev.md`; refresh the openwiki pages whose sources changed. Done: six pages corrected and recorded, `--stale` empty, okf and governance pass, `preflight infrastructure-as-code` 27 of 27, compose guards 44 of 44
+- [ ] T067 After merge and deploy, confirm the prod BFF is healthy and serving (`/bff-api/auth/init` → ok, cd-deploy's probe green), then that the next lockfile refresh passes `affected` with `expo-server` 58.1.2. **Quote** both, then close item #1296
+
 ---
 
 ## Dependencies and Execution Order

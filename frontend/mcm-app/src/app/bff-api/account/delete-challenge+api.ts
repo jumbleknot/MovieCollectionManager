@@ -9,12 +9,12 @@
  * holds is one an attacker holding the authorization code can also use, which is the attack PKCE
  * exists to prevent.
  *
- * THE REDIRECT URI IS DERIVED FROM THE REQUEST ORIGIN, never a build-time base URL. The same
- * image serves the dev container on :8082 and the TLS proxy on :8443, while
- * `EXPO_PUBLIC_BFF_BASE_URL` is frequently unset and falls back to :8081 — a fixed base would
- * send the browser to a port with no BFF on it, and the callback would simply never arrive. This
- * is safe against a forged `Host` because Keycloak only honours redirect URIs registered on the
- * client: an unregistered URI is refused outright rather than redirected to.
+ * THE REDIRECT URI IS ON THE CONFIGURED PUBLIC ORIGIN (`BFF_PUBLIC_ORIGIN`, item #1296), never a
+ * build-time base URL and, in production, never the request's own origin: behind cloudflared the
+ * request says `http://`, and Keycloak refuses an unregistered `http://` callback. With no origin
+ * configured and no proxy in front (dev), it falls back to the request origin, because the same
+ * image serves the dev container on :8082 and the TLS proxy on :8443 while
+ * `EXPO_PUBLIC_BFF_BASE_URL` is frequently unset and falls back to :8081. See `public-origin.ts`.
  */
 
 import { requireAuth } from '@/bff-server/auth';

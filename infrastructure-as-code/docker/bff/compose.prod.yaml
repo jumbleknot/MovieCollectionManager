@@ -43,6 +43,11 @@ services:
       BFF_SOURCE: prod
       # #PROD behind cloudflared → trust the right-most X-Forwarded-For hop (feature 009, finding #4).
       TRUSTED_PROXY: "true"
+      # #PROD the origin members reach the app at (item #1296). Every callback the BFF sends a browser or
+      # Keycloak back to is built on it: behind cloudflared the request itself says http://. MUST equal the
+      # origin prod-realm.json registers the callbacks on; server.js refuses to start behind the proxy
+      # without a valid value, so a deploy missing it fails its health probe and rolls back.
+      BFF_PUBLIC_ORIGIN: "https://mcm.${BASE_DOMAIN:?set BASE_DOMAIN in bff/.env.prod / the Komodo Stack env}"
       # ── Keycloak — internal connect vs public issuer split (see header) ───────────────────────────
       KEYCLOAK_URL: http://keycloak-service:8080
       KEYCLOAK_PUBLIC_URL: "https://auth.${BASE_DOMAIN:?set BASE_DOMAIN in bff/.env.prod / the Komodo Stack env}"

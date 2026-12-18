@@ -6,16 +6,18 @@
  */
 
 import { AuthError, UnauthorizedError, ForbiddenError, RateLimitError } from '@/types/errors';
+import { publicOrigin } from '@/bff-server/public-origin';
 import { securityHeaders } from '@/bff-server/security-headers';
 
 /**
- * The deletion callback, on the origin THIS REQUEST arrived at.
+ * The deletion callback, on the configured public origin (item #1296, `public-origin.ts`); the
+ * request's own origin only in dev, where no origin is configured and no proxy is in front.
  *
  * Both OAuth legs must present an identical value or the exchange fails `invalid_grant`, which
  * is why the authorize leg stashes what it used rather than letting the callback recompute it.
  */
 export function deletionCallbackUri(req: Request): string {
-  return `${new URL(req.url).origin}/bff-api/account/delete`;
+  return `${publicOrigin(req)}/bff-api/account/delete`;
 }
 
 /** RFC 9457 Problem Details, consistent with the rest of the BFF. */

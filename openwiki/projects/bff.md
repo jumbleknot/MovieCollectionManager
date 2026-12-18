@@ -6,7 +6,7 @@ resource: frontend/mcm-app/README.md
 resource-sha256: 8d49de51780ef1d28738cf7c591413fde2640b436530da9572508acf24a34045
 tags: [bff, expo-router, auth, keycloak, proxy, nodejs, mongodb, redis, backups, s3, account-deletion]
 generated: { by: "openwiki/0.7.1", at: "2026-11-07T19:55:04.696Z" }
-timestamp: 2026-12-13T06:53:00.394Z
+timestamp: 2026-12-18T11:58:00.993Z
 ---
 
 
@@ -792,22 +792,23 @@ what matters here is that these lines are load-bearing rather than stylistic:
   one; decoded, because `/%2Eenv` must count as a dotfile, and an undecodable path falls to the strict
   instance. Assets are served with the production cache headers (`public, max-age=31536000, immutable`
   under `NODE_ENV=production`).
-- **`app.set('trust proxy', 1)` is applied only when `TRUSTED_PROXY === 'true'`, and it is what makes
-  the origin-derived callbacks work behind the TLS terminator.** The adapter builds each request URL
-  from the *socket* (`socket.encrypted`) and the raw `Host` header — it ignores `req.protocol`
-  entirely — so without the fix `req.protocol` read `http` behind the production edge and the
-  backup-consent and account-deletion routes sent Keycloak an unregistered `http://` redirect_uri
-  (`Invalid parameter: redirect_uri`, measured 2026-10-25, item 843). Two halves make the fix: `1`
-  trusts exactly the immediate hop, and the catch-all hands the adapter an *absolute* `req.url` built
-  from `req.protocol`, which is the only hook that lets the trusted-proxy scheme reach it. Only the
-  **scheme** moves: the adapter reads the raw `Host` header, which `trust proxy` does not touch, so
-  `X-Forwarded-Host` cannot move the origin. Unset must stay unset — a directly exposed BFF must not
-  be talked into `https` by a client-supplied header. Both halves are pinned by
-  `tests/unit/bff-server-trust-proxy.test.ts`, which boots the real `server.js` twice through the
-  **real** adapter rather than a stub.
+- **Behind the proxy, callbacks are built on the configured `BFF_PUBLIC_ORIGIN`, and `server.js` will
+  not start without it.** The adapter builds each request URL from the *socket* (`http` behind the
+  production edge) and the `Host` header, so routes that derived a callback from the request sent
+  Keycloak an unregistered `http://` redirect_uri (`Invalid parameter: redirect_uri`, measured
+  2026-10-25, item 843). Feature 087 worked round that with `trust proxy` and an absolute `req.url`;
+  `expo-server` 58.1.2 dropped the absolute URL's scheme and undid it (item #1296). Now
+  `src/bff-server/public-origin.ts` builds the backup-consent and account-deletion callbacks, the
+  consent completion redirect and the verification-email redirect on `BFF_PUBLIC_ORIGIN`
+  (production: `https://mcm.${BASE_DOMAIN}`), falling back to the request origin only with no proxy.
+  With `TRUSTED_PROXY=true`, `server.js` exits at boot if the value is missing or not a bare `http(s)`
+  origin, so a deploy without it fails its probe and rolls back. A forged `Host` or
+  `X-Forwarded-Host` no longer shapes any redirect URI. Pinned by
+  `tests/unit/bff-server-trust-proxy.test.ts` (real `server.js`, real adapter) and by a guard in
+  `public-origin.test.ts` that fails if a route takes a callback origin from the request again.
 
-That last bullet is the same env var the rate limiter reads as `env.trustProxy`, but the two consumers
-are independent: `server.js` sets the express setting, while `rate-limiter.ts` decides from the parsed
+That last bullet reads the same env var the rate limiter reads as `env.trustProxy`, but the two consumers
+are independent: `server.js` requires a public origin, while `rate-limiter.ts` decides from the parsed
 env whether a client IP can be derived at all. One flag, two consequences, and each fails in a way
 that looks like something else — see the `TRUSTED_PROXY` gotcha below.
 
@@ -973,11 +974,9 @@ The client-side view of the same layer, and the header contract's tests, are on 
 - **`TRUSTED_PROXY` defaults to `false`, and one flag has two independent consequences.** For the rate
   limiter it is the difference between per-IP limiting and none: below a trusted reverse proxy, IP-based
   limiting is silently skipped (with a warning) rather than trusting a spoofable client-supplied header.
-  For `server.js` it gates `app.set('trust proxy', 1)`, which is only half the fix — the adapter takes
-  its scheme from the socket and ignores `req.protocol`, so the catch-all must also hand it an absolute
-  `req.url`. Without both, the routes that derive a Keycloak `redirect_uri` from
-  `new URL(req.url).origin` send an unregistered `http://` value — which Keycloak refuses, so the flow
-  fails at the identity provider rather than in this code. Any non-loopback deployment must set
+  For `server.js` it makes `BFF_PUBLIC_ORIGIN` mandatory: with `TRUSTED_PROXY=true` the process exits
+  at boot without a valid one, because behind the proxy the request's own origin is `http://` and a
+  Keycloak `redirect_uri` built on it is refused at the identity provider (item #1296). Any non-loopback deployment must set
   `TRUSTED_PROXY=true` explicitly. With it set, the rate limiter derives the client IP from the
   right-most `X-Forwarded-For` hop — left entries are client-forgeable — while the express setting
   trusts exactly the immediate hop and never takes the host from `X-Forwarded-Host`.

@@ -1,12 +1,12 @@
 ---
 type: Gotcha
 title: Expo Router server export and agent-transport traps
-description: Four related runtime traps in the Expo/React Native app's server-side hosting and agent transport — the exported server bundle's missing import.meta.url registry, the express 5 catch-all and static-serving behaviours in server.js, the absolute-URL rewrite plus TRUSTED_PROXY-gated trust proxy that let the expo-server adapter see the public scheme behind the TLS-terminating proxy, and the CopilotKit React Native streaming-fetch path that bypasses the axios token-refresh interceptor — plus the Jest environment override that silently broke both hosting suites.
+description: Four related runtime traps in the Expo/React Native app's server-side hosting and agent transport — the exported server bundle's missing import.meta.url registry, the express 5 catch-all and static-serving behaviours in server.js, the configured BFF_PUBLIC_ORIGIN that callbacks are built on behind the TLS-terminating proxy (server.js refuses to start without it there, after expo-server 58.1.2 undid the earlier absolute-URL rewrite), and the CopilotKit React Native streaming-fetch path that bypasses the axios token-refresh interceptor — plus the Jest environment override that silently broke both hosting suites.
 resource: frontend/mcm-app/server.js
-resource-sha256: 7fd91b0d3828eb7a9b4b357c60720fe09ba8f5a4f988e8924e1817ec28bf1382
+resource-sha256: a6ae6ce371d5380270538e3783f9eacde870035fec5f9d0dda16702010d69027
 tags: [expo-router, react-native, copilotkit, express, transport, jest, frontend]
 generated: { by: "openwiki/0.7.1", at: "2026-10-25T18:33:06.357Z" }
-timestamp: 2026-12-09T03:22:45.584Z
+timestamp: 2026-12-18T11:58:00.811Z
 ---
 
 # Expo Router server export and agent-transport traps
@@ -29,8 +29,8 @@ Four traps live here, discovered the hard way (a hang, a silent 404 regression, 
 `redirect_uri` refusal, and a silent auth failure on the agent route) and each with a narrow,
 load-bearing fix that looks removable if you don't know why it is there: the exported bundle's
 missing `import.meta.url` registry, the express 5 behaviours that changed under the hosting layer,
-the public-scheme fix behind the TLS-terminating proxy (which needs *two* halves — a `trust proxy`
-setting and an absolute-URL rewrite), and the CopilotKit React Native streaming-fetch path that
+the public origin behind the TLS-terminating proxy (now a configured `BFF_PUBLIC_ORIGIN` that
+`server.js` requires at boot, after a patch release undid the earlier absolute-URL rewrite), and the CopilotKit React Native streaming-fetch path that
 bypasses the app's axios token-refresh interceptor, so the agent run's 401 recovery had to be
 reimplemented at the `fetch` level. A fifth, harness-shaped one sits alongside them: both suites
 that boot this file in a child process must not carry a `@jest-environment node` override, because
@@ -151,109 +151,91 @@ reads like a stylistic choice rather than a compatibility fix.
   removed the override and left a note in each file so it is not added back. `globalsCleanup: off`
   does not help — that is a different mechanism.
 
-## The public-scheme trap in the same `server.js`
+## The public-origin trap in the same `server.js`
 
-This one is a *hosting* trap that lives in the same file, not an express 5 regression: the major
-bump did not touch `req.protocol`, and the line exists because of where the process is deployed.
-It also reads the same env var that already meant something else, which is part of why it looks
-removable. The part most likely to be misread is that the fix has two halves and either alone is
-useless: `trust proxy` only makes `req.protocol` correct, and the adapter ignores `req.protocol`
-entirely unless `server.js` hands it an already-absolute URL.
+This one is a *hosting* trap that lives in the same file, not an express 5 regression. Behind the
+TLS-terminating proxy, the URL a route receives says `http://`, so any callback built on it is
+wrong in production. It has been "fixed" twice, and the first fix was undone by a patch release
+of the hosting layer, which is the lesson worth keeping.
 
 ```mermaid
 flowchart TD
-    Req["Request from cloudflared, plain HTTP"] --> Gate{"TRUSTED_PROXY is true?"}
-    Gate -->|yes| Trust["app.set('trust proxy', 1) - req.protocol honours X-Forwarded-Proto"]
-    Gate -->|no| Socket["req.protocol keeps the socket scheme - http"]
-    Trust --> Catch["catch-all makes req.url absolute from req.protocol and the raw Host"]
-    Socket --> Catch
-    Catch --> Adapter["expo-server builds new URL(req.url, socketScheme plus Host)"]
-    Adapter --> Origin["route computes new URL(request.url).origin"]
+    Boot["server.js boots"] --> Gate{"TRUSTED_PROXY is true?"}
+    Gate -->|yes| Need{"BFF_PUBLIC_ORIGIN a bare http(s) origin?"}
+    Need -->|no| Exit["exit non-zero - the deploy fails its probe and rolls back"]
+    Need -->|yes| Run["serve"]
+    Gate -->|no| Run
+    Run --> Route["a route builds a callback or redirect"]
+    Route --> Origin["publicOrigin(req) - the configured origin, else the request origin (dev only)"]
 ```
 
-*The two halves of the public-scheme fix, and why the setting alone changes nothing a route can
-see.*
-
-- **The adapter takes the scheme from the SOCKET, not from `req.protocol`.** `expo-server`'s
-  express entry builds each request as `new URL(req.url, `${proto}://${req.headers.host}`)`, with
-  `proto` derived from `socket.encrypted` — so behind the tunnel it is always `http`, whatever
-  express believes. An absolute `req.url` makes that base irrelevant, and it is the only hook the
-  adapter offers. This is the SDK-58-era behaviour that the old `@expo/server` adapter did not have
-  (it interpolated `req.protocol` itself), which is why the `trust proxy` line that was sufficient
-  before feature 087 is no longer sufficient on its own.
-
-- **`server.js` therefore makes `req.url` absolute in the catch-all**, at the same registration that
-  forwards everything else: `` req.url = `${req.protocol}://${req.get('host')}${req.url}` `` before
-  `expoHandler(req, res, next)`. Removing that wrapper must turn the `https` rows of
-  `tests/unit/bff-server-trust-proxy.test.ts` red — that is the required proof the fix is exercised
-  through the real adapter, and it is how feature 087 verified the change.
+*Since item #1296 no callback depends on the URL the hosting layer hands a route.*
 
 - **What it cost in production: an unregistered `http://` redirect_uri.** TLS terminates at the edge
-  proxy (Cloudflare) and a tunnel reaches this process over plain HTTP, so before the fix the origin
-  a route computed read `http` — and the two routes that derive an OAuth callback from
-  `new URL(req.url).origin` (the backup consent callback and the account-deletion re-authentication
-  callback, feature 076) sent Keycloak an unregistered `http://` redirect_uri. Keycloak refused the
-  authorization request outright with `Invalid parameter: redirect_uri` (measured in production
-  2026-10-25, item 843). The realm data is the reason it could only ever appear in production:
-  `prod-realm.json` registers the callback only in its `https://` form
-  (`https://mcm.${BASE_DOMAIN}/bff-api/backups/consent`, and the matching `/bff-api/account/delete`),
-  while the dev and CI realms additionally carry `http://localhost:8081` and `http://localhost:8082`
-  variants — so the same defect is silently harmless on every local target, and the secure target
-  (`https://localhost:8443`) is HTTPS at the edge anyway. That is why this is pinned by a unit suite
-  that boots the real `server.js` rather than by the web E2E run. The measured record is
-  [spec 083 T010](../../specs/083-backup-consent-session-isolation/tasks.md#t010--the-bff-must-see-the-public-scheme-behind-the-tls-terminating-proxy-item-843-added-2026-10-25);
-  the rewrite and its contract are in
-  [spec 087 research R1](../../specs/087-expo-sdk-58/research.md) and
-  [the hosting contract](../../specs/087-expo-sdk-58/contracts/hosting.md).
+  proxy (Cloudflare) and a tunnel reaches this process over plain HTTP. The routes that derived an
+  OAuth callback from `new URL(req.url).origin` (the backup consent callback and the
+  account-deletion re-authentication callback, feature 076) sent Keycloak an `http://` redirect_uri,
+  which it refused with `Invalid parameter: redirect_uri` (measured in production 2026-10-25, item
+  843). Only production could show it: `prod-realm.json` registers the callbacks only as
+  `https://mcm.${BASE_DOMAIN}/…`, while the dev and CI realms also carry `http://localhost:8081` and
+  `:8082` variants, and the secure target (`https://localhost:8443`) is HTTPS at the edge anyway.
+  That is why the boot rule is pinned by a unit suite that boots the real `server.js`, not by the
+  web E2E run. The measured record is
+  [spec 083 T010](../../specs/083-backup-consent-session-isolation/tasks.md#t010--the-bff-must-see-the-public-scheme-behind-the-tls-terminating-proxy-item-843-added-2026-10-25).
 
-- **`app.set('trust proxy', 1)` — the number is the point, not a shorthand.** It is set only when
-  `TRUSTED_PROXY === 'true'`, at boot and above the routes. A numeric value compiles to a hop-count
-  predicate over the socket hop index (`i < val`), so `1` means "the immediate peer is the proxy I
-  chose" and nothing wider — which is exactly the topology: one hop (the tunnel) in front of this
-  process. `true` would trust *any* peer, including a client connecting directly, and an address
-  list or CIDR would have to be kept accurate forever; the hop count is the narrowest form that
-  still describes the deployment. It is deliberately gated rather than unconditional so the setting
-  can never be stronger than the deployment actually is.
+- **The first fix lived inside the hosting layer, and a patch release removed it.** Feature 087
+  (research R1) set `trust proxy` and handed `expo-server` an absolute `req.url` built from
+  `req.protocol`, because the adapter builds each request URL from `socket.encrypted` and the `Host`
+  header and offers no other hook. `expo-server` 58.1.2 changed `createRequestUrl` to keep only the
+  path and query of an absolute `req.url`, so the scheme fell back to `http` behind the tunnel. The
+  real-adapter suite caught it on the 2026-12-18 lockfile refresh (PR #1288), before anything
+  merged. Treat any fix that depends on what the adapter does with its input as one release away
+  from being undone.
 
-- **Only the SCHEME moves, which is what makes this safe to enable.** `trust proxy` changes
-  `req.protocol`; it does not change `req.get('host')`, which is a raw header read
-  (`this.headers['host']`) with no proxy logic in it at all. That distinction is the whole reason
-  the trap is contained: express's *own* `req.host`/`req.hostname` getters do consult
-  `X-Forwarded-Host` once the socket address is trusted, but `server.js` does not use them — it calls
-  `req.get('host')`. So `X-Forwarded-Host` cannot move the origin a callback is derived from, and a
-  forged `Host` cannot either — it would only produce a redirect_uri that is not registered on the
-  client, which Keycloak refuses instead of honouring. The suite pins this explicitly: a request
-  carrying `X-Forwarded-Proto: https` and `X-Forwarded-Host: attacker.test` still yields the origin
-  built from the raw `Host`.
+- **The fix now: a configured origin (`BFF_PUBLIC_ORIGIN`).** `src/bff-server/public-origin.ts`
+  gives every route one rule: the configured origin when set, whatever the scheme, `Host` or
+  `X-Forwarded-*` say; an error if unset behind a trusted proxy; the request's own origin otherwise
+  (dev and the E2E containers, where one image serves :8082 and :8443 and a fixed default would
+  point at a port with no BFF). The consent callback and its completion redirect, the deletion
+  callback and the verification-email redirect (register, resend) all go through it. Production
+  sets `BFF_PUBLIC_ORIGIN: "https://mcm.${BASE_DOMAIN}"` in `bff/compose.prod.yaml`, from the
+  same Komodo variable that builds the registered URIs, so no new operator step exists. A forged
+  `Host` no longer shapes any redirect URI; before, Keycloak's registered-URI check was the only
+  guard.
 
-- **Unset must stay unset, and unset is the default.** `TRUSTED_PROXY` defaults to `false`
-  (`src/config/env.ts`), so a directly exposed BFF keeps ignoring a client-supplied
-  `X-Forwarded-Proto`: otherwise any client could talk the process into believing it serves `https`
-  and emit callback URLs for a scheme it is not on. The same variable is also the BFF's rate-limit
-  client-identity flag (feature 009, finding #4), read *inside the bundle* by `extractClientIp` for
-  the right-most `X-Forwarded-For` hop — see [BFF](../projects/bff.md). The two consumers are
-  independent: setting `trust proxy` here does not change rate-limit identity, and `extractClientIp`
-  does not change the scheme. Production is the case that sets it (`TRUSTED_PROXY: "true"` in
-  `compose.prod.yaml`, for the same proxy, not for this fix).
+- **`server.js` refuses to start behind the proxy without it.** With `TRUSTED_PROXY=true`, a missing
+  `BFF_PUBLIC_ORIGIN`, or any value that is not a bare `http(s)` origin (a path, query, fragment,
+  credentials, another scheme), exits non-zero at boot. That turns a forgotten setting into a failed
+  deploy probe and a rollback, rather than sign-in round trips that cannot finish. The check
+  duplicates `parsePublicOrigin`, because `server.js` runs outside the Metro bundle and cannot
+  import it; keep the two in step. The absolute-URL rewrite and `app.set('trust proxy', 1)` are
+  gone: nothing in `server.js` reads `req.protocol` any more.
+
+- **`TRUSTED_PROXY` still means two things, and both read the same flag.** Inside the bundle it is
+  the rate-limit client-identity flag (feature 009, finding #4): `extractClientIp` takes the
+  right-most `X-Forwarded-For` hop, see [BFF](../projects/bff.md). In `server.js` it now means
+  "a public origin is required". It defaults to `false` (`src/config/env.ts`); only production sets
+  it.
+
+- **A guard keeps the request out of callback origins.** `public-origin.test.ts` fails if any
+  non-test file under `src/app/bff-api` or `src/bff-server` takes `.origin` from the request URL or
+  reads its `Origin` header outside `public-origin.ts`. Reading a query string from
+  `new URL(req.url)` stays fine.
 
 - **A stand-in that mirrors the production logic can hide the very defect it guards.** Until feature
-  087 this trap was "pinned" by a suite running against a stub that computed and echoed the origin
-  itself (`X-Test-Origin`), so the assertion tested the stub's belief about the adapter rather than
-  the adapter's behaviour — green throughout, while production refused the callback. Feature 087
-  deleted that echo, moved the scheme assertion onto the real adapter, and left the stub only where
-  the subject really is the express layer in front of the handler. Treat any harness that
-  re-implements the thing it is checking as unpinned.
+  087 the scheme was "pinned" by a suite against a stub that computed and echoed the origin itself,
+  so it tested the stub's belief about the adapter: green throughout, while production refused the
+  callback. Feature 087 moved the assertion onto the real adapter, which is exactly what caught
+  58.1.2. Treat any harness that re-implements the thing it is checking as unpinned.
 
-- **Pinned by `tests/unit/bff-server-trust-proxy.test.ts`, which boots the real `server.js` against
-  a fixture `dist/server` and the REAL adapter** — `fixtures/real-adapter-build/` holds a minimal
-  `_expo/routes.json` (empty `htmlRoutes` and `notFoundRoutes`, one API route) plus one function
-  returning `Response.json({ url: request.url })`, so the URL a route actually receives is
-  observable from outside the child process and nothing is stubbed on that path. It boots twice —
-  once as production runs it (`TRUSTED_PROXY=true`), once without — and asserts the four rows of the
-  hosting contract. Measured RED before the fix: 2 failed, 2 passed — the two `TRUSTED_PROXY=true`
-  cases asserting `https` failed with `http://…`, while the two that assert `http` (the proxy saying
-  nothing, and no trusted proxy at all) passed already. If an SDK changes the manifest shape the
-  fixture stops loading and the suite fails: that is the intended prompt, not flakiness.
+- **Pinned by `tests/unit/bff-server-trust-proxy.test.ts`, which boots the real `server.js`** against
+  `fixtures/real-adapter-build/` (a minimal `_expo/routes.json` and one API route returning
+  `Response.json({ url: request.url })`). Behind the proxy: no origin, and four invalid ones, each
+  exit non-zero; a valid one starts and routes. Without the proxy: it starts with no origin, a
+  client-supplied `X-Forwarded-Proto` changes nothing, and an invalid origin still refuses. If an SDK
+  changes the manifest shape the fixture stops loading and the suite fails: that is the intended
+  prompt, not flakiness. The decision is [spec 087 research R16](../../specs/087-expo-sdk-58/research.md);
+  the rows are in [the hosting contract](../../specs/087-expo-sdk-58/contracts/hosting.md).
 
 ## CopilotKit's RN streaming-fetch bypasses the axios refresh interceptor
 

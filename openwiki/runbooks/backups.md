@@ -1,13 +1,13 @@
 ---
 type: Runbook
 title: "Per-user collection backups (scheduled & on-demand)"
-description: Feature 073's per-user scheduled and on-demand collection backups to user-owned S3-compatible or WebDAV storage, and the load-bearing gotchas an operator or coding agent needs first — the offline-token standing permission with no fallback identity, the deny-by-default destination guard, the standalone-Mongo single-document claim that is the real exactly-once guarantee, the loopback tick and its dev-mode gap, the Komodo-owned production switches, the two-half public-scheme fix (trust proxy plus an absolute request URL) that the consent callback needs in production, retention that prunes nothing on a failed run, and the feature 083 consent-client defect that ends a member's sign-in session.
+description: Feature 073's per-user scheduled and on-demand collection backups to user-owned S3-compatible or WebDAV storage, and the load-bearing gotchas an operator or coding agent needs first — the offline-token standing permission with no fallback identity, the deny-by-default destination guard, the standalone-Mongo single-document claim that is the real exactly-once guarantee, the loopback tick and its dev-mode gap, the Komodo-owned production switches, the configured public origin (BFF_PUBLIC_ORIGIN, required at boot behind the proxy) that the consent callback needs in production, retention that prunes nothing on a failed run, and the feature 083 consent-client defect that ends a member's sign-in session.
 resource: docs/runbooks/backups.md
 resource-sha256: 0ab7d15be6df561b4797acadbf7719aee87f501f110bd021e9582b8477b1f7ae
 tags: [backups, bff, keycloak, ssrf, mongodb, retention, runbook]
 openwiki_generated: true
 generated: { by: "openwiki/0.7.1", at: "2026-11-03T01:23:06.490Z" }
-timestamp: 2026-11-10T11:46:33.757Z
+timestamp: 2026-12-18T11:58:01.175Z
 ---
 
 # Per-user collection backups (scheduled & on-demand)
@@ -111,31 +111,23 @@ this page distills the load-bearing gotchas an operator needs before touching th
   syncing it: re-running must not orphan every stored destination secret and offline token. The
   allow-list is an **exact** host match with no port, so adding a NAS means editing the Variable and
   Redeploying.
-- **In production the BFF must be told it is behind a TLS-terminating proxy, *and* `server.js` must hand
-  the adapter an absolute URL — either half alone leaves the consent callback broken.** Cloudflare
-  terminates TLS and `cloudflared` reaches the BFF over plain HTTP, so the scheme a route derives from
-  `new URL(request.url).origin` reads `http` unless both halves are in place. Without them the consent
-  route sent Keycloak `redirect_uri=http://mcm.…/bff-api/backups/consent`, and Keycloak refused it
-  ("Invalid parameter: redirect_uri") because the client registers the `https://` URI — the schedule
-  silently never turned on. `server.js` sets `app.set('trust proxy', 1)` **only** when
-  `TRUSTED_PROXY=true`, which `infrastructure-as-code/docker/bff/compose.prod.yaml` supplies, and that
-  makes `req.protocol` honour `X-Forwarded-Proto`; `1` trusts exactly the immediate hop, and only the
-  *scheme* moves, because the catch-all reads the raw `Host` header via `req.get('host')`, which
-  `trust proxy` does not touch, so `X-Forwarded-Host` cannot move the origin. The second half is that
-  same catch-all rewriting ``req.url = `${req.protocol}://${req.get('host')}${req.url}` `` before
-  calling the handler: on the SDK-58-era `expo-server` adapter, `convertRequest` builds the request as
-  ``new URL(req.url, `${proto}://${req.headers.host}`)`` with `proto` taken from `socket.encrypted`, so
-  it ignores `req.protocol` entirely and an absolute `req.url` is the only hook that carries the
-  trusted scheme across. (The earlier `@expo/server` adapter interpolated `req.protocol` itself, which
-  is why the `trust proxy` line alone was sufficient before feature 087 — an operator following older
-  notes will find the setting present and still broken.) With `TRUSTED_PROXY` unset a directly exposed
-  BFF keeps ignoring a client-supplied `X-Forwarded-Proto`. CI and dev never saw this: the
-  prod-container target serves HTTPS itself on `:8443` through Caddy, and the dev container's
-  plain-HTTP `:8082` origin is itself a registered redirect URI, so neither derived an origin
-  Keycloak would refuse. The account-deletion step-up callback has the same dependency. Pinned by
-  `tests/unit/bff-server-trust-proxy.test.ts`, which boots the real `server.js` against a fixture
-  `dist/server` and the real adapter — removing the wrapper turns the `https` rows red, which is the
-  proof the fix is actually exercised; the hosting trap is described in
+- **In production the consent callback is built on the configured `BFF_PUBLIC_ORIGIN`, and the BFF will
+  not start behind the proxy without it.** Cloudflare terminates TLS and `cloudflared` reaches the BFF
+  over plain HTTP, so a request-derived callback reads `http`. That is how the consent route once sent
+  Keycloak `redirect_uri=http://mcm.…/bff-api/backups/consent`, which it refused ("Invalid parameter:
+  redirect_uri") because the client registers the `https://` URI: the schedule silently never turned
+  on. Feature 087's fix (`trust proxy` plus an absolute `req.url` handed to the adapter) was undone by
+  `expo-server` 58.1.2, which drops the scheme of an absolute URL; the real-adapter suite caught it on
+  the 2026-12-18 lockfile refresh before anything merged (item #1296). Now the callback and the
+  completion redirect use `BFF_PUBLIC_ORIGIN`, which `infrastructure-as-code/docker/bff/compose.prod.yaml`
+  sets to `https://mcm.${BASE_DOMAIN}`, the origin `prod-realm.json` registers. With
+  `TRUSTED_PROXY=true` and no valid value, `server.js` exits at boot, so a misconfiguration fails the
+  deploy probe instead of the schedule. CI and dev never saw the original defect: the prod-container
+  target serves HTTPS itself on `:8443` through Caddy, and the dev container's plain-HTTP `:8082`
+  origin is itself a registered redirect URI; with no proxy and no setting they keep using the
+  request's origin. The account-deletion step-up callback has the same dependency. Pinned by
+  `tests/unit/bff-server-trust-proxy.test.ts` (the boot rule, through the real `server.js`) and the
+  guard in `public-origin.test.ts`; the hosting trap is described in
   [Expo Router and transport traps](../gotchas/expo-router-and-transport-traps.md).
 - **Retention's load-bearing safety property is that a failed or partial run prunes nothing.**
   Pruning on the failure path would turn "today's backup didn't happen" into "and yesterday's is
@@ -195,30 +187,27 @@ this page distills the load-bearing gotchas an operator needs before touching th
   [Local dev infrastructure & environment variables](./local-dev.md) and
   [E2E testing](./e2e-testing.md).
 
-## The public scheme behind the production proxy (feature 087)
+## The public origin behind the production proxy (item #1296)
 
-The consent callback's redirect URI is derived from the request it arrived on, so the scheme the BFF
-believes it is serving is load-bearing. Behind Cloudflare Tunnel the request reaches the process over
-plain HTTP, and on the SDK-58-era `expo-server` adapter the scheme cannot be recovered by a setting
-alone — hence the two halves described in the gotcha above.
+The consent callback's redirect URI must be on the origin Keycloak registers, and behind Cloudflare
+Tunnel the request the BFF sees says `http://`. So production does not read the origin off the
+request at all: it configures it.
 
 ```mermaid
 flowchart TD
-    Req["Request arrives over plain HTTP from cloudflared"] --> Gate{"TRUSTED_PROXY is true?"}
-    Gate -->|yes| Proto["trust proxy 1 - req.protocol honours X-Forwarded-Proto"]
-    Gate -->|no| Socket["req.protocol keeps the socket scheme - http"]
-    Proto --> Abs["catch-all makes req.url absolute from req.protocol and the raw Host"]
-    Socket --> Abs
-    Abs --> Adapter["expo-server parses the now-absolute req.url"]
-    Adapter --> Origin["route derives origin from request.url - https only with BOTH halves"]
+    Boot["server.js boots"] --> Gate{"TRUSTED_PROXY is true?"}
+    Gate -->|yes| Need{"BFF_PUBLIC_ORIGIN valid?"}
+    Need -->|no| Exit["exit at boot - deploy probe fails, rollback"]
+    Need -->|yes| Cfg["callbacks on BFF_PUBLIC_ORIGIN - https://mcm.BASE_DOMAIN"]
+    Gate -->|no| Req["callbacks on the request origin - dev and CI only"]
 ```
 
-*Both halves of the public-scheme fix: the setting makes `req.protocol` trustworthy, and the catch-all carries that scheme into the URL the adapter actually parses.*
+*Production builds the consent callback on a configured origin; only proxy-less dev and CI use the request's.*
 
-The consequence an operator should carry away: if `TRUSTED_PROXY` is missing or the catch-all wrapper
-is removed, nothing fails loudly at boot — the schedule simply never turns on, and the only evidence
-is Keycloak's `Invalid parameter: redirect_uri`. `tests/unit/bff-server-trust-proxy.test.ts` is the
-regression gate that makes either removal visible without a production deploy; see
+The consequence an operator should carry away: a missing or wrong `BFF_PUBLIC_ORIGIN` now fails loudly
+at boot, where it used to show only as Keycloak's `Invalid parameter: redirect_uri` and a schedule that
+never turned on. Do not reintroduce a request-derived callback: the earlier fix lived inside the
+hosting layer and a patch release removed it. See
 [Expo Router and transport traps](../gotchas/expo-router-and-transport-traps.md) for the full trap.
 
 Why that gate had to be rebuilt before it was worth anything: the scheme assertion used to run against
@@ -226,7 +215,8 @@ a stand-in that computed and echoed the origin itself (`X-Test-Origin`), so it t
 about the adapter rather than the adapter's behaviour — green throughout, while production refused the
 callback. Feature 087 moved the assertion onto the real `expo-server` adapter and deleted that echo.
 The stub survives only in `bff-server-adapter.test.ts`, where the subject really is the express layer
-in front of the handler and where the URL assertions now expect the absolute form. Treat any harness
+in front of the handler and where the URL assertions expect the request path untouched. The real-adapter suite is
+what caught `expo-server` 58.1.2. Treat any harness
 that re-implements the thing it is checking as unpinned.
 
 ## The consent runs on its own Keycloak client (feature 083)
