@@ -635,6 +635,7 @@ test('(1283) a scheduler gap longer than the threshold is reported; a run off ma
   assert.equal(r.state, 'failing');
   assert.match(r.lines.join('\n'), /2 this week, none failed/);
   assert.match(r.lines.join('\n'), /15\.5 hours without a pass after run 2/);
+  assert.match(r.lines.join('\n'), /the forge was down or its scheduler skipped runs/, 'the digest cannot know which, so it names both');
   assert.ok(CONTROLLER_GAP_HOURS < 15.5);
 });
 

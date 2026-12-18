@@ -1644,7 +1644,8 @@ problem; this section says what to do with it (spec 117 US8).
    status and records a repeated state once, so this line is the only place a controller failing every pass shows
    up. Read the newest failed run's failure digest. A `skipped` record on #1253 with outcome
    `protection-unreadable` means it could not read branch protection: check the `CI_DIGEST_TOKEN` secret (§11). A
-   gap of more than 3 hours between passes means the forge's scheduler skipped runs; dispatch a pass by hand.
+   gap of more than 3 hours between passes means no pass ran: the forge was down (a planned upgrade explains it;
+   nothing to do) or its scheduler skipped runs (dispatch a pass by hand).
 4. **Automatic merging is stopped** (`automerge/stopped` on #1253). Read the newest `deploy` record on #1253
    and the failing cd-deploy run, and fix forward on `main`. The controller clears the label on the next good
    deploy; do not remove it by hand (§11).

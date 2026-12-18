@@ -65,7 +65,8 @@ const SWEEP_WORKFLOW = 'infra-image-scan.yml';
 // Item #1283: the automerge controller, every 30 minutes. It posts no commit status and deduplicates its ledger
 // records, so a controller failing every pass leaves one ledger comment and nothing else; this digest reads its runs.
 const CONTROLLER_WORKFLOW = 'dependency-automerge.yml';
-// Six missed half-hourly passes. BELAY's forge scheduler (the same Forgejo) skipped ~12 hours on 2026-12-17.
+// Six missed half-hourly passes. The digest cannot tell why: MCM's 12.2-hour gap on 2026-12-17 was a planned forge
+// upgrade, while BELAY's on the same day was its scheduler skipping runs. So the line names both causes.
 export const CONTROLLER_GAP_HOURS = 3;
 
 // ── Pure logic (unit-tested in __tests__/renovate-health.test.mjs) ───────────
@@ -418,7 +419,7 @@ export function automergeSection({ issue, comments, now = new Date(), author }) 
  * only trace — no commit status, so `ci-status failure` never showed it, and the weekly report did not either. A
  * run's `status` carries the terminal verdict on this forge (see sweepVerdict). Scheduled AND dispatched runs count:
  * both are passes. A gap between consecutive passes longer than CONTROLLER_GAP_HOURS is reported too, since a
- * skipped schedule is a pass that silently did not happen.
+ * gap (the forge down, or its scheduler skipping runs) is a pass that silently did not happen.
  *
  * @param {object[]|null} runs workflow_runs for dependency-automerge.yml (any order); null when they could not be read
  * @returns {{state: 'ok'|'failing'|'absent'|'unknown', lines: string[]}}
@@ -451,7 +452,7 @@ export function controllerPassesSection(runs, now = new Date()) {
     lines.push(`**Automerge controller passes**: ${week.length} this week, none failed.`);
   }
   if (gap.hours > CONTROLLER_GAP_HOURS) {
-    lines.push(`⚠️ **Automerge controller schedule gap**: ${gap.hours.toFixed(1)} hours without a pass after run ${gap.after.id} (${gap.after.started}) — the forge's scheduler skipped runs.`);
+    lines.push(`⚠️ **Automerge controller schedule gap**: ${gap.hours.toFixed(1)} hours without a pass after run ${gap.after.id} (${gap.after.started}) — the forge was down or its scheduler skipped runs. If that was not planned maintenance, dispatch a pass by hand.`);
   }
   const bad = failed.length > 0 || gap.hours > CONTROLLER_GAP_HOURS;
   return { state: bad ? 'failing' : 'ok', lines };
