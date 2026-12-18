@@ -416,11 +416,38 @@ code change. A fixture with `dependencyBot === automerge` is refused before any 
   and quote the branch, the PR number and that commit's sha. CI evidence goes in the PR's closing comment, never here.
   - **Recorded 2026-12-13**: branch `118-dependency-bot-identity`, PR #1261, opened after T045; ticked in the
     branch's last commit, after T013 and T014 were recorded (its sha is quoted in the PR's closing comment).
-- [ ] T047 (after merge) **Live run under the new account** (quickstart V4; FR-028, SC-001, SC-012). Record the
+- [x] T047 (after merge) **Live run under the new account** (quickstart V4; FR-028, SC-001, SC-012). Record the
   `renovate/*` heads before, wait for the next scheduled run (or dispatch with `dryRun=false`), and record the heads
   after: at least one moved. Also record the preflight's identity line, each new PR's `user.login` and its commits'
   logins (all `mcm-renovate`), and that `guardrails` and `app-ci` started without approval. If they wait for
   approval, stop and ask (research R9).
+  - **Identity before the live run (2026-12-13)**: `renovate.yml` dispatched with `dryRun=true` on `8aaa59ab`
+    (run 9320): the `renovate` job succeeded past the identity preflight, and `renovate/mode` read
+    "DRY RUN (creates nothing)".
+  - **Heads before**: 0 `renovate/*` branches at 2026-12-13 19:44 UTC (measured before the T014 swap).
+  - **The live run**: Friday's window run of `renovate.yml`, run 9701 (scheduled, on `08dfb136`), with
+    `advisory-check` starting at 07:00:55 and `renovate` at 07:03:11 UTC on 2026-12-18. Both succeeded. The
+    preflight step is unconditional, so the job's success means `GET /user` returned `mcm-renovate`. This forge
+    serves no job logs through the API, so the identity line itself was not read. The scheduled runs on 14–18 Dec
+    and the dispatches on 14 Dec created no branches, which is expected outside the window.
+  - **Heads after (measured 10:20 UTC)**: six branches, all created by run 9701 between 07:05 and 07:09 UTC:
+    `renovate/lock-file-maintenance` `c183de14` (#1288), `renovate/ci-tooling` `65bd6663` (#1289),
+    `renovate/digest-pins` `161653c5` (#1290), `renovate/docker-images` `a1ae0780` (#1291),
+    `renovate/patch-and-minor` `fcc09f1a` (#1292), `renovate/keycloak` `c45bb600` (#1293). No other `renovate/*`
+    PR was opened after 2026-12-13.
+  - **Who proposed them**: `user.login` is `mcm-renovate` on all six PRs. Each PR has one commit, and its
+    `author.login` and `committer.login` are both `mcm-renovate`. No null logins.
+  - **CI started without approval (R9 does not apply)**: on every head, `guardrails` (6 jobs) and `app-ci` started
+    under `pull_request` within 3–30 minutes of the push, with no approval step: #1288 07:05/07:09,
+    #1289 07:15/07:20, #1290 07:28/07:32, #1291 07:37/07:39, #1292 07:43/07:47, #1293 07:51/07:52 (app-ci first,
+    then guardrails). `infra-image-scan` also ran.
+  - **Controller view at 10:21 UTC** (`node scripts/dependency-automerge.mjs pass --dry-run`, exit 0):
+    - The ledger has 0 records, and none was ignored as not posted by `mcm-automerge`.
+    - #1288, #1291 and #1292 are eligible. #1289 (touches the controller workflow), #1290 (a never-package) and
+      #1293 (branch not in the policy) are ineligible.
+    - #1288 is red (not a measured not-caused-by-change failure).
+    - #1291 and #1292 have required checks pending.
+    - No merge this pass.
 - [ ] T048 (after merge) **Dashboard request** (quickstart V5; FR-009, SC-012). Record the first `rebased` or
   `retried` ledger record posted by `mcm-automerge` after the switch, the ticked box on #29, and the following
   Renovate run acting on it.
