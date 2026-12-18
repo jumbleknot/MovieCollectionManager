@@ -719,8 +719,11 @@ that cannot succeed.
 
 Consequences worth knowing:
 
-- The endpoint is **repository-scoped** — both `MCM_FORGE_TOKEN` and the `git credential fill`
-  credential return **200**. (Contrast `issues/{n}` → 403 and packages → 401 on the latter.)
+- The endpoint is **admin-only** (item #1283). `MCM_FORGE_TOKEN` and the `git credential fill`
+  credential return **200** only because both are the owner's. A Write collaborator's token, such as
+  `mcm-automerge`'s, and the Forgejo per-run token get **403** whatever their scopes, and the 403
+  message says so. The automerge controller reads it with `CI_DIGEST_TOKEN` and never merges against
+  the fallback list.
 - A fetch failure **degrades, it does not abort** — a verdict from a possibly-stale list beats no
   verdict — but the `⚠` line always says so. If you see it, treat the verdict as advisory and
   confirm against the forge before merging.
@@ -729,6 +732,33 @@ Consequences worth knowing:
   over-reporting bug in a louder disguise.
 - `infra-image-scan / infra-image-scan` takes **~8 min** on a PR and is usually the last required
   check to settle, so it is the common reason a PR that "looks green" still 405s.
+
+### Mergeable is not green — report both (item #1286)
+
+`VERDICT` answers **"may I merge?"** from the REQUIRED contexts. The forge's red/green mark on a PR
+is the **combined** status of every context, so one failed advisory context turns a mergeable PR
+red. The line after the verdict prints the forge's own combined state, from the same
+`/commits/<sha>/status` payload:
+
+```text
+VERDICT  mergeable — all required contexts satisfied; 1 advisory failure(s) — not blocking
+COMBINED failure — the forge shows this commit RED (failed: app-ci / dast (pull_request)). Mergeable is not green: report both.
+```
+
+`COMBINED` changes no exit code: `exit 0 ⟺ mergeable` stands. When reporting a PR's state to a
+person:
+
+- Give both halves, the verdict and the combined state. Never call a PR "green" from `mergeable`
+  alone.
+- Never filter the output down to the required rows and `VERDICT`. Keep `COMBINED` and the ADVISORY
+  section.
+- When you dismiss an advisory failure as unrelated, say what else it turns red: other open PRs, or
+  `main`.
+
+**Measured in BELAY, 2026-12-18.** An agent reported four bot PRs as green because they were
+mergeable. On the forge all four were red: a base-image Critical CVE failed an advisory scan on every
+PR. The agent had trimmed ci-status's output to the required lines and the verdict, so the failure
+never reached the report, and the person found the red state themselves.
 
 ---
 

@@ -3,10 +3,10 @@ type: Runbook
 title: CI self-serve diagnostics
 description: How scripts/ci-status.mjs answers "is this commit mergeable" and "why did it fail" from a curated in-repo digest because the forge exposes no log, artifact or per-run-jobs endpoint and refuses actions/upload-artifact v4 or later — the four entry points and exit codes 0-4 including the item 823 exit 4 for a mergeable commit whose dispatched deploy failed, the derived check states and the skip-cause annotation model, exit 3 as runner starvation rather than failure, the advisory-versus-required divergence and the pipe-throws-the-exit-code trap, the dispatched-deploy resolver that reads runs because the deploy posts no commit status, the required app-ci / app-image-scan job that scans the six app images on the PR through the deploy gate's own scanner (spec 084 US3) with its exit 10 scanner-error versus exit 11 blocking-finding split, the one pinned Trivy installer all three scanning workflows share, and the labelled container holds that stop another run's prune deleting the scan tags, the event-versus-trigger_event split (including which run posted a check) and the measured quirks of GET /actions/runs including a queued run's epoch started, the bundle-named-after-the-job rule, the live-fetched required-check set, the read/write token split and the degraded fallback when the write token is empty, the container-registry credential trap where docker manifest inspect answers no such manifest when the CLI is unauthenticated, the AGit detached-head rule, the merge-verification traps, the item 879 branch reaper that deletes a merged branch heading no open PR on every push to main, on a daily 02:30 UTC cron and on dispatch, and the spec 084 US5 registry-retention posture — what the registry keeps, why children are kept by reference rather than by age, the two keys that gate a delete, and the generic packages that prune themselves at publish time.
 resource: docs/runbooks/ci-diagnostics.md
-resource-sha256: db41593359bd6ce7cb3cc647d025d7102386f8acef22f5182bdaf8bec6dac4cd
+resource-sha256: cd37ddcf2ee3f11db7e681ab83661dc7dc3ff484d15d62e73df40490587fb726
 tags: [ci, forgejo, diagnostics, deploy, tooling, runbook]
 generated: { by: "openwiki/0.7.1", at: "2026-11-07T19:55:04.696Z" }
-timestamp: 2026-12-13T18:51:36.107Z
+timestamp: 2026-12-18T02:03:40.927Z
 ---
 
 # CI self-serve diagnostics
@@ -400,6 +400,9 @@ covers is the other end of `app-image-scan`: what the registry is allowed to **f
   over-reporting bug in a louder disguise. **The built-in fallback list has since grown a seventh
   glob**, `app-ci / app-image-scan*` (spec 084 US3) — and the fallback is a *subset* of the live
   protection by design, so it may lag but must never over-claim; a guard test asserts exactly that.
+  The endpoint is **admin-only** (item #1283): the owner's tokens read it, while a Write collaborator's
+  token or the per-run token gets 403, so the automerge controller reads it with `CI_DIGEST_TOKEN` and
+  never merges against the fallback.
 - **A context string carries an event suffix, and getting the event wrong goes wrong in both
   directions.** Ignoring the event over-reports failure (a green push run blocks a PR that was fine).
   Selecting *one* event over-reports **success** — the dangerous direction: a required job that
@@ -501,6 +504,12 @@ covers is the other end of `app-image-scan`: what the registry is allowed to **f
   to this table that is `watch`-only, and it exists for the same reason: a mergeable commit whose
   dispatched deploy failed must not be reported as `0` (which reads as "prod got it") nor as `3`
   (which reads as "keep waiting").
+- **Mergeable is not green (item #1286).** `VERDICT` reads the required contexts; the forge's red/green
+  mark on a PR is the combined status of every context. The line after the verdict, `COMBINED
+  success|failure|pending|unknown`, prints the forge's own state from the same status payload and names
+  the contexts behind it, and changes no exit code. When reporting a PR, give both halves, never call it
+  green from `mergeable` alone, and never trim `COMBINED` or the ADVISORY section away (BELAY,
+  2026-12-18: four red bot PRs reported as green).
 - **A pipe throws the exit code away — including exit 3, exit 1 and exit 4.** `ci-status … watch |
   tail -30` reports **`tail`'s** status, so all three arrive as `0`. Measured 2026-09-06: a watch that
   printed `still waiting after 5100s … (exit 3)` in its own output was recorded by the session as

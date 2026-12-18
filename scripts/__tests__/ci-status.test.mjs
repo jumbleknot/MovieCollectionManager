@@ -2085,7 +2085,7 @@ test('status shows the deploy as advisory and the verdict is unchanged (FR-008, 
 });
 
 /** A forge that also serves runs and bundles, for the end-to-end cases. */
-function stubDeployForge({ statuses, runs, bundles = {}, runById = null, listing = null }) {
+function stubDeployForge({ statuses, runs, bundles = {}, runById = null, listing = null, state }) {
   const realFetch = globalThis.fetch;
   const fetched = [];
   globalThis.fetch = async (url) => {
@@ -2095,7 +2095,7 @@ function stubDeployForge({ statuses, runs, bundles = {}, runById = null, listing
     if (u.includes('/branch_protections')) return json([]);
     if (/\/actions\/runs\/\d+/.test(u)) return json(runById ?? {});
     if (u.includes('/actions/runs?')) return json({ workflow_runs: runs });
-    if (u.endsWith('/status')) return json({ statuses });
+    if (u.endsWith('/status')) return json({ statuses, state });
     // The bundle-version listing (item #1116): page 1 carries every version, keyed to the queried package.
     const l = u.match(/\/packages\/[^/?]+\?type=generic&q=([^&]+)&page=(\d+)/);
     if (l) return json(listing && l[2] === '1' ? listing.map((version) => ({ name: l[1], version })) : []);
@@ -2358,4 +2358,47 @@ test('(106-3) durations across both packages: newest N by run id, each file from
   } finally { restore(); }
   const files = fetched.filter((u) => /\/api\/packages\//.test(u)).map((u) => u.match(/generic\/([^/]+\/[^/]+)\//)[1]);
   assert.deepEqual(files, ['mcm-ci-failures/10--app-e2e', 'mcm-ci-failures/9--app-e2e', 'ci-failures/8--app-e2e']);
+});
+
+// --- item #1286: "mergeable" is not "green" — the forge's combined state is printed beside the verdict ---------
+
+import { combinedState, combinedLine } from '../ci-status.mjs';
+
+test('(1286a) combinedState reads the forge\'s own state and names the contexts behind it', () => {
+  const payload = {
+    state: 'failure',
+    statuses: [
+      { context: 'guardrails / sast (pull_request)', status: 'success' },
+      { context: 'image-scan / sweep (pull_request)', status: 'failure' },
+      { context: 'app-ci / dast (pull_request)', status: 'pending' },
+    ],
+  };
+  assert.deepEqual(combinedState(payload), { state: 'failure', failed: ['image-scan / sweep (pull_request)'], pending: ['app-ci / dast (pull_request)'] });
+  assert.equal(combinedState({ state: 'error', statuses: [] }).state, 'failure', 'error is red on the forge too');
+  for (const bad of [null, {}, { state: '' }, { state: 'warning' }]) assert.equal(combinedState(bad).state, 'unknown');
+});
+
+test('(1286b) combinedLine: red says RED and names the failure; unknown is never green', () => {
+  assert.match(combinedLine({ state: 'failure', failed: ['x (push)'] }), /^failure — the forge shows this commit RED \(failed: x \(push\)\)\. Mergeable is not green/);
+  assert.match(combinedLine({ state: 'success' }), /^success — .*green$/);
+  assert.match(combinedLine({ state: 'pending', pending: ['y'] }), /^pending — .*pending: y/);
+  assert.match(combinedLine({ state: 'unknown' }), /do not call this commit green/);
+  assert.match(combinedLine({ state: 'failure', failed: ['a', 'b', 'c', 'd', 'e', 'f', 'g'] }), /e, \+2 more\)/);
+});
+
+test('(1286c) THE BELAY CASE: required all green, one advisory failed → VERDICT mergeable AND COMBINED failure, exit 0', async () => {
+  const sha = 'a018d1f1ff3e796c7feb7b68ae50aed293bc6070';
+  const statuses = [
+    { context: 'guardrails / sast (pull_request)', status: 'success', target_url: '' },
+    { context: 'app-ci / dast (pull_request)', status: 'failure', target_url: '' },
+  ];
+  const { restore } = stubDeployForge({ statuses, runs: [], state: 'failure' });
+  try {
+    const { code, out } = await capture(() => cmdStatus({ sha }, FAKE_CONN));
+    const lines = out.split('\n');
+    const v = lines.findIndex((l) => l.startsWith('VERDICT  mergeable'));
+    assert.ok(v >= 0, out);
+    assert.match(lines[v + 1], /^COMBINED failure — the forge shows this commit RED \(failed: app-ci \/ dast \(pull_request\)\)/, 'the line right after VERDICT, so a grep -A1 or a tail keeps it');
+    assert.equal(code, 0, 'exit 0 ⟺ mergeable is unchanged: the combined state reports, it does not gate');
+  } finally { restore(); }
 });
