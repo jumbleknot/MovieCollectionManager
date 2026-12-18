@@ -349,6 +349,7 @@ Host-port mappings are unchanged (`localhost:8099/8082/27017/27018/6379/5433`) �
 | `SESSION_ABSOLUTE_TIMEOUT_MS` | `86400000` (24 hr) |
 | `MAX_CONCURRENT_SESSIONS` | `10` |
 | `TRUSTED_PROXY` | `false` |
+| `BFF_PUBLIC_ORIGIN` | — (unset in dev; **required** when `TRUSTED_PROXY=true`) |
 | `AGENT_CONFIG_ENC_KEY` | — (required; 32-byte base64 — see below) |
 | `MONGO_URL` | `mongodb://localhost:27018` (Metro); `mongodb://mcm-bff-store-mongo:27017` (container) |
 | `MONGO_DB_NAME` | `bff_db` |
@@ -361,6 +362,8 @@ Host-port mappings are unchanged (`localhost:8099/8082/27017/27018/6379/5433`) �
 > **No shared model/TMDB credentials (FR-021/SC-002).** Feature 018 removed `MODEL_PROVIDER` / `OLLAMA_BASE_URL` / `ANTHROPIC_API_KEY` / `TMDB_API_KEY` from the **user-facing** assistant runtime — each user brings their own, injected per-run via the `X-Agent-Config` / `X-TMDB-Key` headers (decrypted in memory, never persisted/logged). Those env vars remain only for the keyless golden cassette gate and non-user-facing paths. Do **not** add a shared `TMDB_API_KEY` to `.env.docker`.
 
 `TRUSTED_PROXY` (feature 009, finding #4): set to `true` only when the BFF runs behind a trusted reverse proxy (e.g., Caddy) that sets `X-Forwarded-For`. When `true`, the rate-limit client IP is the **right-most** XFF hop (the peer the proxy observed; left entries are client-spoofable). When `false` (default), client-supplied XFF is **not** trusted and IP-scoped rate limiting is skipped with a warning rather than collapsing all clients into one shared bucket. Non-loopback deployments MUST set `TRUSTED_PROXY=true` behind the proxy for per-IP limiting to be active.
+
+`BFF_PUBLIC_ORIGIN` (item #1296): the origin members reach the app at, such as `https://mcm.example.com`, with no path. Every URL the BFF sends a browser or Keycloak back to (the backup-consent and account-deletion callbacks, the consent completion redirect, the verification-email link) is built on it, because behind a TLS-terminating proxy the request itself says `http://`. With `TRUSTED_PROXY=true`, `server.js` **refuses to start** without a valid value. Unset with no proxy (dev, the E2E containers), the request's own origin is used, which is right there: the same image serves the dev container on :8082 and the TLS proxy on :8443. Production sets it to `https://mcm.${BASE_DOMAIN}` in `bff/compose.prod.yaml`, the origin `prod-realm.json` registers the callbacks on. Do not derive it from the request again: `expo-server` 58.1.2 rebuilds a route's URL from the socket, which undid feature 087's absolute-URL workaround in a patch release.
 
 ### mc-service env vars
 

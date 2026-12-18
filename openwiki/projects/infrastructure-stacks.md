@@ -6,7 +6,7 @@ resource: infrastructure-as-code/komodo/stacks.toml
 resource-sha256: d3dd880535a99765e9a508d2d252584bcd6e1e17325deb9b28ade2f086f2b7f2
 tags: [infrastructure, docker-compose, komodo, deployment, nx]
 generated: { by: "openwiki/0.7.1", at: "2026-11-07T15:45:38.591Z" }
-timestamp: 2026-12-16T03:00:57.805Z
+timestamp: 2026-12-18T11:58:01.257Z
 ---
 
 # Infrastructure-as-code stacks (local Compose + production Komodo)
@@ -223,31 +223,25 @@ One production stack's exposure is a proxy contract rather than a port. `prod-mc
 nothing: Cloudflare terminates TLS and `cloudflared` reaches `mcm-bff-service:3000` by name over the
 external `edge-network`, so the BFF itself speaks plain HTTP and its compose sets
 `TRUSTED_PROXY: "true"` inline — a non-secret literal in the compose file, not a Komodo Variable.
-That flag originally governed only rate-limit client identity; spec 083 T010 gave it a second job at
-the express layer, `app.set('trust proxy', 1)` when `TRUSTED_PROXY === 'true'`, which is what makes
-`req.protocol` report the scheme the edge terminated. The routes that derive a callback from
-`new URL(req.url).origin` — the scheduled-backup consent route and the account-deletion
-re-authentication route — need `https` there, and without it they handed Keycloak an `http://…`
-`redirect_uri` while the client registers the `https://` one, so Keycloak answered
-`Invalid parameter: redirect_uri` (measured 2026-10-25). With the flag unset a directly exposed BFF
-cannot be talked into `https` by a client-supplied `X-Forwarded-Proto`, and only the scheme can move
-at all: `req.get('host')` reads the raw `Host` header, which `trust proxy` does not touch, so
-`X-Forwarded-Host` cannot shift the origin.
+That flag governs rate-limit client identity, and since item #1296 it also makes a second, sibling
+literal mandatory: `BFF_PUBLIC_ORIGIN: "https://mcm.${BASE_DOMAIN}"`, built from the same `BASE_DOMAIN`
+Komodo Variable as the redirect URIs `prod-realm.json` registers. The routes that send a browser or
+Keycloak back to the BFF (the scheduled-backup consent route, the account-deletion re-authentication
+route, the verification email) build those URLs on it, because behind the terminator the request
+itself says `http://`, and an `http://…` `redirect_uri` is refused with `Invalid parameter:
+redirect_uri` (measured 2026-10-25). With `TRUSTED_PROXY=true`, `server.js` exits at boot if the value
+is missing or is not a bare `http(s)` origin, so a stack deployed without it fails its health probe.
 
-Since feature 087 that fix has two halves and either one alone is useless, which is the part most
-likely to be misread as removable. The `expo-server` adapter builds each request as
-`` new URL(req.url, `${proto}://${host}`) `` with `proto` taken from `socket.encrypted`, so behind the
-terminator it always reads `http` and ignores `req.protocol` entirely; `server.js` therefore also
-rewrites `req.url` to an absolute `` `${req.protocol}://${req.get('host')}${req.url}` `` in the
-catch-all before handing the request to the handler, which makes the adapter's socket-derived base
-irrelevant. `frontend/mcm-app/tests/unit/bff-server-trust-proxy.test.ts` pins both halves by booting
-the real `server.js` against a minimal fixture `dist/server` (`tests/unit/fixtures/real-adapter-build`,
-one API route returning `request.url`) and asserting the four rows of the hosting contract, so
-removing the rewrite turns the `https` rows red. Before feature 087 this trap was "pinned" by a stub
-that echoed the origin it computed itself — `tests/unit/fixtures/expo-adapter-stub.cjs`, which still
-stands in for the adapter in `bff-server-adapter.test.ts` (its subject is the express layer *in front
-of* the handler) but had that `X-Test-Origin` echo deliberately removed — so the suite stayed green
-throughout, while production refused the callback.
+Before item #1296 the scheme was carried through the hosting layer instead: spec 083 T010 and feature
+087 set `app.set('trust proxy', 1)` and rewrote `req.url` to an absolute URL in the catch-all, because
+the `expo-server` adapter builds each request URL from `socket.encrypted` and the `Host` header.
+`expo-server` 58.1.2 drops the scheme of an absolute `req.url`, which undid that on a patch release;
+`frontend/mcm-app/tests/unit/bff-server-trust-proxy.test.ts`, which boots the real `server.js` against
+a fixture `dist/server` and the real adapter, caught it on the 2026-12-18 lockfile refresh. The suite
+now pins the boot rule. Before feature 087 the scheme was "pinned" by a stub that echoed the origin it
+computed itself (`tests/unit/fixtures/expo-adapter-stub.cjs`, which still stands in for the adapter in
+`bff-server-adapter.test.ts` with that echo removed), so the suite stayed green while production
+refused the callback.
 CI and dev never see any of it: there the client reaches the BFF over an origin the realm already
 registers — the dev-config container on `:8082` over plain HTTP, whose `http://localhost:8082` callback
 URIs are added to the `grumpyrobot` realm by
@@ -259,15 +253,13 @@ reverse-proxying to `mcm-bff-service-secure:3000`.
 flowchart TD
   EDGE["Cloudflare terminates TLS"] --> TUN["cloudflared reaches mcm-bff-service:3000 over edge-network"]
   TUN --> GATE{"TRUSTED_PROXY is true?"}
-  GATE -->|yes| TRUST["trust proxy 1 - req.protocol honours X-Forwarded-Proto"]
-  GATE -->|no| SOCKET["req.protocol keeps the socket scheme"]
-  TRUST --> ABS["catch-all rewrites req.url to an absolute URL"]
-  SOCKET --> ABS
-  ABS --> ADAPTER["expo-server parses the absolute req.url"]
+  GATE -->|yes| NEED{"BFF_PUBLIC_ORIGIN a bare http(s) origin?"}
+  NEED -->|no| EXIT["server.js exits at boot - probe fails"]
+  NEED -->|yes| CFG["callbacks on https://mcm.BASE_DOMAIN"]
+  GATE -->|no| REQ["callbacks on the request origin - dev and CI"]
 ```
 
-*The two halves of the public-scheme fix: the setting alone changes nothing a route can see, because
-the adapter reads the socket, not `req.protocol`.*
+*Behind the edge the public origin is configured; the URL the adapter hands a route says `http`.*
 
 The `environment` block is the stack's **declared input list**, and it is the only place those inputs
 are declared:

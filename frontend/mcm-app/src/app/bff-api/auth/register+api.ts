@@ -15,6 +15,7 @@ import { getAppSettings } from '@/bff-server/app-settings-store';
 import { createUser, assignMcUserRole, sendVerificationEmail } from '@/bff-server/keycloak';
 import { cacheUserProfile } from '@/bff-server/cache-service';
 import { logger } from '@/bff-server/logger';
+import { verificationOrigin } from '@/bff-server/public-origin';
 import { withRequestContext } from '@/bff-server/request-context';
 import { securityHeaders } from '@/bff-server/security-headers';
 import { AuthError, AuthErrorCode } from '@/types/errors';
@@ -83,8 +84,8 @@ async function _post(request: Request): Promise<Response> {
     // Pass redirect_uri so Keycloak sends the user back to the app login page
     // after they click the verification link.
     // Non-fatal: SMTP may not be configured in dev. User was created successfully.
-    const origin = request.headers.get('origin') ?? 'http://localhost:8081';
-    const verificationRedirectUri = `${origin}/login?verified=true`;
+    // Item #1296: the configured public origin when there is one (public-origin.ts).
+    const verificationRedirectUri = `${verificationOrigin(request)}/login?verified=true`;
     try {
       await sendVerificationEmail(userId, verificationRedirectUri);
     } catch (emailErr) {

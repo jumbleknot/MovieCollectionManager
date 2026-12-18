@@ -191,6 +191,12 @@ mobile flows.
 - **FR-002**: The application MUST see the public scheme when, and only when, a trusted proxy is configured. A forwarded-host header
   MUST never change the origin.
 - **FR-003**: At least one test MUST exercise FR-002 through the real hosting layer, not a stand-in, and MUST fail if the fix is removed.
+  - *Revised 2026-12-18 (item #1296), superseding FR-002 and FR-003 as first written:* every URL the server sends a
+    browser or Keycloak back to MUST be built on a configured public origin (`BFF_PUBLIC_ORIGIN`) when one is set,
+    whatever the request's scheme, `Host` or forwarded headers say. Behind a trusted proxy the server MUST refuse to start
+    without a valid one. With no proxy and no setting, the request's own origin is used. A test MUST boot the real server
+    for the refusal, and a guard MUST fail if a route derives a callback origin from the request again. Why: `expo-server`
+    58.1.2 rebuilt the route URL from the socket and silently undid the scheme fix on a patch release.
 - **FR-004**: The shipped image MUST contain the hosting layer at runtime, proven by building the image and running it.
 - **FR-005**: The container healthcheck MUST report unhealthy when pages fail, even if API routes still answer.
 

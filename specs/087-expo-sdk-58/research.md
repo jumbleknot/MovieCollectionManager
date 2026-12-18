@@ -27,6 +27,9 @@ in documentation, **[I]** inferred.
 
 ## R1: The scheme fix
 
+> **Superseded 2026-12-18 by R16** (item #1296). `expo-server` 58.1.2 drops the scheme and host of an absolute
+> `req.url`, so this hook no longer exists.
+
 **Decision**: wrap the handler in `server.js`, so the URL the adapter parses is already absolute:
 
 ```js
@@ -279,6 +282,29 @@ and on PR C's export, on the same machine and through real `server.js`. `nx test
 **Rationale**: the constitution requires regular audits, yet no workflow or script runs it **[M]**, and it errored in the
 spike's sandbox without a usable report. It depends on Expo's API, so a required step would let an outside service block
 merges. If CI can't reach that API either, record it and ask the operator rather than treating it as a pass.
+
+## R16: A configured public origin replaces the scheme fix (item #1296, 2026-12-18)
+
+**Measured**: the lockfile refresh PR #1288 failed `bff-server-trust-proxy.test.ts`: `http://` where `https://` was
+expected behind the proxy. Diffing the published packages, `expo-server` 58.1.1 → 58.1.2 changes only `createRequestUrl` in
+`build/*/vendor/http.*`. An absolute `req.url` now keeps only its path and query, and the URL is rebuilt from
+`socket.encrypted` and the `Host` header. R1's hook is gone, and the adapter offers no other: no option, no forwarded-header
+support in the express adapter (only the Vercel adapter reads `x-forwarded-proto`).
+
+**Decision** (operator, option C): build callbacks on `BFF_PUBLIC_ORIGIN`, which production sets to
+`https://mcm.${BASE_DOMAIN}` from the existing Komodo variable, the origin `prod-realm.json` registers. `server.js` refuses
+to start behind the proxy without a valid value, so a deploy missing it fails its health probe and rolls back. Without a
+proxy or a setting, the request's origin is used, as R1's dev reasoning still requires (:8082, :8443, and an
+`EXPO_PUBLIC_BFF_BASE_URL` that falls back to :8081). The absolute-URL rewrite and `trust proxy` are removed from
+`server.js`, since nothing reads `req.protocol` any more.
+
+**Rejected**: holding `expo-server` at 58.1.1 (the next SDK bump brings the change back); marking the socket as encrypted
+(R1 already rejected it: it lies to every other reader of the socket); composing `convertRequest` by hand (owns the
+adapter's internals).
+
+**Side effect, welcome**: a forged `Host` no longer shapes any redirect URI. Before, Keycloak's registered-URI check was
+the only guard. A native registration in production, which sends no `Origin`, no longer falls through to a
+`http://localhost:8081` verification link.
 
 ## Resolved: the two Jest 30 failures
 

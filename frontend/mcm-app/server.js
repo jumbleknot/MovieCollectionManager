@@ -41,19 +41,48 @@ const DIST_SERVER = path.join(__dirname, 'dist', 'server');
 // disclosure, ZAP 10037) from every response.
 app.disable('x-powered-by');
 
-// Spec 083 T010 (item #843), feature 087: behind the TLS-terminating proxy, see the PUBLIC scheme.
-// In production Cloudflare terminates TLS and cloudflared reaches this process over plain HTTP. Every
-// route deriving a callback from `new URL(req.url).origin` (backup consent, account-deletion re-auth)
-// needs `https` there, or it sends Keycloak an unregistered `http://` redirect_uri. `1` trusts exactly
-// the immediate hop. Only the SCHEME moves: `req.get('host')` reads the raw `Host` header, which
-// `trust proxy` does not touch, so X-Forwarded-Host cannot change the origin. Unset (a directly
-// exposed BFF), a client-supplied X-Forwarded-Proto stays ignored.
+// Item #1296 (spec 087 FR-002 as revised): behind the TLS-terminating proxy, the PUBLIC origin is
+// CONFIGURED, never read off the request. In production Cloudflare terminates TLS and cloudflared
+// reaches this process over plain HTTP, so every request a route sees says `http://`. The routes that
+// send a browser or Keycloak back here (backup consent, account-deletion re-auth, the verification
+// email) build those URLs on BFF_PUBLIC_ORIGIN (src/bff-server/public-origin.ts), or Keycloak gets an
+// unregistered `http://` redirect_uri (measured 2026-10-25).
 //
-// This setting alone does nothing for routes: the adapter takes its scheme from the socket and ignores
-// `req.protocol`. The catch-all below carries it across by handing the adapter an absolute URL.
-// Pinned by tests/unit/bff-server-trust-proxy.test.ts, through the real adapter.
-if (process.env.TRUSTED_PROXY === 'true') {
-  app.set('trust proxy', 1);
+// Feature 087 used to carry the scheme across with `trust proxy` and an absolute `req.url` handed to
+// the adapter. `expo-server` 58.1.2 drops the scheme and host of an absolute URL and rebuilds it from
+// the socket, which undid that in a patch release; nothing here depends on the adapter's URL now.
+//
+// So behind the proxy the process REFUSES TO START without a valid origin: a misconfigured deploy
+// fails its health probe and rolls back, instead of serving sign-in round trips that cannot finish.
+// The rule matches parsePublicOrigin in public-origin.ts (this file runs outside the Metro bundle and
+// cannot import it). Pinned by tests/unit/bff-server-trust-proxy.test.ts, through the real server.
+function checkPublicOrigin(value) {
+  try {
+    const url = new URL(value);
+    return (
+      (url.protocol === 'https:' || url.protocol === 'http:') &&
+      !url.username &&
+      !url.password &&
+      url.pathname === '/' &&
+      !url.search &&
+      !url.hash
+    );
+  } catch {
+    return false;
+  }
+}
+if (process.env.BFF_PUBLIC_ORIGIN && !checkPublicOrigin(process.env.BFF_PUBLIC_ORIGIN)) {
+  console.error(
+    'FATAL: BFF_PUBLIC_ORIGIN must be an http(s) origin only, such as https://mcm.example.com',
+  );
+  process.exit(1);
+}
+if (process.env.TRUSTED_PROXY === 'true' && !process.env.BFF_PUBLIC_ORIGIN) {
+  console.error(
+    'FATAL: TRUSTED_PROXY=true needs BFF_PUBLIC_ORIGIN (e.g. https://mcm.example.com): behind the ' +
+      'proxy the request origin is not the public one, and callbacks built on it fail at Keycloak',
+  );
+  process.exit(1);
 }
 
 // Feature 032 (US1): global baseline security headers on every browser-rendered/static response
@@ -136,15 +165,9 @@ app.use((req, res, next) =>
 // its params, so a malformed percent-encoded path is still answered 400 here and never reaches
 // the Expo handler (pinned by tests/unit/bff-server-adapter.test.ts).
 //
-// Feature 087: the URL is made ABSOLUTE before the adapter sees it. `expo-server` builds the request
-// with `new URL(req.url, `${proto}://${host}`)`, where `proto` comes from `socket.encrypted`, and that
-// is always `http` behind the proxy. An absolute `req.url` makes that base irrelevant, and it is the
-// only hook the adapter offers. See the `trust proxy` comment above for what `req.protocol` honours.
-const expoHandler = createRequestHandler({ build: DIST_SERVER });
-app.all('/{*splat}', (req, res, next) => {
-  req.url = `${req.protocol}://${req.get('host')}${req.url}`;
-  return expoHandler(req, res, next);
-});
+// The adapter builds each request's URL from the socket (`http` behind the proxy) and the `Host`
+// header. No route trusts that origin for a callback: see the BFF_PUBLIC_ORIGIN check above.
+app.all('/{*splat}', createRequestHandler({ build: DIST_SERVER }));
 
 // ─── Feature 073 (T059): the scheduling clock ────────────────────────────────
 //

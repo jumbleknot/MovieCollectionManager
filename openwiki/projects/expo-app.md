@@ -6,7 +6,7 @@ resource: frontend/mcm-app/README.md
 resource-sha256: 8d49de51780ef1d28738cf7c591413fde2640b436530da9572508acf24a34045
 tags: [expo, react-native, tamagui, eslint, jest, frontend, metro, csp]
 generated: { by: "openwiki/0.7.1", at: "2026-11-07T23:36:11.840Z" }
-timestamp: 2026-12-13T06:53:00.489Z
+timestamp: 2026-12-18T11:58:01.080Z
 ---
 
 # Expo/React Native universal app
@@ -583,25 +583,22 @@ assert `accessibilityState` (RN folds `aria-*` into it); the web DOM is proven b
   the assistant chunk is not exercised there; `assistant-navigate.spec.ts` covers that path with the
   same watch, and it too now allows no violation. The negative control is to empty
   `INLINE_SCRIPT_HASHES`, recreate the container from that file and watch the walk fail.
-  That same `server.js` also decides the *origin* the two identity-provider round trips above are built on,
-  and doing so takes **two** changes rather than one. `expo-server`'s express adapter derives every
-  request URL from the socket's scheme and the raw `Host` header and ignores `req.protocol`
-  entirely, so behind the TLS terminator it would compute an `http://` origin — and the
-  Backups-consent and Account-deletion routes, which derive their callback from
-  `new URL(request.url).origin`, then hand Keycloak an unregistered `http://` redirect URI. So
-  `app.set('trust proxy', 1)` runs only when `TRUSTED_PROXY=true`, **and** the catch-all hands the
-  adapter an absolute URL (`req.url = ${req.protocol}://${req.get('host')}${req.url}`), which is the
-  only hook the adapter offers for the scheme; the setting alone moves nothing. Only the scheme
-  moves — the adapter reads the raw `Host` header, which `trust proxy` does not touch — and unset
-  must stay unset so a directly exposed BFF cannot be talked into `https` by a client-supplied
-  header. `tests/unit/bff-server-trust-proxy.test.ts` boots the real `server.js` against a fixture
-  `dist/server` through the **real** adapter, with nothing stubbed on that path, and asserts the URL
-  a route received for each of the four header combinations; the previous stub echoed an origin it
-  computed itself, which is how a green test hid the production refusal. That and
+  The *origin* the two identity-provider round trips above are built on is configured, not read off
+  the request (item #1296). `expo-server`'s express adapter derives every request URL from the
+  socket's scheme and the `Host` header, so behind the TLS terminator a route sees `http://`. Feature
+  087 carried the scheme across with `trust proxy` and an absolute `req.url`; `expo-server` 58.1.2
+  drops the scheme of an absolute URL, which undid that on a patch release. Now
+  `src/bff-server/public-origin.ts` builds the Backups-consent and Account-deletion callbacks (and
+  the consent completion and verification-email redirects) on `BFF_PUBLIC_ORIGIN`, falling back to
+  the request origin only with no proxy, and `server.js` refuses to start with `TRUSTED_PROXY=true`
+  and no valid origin. `tests/unit/bff-server-trust-proxy.test.ts` boots the real `server.js`
+  against a fixture `dist/server` through the **real** adapter and pins the boot rule; the previous
+  stub echoed an origin it computed itself, which is how a green test once hid the production
+  refusal, and the real-adapter version is what caught 58.1.2. That and
   `tests/unit/bff-server-adapter.test.ts` are the only two suites that exercise this hosting layer
   at all (the unit tier imports TS modules and the integration tier calls route handlers, both
   bypassing `server.js`); the adapter suite keeps its `node -r` preload because its subject is the
-  express layer in front of the handler, and it now expects the absolute URL the catch-all hands
+  express layer in front of the handler, and it expects the request path handed over untouched.
   over. Mechanism and measurement:
   [Expo Router server export and agent-transport traps](../gotchas/expo-router-and-transport-traps.md).
 - **Every BFF container's healthcheck must probe a page as well as an API route, and a guard keeps

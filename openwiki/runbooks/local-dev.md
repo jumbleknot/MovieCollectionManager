@@ -3,10 +3,10 @@ type: Runbook
 title: Local dev infrastructure & environment variables
 description: How the four independently operable Compose stacks (auth, mcm, audit, observability) are bootstrapped, credentialed, and brought up/down through their Nx lifecycle targets for local development — the mcm stack's unprofiled stores, their replica-set and MongoDB 9.0 data-ownership rules, and the movie store's dev-only cache/nofile pins — plus the leased test-database pool and the load-bearing ordering, credential-rotation, missing-.env.local and stale-credential gotchas that break a fresh box or a test run if skipped.
 resource: docs/runbooks/local-dev.md
-resource-sha256: d70faa5db9ea294ccf545aba873be39c9128ec7e062ed36b8a8428aba8831da2
+resource-sha256: 82b3259ea7a86d3e07c7dbea16a3a432b8e087cecf4b8f4ff6e6effb882197be
 tags: [docker-compose, local-dev, secrets, keycloak, mongodb, runbook]
 generated: { by: "openwiki/0.7.1", at: "2026-11-04T13:09:42.610Z" }
-timestamp: 2026-12-17T01:15:05.849Z
+timestamp: 2026-12-18T11:58:00.892Z
 ---
 
 # Local dev infrastructure & environment variables

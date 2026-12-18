@@ -4,22 +4,22 @@
  * jest-expo's lazy globals; the preset's environment is Node-based and skips them.
  */
 /**
- * Spec 083 T010 (item #843), feature 087 — the URL a BFF route receives behind the TLS-terminating
- * proxy, through the REAL `expo-server` adapter. Nothing is stubbed on this path.
+ * Behind the TLS-terminating proxy, the public origin is CONFIGURED (item #1296; spec 087 FR-002 and
+ * FR-003 as revised). Boots the REAL `server.js`; nothing is stubbed on this path.
  *
  * In production Cloudflare terminates TLS and `cloudflared` reaches the BFF over plain HTTP. A route
- * that derives a callback from `new URL(request.url).origin` needs the PUBLIC scheme: without it the
- * backup consent route sent Keycloak `redirect_uri=http://mcm.…/bff-api/backups/consent`, which the
- * client does not register ("Invalid parameter: redirect_uri", measured 2026-10-25).
+ * that built a callback on the request's origin sent Keycloak `redirect_uri=http://mcm.…`, which the
+ * client does not register ("Invalid parameter: redirect_uri", measured 2026-10-25). Feature 087
+ * carried the scheme across by handing `expo-server` an absolute URL; `expo-server` 58.1.2 rebuilds
+ * the URL from the socket and drops that, which the earlier version of THIS test caught on the
+ * 2026-12-18 lockfile refresh (PR #1288). The routes now build callbacks on `BFF_PUBLIC_ORIGIN`
+ * (`src/bff-server/public-origin.ts`, whose own test pins the routes), and these tests pin the half
+ * only `server.js` can hold: behind the proxy it will not start without a valid origin, so a deploy
+ * that forgot it fails its health probe instead of serving sign-ins that cannot finish.
  *
- * This test used to run against a stub that echoed the origin it computed itself, so it could not see
- * what the adapter really does. `expo-server` takes the scheme from the socket and ignores `req.protocol`,
- * which is why `server.js` hands it an absolute URL (research R1). Removing that wrapper must turn the
- * `https` rows red.
- *
- * Boots real `server.js` beside `fixtures/real-adapter-build`, a minimal `dist/server` holding one
- * API route that returns `request.url`. If an SDK changes the manifest shape this fails, and that is the
- * intended prompt. `express` and `expo-server` resolve from this package's `node_modules` via NODE_PATH.
+ * Boots `server.js` beside `fixtures/real-adapter-build`, a minimal `dist/server` holding one API
+ * route that returns `request.url`. `express` and `expo-server` resolve from this package's
+ * `node_modules` via NODE_PATH.
  */
 import { spawn, type ChildProcess } from 'node:child_process';
 import { cpSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
@@ -73,6 +73,46 @@ function stop(server: Server | undefined): void {
   if (server) rmSync(server.dir, { recursive: true, force: true });
 }
 
+/** Boot `server.js` expecting it to EXIT; resolves with its exit code and output. */
+async function bootFails(
+  extraEnv: Record<string, string>,
+): Promise<{ code: number; output: string }> {
+  const dir = mkdtempSync(join(tmpdir(), 'mcm-bff-proxy-'));
+  try {
+    cpSync(join(APP_ROOT, 'server.js'), join(dir, 'server.js'));
+    cpSync(join(APP_ROOT, 'web-security-headers.js'), join(dir, 'web-security-headers.js'));
+    mkdirSync(join(dir, 'dist', 'client'), { recursive: true });
+    cpSync(FIXTURE_BUILD, join(dir, 'dist', 'server'), { recursive: true });
+    const child = spawn(process.execPath, [join(dir, 'server.js')], {
+      cwd: dir,
+      env: {
+        PATH: process.env.PATH ?? '',
+        NODE_PATH: join(APP_ROOT, 'node_modules'),
+        NODE_ENV: 'production',
+        PORT: String(35000 + Math.floor(Math.random() * 2000)),
+        ...extraEnv,
+      },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let output = '';
+    child.stdout?.on('data', (c: Buffer) => (output += c.toString()));
+    child.stderr?.on('data', (c: Buffer) => (output += c.toString()));
+    const code = await new Promise<number>((res, rej) => {
+      const timer = setTimeout(() => {
+        child.kill('SIGTERM');
+        rej(new Error(`server.js was expected to exit but kept running:\n${output}`));
+      }, 15_000);
+      child.on('exit', (c) => {
+        clearTimeout(timer);
+        res(c ?? -1);
+      });
+    });
+    return { code, output };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 /** The URL the route received, for a request carrying these headers. Anything but a 200 rejects. */
 function urlSeen(server: Server, headers: Record<string, string>): Promise<string> {
   return new Promise((res, rej) => {
@@ -97,45 +137,60 @@ function urlSeen(server: Server, headers: Record<string, string>): Promise<strin
 }
 
 describe('behind the proxy (TRUSTED_PROXY=true, as production runs)', () => {
-  let server: Server;
-  beforeAll(async () => {
-    server = await boot({ TRUSTED_PROXY: 'true' });
+  it('refuses to start without BFF_PUBLIC_ORIGIN', async () => {
+    const { code, output } = await bootFails({ TRUSTED_PROXY: 'true' });
+    expect(code).not.toBe(0);
+    expect(output).toContain('BFF_PUBLIC_ORIGIN');
+    expect(output).not.toContain('MCM BFF listening');
   }, 20_000);
-  afterAll(() => stop(server));
 
-  it('takes the public scheme from X-Forwarded-Proto', async () => {
-    await expect(
-      urlSeen(server, { host: 'mcm.example.test', 'x-forwarded-proto': 'https' }),
-    ).resolves.toBe(`https://mcm.example.test${ROUTE}`);
-  });
+  it.each([
+    'mcm.example.test',
+    'https://mcm.example.test/app',
+    'https://mcm.example.test/?x=1',
+    'ftp://mcm.example.test',
+  ])(
+    'refuses to start with BFF_PUBLIC_ORIGIN=%s',
+    async (value) => {
+      const { code, output } = await bootFails({ TRUSTED_PROXY: 'true', BFF_PUBLIC_ORIGIN: value });
+      expect(code).not.toBe(0);
+      expect(output).toContain('BFF_PUBLIC_ORIGIN must be an http(s) origin');
+    },
+    20_000,
+  );
 
-  it('keeps http when the proxy says nothing', async () => {
-    await expect(urlSeen(server, { host: 'mcm.example.test' })).resolves.toBe(
-      `http://mcm.example.test${ROUTE}`,
-    );
-  });
+  describe('with a valid BFF_PUBLIC_ORIGIN', () => {
+    let server: Server;
+    beforeAll(async () => {
+      server = await boot({ TRUSTED_PROXY: 'true', BFF_PUBLIC_ORIGIN: 'https://mcm.example.test' });
+    }, 20_000);
+    afterAll(() => stop(server));
 
-  it('never takes the host from X-Forwarded-Host', async () => {
-    await expect(
-      urlSeen(server, {
-        host: 'mcm.example.test',
-        'x-forwarded-proto': 'https',
-        'x-forwarded-host': 'attacker.test',
-      }),
-    ).resolves.toBe(`https://mcm.example.test${ROUTE}`);
+    it('starts and serves API routes', async () => {
+      // What a route behind cloudflared is handed: the socket's http, whatever X-Forwarded-Proto
+      // says. Nothing builds a callback on it; this pins only that the server is up and routing.
+      await expect(
+        urlSeen(server, { host: 'mcm.example.test', 'x-forwarded-proto': 'https' }),
+      ).resolves.toMatch(/^https?:\/\/mcm\.example\.test\/bff-api\/echo-url\?start=1&tag=a$/);
+    });
   });
 });
 
-describe('without a trusted proxy (TRUSTED_PROXY unset)', () => {
+describe('without a trusted proxy (TRUSTED_PROXY unset, dev and the E2E containers)', () => {
   let server: Server;
   beforeAll(async () => {
     server = await boot({});
   }, 20_000);
   afterAll(() => stop(server));
 
-  it('ignores a client-supplied X-Forwarded-Proto', async () => {
+  it('starts without BFF_PUBLIC_ORIGIN, and a client-supplied X-Forwarded-Proto changes nothing', async () => {
     await expect(
       urlSeen(server, { host: 'mcm.example.test', 'x-forwarded-proto': 'https' }),
     ).resolves.toBe(`http://mcm.example.test${ROUTE}`);
   });
+
+  it('still refuses an invalid BFF_PUBLIC_ORIGIN', async () => {
+    const { code } = await bootFails({ BFF_PUBLIC_ORIGIN: 'mcm.example.test' });
+    expect(code).not.toBe(0);
+  }, 20_000);
 });

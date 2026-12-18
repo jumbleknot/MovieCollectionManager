@@ -24,26 +24,29 @@ import { withBackupRoute, json, problem } from '@/bff-server/backup-route-suppor
 import { securityHeaders } from '@/bff-server/security-headers';
 import { setBackupConsentRequest, takeBackupConsentRequest } from '@/bff-server/cache-service';
 import { logger } from '@/bff-server/logger';
+import { publicOrigin } from '@/bff-server/public-origin';
 
 /**
- * The consent callback, on the origin THIS REQUEST arrived at.
+ * The consent callback, on the configured public origin (`BFF_PUBLIC_ORIGIN`, item #1296).
  *
- * DERIVED FROM THE REQUEST, not from a build-time base URL, and that is a correctness fix
- * rather than a preference. The same image serves the dev container on :8082 and the TLS proxy
- * on :8443, while `EXPO_PUBLIC_BFF_BASE_URL` is frequently unset and falls back to :8081. A
- * fixed base URL therefore sends the user's browser to a port with no BFF on it after they
- * sign in: the callback never arrives, the grant is never stored, and the schedule silently
- * never turns on. Measured exactly that way against the dev container.
+ * NOT FROM A BUILD-TIME BASE URL. The same image serves the dev container on :8082 and the TLS
+ * proxy on :8443, while `EXPO_PUBLIC_BFF_BASE_URL` is frequently unset and falls back to :8081. A
+ * fixed base URL therefore sends the user's browser to a port with no BFF on it after they sign
+ * in: the callback never arrives, the grant is never stored, and the schedule silently never
+ * turns on. Measured exactly that way against the dev container.
  *
- * SAFE AGAINST A SPOOFED HOST HEADER because Keycloak only honours redirect URIs registered on
- * the client. An attacker who could forge the Host would produce an unregistered URI, and
- * Keycloak refuses the authorization request outright rather than redirecting anywhere.
+ * NOT FROM THE REQUEST, IN PRODUCTION. Behind cloudflared the request says `http://`, so a
+ * request-derived callback is an unregistered `http://` redirect_uri that Keycloak refuses
+ * (measured 2026-10-25). Feature 087 worked round that in `server.js`; `expo-server` 58.1.2 undid
+ * the workaround. Production configures the origin instead, and `server.js` will not start
+ * behind the proxy without it. In dev, with nothing configured, it is the request's origin
+ * (`public-origin.ts`). Keycloak's registered-URI check still refuses anything else.
  *
  * The same URI must be sent on BOTH legs — the authorize request and the code exchange — or
  * the exchange fails `invalid_grant`, which is why it is computed once per request and passed.
  */
 function consentRedirectUri(req: Request): string {
-  return `${new URL(req.url).origin}/bff-api/backups/consent`;
+  return `${publicOrigin(req)}/bff-api/backups/consent`;
 }
 
 interface PendingConsent {
@@ -57,7 +60,7 @@ export async function GET(req: Request): Promise<Response> {
     const url = new URL(req.url);
     const code = url.searchParams.get('code');
 
-    if (code) return completeConsentCallback(userId, code, url, consentRedirectUri(req));
+    if (code) return completeConsentCallback(req, userId, code, url, consentRedirectUri(req));
     if (url.searchParams.has('start')) return startConsent(userId, consentRedirectUri(req));
     return json(await offlineToken.describeConsent(userId));
   });
@@ -78,6 +81,7 @@ async function startConsent(userId: string, redirectUri: string): Promise<Respon
 }
 
 async function completeConsentCallback(
+  req: Request,
   userId: string,
   code: string,
   url: URL,
@@ -114,7 +118,8 @@ async function completeConsentCallback(
     status: 302,
     headers: {
       ...securityHeaders(),
-      Location: `${new URL(url.toString()).origin}/settings/backups?consent=granted`,
+      // The public origin again (item #1296): behind the proxy the request's origin is http://.
+      Location: `${publicOrigin(req)}/settings/backups?consent=granted`,
     },
   });
 }
