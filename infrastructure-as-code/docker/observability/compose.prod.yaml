@@ -249,7 +249,7 @@ services:
 
   # ── OpenTelemetry backend (Tempo + Prometheus + Loki + Grafana, single container) ──────────
   otel-lgtm:
-    image: grafana/otel-lgtm:0.42.0@sha256:4985d774edb38c05314eb517b929af7464340d8e025e4aff789d395ca74281f1
+    image: grafana/otel-lgtm:0.43.0@sha256:6e5adca86c16a083ab3b0b64a2b023e0edf2ab4aafd2135482fabc2e0e443de2
     container_name: otel-lgtm
     restart: always
     ports:
@@ -290,7 +290,7 @@ services:
   opa-service:
     # #PROD `-debug` variant: distroless `opa` has no shell; -debug adds busybox so the /health
     # healthcheck (and Komodo status) works. Policies already `import rego.v1` (OPA 1.x compatible).
-    image: openpolicyagent/opa:1.23.0-debug@sha256:55d0a4ec4015d1e37b90d642383c7fc669a73bb29674a569dcba8b4b4e9204a3
+    image: openpolicyagent/opa:1.23.2-debug@sha256:fb3597a14d4241cd135d482d018663e93c853364e4486ad40526bca4dae41a6b
     container_name: opa-service
     restart: always
     command:
@@ -364,7 +364,7 @@ services:
   # Seed 3 default-off flags, then STAY ALIVE idling (nothing depends on it) so Komodo's stack-health
   # doesn't count an exited container as unhealthy (same pattern as langfuse-rustfs-init / agent-audit-init).
   unleash-seed:
-    image: curlimages/curl:8.23.0@sha256:3fb7e13e5d179a845c97d78204f3f1064d1907037f26a3ebf91710571151fd93
+    image: curlimages/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c
     container_name: unleash-seed
     restart: always
     depends_on:
