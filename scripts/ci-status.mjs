@@ -1337,8 +1337,38 @@ function renderVerdict(verdict, { sha, pr, cachePaths, requiredGlobs, headRef, p
 
   emit('');
   emit(`VERDICT  ${verdictLine(verdict)}`);
+  if (verdict.combined) emit(`COMBINED ${combinedLine(verdict.combined)}`);
   emit(`         raw payload cached: ${cachePaths.join(', ')}`);
   emit('');
+}
+
+/**
+ * Item #1286 — "mergeable" is not "green". The VERDICT answers "may I merge" from the REQUIRED contexts; the forge's
+ * red/green mark on a PR is the COMBINED status of every context, so one failed advisory context turns a mergeable PR
+ * red. BELAY (2026-12-18): an agent filtered ci-status down to the required rows and VERDICT and reported four red
+ * PRs as green. This line prints the forge's own `.state` from `/commits/<sha>/status`, so a grep for the verdict
+ * also shows the colour the person sees. It changes no exit code: `exit 0 ⟺ mergeable` stands.
+ *
+ * @param {{state?: string, statuses?: {context: string, status: string}[]}|null} payload the combined-status payload
+ * @returns {{state: string, failed: string[], pending: string[]}}
+ */
+export function combinedState(payload) {
+  const raw = String(payload?.state ?? '').toLowerCase();
+  const rows = Array.isArray(payload?.statuses) ? payload.statuses : [];
+  const named = (want) => rows.filter((r) => want.includes(String(r?.status ?? '').toLowerCase())).map((r) => r.context);
+  const state = ['failure', 'error'].includes(raw) ? 'failure' : ['success', 'pending'].includes(raw) ? raw : 'unknown';
+  return { state, failed: named(['failure', 'error']), pending: named(['pending']) };
+}
+
+/** The COMBINED line's text: the forge's colour, and the contexts that make it so. */
+export function combinedLine({ state, failed = [], pending = [] }) {
+  const list = (xs) => `${xs.slice(0, 5).join(', ')}${xs.length > 5 ? `, +${xs.length - 5} more` : ''}`;
+  if (state === 'failure') {
+    return `failure — the forge shows this commit RED (failed: ${list(failed) || 'unnamed'}). Mergeable is not green: report both.`;
+  }
+  if (state === 'pending') return `pending — the forge shows this commit still running (pending: ${list(pending) || 'unnamed'})`;
+  if (state === 'success') return 'success — the forge shows this commit green';
+  return 'unknown — the forge reported no combined state, so do not call this commit green';
 }
 
 /** Exported so the VERDICT line can be asserted to be UNCHANGED by advisory state (item #403). */
@@ -1671,6 +1701,8 @@ export async function loadVerdict(target, conn) {
     requiredGlobs: requiredGlobs.globs,
     deploy: findDispatchedDeploy(sha, workflowRuns),
   });
+  // Item #1286: the forge's own red/green mark, beside the verdict. Same payload, no extra request.
+  verdict.combined = combinedState(statuses.data);
   return { verdict, sha, pr, headRef, prState, run, requiredGlobs, cachePaths: [statuses.path, runs.path] };
 }
 
