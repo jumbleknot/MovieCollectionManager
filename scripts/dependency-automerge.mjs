@@ -6,6 +6,8 @@
 // One pass, in order:
 //   1. load and validate the policy (.forgejo/dependency-automerge-policy.json); invalid → exit 1, nothing done
 //   2. read the ledger item: missing or closed → off (exit 0); paused → one `skipped` record per state change
+//   2b. read main's required checks from branch protection; unreadable → one `skipped` record
+//      (`protection-unreadable`) per state change and exit 1, never a verdict against the built-in list (item #1283)
 //   3. a deploy in flight on main's effective tip → exit 0 (a merge never lands while a deploy runs)
 //   4. settle the last merge: record its finished deploy; a failure sets automerge/stopped and exits 1; stopped is
 //      cleared by a later successful deploy on main, otherwise the pass stops here
@@ -21,8 +23,9 @@
 // re-run does not act twice. `--dry-run` reads everything and writes nothing.
 //
 // Exit codes: 0 normal (nothing to do, waiting, paused, or one act done) · 1 invalid policy, a recorded deploy
-// failure, or an unexpected error · 2 usage · 3 auth. Credentials from env only: DEP_AUTOMERGE_TOKEN in CI; by hand,
-// MCM_FORGE_TOKEN (reads), MCM_FORGE_ISSUE_TOKEN (ledger, dashboard) and the origin credential (merge).
+// failure, unreadable branch protection, or an unexpected error · 2 usage · 3 auth. Credentials from env only:
+// DEP_AUTOMERGE_TOKEN in CI, plus CI_DIGEST_TOKEN for the admin-only branch-protection read; by hand, MCM_FORGE_TOKEN
+// (reads), MCM_FORGE_ISSUE_TOKEN (ledger, dashboard) and the origin credential (merge).
 
 import { ArgvError, partitionArgs, wantsHelp } from './lib/argv-contract.mjs';
 import { isMain } from './lib/is-main.mjs';
@@ -30,7 +33,7 @@ import { forgeClient } from './forge-pr.mjs';
 import { parseOrigin, readOrigin } from './lib/forge-credential.mjs';
 import * as ledger from './lib/automerge-ledger.mjs';
 import { carriesNonBotWork, eligibility, loadSchema, parseUpdateRows, preCheck, readPolicyFile, updatesHash, validatePolicy } from './lib/automerge-policy.mjs';
-import { AuthError, makeRealIo, mergeWhenGreen, resolveTokens, waitForDeploy } from './dependency-batch.mjs';
+import { AuthError, ProtectionUnreadableError, makeRealIo, mergeWhenGreen, resolveTokens, waitForDeploy } from './dependency-batch.mjs';
 import { recover } from './lib/automerge-recovery.mjs';
 import { usableDigests } from './lib/failure-cause.mjs';
 
@@ -41,7 +44,8 @@ export const USAGE = `Usage:
 
 One controller pass (contracts/dependency-automerge-controller.md). --dry-run reads everything and writes nothing:
 it prints each open Renovate PR's eligibility verdict and what the pass would do.
-Exit codes: 0 normal · 1 invalid policy, recorded deploy failure or unexpected error · 2 usage · 3 auth.`;
+Exit codes: 0 normal · 1 invalid policy, recorded deploy failure, unreadable branch protection or unexpected error ·
+2 usage · 3 auth.`;
 
 export function resolveCommand(argv) {
   const args = (argv ?? []).filter((a) => a !== '');
@@ -175,19 +179,31 @@ export async function pass({ dryRun = false } = {}, io) {
       else labels.delete(name);
     },
   };
-  const skippedOnce = async (state) => {
+  const skippedOnce = async (state, why = `Automatic merging is ${state}`) => {
     const last = records.at(-1);
     if (last?.kind === 'skipped' && last.outcome === state) {
       log(`${state} — nothing done (already recorded)`);
       return;
     }
-    await ctx.record('skipped', { outcome: state }, `Automatic merging is ${state}: this pass did nothing, and no further pass records it until the state changes.`);
+    await ctx.record('skipped', { outcome: state }, `${why}: this pass did nothing, and no further pass records it until the state changes.`);
     log(`${state} — nothing done`);
   };
   if (labels.has(ledger.PAUSED)) {
     await skippedOnce('paused');
     return 0;
   }
+
+  // 2b. The required checks (item #1283). Read up front, not lazily per PR: a pass with no bot PR open must still
+  // touch every endpoint a merge needs, or a dry run proves nothing. /branch_protections is admin-only; a refusal
+  // falls back to ci-status's built-in list, which has drifted twice, so it stops the pass instead.
+  const required = await io.requiredChecks();
+  if (required.source !== 'branch-protection') {
+    const why = required.note.replace(/ — using the built-in list, which may be stale$/, '');
+    log(`required checks: ⚠ ${why} — nothing is judged against the built-in list`);
+    await skippedOnce(ledger.PROTECTION_UNREADABLE, `Automatic merging cannot tell which checks main requires (${why})`);
+    return 1;
+  }
+  log(`required checks: from ${required.note} (${required.globs.length}: ${required.globs.join(', ')})`);
 
   // 3. A deploy in flight on main's effective tip.
   const head = await io.mainHead();
@@ -377,6 +393,11 @@ export async function main(argv, { env = process.env, log = console.log, makeIo 
     if (err instanceof AuthError) {
       log(`auth: ${err.message}`);
       return 3;
+    }
+    if (err instanceof ProtectionUnreadableError) {
+      // The preflight read it, a later read failed: nothing past that point was judged.
+      log(`${err.message} — the pass stopped there`);
+      return 1;
     }
     log(`unexpected error: ${err?.stack ?? err}`);
     return 1;

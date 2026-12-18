@@ -39,6 +39,22 @@ test('DEP_AUTOMERGE_TOKEN reaches the controller through env only, never argv', 
   for (const s of steps) assert.doesNotMatch(s.run ?? '', /secrets\.|DEP_AUTOMERGE_TOKEN/, `argv must not carry the token: ${s.name}`);
 });
 
+// Item #1283: /branch_protections answers 403 to a non-admin; mcm-automerge is a Write collaborator.
+test('the pass step carries CI_DIGEST_TOKEN for the admin-only branch-protection read, through env only', () => {
+  const steps = Object.values(wf.jobs)[0].steps;
+  const pass = steps.find((s) => /dependency-automerge\.mjs pass/.test(s.run ?? ''));
+  assert.equal(pass.env?.CI_DIGEST_TOKEN, '${{ secrets.CI_DIGEST_TOKEN }}');
+});
+
+test('dispatch takes a dry_run input; a scheduled pass (no input) is live', () => {
+  assert.equal(wf.on.workflow_dispatch?.inputs?.dry_run?.type, 'boolean');
+  assert.equal(wf.on.workflow_dispatch.inputs.dry_run.default, false);
+  const pass = Object.values(wf.jobs)[0].steps.find((s) => /dependency-automerge\.mjs pass/.test(s.run ?? ''));
+  assert.equal(pass.env?.DRY_RUN, '${{ inputs.dry_run }}');
+  assert.match(pass.run, /\[ "\$DRY_RUN" = true \] && echo --dry-run/, 'only the literal true makes it a dry run');
+  assert.doesNotMatch(pass.run, /\$\{\{/, 'no expression is interpolated into the shell line');
+});
+
 test('the last step publishes the failure digest', () => {
   const steps = Object.values(wf.jobs)[0].steps;
   const last = steps.at(-1);

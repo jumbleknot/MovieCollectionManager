@@ -9,6 +9,8 @@ export const PAUSED = 'automerge/paused';
 export const STOPPED = 'automerge/stopped';
 /** Feature 118: on a bot PR carrying a commit not made by the dependency bot. Never rebuilt automatically; merges when green. */
 export const NON_BOT_WORK = 'automerge/non-bot-work';
+/** Item #1283: a `skipped` record's outcome when main's branch protection cannot be read (a state, not a label). */
+export const PROTECTION_UNREADABLE = 'protection-unreadable';
 
 /** Trailer fields, in contract order. */
 export const FIELDS = ['pr', 'branch', 'head', 'updates', 'cause', 'merge', 'outcome', 'run'];

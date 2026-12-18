@@ -3,10 +3,10 @@ type: Runbook
 title: Renovate dependency bot
 description: Operating the Renovate dependency bot — the security, lockfile-refresh, docker-base-image, docker-digest-pin and routine channels with their Friday-window versus 12-hourly security-cron cadences and the prPriority ranking (5/3/2/0, and -1 for the OpenWiki generator's lock refresh) that allocates the six in-window PR slots, the CVE sweep's Friday-and-Tuesday slots ordered strictly ahead of the window, the one-runner Friday cron ladder, the PR budget that binds before the schedule and blocks branch creation too, the dispatch-and-verify procedure with the renovate/mode status, the Dependency Dashboard tick reference, the version holds and approval gates (including the item 912 upload-artifact ceiling and the item 913 java-jdk regex hold), the pinned toolchains and the answered python re-lock question, the floating-tag cooldown treadmill, the uv lockfile cooldown (cargo an accepted residual), the silent failure modes (pinDigest collisions, timestamp-pending registries, unmatched files, rules with no extractor), the accepted residuals, and the two-place config validator that is deliberately not path-gated, and the version-pin guard that fails any pin no manager captures and no reasoned exclusion excuses, and the feature 117 automerge controller with its policy, ledger, pause and stop, and the weekly triage of the #311 digest's feature 117 sections.
 resource: docs/runbooks/renovate.md
-resource-sha256: 03fdd392b53efe7210b9330ab83c75cb30bc991b52ae91d6a89d74a8ff50bbb5
+resource-sha256: dcc2d12a8799ef7bee1d5743d5ec01405b963e259963cf801e415edc3bc51dd9
 tags: [renovate, ci, dependencies, runbook]
 generated: { by: "openwiki/0.7.1", at: "2026-11-07T19:55:04.696Z" }
-timestamp: 2026-12-13T18:51:36.013Z
+timestamp: 2026-12-18T00:54:50.938Z
 ---
 
 # Renovate dependency bot
@@ -732,7 +732,14 @@ the push whitelist), merges at most one PR per pass:
   commit is labelled `automerge/non-bot-work` and gets no `rebase-branch=` tick of any kind (a Renovate
   rebuild would drop the commit); it still merges when green. The runbook §11 covers clearing the label and
   rotating `RENOVATE_TOKEN` (new four-scope token, swap the secret, read the preflight's identity line,
-  revoke the old).
+  revoke the old). A bot must commit with the email the forge holds for its account (an unmapped email reads as a
+  person's commit): Renovate takes it from `GET /user`, so `gitAuthor` stays unset (item #1283).
+- **Required checks from branch protection, or nothing (item #1283).** `/branch_protections` is admin-only and
+  `mcm-automerge` is a Write collaborator, so the pass reads it with the owner's `CI_DIGEST_TOKEN` (that one read
+  only; never make `mcm-automerge` an admin) and logs `required checks: from branch protection`. An unreadable
+  protection is never replaced by ci-status's built-in list (it lacked `app-ci / coverage*`): the pass merges
+  nothing, posts one `skipped` record (`protection-unreadable`) per state change and fails. Prove a window with a
+  dispatched `dry_run` while a bot PR is open, under the production secrets.
 
 ## Weekly triage (feature 117)
 
@@ -747,6 +754,9 @@ forward on a stop; find the reason for a pause; and treat a growing waiting coun
 Since feature 118 two lines are always present: **Ignored for who posted them this week** (ledger records and
 digests from the wrong account; anything but `none` means someone wrote in the controller's voice) and **Bot
 pull requests carrying non-bot work** (nothing rebuilds them, so a conflict there needs a person).
+Since item #1283 it also counts the week's **automerge controller passes** (failed passes, the longest run of
+failures, and any gap of more than 3 hours between passes); the controller posts no commit status and records a
+repeated state once, so this is the only place a controller failing every pass shows up.
 
 ## Accepted residuals — decided, not overlooked
 

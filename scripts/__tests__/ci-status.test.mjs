@@ -893,6 +893,7 @@ test('(nn) the live protection payload is parsed into the required globs', () =>
     'app-ci / app-e2e*',
     'infra-image-scan / infra-image-scan*',
     'app-ci / app-image-scan*', // spec 084 US3
+    'app-ci / coverage*', // item #1283: required on main, and missing from the fallback until then
   ]);
 });
 
@@ -968,7 +969,54 @@ test('(tt) resolveRequiredGlobs falls back to the built-in list when the fetch f
   const ok = async () => fixture('branch-protections.json');
   const live = await resolveRequiredGlobs(ok, 'main');
   assert.equal(live.source, 'branch-protection');
-  assert.equal(live.globs.length, 7);
+  assert.equal(live.globs.length, 8);
+});
+
+// --- item #1283: /branch_protections is ADMIN-ONLY, so its read can carry its own token -----------
+
+import { readRequiredGlobs } from '../ci-status.mjs';
+
+/** Answer /branch_protections 200 for `adminToken` and 403 for any other, as Forgejo does for a non-admin. */
+function stubProtections(adminToken) {
+  const realFetch = globalThis.fetch;
+  const seen = [];
+  globalThis.fetch = async (url, init) => {
+    const auth = init?.headers?.Authorization ?? '';
+    seen.push({ url: String(url), auth });
+    if (!String(url).includes('/branch_protections')) throw new Error(`unexpected fetch: ${url}`);
+    if (auth !== `token ${adminToken}`) return { ok: false, status: 403, text: async () => '{}' };
+    return { ok: true, status: 200, text: async () => JSON.stringify(fixture('branch-protections.json')) };
+  };
+  return { seen, restore: () => { globalThis.fetch = realFetch; } };
+}
+
+test('(1283a) readRequiredGlobs reads protection with conn.protectionToken, not the read token', async () => {
+  const s = stubProtections('owner-admin');
+  try {
+    const r = await readRequiredGlobs({ base: 'http://forge.invalid/api/v1', owner: 'o', repo: 'r', token: 'write-collab', protectionToken: 'owner-admin' }, 'main');
+    assert.equal(r.source, 'branch-protection');
+    assert.ok(r.globs.includes('app-ci / coverage*'));
+    assert.deepEqual(s.seen.map((x) => x.auth), ['token owner-admin']);
+  } finally {
+    s.restore();
+  }
+});
+
+test('(1283b) a non-admin token falls back, and the note says the endpoint is admin-only rather than blaming a scope', async () => {
+  const s = stubProtections('owner-admin');
+  try {
+    const r = await readRequiredGlobs({ base: 'http://forge.invalid/api/v1', owner: 'o', repo: 'r', token: 'write-collab' }, 'main');
+    assert.equal(r.source, 'fallback');
+    assert.match(r.note, /admin/);
+    assert.doesNotMatch(r.note, /missing the `/, 'no scope fixes a 403 on branch protection');
+  } finally {
+    s.restore();
+  }
+});
+
+test('(1283c) the 403 message for branch protection names the admin rule; other endpoints still name their scope', () => {
+  assert.match(describeAuthFailure(403, '/repos/x/y/branch_protections'), /admin/);
+  assert.match(describeAuthFailure(403, '/repos/x/y/issues/12/comments'), /read:issue/);
 });
 
 // --- (uu) the EXIT PATH must actually return the contracted code -------------------------------

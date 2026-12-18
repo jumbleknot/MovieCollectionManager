@@ -22,11 +22,25 @@ name: dependency-automerge
 #   accounts.automerge      this controller (mcm-automerge): the only author whose ledger comments are records
 #   accounts.ciDigest       the poster of CI failure digests: the only author whose digests count toward a retry
 # The pass refuses a policy whose dependencyBot is also automerge or ciDigest. Rename an account there, not in code.
+#
+# BRANCH PROTECTION IS ADMIN-ONLY (item #1283). Forgejo answers 403 on /branch_protections to a non-admin, and
+# mcm-automerge is a Write collaborator. The owner's CI_DIGEST_TOKEN is passed for that ONE read; every other call uses
+# DEP_AUTOMERGE_TOKEN. Do not make mcm-automerge an admin instead. When the read fails the pass merges nothing, posts
+# one `skipped` record (outcome protection-unreadable) and fails, so the weekly health report counts it.
+#
+# PROVE A WINDOW BEFORE RELYING ON IT: dispatch this workflow with dry_run while at least one bot PR is open, and read
+# the `required checks: from branch protection` line in the pass's log. A dry run with nothing to judge used to touch
+# no protection read at all; the pass now reads it up front, but a real PR still exercises the per-PR reads.
 
 on:
   schedule:
     - cron: '*/30 * * * *'
   workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Read everything and write nothing (the go-live and window preflight)'
+        type: boolean
+        default: false
 
 # Never cancel a pass in progress: a pass cancelled between a merge and its ledger record is exactly the interruption
 # the ledger keys exist for, but there is no reason to cause one.
@@ -48,7 +62,11 @@ jobs:
       - name: Automerge controller pass
         env:
           DEP_AUTOMERGE_TOKEN: ${{ secrets.DEP_AUTOMERGE_TOKEN }}
-        run: bash scripts/ci-log-step.sh dependency-automerge node scripts/dependency-automerge.mjs pass
+          # The branch-protection read only (admin-only endpoint; see the header).
+          CI_DIGEST_TOKEN: ${{ secrets.CI_DIGEST_TOKEN }}
+          # Empty on a schedule, so a scheduled pass is always live.
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: bash scripts/ci-log-step.sh dependency-automerge node scripts/dependency-automerge.mjs pass $([ "$DRY_RUN" = true ] && echo --dry-run)
       # Feature 042: every job publishes a guarded failure digest. The forge exposes no log endpoint, so this is the
       # channel that says why a pass failed (an invalid policy, a recorded deploy failure, an unexpected error).
       - name: Publish failure digest

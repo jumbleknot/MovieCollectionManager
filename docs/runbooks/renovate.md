@@ -1560,7 +1560,22 @@ resumes merging without that evidence: don't.
 | keep a person's fix on a bot PR | nothing to do: the controller labels it `automerge/non-bot-work` at the next pass and never rebuilds it (below) |
 
 **Dry run.** `MCM_FORGE_TOKEN=… node scripts/dependency-automerge.mjs pass --dry-run` reads everything, lists
-each open Renovate PR's verdict and writes nothing. A dry run needs no issue or write token.
+each open Renovate PR's verdict and writes nothing. A dry run needs no issue or write token. In CI, dispatch
+`dependency-automerge.yml` with `dry_run` ticked.
+
+**The required checks come from branch protection, or nothing merges (item #1283).** Forgejo serves
+`/branch_protections` to repository **admins only**: `mcm-automerge` is a Write collaborator, so its token gets 403
+there. The workflow passes the owner's `CI_DIGEST_TOKEN` for that one read; every other call uses
+`DEP_AUTOMERGE_TOKEN`. Do not make `mcm-automerge` an admin instead. Each pass reads the protection up front and logs
+`required checks: from branch protection for \`main\` (N: …)`. When the read fails, ci-status would fall back to its
+built-in `REQUIRED_CONTEXT_GLOBS`, which has drifted twice (it lacked `app-ci / coverage*` until item #1283), so the
+pass refuses it instead: it merges nothing, posts one `skipped` record with outcome `protection-unreadable` on #1253
+(once per state change) and fails, every pass until the read works again. Fix the secret, not the controller.
+
+**Prove a window before relying on it.** A dry run proves only the reads it makes, and one made with the owner's
+token proves nothing about the merging account. Before a window you mean to rely on, dispatch the workflow with
+`dry_run` while at least one bot PR is open, under the production secrets, and read the pass log: the
+`required checks: from branch protection` line, and a verdict for each open PR.
 
 ### Accounts, the non-bot-work label and rotating the bot's credential (feature 118)
 
@@ -1600,6 +1615,13 @@ the label by hand does nothing: the next pass puts it back.
 Never store the owner's token as `RENOVATE_TOKEN`, even briefly: the preflight refuses it, so Renovate does not
 run at all until the right token is back.
 
+**A bot's commits must carry the email the forge holds for its account (item #1283).** The forge links a commit to
+an account by its email; an address no account owns gives `author.login: null`, which the non-bot-work rule counts
+as a person's commit. Renovate takes its git identity from `GET /user` unless `gitAuthor` is set, so leave
+`gitAuthor` unset. Any script that ever commits as a bot sets `user.email` from `GET /user` called with that bot's
+token, never a made-up `…@noreply.invalid`. Check on a bot PR: every `author.login` and `committer.login` in
+`GET /pulls/{n}/commits` is the bot's login.
+
 ## 12. Weekly triage (about 15 minutes)
 
 Do this each week when the health digest lands on item #311 (after the Friday window). The digest names the
@@ -1618,19 +1640,24 @@ problem; this section says what to do with it (spec 117 US8).
    - it is broken on `main` → fix it on `main`; the controller re-requests the affected PRs when `main` is green;
    - it is an accepted advisory → add it to `security/sast/allowlist.yaml` with its reason and expiry, in a PR;
    - one member of a group causes it → hold that member back (§1, "Hold one member back").
-3. **Automatic merging is stopped** (`automerge/stopped` on #1253). Read the newest `deploy` record on #1253
+3. **Automerge controller passes failed**, or a **schedule gap** (item #1283). The controller posts no commit
+   status and records a repeated state once, so this line is the only place a controller failing every pass shows
+   up. Read the newest failed run's failure digest. A `skipped` record on #1253 with outcome
+   `protection-unreadable` means it could not read branch protection: check the `CI_DIGEST_TOKEN` secret (§11). A
+   gap of more than 3 hours between passes means the forge's scheduler skipped runs; dispatch a pass by hand.
+4. **Automatic merging is stopped** (`automerge/stopped` on #1253). Read the newest `deploy` record on #1253
    and the failing cd-deploy run, and fix forward on `main`. The controller clears the label on the next good
    deploy; do not remove it by hand (§11).
-4. **Automatic merging is paused** (`automerge/paused`). Someone paused it on purpose: find out why on #1253,
+5. **Automatic merging is paused** (`automerge/paused`). Someone paused it on purpose: find out why on #1253,
    and remove the label once that reason is gone. A pause that outlives its reason is how updates pile up.
-5. **The waiting count grows** week on week. Something is holding updates back: look at the dashboard's
+6. **The waiting count grows** week on week. Something is holding updates back: look at the dashboard's
    Rate-Limited and Awaiting Schedule sections (§2), the Repository Problems section (§5), and whether the
    routine PRs are merging. A count that grows with no red anywhere usually means PRs are not being merged.
-6. **Routine PRs over 5** names the branches outside the five groups: a new group or a split branch. Fix the
+7. **Routine PRs over 5** names the branches outside the five groups: a new group or a split branch. Fix the
    grouping in `renovate.json` (§1).
-7. **Pre-window advisory check not available**: the window run had no `advisory-check` result. Check the run
+8. **Pre-window advisory check not available**: the window run had no `advisory-check` result. Check the run
    (§3); it is never a pass.
-8. **Mobile model-decision flows stale** (no result for over 14 days, or none in the last 8 `main` app-ci runs).
+9. **Mobile model-decision flows stale** (no result for over 14 days, or none in the last 8 `main` app-ci runs).
    They run on `main` pushes and on dispatch, never on a pull request, so stale means those runs stopped
    publishing `step:maestro-agent-results`: read the newest `main` app-e2e run, then dispatch app-ci with
    `mobile_suite=agents` to refresh them.
