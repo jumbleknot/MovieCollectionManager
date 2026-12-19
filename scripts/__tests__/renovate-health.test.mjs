@@ -448,6 +448,57 @@ test('a job row from another run or workflow is never read as this run\'s renova
   assert.equal(windowRunVerdict([run], WINDOW, NOW_FRI, undefined, jobs).state, 'failure', 'with no matching job row the run status stands');
 });
 
+// ── Item #1295: the job rows are paged; one page of /actions/tasks missed the window run after a busy window ──
+
+function pagedTasks(pages, failAt = null) {
+  const calls = [];
+  const call = async (method, path) => {
+    calls.push(path);
+    const page = Number(/[?&]page=(\d+)/.exec(path)[1]);
+    if (page === failAt) throw new Error('HTTP 500');
+    return { workflow_runs: pages[page - 1] ?? [] };
+  };
+  return { call, calls };
+}
+const fill = (n, runNumber) => Array.from({ length: n }, (_, i) => task({ id: 9000 - i, name: 'app-e2e', workflow_id: 'app-ci.yml', run_number: runNumber }));
+
+test('item #1295: the window run\'s jobs on page 3 are found, so the advisory verdict and the renovate-job judgement are real', async () => {
+  const { readWindowRunJobs } = await import('../renovate-health.mjs');
+  const run = rrun({ id: 10573, index_in_repo: 77, status: 'failure' });
+  const pages = [fill(50, 90), fill(50, 80), [...fill(10, 78), task({ name: 'advisory-check', status: 'success' }), task({ name: 'renovate', status: 'success' }), ...fill(38, 76)], fill(50, 70)];
+  const { call, calls } = pagedTasks(pages);
+  const jobs = await readWindowRunJobs(call, '/repos/o/r', run);
+  assert.equal(calls.length, 3, 'stops at the first page that reaches a row older than the run');
+  assert.deepEqual(jobs.map((j) => j.name).sort(), ['advisory-check', 'renovate']);
+  const v = windowRunVerdict([run], WINDOW, NOW_FRI, undefined, jobs);
+  assert.equal(v.state, 'success', 'judged by its renovate job, not the red run status');
+  assert.match(v.text, /judged by its renovate job/);
+  const { preWindowAdvisory } = await import('../renovate-health.mjs');
+  assert.equal(preWindowAdvisory({ job: v.advisoryJob, status: 'success' }).state, 'success');
+});
+
+test('item #1295: a job page that cannot be read gives null, so the advisory line stays "not available", never a pass', async () => {
+  const { readWindowRunJobs, preWindowAdvisory } = await import('../renovate-health.mjs');
+  const run = rrun({ id: 10573, index_in_repo: 77, status: 'success' });
+  const { call } = pagedTasks([fill(50, 90), fill(50, 80)], 2);
+  const jobs = await readWindowRunJobs(call, '/repos/o/r', run);
+  assert.equal(jobs, null);
+  const v = windowRunVerdict([run], WINDOW, NOW_FRI, undefined, jobs);
+  assert.doesNotMatch(v.text, /judged by its renovate job/);
+  assert.equal(preWindowAdvisory({ job: v.advisoryJob ?? null, status: 'success' }).state, 'not available');
+});
+
+test('item #1295: paging is bounded — a short page or maxPages ends it', async () => {
+  const { readWindowRunJobs } = await import('../renovate-health.mjs');
+  const run = rrun({ id: 1, index_in_repo: 77 });
+  const short = pagedTasks([fill(50, 90), fill(3, 89)]);
+  assert.deepEqual(await readWindowRunJobs(short.call, '/repos/o/r', run), []);
+  assert.equal(short.calls.length, 2);
+  const many = pagedTasks(Array.from({ length: 40 }, () => fill(50, 90)));
+  await readWindowRunJobs(many.call, '/repos/o/r', run, 5);
+  assert.equal(many.calls.length, 5);
+});
+
 // ── Feature 117 (T058): the six new digest sections and the trailer (research R9, R11; data-model "Weekly digest
 // additions"). Pure functions; the names carry the Verify RED pattern. ──────────────────────────────────────────
 

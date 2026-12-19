@@ -361,6 +361,35 @@ test('a package in neverPackages makes any PR carrying it ineligible, security f
   assert.equal(pol.eligibility(pr(1, 'renovate/ci-tooling', sha('a'), { rows: lf }), ['pnpm-lock.yaml'], POLICY).eligible, true, 'neverPackages is optional');
 });
 
+test('item #1294: a held image\'s same-tag digest refresh stays eligible in digest-pins; its tag change is held in every branch', () => {
+  const real = { ...pol.readPolicyFile(), accounts: { ...pol.readPolicyFile().accounts, dependencyBot: BOT } };
+  const files = ['keycloak/compose.yaml', 'keycloak/compose.prod.yaml', 'dev-usage/compose.yaml'];
+  // The shape Renovate writes (PR #1290): a Type column, short digests on both sides.
+  const body = `This PR contains the following updates:\n\n| Package | Type | Update | Change |\n|---|---|---|---|\n`
+    + `| [quay.io/keycloak/keycloak](https://quay.io/keycloak/keycloak) |  | digest | \`b12c4e1\` → \`8671aa0\` |\n`
+    + `| [redis](https://hub.docker.com/_/redis) ([source](https://github.com/redis/docker-library-redis)) |  | digest | \`5af8010\` → \`7c001f9\` |${MARK}`;
+  const digestPins = { ...pr(1290, 'renovate/digest-pins', sha('a'), { files }), body };
+  const ok = pol.eligibility(digestPins, files, real);
+  assert.equal(ok.eligible, true, `a same-tag digest refresh of a held image was refused: ${ok.detail}`);
+  for (const name of real.neverPackages) {
+    for (const [branch, type, from, to] of [
+      ['renovate/digest-pins', 'patch', '26.8.2', '26.8.3'],
+      ['renovate/docker-images', 'patch', '26.8.2', '26.8.3'],
+      ['renovate/docker-images', 'minor', '26.8.2', '26.9.0'],
+      ['renovate/keycloak-vulnerability', 'patch', '26.8.2', '26.8.3'],
+      ['renovate/patch-and-minor', 'minor', '26.8.2', '26.9.0'],
+    ]) {
+      const v = pol.eligibility(pr(1, branch, sha('a'), { rows: [[name, type, from, to]], files }), files, real);
+      assert.equal(v.reason, 'never-package', `${name} ${type} in ${branch}: ${v.reason} ${v.detail ?? ''}`);
+    }
+    const tagged = pol.eligibility(pr(1, 'renovate/digest-pins', sha('a'), { rows: [[name, 'digest', '26.8.2', '26.8.3']], files }), files, real);
+    assert.equal(tagged.eligible, false, `${name}: a tag change mislabelled digest is still not a same-tag refresh`);
+  }
+  // A digest row is not a version change, but only digest-pins admits a digest at all.
+  const elsewhere = pol.eligibility({ ...pr(1, 'renovate/docker-images', sha('a'), { files }), body }, files, real);
+  assert.equal(elsewhere.eligible, false);
+});
+
 test('updatesHash is the first 12 hex of sha256 over the sorted update rows, independent of row order', () => {
   const a = pol.parseUpdateRows(table([['a', 'patch', '1.0.0', '1.0.1'], ['b', 'minor', '2.0.0', '2.1.0']]));
   const b = pol.parseUpdateRows(table([['b', 'minor', '2.0.0', '2.1.0'], ['a', 'patch', '1.0.0', '1.0.1']]));

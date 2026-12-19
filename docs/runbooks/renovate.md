@@ -1218,7 +1218,10 @@ says `reason=no issue token`). `renovate` declares `needs: advisory-check` with 
 an advisory never stops Renovate, and on the Friday run the check finishes minutes before the window
 opens. A red `advisory-check` turns the RUN red while Renovate itself succeeded, so `renovate-health.mjs`
 judges the window run by its `renovate` job (the `/actions/tasks` row whose `run_number` is the run's
-`index_in_repo`), and `renovate-verdict.mjs` only ever judged the `renovate` job's own log. A dispatch
+`index_in_repo`), and `renovate-verdict.mjs` only ever judged the `renovate` job's own log. Those rows are
+repository-wide and newest-first, so it pages them until it passes a row older than the run: the digest runs four
+hours after the window, and on 2026-12-18 the window PRs' CI had pushed the run's jobs to page 3, so a one-page read
+called a passing advisory check "not run" (item #1295). A page it cannot read leaves the line "not available". A dispatch
 with `dryRun=true` makes the check print what it would post and file, writing nothing.
 
 **The checksum-pinned installers carry their checksum (feature 117).** Seven `scripts/ci-install-*.sh`
@@ -1521,8 +1524,10 @@ group still carries `automerge: false`, and Renovate never merges anything.
   a major is never eligible, nor is a cargo `0.x` minor;
 - every changed file is under `allowedPaths` and none is under `neverAutomerge`: the controller never merges
   a change to itself, the policy, the workflow, the scripts it imports, `scripts/lib/**` or `security/**`;
-- no update row names a `neverPackages` package, whatever the branch, a security fix included. It holds the
-  images whose minor migrates a prod database: both Langfuse images (ADR-0002), `quay.io/keycloak/keycloak`
+- no update row carries a **version change** of a `neverPackages` package, whatever the branch, a security fix
+  included. A same-tag digest refresh (both sides of the row are digests) is not held: it carries no migration,
+  `renovate.json` keeps it in `digest pins` on purpose, and before item #1294 one Keycloak rebuild made that
+  whole group manual. It holds the images whose minor migrates a prod database: both Langfuse images (ADR-0002), `quay.io/keycloak/keycloak`
   (Liquibase, on startup) and `unleashorg/unleash-server` (schema migrations, on startup). **Adding a stateful
   image?** Put it in `neverPackages` AND give its patch/minor a reviewed `groupName` of its own with
   `prPriority: 0` after the `langfuse` rule, or it rides `docker images` and blocks that group's merges.

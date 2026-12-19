@@ -215,6 +215,20 @@ test('select-waiting: a named section and branch are read from the body; none ti
   assert.ok(d.lines.some((l) => /would tick unlimit-branch=renovate\/docker-images/.test(l)));
 });
 
+test('select-waiting: a Renovate group branch with parentheses is accepted; whitespace and non-renovate names are refused (item #1272)', async () => {
+  const branch = 'renovate/cargo-0.x-breaking-(review-individually)';
+  const cmd = batch.resolveCommand(['select-waiting', '--section', 'pending-approval', '--branch', branch, '--dry-run']);
+  assert.deepEqual(cmd.branches, [branch]);
+  const body = DASH.replace('## Open', ` - [ ] <!-- approve-branch=${branch} -->cargo 0.x breaking\n## Open`);
+  const io = fakeIo({ body });
+  const r = await batch.selectWaiting(cmd, io);
+  assert.equal(io.calls.writes.length, 0, 'a dry run writes nothing');
+  assert.ok(r.lines.some((l) => l.includes(`would tick approve-branch=${branch}`)), r.lines.join('\n'));
+  for (const bad of ['main', 'feature/(x)', 'renovate/a b', 'renovate/a\tb', 'renovate/']) {
+    assert.throws(() => batch.resolveCommand(['select-waiting', '--branch', bad]), /is not a renovate\/ branch/, bad);
+  }
+});
+
 // ── the CLI contract, every subcommand ───────────────────────────────────────────────────────────
 
 async function runCli(argv, env = { MCM_FORGE_TOKEN: 'r', MCM_FORGE_ISSUE_TOKEN: 'i', DEP_AUTOMERGE_TOKEN: '' }, io = fakeIo({ prs: { 7: [openPr()] } })) {

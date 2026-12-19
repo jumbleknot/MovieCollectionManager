@@ -322,6 +322,37 @@ export function windowRunVerdict(runs, window, now = new Date(), maxAgeDays = WI
   return { state: 'unknown', text: `${where} reports status=${run.status ?? '<unset>'}`, run, advisoryJob };
 }
 
+/**
+ * Item #1295: the window run's job rows, paged. `/actions/tasks` is repository-wide and newest-first, so after a busy
+ * window (the five window PRs' CI) the run's jobs sit pages deep by the time the digest runs; one page read them as
+ * absent. Rows carry `run_number` = the run's repository-wide index, and a run's jobs are created together, so paging
+ * stops at the first page that reaches a row OLDER than the run (or a short page, or `maxPages`).
+ *
+ * A failed page read returns null — "could not read", so the run status stands and the advisory line says
+ * "not available" — never a partial set presented as complete.
+ *
+ * @param {(method: string, path: string) => Promise<any>} call the forge call
+ * @param {string} base `/repos/<owner>/<repo>`
+ * @param {object|undefined} run the window run (windowRunVerdict's `run`), with `index_in_repo`
+ * @returns {Promise<object[]|null>} the run's renovate.yml job rows ([] when none were found), or null on a failed read
+ */
+export async function readWindowRunJobs(call, base, run, maxPages = 20) {
+  const target = run?.index_in_repo;
+  if (target === undefined || target === null) return [];
+  const rows = [];
+  try {
+    for (let page = 1; page <= maxPages; page++) {
+      const batch = (await call('GET', `${base}/actions/tasks?page=${page}&limit=50`))?.workflow_runs ?? [];
+      rows.push(...batch.filter((j) => j?.workflow_id === RENOVATE_WORKFLOW && j?.run_number === target));
+      if (batch.length < 50 || batch.some((j) => typeof j?.run_number === 'number' && j.run_number < target)) break;
+    }
+  } catch (err) {
+    console.error(`[renovate-health] could not read the job rows, judging the window run by its run status: ${err.message}`);
+    return null;
+  }
+  return rows;
+}
+
 // ── Feature 117 (Story 8): the six sections and the trailer (research R9, R11) ─────────────────────
 
 /**
@@ -815,19 +846,11 @@ async function main(command = 'post') {
   // ran this week" is the absence itself, so it fails the job rather than becoming a digest line.
   // Feature 117: the job rows, so a red advisory-check is not read as Renovate failing. A failed read
   // costs only that refinement (the run status stands), never the absence check itself.
-  let jobs = null;
-  try {
-    jobs = (await call('GET', `/repos/${owner}/${repo}/actions/tasks?page=1&limit=50`)).workflow_runs ?? null;
-  } catch (err) {
-    console.error(`[renovate-health] could not read the job rows, judging the window run by its run status: ${err.message}`);
-  }
-  const windowRun = windowRunVerdict(
-    (await call('GET', `/repos/${owner}/${repo}/actions/runs?workflow_id=${RENOVATE_WORKFLOW}&page=1&limit=50`)).workflow_runs ?? [],
-    parseWindow(config),
-    undefined,
-    undefined,
-    jobs,
-  );
+  // Item #1295: the job rows are paged until the window run's jobs are reached.
+  const renovateRuns = (await call('GET', `/repos/${owner}/${repo}/actions/runs?workflow_id=${RENOVATE_WORKFLOW}&page=1&limit=50`)).workflow_runs ?? [];
+  const window = parseWindow(config);
+  const jobs = await readWindowRunJobs(call, `/repos/${owner}/${repo}`, windowRunVerdict(renovateRuns, window).run);
+  const windowRun = windowRunVerdict(renovateRuns, window, undefined, undefined, jobs);
 
   // ── Feature 117 (Story 8): the week's sections. Each degrades to an explicit UNKNOWN on a failed
   // read, never to a clean answer, and none of them can fail the job. ───────────────────────────
