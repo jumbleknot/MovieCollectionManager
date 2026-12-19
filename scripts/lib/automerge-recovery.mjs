@@ -6,6 +6,10 @@
 //             regenerates the branch under a new head with the same update set
 //   rebase    an eligible PR the forge reports not mergeable: tick `rebase-branch=` once per head, at most 3 times per
 //             update set; then report and leave it to a person
+//   red       (item #1300) an eligible PR red on its current head that no retry covers (the change caused it, or the
+//             one retry is spent): record `failed` once per head, naming the failing contexts, so it is visible; and
+//             when main has moved past the PR's merge base, tick `rebase-branch=` once per (pr, main sha), within the
+//             same cap of 3 rebases per update set, so a fix on main reaches it. Green and pending PRs are untouched.
 //   shared    >=2 open Renovate PRs and MORE than half of them failing one required context: record `shared-failure`
 //             once; when that context passes on main (or dependency-advisories went failure → success), tick the
 //             affected PRs and the dashboard's waiting entries, and record `re-requested` per branch
@@ -53,6 +57,43 @@ export function sharedFailures(checks) {
   return [...counts]
     .filter(([, n]) => checks.length >= 2 && n * 2 > checks.length)
     .map(([cause, count]) => ({ cause, count, of: checks.length }));
+}
+
+/**
+ * Item #1300: an eligible PR left red on its current head (no retry applies). Gap 1: one `failed` record per head,
+ * naming the failing contexts, so the weekly digest and the ledger show it instead of nothing. Gap 2: if main has
+ * moved past the PR's merge base, one `rebase-branch=` tick per (pr, main sha), counted in the same cap of 3 rebases
+ * per update set, so a fix that landed on main reaches the PR without a person ticking the box.
+ */
+async function redOnItsOwn(ctx, { p, updates, failed, tick, retrySpent, main }) {
+  const { records, log } = ctx;
+  const branch = p.head.ref;
+  const head = p.head.sha;
+  // A context main fails too is main's failure (the shared-failure rule's business), not this change's.
+  const onMain = new Set((main.failed ?? []).map(contextKey));
+  const contexts = [...new Set(failed.map(contextKey))].filter((c) => !onMain.has(c));
+  if (failed.length && !contexts.length) {
+    log(`#${p.number}: every context it fails, main fails too — not recorded as its own failure`);
+    return;
+  }
+  if (!ledger.hasKey(records, 'failed', { pr: p.number, head })) {
+    const why = retrySpent ? 'its one retry is already spent' : 'its own change caused it (no measured not-caused-by-change signature)';
+    await ctx.record('failed', { pr: p.number, branch, head, updates, cause: contexts.join(',') || 'unknown' },
+      `PR #${p.number} (${branch}) is red on ${String(head).slice(0, 12)}: ${contexts.join(', ') || 'a required check'} failed, and ${why}. It waits for a fix (on main, then a rebase) or a person.`);
+  }
+  const mainSha = ctx.mainHead;
+  const base = p.merge_base;
+  if (!mainSha || !base || base === mainSha) return;
+  if (ledger.hasMainAdvancedRebase(records, p.number, mainSha)) return;
+  const n = ledger.rebaseCount(records, p.number, updates);
+  if (n >= ledger.REBASE_CAP) {
+    log(`#${p.number}: red, main has moved on, but ${n} rebases of this update set were already requested — left to a person`);
+    return;
+  }
+  if (await tick(branch, 'rebase-branch', `#${p.number} is red and main moved on since its head was built (${String(base).slice(0, 12)} → ${String(mainSha).slice(0, 12)})`)) {
+    await ctx.record('rebased', { pr: p.number, branch, head, updates, cause: ledger.MAIN_ADVANCED, base: mainSha },
+      `Requested a rebase of PR #${p.number} (${branch}): it is red and main has moved on to ${String(mainSha).slice(0, 12)} since its head was built, so a fix there can reach it (rebase ${n + 1} of at most ${ledger.REBASE_CAP} for this update set).`);
+  }
 }
 
 /**
@@ -110,17 +151,18 @@ export async function recover(ctx, prs, main = {}) {
     if (found.ignored?.length) log(`#${p.number}: ignored ${found.ignored.length} CI failure digest(s) not posted by ${ciDigest}: ${found.ignored.map((r) => r.url ?? r.kind).join(' ')}`);
     const digests = (found.digests ?? []).map(parseDigest).filter(Boolean);
     const verdict = classify(failed.length ? failed.map((c) => digests.find((d) => d.job === jobOf(c)) ?? null) : null);
-    if (verdict.verdict !== 'not-caused-by-change') {
-      log(`#${p.number}: red, and not a measured not-caused-by-change failure — no retry`);
-      continue;
-    }
-    if (ledger.hasKey(records, 'retried', { pr: p.number, branch, updates, cause: verdict.id })) {
+    if (verdict.verdict === 'not-caused-by-change') {
+      if (!ledger.hasKey(records, 'retried', { pr: p.number, branch, updates, cause: verdict.id })) {
+        if (await tick(branch, 'rebase-branch', `#${p.number} failed for a reason the change did not cause (${verdict.id})`)) {
+          await ctx.record('retried', { pr: p.number, branch, head, updates, cause: verdict.id }, `Retried PR #${p.number} (${branch}) once: its failure matches the measured signature ${verdict.id}, so the change did not cause it.`);
+        }
+        continue;
+      }
       log(`#${p.number}: already retried once for this update set and cause (${verdict.id}) — it stays red for a person`);
-      continue;
+    } else {
+      log(`#${p.number}: red, and not a measured not-caused-by-change failure — no retry`);
     }
-    if (await tick(branch, 'rebase-branch', `#${p.number} failed for a reason the change did not cause (${verdict.id})`)) {
-      await ctx.record('retried', { pr: p.number, branch, head, updates, cause: verdict.id }, `Retried PR #${p.number} (${branch}) once: its failure matches the measured signature ${verdict.id}, so the change did not cause it.`);
-    }
+    await redOnItsOwn(ctx, { p, updates, failed, tick, retrySpent: verdict.verdict === 'not-caused-by-change', main });
   }
 
   // Shared failure: more than half of >=2 open Renovate PRs failing one required context.

@@ -689,6 +689,21 @@
       "automerge": false
     },
     {
+      "description": [
+        "Item #1300 gap 3: the automerge controller's OWN workflow gets a PR of its own, `automerge controller`. The path",
+        "is in the policy's neverAutomerge (the controller must not merge a change to itself), so while its Node pin rode",
+        "`ci tooling` every Node patch made that whole routine group manual, and an Action digest in it would do the same",
+        "to `digest pins`. This branch is in no policy entry, so it waits for a person; the routine groups are judged on",
+        "their own merits. AFTER `digest pins`, so the last-matching groupName is this one for digests too. Majors keep",
+        "their approval rules. Not a routine group. renovate-workflow.guard.test.mjs pins the split."
+      ],
+      "matchFileNames": [".forgejo/workflows/dependency-automerge.yml"],
+      "matchUpdateTypes": ["patch", "minor", "digest", "pinDigest"],
+      "groupName": "automerge controller",
+      "prPriority": 0,
+      "automerge": false
+    },
+    {
       "description": "Never bump our OWN registry images — cd-deploy owns those digests (digest-by-git promotion). Matched by the jumbleknot namespace, NOT the forge host literal (topology-scrub gate forbids the host in git).",
       "matchDatasources": ["docker"],
       "matchPackageNames": ["/(^|/)jumbleknot//"],

@@ -448,6 +448,24 @@ test('a job row from another run or workflow is never read as this run\'s renova
   assert.equal(windowRunVerdict([run], WINDOW, NOW_FRI, undefined, jobs).state, 'failure', 'with no matching job row the run status stands');
 });
 
+// ── Item #1300 gap 1: the digest lists open eligible PRs carrying a `failed` record for their current head ──
+
+test('item #1300: automergeSection lists an open PR whose current head has a failed record; an old head or another author does not count', async () => {
+  const ledgerLib = await import('../lib/automerge-ledger.mjs');
+  const at = '2026-12-18T10:00:00Z';
+  const rec = (head, login = 'mcm-automerge') => ({ created_at: at, user: { login }, body: ledgerLib.formatRecord('failed', { pr: 1288, branch: 'renovate/lock-file-maintenance', head, cause: 'app-ci/affected,app-ci/app-e2e' }, 'red') });
+  const pr = (head) => ({ number: 1288, head: { ref: 'renovate/lock-file-maintenance', sha: head } });
+  const issue = { number: 1253, state: 'open', labels: [] };
+  const now = new Date('2026-12-18T11:00:00Z');
+  const lines = rh.automergeSection({ issue, comments: [rec('a'.repeat(40))], now, author: 'mcm-automerge', openPrs: [pr('a'.repeat(40))] });
+  assert.match(lines.join('\n'), /red on their own change\*\*: 1/);
+  assert.match(lines.join('\n'), /#1288 `renovate\/lock-file-maintenance` at `aaaaaaaaaaaa`: fails `app-ci\/affected`, `app-ci\/app-e2e`/);
+  const moved = rh.automergeSection({ issue, comments: [rec('a'.repeat(40))], now, author: 'mcm-automerge', openPrs: [pr('b'.repeat(40))] });
+  assert.doesNotMatch(moved.join('\n'), /red on their own change/, 'a record for an older head is history, not a red PR');
+  const foreign = rh.automergeSection({ issue, comments: [rec('a'.repeat(40), 'jumbleknot')], now, author: 'mcm-automerge', openPrs: [pr('a'.repeat(40))] });
+  assert.doesNotMatch(foreign.join('\n'), /red on their own change/, 'only the automerge account\'s records count');
+});
+
 // ── Item #1295: the job rows are paged; one page of /actions/tasks missed the window run after a busy window ──
 
 function pagedTasks(pages, failAt = null) {

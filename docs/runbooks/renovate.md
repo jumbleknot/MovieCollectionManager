@@ -35,6 +35,11 @@ Routine work arrives as at most **five** PRs a week (spec 117 SC-005): four grou
 | `patch and minor` → `renovate/patch-and-minor` | npm, cargo and Python patch/minor, including the lockstep sets (nx + `@nx/*` + nx.json, `@playwright/test` + its image tag, Tamagui, the openwiki generator's tree) |
 | lock file maintenance → `renovate/lock-file-maintenance` | one branch, merged after the others |
 
+Not routine: **`automerge controller` → `renovate/automerge-controller`** (item #1300) takes every patch, minor and
+digest update in `.forgejo/workflows/dependency-automerge.yml`, its Node pin included. That path is in the policy's
+`neverAutomerge`, so this PR always waits for a person. Before the split, a Node patch in that one file made all of
+`ci tooling` manual every week (#1289); an Action digest there would do the same to `digest pins`.
+
 - **Why five, not research R5's four.** R5 folded digests into `docker images`. Renovate de-duplicates a branch's
   upgrades on `${packageFile}:${depName}:${currentValue}`, so a digest refresh sharing a branch with the same
   image's version update is dropped with only an INFO log (items #308 and #350, measured as eight collisions a run).
@@ -1118,9 +1123,13 @@ This checklist is for a red or silent Renovate run. The weekly read of the #311 
    never reaches a Renovate branch that does not conflict. Measured 2026-10-09: #696 (a Python-only
    lock refresh) failed `sast` on an advisory that `main` had allowlisted three days earlier, because its
    base was five days old. Check `git merge-base origin/main origin/renovate/<branch>` against the fix's
-   commit. **After landing a main-side fix for a gate, tick `rebase-branch=` on every open Renovate PR
-   that failed that gate, and dispatch once (§3).** The setting stays: rebasing every branch on every
-   `main` merge would cost a ~35-minute app-e2e cycle per branch on the one runner.
+   commit. **For an eligible PR the controller now does this itself (item #1300):** when one is red on its
+   own change and `main` has moved past its merge base, the next pass ticks `rebase-branch=` once per
+   (PR, main sha), within the cap of 3 per update set, and dispatches once; the 2026-12-18 #1288 fix
+   (PR #1299) needed a hand tick and a live dispatch. **For an ineligible PR, after landing a main-side fix
+   for a gate, tick `rebase-branch=` on every open Renovate PR that failed that gate, and dispatch once (§3).**
+   The setting stays: rebasing every branch on every `main` merge would cost a ~35-minute app-e2e cycle per
+   branch on the one runner, and the controller rebases only PRs that are red and so cannot merge anyway.
 
 ## 7. Accepted residuals — decided, not overlooked
 
@@ -1131,10 +1140,11 @@ Recorded from the 2026-08-30 latent-issue audit so the next reader knows each wa
   floor states compatibility, not reality. `check-toolchain-consistency.mjs` checks satisfaction,
   deliberately. Raise the floor only when a tool requires it — and note item #225's still-unenforced
   criterion that a pnpm bump re-checks it.
-- **Node rides two Renovate groups.** Workflow `node-version` entries ride `ci tooling`
-  (github-actions manager); Dockerfile `FROM node` rides `docker images` (`ci actions` and
+- **Node rides three Renovate groups.** Workflow `node-version` entries ride `ci tooling`
+  (github-actions manager), except the controller workflow's, which rides `automerge controller` (item #1300);
+  Dockerfile `FROM node` rides `docker images` (`ci actions` and
   `docker base images` before feature 117). A Node bump can
-  therefore arrive as two PRs. A **patch or minor** split is harmless and accepted. A **major** is
+  therefore arrive as three PRs. A **patch or minor** split is harmless and accepted. A **major** is
   not: merged apart, CI tests on one Node while the image ships another, and the Playwright image
   carries a third Node of its own choosing (v1.65 moved to 26, with no corepack — PR #1013 ran zero
   tests). So since item #992 `check-toolchain-consistency.mjs` fails any tree whose `FROM node:`,
@@ -1549,6 +1559,10 @@ resumes merging without that evidence: don't.
 - a failure whose every digest matches a measured not-caused-by-the-change signature
   (`scripts/lib/failure-cause.mjs`) is retried once per update set: `rebase-branch=` is ticked;
 - a conflicting eligible PR is rebased the same way, at most 3 times per update set, then left to a person;
+- a red eligible PR no retry covers (item #1300) gets one `failed` ledger record per head naming the failing
+  contexts, and the weekly digest lists it; if `main` has moved past its merge base it is also rebased, once per
+  (PR, main sha), within the same cap. A refused merge attempt leaves one `skipped` (`merge-refused`) record per
+  head with the reason;
 - none of these ticks ever reaches a PR labelled `automerge/non-bot-work` (below);
 - a required context failing on more than half of 2 or more open Renovate PRs is recorded as a
   `shared-failure`. When it is green on `main` again, the affected PRs and the waiting Rate-Limited and

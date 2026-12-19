@@ -421,9 +421,11 @@ export function preWindowAdvisory({ job, status }) {
 
 /**
  * The week's automatic merges and deploys from the ledger, and its state (FR-040). Feature 118 (FR-012): only
- * `author`'s (policy accounts.automerge) records are counted.
+ * `author`'s (policy accounts.automerge) records are counted. Item #1300: `openPrs` given, it also lists each open PR
+ * whose CURRENT head carries a `failed` record — red on its own change, waiting for a fix or a person — which used to
+ * sit unnoticed for most of a day.
  */
-export function automergeSection({ issue, comments, now = new Date(), author }) {
+export function automergeSection({ issue, comments, now = new Date(), author, openPrs = [] }) {
   if (!issue) return ['**Automatic merging**: the ledger item could not be read — UNKNOWN.'];
   if (issue.state !== 'open') return [`**Automatic merging**: off — ledger #${issue.number} is ${issue.state} (the kill switch).`];
   const labels = new Set((issue.labels ?? []).map((l) => l.name ?? l));
@@ -439,6 +441,11 @@ export function automergeSection({ issue, comments, now = new Date(), author }) 
   for (const m of merged) {
     const d = deploys.get(m.merge);
     lines.push(`- #${m.pr} \`${m.branch}\` → \`${String(m.merge).slice(0, 12)}\`, deploy: ${d ? `${d.outcome}${d.run ? ` (run ${d.run})` : ''}` : 'not recorded yet'}`);
+  }
+  const red = (openPrs ?? []).map((p) => ({ p, r: recs.find((r) => r.kind === 'failed' && String(r.pr) === String(p.number) && r.head === p.head?.sha) })).filter((x) => x.r);
+  if (red.length) {
+    lines.push(`❌ **Eligible PRs red on their own change**: ${red.length} — each needs a fix (on main, which the controller then rebases it onto) or a person:`);
+    for (const { p, r } of red) lines.push(`- #${p.number} \`${p.head.ref}\` at \`${String(p.head.sha).slice(0, 12)}\`: fails ${String(r.cause).split(',').map((c) => `\`${c}\``).join(', ')}`);
   }
   return lines;
 }
@@ -893,7 +900,7 @@ async function main(command = 'post') {
       comments.push(...batch);
       if (batch.length < 50) break;
     }
-    automerge = automergeSection({ issue, comments, author: policy.accounts.automerge });
+    automerge = automergeSection({ issue, comments, author: policy.accounts.automerge, openPrs });
     ledgerComments = comments;
   } catch (err) {
     console.error(`[renovate-health] could not read the automerge ledger: ${err.message}`);

@@ -12,10 +12,12 @@
 //   4. settle the last merge: record its finished deploy; a failure sets automerge/stopped and exits 1; stopped is
 //      cleared by a later successful deploy on main, otherwise the pass stops here
 //   5. recover (Story 6): retry a not-caused-by-change failure once per update set, rebase a conflict, re-request
-//      the PRs a fixed shared failure held back; one Renovate dispatch per pass at most
+//      the PRs a fixed shared failure held back; one Renovate dispatch per pass at most. Item #1300: a red eligible
+//      PR no retry covers gets a `failed` record per head, and a rebase once per (PR, main sha) when main moved on
 //   6. merge at most ONE: the first eligible PR, in policy order, whose required checks all passed on its current
 //      head, through dependency-batch.mjs mergeWhenGreen (forge-pr.mjs's merge checks); lock file maintenance only
-//      when no other eligible PR is green or pending
+//      when no other eligible PR is green or pending. Item #1300: a refused merge attempt leaves one `skipped`
+//      record (merge-refused) per head, with the reason, since this forge has no job-log API to recover it from
 //
 // Never: merge a red, pending or missing check; a major or 0.x minor; a PR not opened by policy.accounts.dependencyBot; a PR touching
 // a neverAutomerge path or a path outside allowedPaths; two PRs in one pass. Never edit renovate.json, an allowlist,
@@ -155,6 +157,7 @@ export async function pass({ dryRun = false } = {}, io) {
   const ctx = {
     policy,
     records,
+    mainHead: null,
     dryRun,
     log,
     io,
@@ -207,6 +210,7 @@ export async function pass({ dryRun = false } = {}, io) {
 
   // 3. A deploy in flight on main's effective tip.
   const head = await io.mainHead();
+  ctx.mainHead = head;
   const main = await io.checkSha({ sha: head, event: 'push' });
   if (main.code === 3 || main.settled === false || main.deploy?.state === 'waiting') {
     log(`main ${short(head)} is still running CI or its deploy — no merge while a deploy is in flight`);
@@ -283,6 +287,10 @@ export async function pass({ dryRun = false } = {}, io) {
     if (r.outcome === 'achieved') {
       await ctx.record('merged', { pr: p.number, branch: p.head.ref, head: p.head.sha, updates: j.v.updates, merge: r.mergeCommit },
         `Merged PR #${p.number} (${p.head.ref}) at ${short(p.head.sha)}: eligible under policy entry ${j.v.entry.id}, every required check green.`);
+    } else if (!ledger.hasMergeRefused(records, p.number, p.head.sha)) {
+      // Item #1300: the only trace of a refusal used to be this pass's log, which this forge cannot serve back.
+      await ctx.record('skipped', { pr: p.number, branch: p.head.ref, head: p.head.sha, updates: j.v.updates, outcome: ledger.MERGE_REFUSED, cause: r.outcome },
+        `Tried to merge PR #${p.number} (${p.head.ref}) at ${short(p.head.sha)} and was refused (${r.outcome}): ${r.reason}. Recorded once for this head; a later pass tries again.`);
     }
     return 0; // one merge attempt per pass
   }

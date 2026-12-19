@@ -32,12 +32,20 @@ node scripts/dependency-automerge.mjs pass [--dry-run]
    - a PR the forge reports not mergeable (a conflict): tick `rebase-branch=` and record `rebased` (at most 3 per update set, then report);
    - a shared failure: record `shared-failure` once; when its context is green on main, tick the
      affected PRs and the waiting dashboard entries, then record `re-requested`;
+   - (amended 2026-12-19, item #1300) a red eligible PR that no retry covers (its change caused the failure, or its
+     one retry is spent), on contexts main does not also fail: record `failed` once per head, naming the failing
+     contexts. If main has moved past the PR's merge base, tick `rebase-branch=` once per (PR, main sha) and record
+     `rebased` with `cause=main-advanced` and `base=<main sha>`; it counts toward the same cap of 3 per update set.
+     Green and pending PRs are never rebased this way, so the ~35-minute `app-e2e` is paid only for a PR that
+     cannot merge anyway;
    - if anything was ticked in this pass, dispatch `renovate.yml` once with `dryRun=false`.
 6. **Merge at most one.** From the open PRs, compute eligibility (data-model, "Eligibility verdict")
    and order them by `policy.order`. Take the first one whose required checks all passed on its
    current head (`ci-status status --sha`, exit 0). Lock file maintenance is taken only when no other
    eligible PR is open and green or pending. Merge it with that head as `--expect-head`, through the
-   same checks as `forge-pr.mjs merge`, record `merged`, and exit 0.
+   same checks as `forge-pr.mjs merge`, record `merged`, and exit 0. (Amended 2026-12-19, item #1300.) A refused
+   attempt records `skipped` with `outcome=merge-refused`, the batch helper's outcome as `cause` and its reason in
+   the sentence, once per head: this forge has no job-log API, so the pass log alone cannot be read back.
 
 ## Exit codes
 

@@ -131,8 +131,10 @@ test('ledger: a record is a sentence then exactly one trailer, with every field 
   const body = ledger.formatRecord('merged', { pr: 7, branch: 'renovate/ci-tooling', head: sha('a'), merge: sha('m') }, 'Merged PR #7.');
   const lines = body.trim().split('\n');
   assert.equal(lines[0], 'Merged PR #7.');
-  assert.equal(lines.at(-1), `<!-- dep-automerge: kind=merged pr=7 branch=renovate/ci-tooling head=${sha('a')} updates=- cause=- merge=${sha('m')} outcome=- run=- -->`);
-  assert.deepEqual(ledger.readRecords([comment(body)], { author: AUTOMERGER }).records, [{ kind: 'merged', pr: '7', branch: 'renovate/ci-tooling', head: sha('a'), updates: null, cause: null, merge: sha('m'), outcome: null, run: null }]);
+  assert.equal(lines.at(-1), `<!-- dep-automerge: kind=merged pr=7 branch=renovate/ci-tooling head=${sha('a')} updates=- cause=- merge=${sha('m')} outcome=- run=- base=- -->`);
+  assert.deepEqual(ledger.readRecords([comment(body)], { author: AUTOMERGER }).records, [{ kind: 'merged', pr: '7', branch: 'renovate/ci-tooling', head: sha('a'), updates: null, cause: null, merge: sha('m'), outcome: null, run: null, base: null }]);
+  const old = '<!-- dep-automerge: kind=merged pr=7 branch=b head=h updates=- cause=- merge=m outcome=- run=- -->';
+  assert.equal(ledger.readRecords([comment(old)], { author: AUTOMERGER }).records[0].base, null, 'a trailer from before item #1300 (no base) still parses');
   assert.throws(() => ledger.formatRecord('merged', { pr: 7 }, 'x'), /requires/);
   assert.deepEqual(ledger.readRecords([comment('a person wrote <!-- dep-automerge: kind=bogus -->')], { author: AUTOMERGER }).records, [], 'an unknown kind is not a record');
 });
@@ -665,6 +667,100 @@ test('recovery: dependency-advisories going from failure to success also counts 
   });
   await am.pass({}, f.io);
   assert.equal(records(f).filter((x) => x.kind === 're-requested').length, 2);
+});
+
+// ── item #1300: a red eligible PR is visible, a fix on main reaches it, a refused merge leaves a trace ─────────
+
+const COVERAGE = 'app-ci / coverage (pull_request)';
+const withBase = (p, base) => ({ ...p, merge_base: base });
+
+test('item #1300 gap 1: a red eligible PR caused by its change gets ONE failed record per head, naming the contexts', async () => {
+  const [a, b] = [sha('a'), sha('b')];
+  const f = recoveryForge({ prs: [withBase(pr(7, 'renovate/lock-file-maintenance', a, { body: LFM_BODY }), MAIN)], checks: { [a]: redOn(COVERAGE, SAST) }, dashboard: DASH(['renovate/lock-file-maintenance']) });
+  await am.pass({}, f.io);
+  await am.pass({}, f.io);
+  let failed = records(f).filter((r) => r.kind === 'failed');
+  assert.equal(failed.length, 1, 'a re-run on the same head records nothing new');
+  assert.deepEqual([failed[0].pr, failed[0].head, failed[0].cause], ['7', a, 'app-ci/coverage,guardrails/sast']);
+  assert.deepEqual(ticked(f), [], 'main has not moved past its base: no rebase');
+  f.prs[0].head.sha = b;
+  f.prs[0].merge_base = MAIN;
+  f.io.checkSha = ((orig) => async (x) => (x.sha === b ? redOn(COVERAGE) : orig(x)))(f.io.checkSha);
+  await am.pass({}, f.io);
+  failed = records(f).filter((r) => r.kind === 'failed');
+  assert.equal(failed.length, 2, 'a new head gets a new record');
+  assert.deepEqual([failed[1].head, failed[1].cause], [b, 'app-ci/coverage']);
+});
+
+test('item #1300 gap 1: green, pending and main-shared failures get no failed record', async () => {
+  const [a, b, c] = [sha('a'), sha('b'), sha('c')];
+  const f = recoveryForge({
+    prs: [withBase(pr(7, 'renovate/ci-tooling', a), sha('0')), withBase(pr(8, 'renovate/patch-and-minor', b), sha('0')), withBase(pr(9, 'renovate/docker-images', c), sha('0'))],
+    checks: { [a]: GREEN, [b]: PENDING, [c]: redOn(SAST), [MAIN]: { code: 1, settled: true, deploy: null, cd: null, failed: ['guardrails / sast (push)'] } },
+    dashboard: DASH(['renovate/ci-tooling', 'renovate/patch-and-minor', 'renovate/docker-images']),
+  });
+  await am.pass({}, f.io);
+  assert.deepEqual(records(f).filter((r) => r.kind === 'failed' || r.kind === 'rebased'), []);
+  assert.deepEqual(ticked(f), []);
+});
+
+test('item #1300 gap 2: main moved on under a red PR → one rebase tick per (PR, main sha), within the cap, one dispatch', async () => {
+  const a = sha('a');
+  const f = recoveryForge({ prs: [withBase(pr(7, 'renovate/lock-file-maintenance', a, { body: LFM_BODY }), sha('0'))], checks: { [a]: redOn(COVERAGE) }, dashboard: DASH(['renovate/lock-file-maintenance']) });
+  await am.pass({}, f.io);
+  assert.deepEqual(ticked(f), ['rebase-branch=renovate/lock-file-maintenance']);
+  assert.deepEqual(f.calls.dispatch, ['renovate.yml']);
+  const r = records(f).find((x) => x.kind === 'rebased');
+  assert.deepEqual([r.pr, r.head, r.cause, r.base], ['7', a, ledger.MAIN_ADVANCED, MAIN]);
+  // Same main sha, Renovate has not rebuilt yet: nothing more.
+  f.dashboard = DASH(['renovate/lock-file-maintenance']);
+  const writes = f.calls.writes.length;
+  await am.pass({}, f.io);
+  assert.equal(f.calls.writes.length, writes, 'no second tick against the same main sha');
+  assert.equal(f.calls.dispatch.length, 1);
+  // main moves again: one more tick, and the cap of 3 per update set still binds.
+  for (const m of [sha('1'), sha('2'), sha('3')]) {
+    f.mainHead = m;
+    f.io.checkSha = ((orig) => async (x) => (x.sha === m ? { code: 0, settled: true, deploy: { state: 'passed', runId: 1 }, cd: 'dispatch' } : orig(x)))(f.io.checkSha);
+    f.dashboard = DASH(['renovate/lock-file-maintenance']);
+    await am.pass({}, f.io);
+  }
+  assert.equal(records(f).filter((x) => x.kind === 'rebased').length, ledger.REBASE_CAP, 'counts toward the existing cap of 3 rebases per update set');
+});
+
+test('item #1300 gap 2: a conflict rebase already spent for the update set counts toward the same cap', async () => {
+  const a = sha('a');
+  const updates = pol.updatesHash([]);
+  const prior = [sha('5'), sha('6'), sha('7')].map((h) => ledger.formatRecord('rebased', { pr: 7, branch: 'renovate/lock-file-maintenance', head: h, updates }, 'r'));
+  const f = recoveryForge({ comments: prior, prs: [withBase(pr(7, 'renovate/lock-file-maintenance', a, { body: LFM_BODY }), sha('0'))], checks: { [a]: redOn(COVERAGE) }, dashboard: DASH(['renovate/lock-file-maintenance']) });
+  await am.pass({}, f.io);
+  assert.deepEqual(ticked(f), []);
+});
+
+test('item #1300 gap 2: a dry run ticks and records nothing for a red PR', async () => {
+  const a = sha('a');
+  const f = recoveryForge({ prs: [withBase(pr(7, 'renovate/lock-file-maintenance', a, { body: LFM_BODY }), sha('0'))], checks: { [a]: redOn(COVERAGE) }, dashboard: DASH(['renovate/lock-file-maintenance']) });
+  const lines = [];
+  f.io.log = (l) => lines.push(l);
+  await am.pass({ dryRun: true }, f.io);
+  assert.equal(f.calls.writes.length + f.calls.post.length + f.calls.dispatch.length, 0);
+  assert.ok(lines.some((l) => /would record failed/.test(l)) && lines.some((l) => /would tick rebase-branch=/.test(l)), lines.join('\n'));
+});
+
+test('item #1300 obs. 5: a refused merge attempt leaves ONE skipped record per head, with the reason', async () => {
+  const [a, b] = [sha('a'), sha('b')];
+  const f = forge({ prs: [pr(7, 'renovate/ci-tooling', a)], checks: { [a]: GREEN, [b]: GREEN } });
+  f.io.merge = async () => { throw new Error('the forge reports the PR is not mergeable'); };
+  await am.pass({}, f.io);
+  await am.pass({}, f.io);
+  let skipped = records(f).filter((r) => r.kind === 'skipped');
+  assert.equal(skipped.length, 1);
+  assert.deepEqual([skipped[0].pr, skipped[0].head, skipped[0].outcome, skipped[0].cause], ['7', a, ledger.MERGE_REFUSED, 'failed']);
+  assert.match(f.calls.post.at(-1), /not mergeable/);
+  f.prs[0].head.sha = b;
+  await am.pass({}, f.io);
+  skipped = records(f).filter((r) => r.kind === 'skipped');
+  assert.equal(skipped.length, 2, 'a new head is recorded again');
 });
 
 test('recovery: no fix yet gives no tick and no loop across 3 consecutive passes', async () => {
