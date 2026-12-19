@@ -914,6 +914,23 @@ for (const updateType of ['patch', 'minor', 'major']) {
   });
 }
 
+test('item #1300 gap 3: the controller workflow\'s pins get their own person-gated group; other workflows keep theirs', async () => {
+  const CONTROLLER = '.forgejo/workflows/dependency-automerge.yml';
+  const dep = (packageFile, depName, updateType, datasource = 'github-tags') => ({ manager: 'github-actions', datasource, packageFile, depName, updateType });
+  for (const updateType of ['patch', 'minor']) {
+    assert.equal(resolvedGroupName(dep(CONTROLLER, 'node', updateType, 'node-version')), 'automerge controller', `the controller's Node ${updateType}`);
+    assert.equal(resolvedGroupName(dep('.forgejo/workflows/app-ci.yml', 'node', updateType, 'node-version')), 'ci tooling', `app-ci's Node ${updateType} stays routine`);
+    assert.equal(resolvedGroupName(dep(CONTROLLER, 'actions/checkout', updateType)), 'automerge controller');
+  }
+  for (const updateType of ['digest', 'pinDigest']) {
+    assert.equal(resolvedGroupName(dep(CONTROLLER, 'actions/setup-node', updateType)), 'automerge controller', `a ${updateType} in the controller workflow`);
+    assert.equal(resolvedGroupName(dep('.forgejo/workflows/guardrails.yml', 'actions/setup-node', updateType)), 'digest pins');
+  }
+  // The group's branch is in no policy entry, so the controller never merges it (it stays person-gated).
+  const { readPolicyFile, entryFor } = await import('../lib/automerge-policy.mjs');
+  assert.equal(entryFor('renovate/automerge-controller', readPolicyFile()), null);
+});
+
 test('the pnpm grouping rule does NOT swallow unrelated npm packages', () => {
   for (const depName of ['express', '@ai-sdk/openai']) {
     const group = resolvedGroupName({

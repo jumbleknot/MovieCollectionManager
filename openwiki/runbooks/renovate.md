@@ -3,10 +3,10 @@ type: Runbook
 title: Renovate dependency bot
 description: Operating the Renovate dependency bot — the security, lockfile-refresh, docker-base-image, docker-digest-pin and routine channels with their Friday-window versus 12-hourly security-cron cadences and the prPriority ranking (5/3/2/0, and -1 for the OpenWiki generator's lock refresh) that allocates the six in-window PR slots, the CVE sweep's Friday-and-Tuesday slots ordered strictly ahead of the window, the one-runner Friday cron ladder, the PR budget that binds before the schedule and blocks branch creation too, the dispatch-and-verify procedure with the renovate/mode status, the Dependency Dashboard tick reference, the version holds and approval gates (including the item 912 upload-artifact ceiling and the item 913 java-jdk regex hold), the pinned toolchains and the answered python re-lock question, the floating-tag cooldown treadmill, the uv lockfile cooldown (cargo an accepted residual), the silent failure modes (pinDigest collisions, timestamp-pending registries, unmatched files, rules with no extractor), the accepted residuals, and the two-place config validator that is deliberately not path-gated, and the version-pin guard that fails any pin no manager captures and no reasoned exclusion excuses, and the feature 117 automerge controller with its policy, ledger, pause and stop, and the weekly triage of the #311 digest's feature 117 sections.
 resource: docs/runbooks/renovate.md
-resource-sha256: 480832ab004b106e4c3e402fe941d5671d86bd5d91375e5a988ea69dd7a2689f
+resource-sha256: 984d102337bdf804d833c1542b65f67a2f03a66ebe95d09ef640f152af30f48d
 tags: [renovate, ci, dependencies, runbook]
 generated: { by: "openwiki/0.7.1", at: "2026-11-07T19:55:04.696Z" }
-timestamp: 2026-12-19T22:47:57.606Z
+timestamp: 2026-12-19T22:55:09.269Z
 ---
 
 # Renovate dependency bot
@@ -28,7 +28,8 @@ procedures, measured evidence, and code citations behind every claim below.
 
 **Since feature 117 (2026-12), routine work is at most five PRs a week**: the four groups above plus the lockfile
 refresh. `ci tooling` takes Actions patch/minor, the checksum-pinned installers, the scanner pins, the renovate
-version, uv (binary and image together), the rust toolchain and the pnpm pin. `docker images` takes docker patch/minor,
+version, uv (binary and image together), the rust toolchain and the pnpm pin — except anything in the controller's own
+workflow, which gets a person-gated `automerge controller` PR (item #1300). `docker images` takes docker patch/minor,
 with the python pin and images together. `patch and minor` takes npm, cargo and Python patch/minor, with each lockstep
 set (nx, Playwright, Tamagui, the openwiki generator) in one PR. Digests keep their own `digest pins` group because a
 digest sharing a branch with the same image's version update is silently dropped (items #308, #350); that is why it
@@ -213,7 +214,7 @@ dispatch is one runner slot.
 - **Never hand-push to a Renovate branch.** Renovate detects the modification and can stop managing the
   branch. Use a `rebase-branch=` tick plus a dispatch instead.
 - **After landing a `main`-side fix for a gate, tick `rebase-branch=` on every open Renovate PR that
-  failed that gate, then dispatch once.** `rebaseWhen: "conflicted"` means a fix landed on `main` never
+  failed that gate, then dispatch once** — for an eligible PR the controller now does it (item #1300). `rebaseWhen: "conflicted"` means a fix landed on `main` never
   reaches a Renovate branch that does not conflict, so the PR keeps failing on something `main` already
   resolved. Measured 2026-10-09: #696 (a Python-only lock refresh) failed `sast` on an advisory `main`
   had allowlisted three days earlier, because its base was five days old. Compare
@@ -390,8 +391,8 @@ the same Node every other job runs (26 since item #992), and that step must stay
 install (`scripts/install-pnpm.sh`, formerly `corepack enable`), because npm installs pnpm into whichever
 Node is on PATH at the time. A guard test asserts both
 the pin and the ordering, and `check-toolchain-consistency.mjs` validates the version against
-`engines.node`. A Node bump can still arrive as two PRs (workflow `node-version` entries ride
-`ci tooling`, a Dockerfile `FROM node` rides `docker images`). A patch/minor split is harmless; a
+`engines.node`. A Node bump can still arrive as three PRs (workflow `node-version` entries ride
+`ci tooling`, the controller workflow's rides `automerge controller`, a Dockerfile `FROM node` rides `docker images`). A patch/minor split is harmless; a
 **major** split fails the gate (item #992 — one Node major across the images, every setup-node and the
 Playwright image), so each Renovate major half arrives red on purpose: hand-write the major as ONE
 change that supersedes both branches.
@@ -724,6 +725,9 @@ the push whitelist), merges at most one PR per pass:
 - **Recovers**: a failure matching a measured not-caused-by-the-change signature is retried once per update
   set; a conflict is rebased up to 3 times; a context failing on most open Renovate PRs is recorded as a shared
   failure, and once it is green on `main` the affected and waiting boxes are ticked and Renovate dispatched once.
+  A red eligible PR no retry covers gets one `failed` record per head (listed in the weekly digest) and, when
+  `main` has moved past its base, a rebase once per main sha within the same cap; a refused merge leaves one
+  `skipped` record per head with the reason (item #1300).
 - **Ledger** item #1253 records every act as a comment with a `dep-automerge` trailer. Label it
   `automerge/paused` to pause, close it to switch the controller off; the policy itself only changes through a
   human-merged PR.
@@ -774,9 +778,10 @@ as a suspected defect:
 - **`engines.node` is a FLOOR, not a pin, and it stays one.** Every pin runs 24.x; the floor states
   compatibility, not reality. `check-toolchain-consistency.mjs` checks *satisfaction*, deliberately.
   Raise the floor only when a tool requires it.
-- **Node rides two Renovate groups.** Workflow `node-version` entries ride `ci tooling`
-  (github-actions manager); a Dockerfile `FROM node` rides `docker images`. A Node bump can
-  therefore arrive as two PRs, and the pins already differ between the workflows and the app
+- **Node rides three Renovate groups.** Workflow `node-version` entries ride `ci tooling`
+  (github-actions manager), the controller workflow's rides `automerge controller`; a Dockerfile `FROM node`
+  rides `docker images`. A Node bump can
+  therefore arrive as three PRs, and the pins already differ between the workflows and the app
   Dockerfile. Accepted **while the gate floor-checks** — none of this can merge unsafe. If Node drift
   ever bites for real, the fix is the nx/playwright/pnpm pattern: one group, one guard.
 - **`runs-on: ubuntu-latest` is extracted** by the github-runners manager. On this forge's act_runner

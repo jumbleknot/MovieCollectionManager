@@ -13,7 +13,13 @@ export const NON_BOT_WORK = 'automerge/non-bot-work';
 export const PROTECTION_UNREADABLE = 'protection-unreadable';
 
 /** Trailer fields, in contract order. */
-export const FIELDS = ['pr', 'branch', 'head', 'updates', 'cause', 'merge', 'outcome', 'run'];
+// Item #1300: `base` (main's sha a main-advanced rebase was requested against) is last, so older trailers still parse.
+export const FIELDS = ['pr', 'branch', 'head', 'updates', 'cause', 'merge', 'outcome', 'run', 'base'];
+
+/** Item #1300: the `cause` of a rebase requested because main moved on under a red PR (not a conflict). */
+export const MAIN_ADVANCED = 'main-advanced';
+/** Item #1300: a `skipped` record's outcome when a merge attempt is refused (once per PR head). */
+export const MERGE_REFUSED = 'merge-refused';
 
 /** Each kind's required fields (contracts/automerge-ledger.md, "Records"). */
 export const KINDS = Object.freeze({
@@ -24,6 +30,8 @@ export const KINDS = Object.freeze({
   'shared-failure': ['cause'],
   're-requested': ['cause', 'branch', 'updates'],
   skipped: ['outcome'],
+  // Item #1300: an eligible PR red on its current head for a reason its own change caused (no retry applies).
+  failed: ['pr', 'branch', 'head', 'cause'],
 });
 
 /** At most this many rebases per (pr, updates); after that the conflict is reported and left to a person. */
@@ -79,6 +87,7 @@ const KEYS = {
   rebased: ['pr', 'head'],
   'shared-failure': ['cause'],
   're-requested': ['cause', 'branch', 'updates'],
+  failed: ['pr', 'head'],
 };
 
 /** Is this act's idempotency key already recorded? (`skipped` is handled by state change, not by key.) */
@@ -86,6 +95,16 @@ export function hasKey(records, kind, fields) {
   const key = KEYS[kind];
   if (!key) throw new Error(`no idempotency key for ${kind}`);
   return records.some((r) => r.kind === kind && key.every((k) => String(r[k] ?? '') === String(fields[k] ?? '')));
+}
+
+/** Item #1300: was a main-advanced rebase of this PR already requested against this main sha? */
+export function hasMainAdvancedRebase(records, pr, base) {
+  return records.some((r) => r.kind === 'rebased' && r.cause === MAIN_ADVANCED && String(r.pr) === String(pr) && r.base === base);
+}
+
+/** Item #1300: was a refused merge of this PR head already recorded? */
+export function hasMergeRefused(records, pr, head) {
+  return records.some((r) => r.kind === 'skipped' && r.outcome === MERGE_REFUSED && String(r.pr) === String(pr) && r.head === head);
 }
 
 /** How many rebases were requested for one update set of one PR. */

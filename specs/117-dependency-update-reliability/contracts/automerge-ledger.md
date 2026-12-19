@@ -16,18 +16,21 @@ The ledger is one backlog item, titled "Dependency automerge ledger" and labelle
 Each automated act posts one comment: a human-readable sentence first, then exactly one trailer line.
 
 ```text
-<!-- dep-automerge: kind=<kind> pr=<n|-> branch=<renovate/…|-> head=<40-hex|-> updates=<12-hex|-> cause=<id|-> merge=<40-hex|-> outcome=<word|-> run=<id|-> -->
+<!-- dep-automerge: kind=<kind> pr=<n|-> branch=<renovate/…|-> head=<40-hex|-> updates=<12-hex|-> cause=<id|-> merge=<40-hex|-> outcome=<word|-> run=<id|-> base=<40-hex|-> -->
 ```
+
+`base` was appended on 2026-12-19 (item #1300); a trailer without it still parses, with `base` empty.
 
 | kind | when | required fields |
 |---|---|---|
 | `merged` | an eligible PR was merged | pr, branch, head, merge |
 | `deploy` | the deploy for a `merged` record finished | merge, outcome (`success`, `failure` or `not-needed`), run when a cd-deploy run exists |
 | `retried` | a not-caused-by-change failure was retried | pr, branch, head, updates, cause |
-| `rebased` | a rebase was requested for a conflict | pr, branch, head, updates |
+| `rebased` | a rebase was requested for a conflict, or (item #1300, `cause=main-advanced`, `base` = main's sha) for a red PR main has moved past | pr, branch, head, updates |
 | `shared-failure` | a shared failing context was detected | cause (the context name) |
 | `re-requested` | a fixed shared cause led to ticks | cause, branch, updates (one comment per branch) |
-| `skipped` | a pass did nothing because of paused or stopped (posted at most once per state change, not every pass) | outcome (`paused` or `stopped`) |
+| `skipped` | a pass did nothing because of paused or stopped (posted at most once per state change, not every pass); or (item #1300) a merge attempt was refused | outcome (`paused`, `stopped`, `protection-unreadable`, or `merge-refused` with pr, branch, head and the refusal outcome as cause) |
+| `failed` | (item #1300) an eligible PR is red on its current head and no retry covers it | pr, branch, head, cause (the failing contexts, comma-separated) |
 
 **Amended at implementation (T048, 2026-12-13).** A merge whose tree has nothing deployable (a CI-tooling-only
 update, say) gets no cd-deploy run: the cd-dispatch gate publishes "nothing deployable changed" as the
@@ -52,7 +55,9 @@ Keys per kind:
   rebase. A PR still conflicting after 3 rebases is reported and left to a person.
 - `shared-failure`: `(cause)`, while the failure lasts.
 - `re-requested`: `(cause, branch, updates)`.
-- `skipped`: once per state change.
+- `rebased` with `cause=main-advanced`: `(pr, base)`, inside the same cap.
+- `skipped`: once per state change; `merge-refused`: `(pr, head)`.
+- `failed`: `(pr, head)`. A new head after a rebase or a fix gets its own record.
 
 `updates` is the first 12 hex digits of the sha256 of the PR body's update rows (package, from, to),
 sorted.
@@ -60,5 +65,5 @@ sorted.
 ## Readers
 
 - `renovate-health.mjs` lists the week's `merged` and `deploy` records and the current labels
-  (FR-040).
+  (FR-040), and each open PR whose current head carries a `failed` record (item #1300).
 - The Scrum Master reads the item directly. The labels are visible without any tool (FR-033).
