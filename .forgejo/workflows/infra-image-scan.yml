@@ -98,7 +98,7 @@ jobs:
       # Pin Node (item #992): without this the job runs the runner's implicit Node, not the repo's —
       # check-toolchain-consistency.mjs rule 4 fails a Node-running job that has no setup-node.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with: { node-version: 26.14.0 }
+        with: { node-version: 26.15.0 }
       # PULL REQUESTS ONLY. dorny derives its diff base from the PR event; on any other event it
       # falls back to `github.event.repository.default_branch`, which this Forgejo does NOT put in
       # the payload → the action hard-errors ("requires 'base' input to be configured"). That killed
@@ -189,7 +189,7 @@ jobs:
           CI_LOG_STEP
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with: { node-version: 26.14.0 }
+        with: { node-version: 26.15.0 }
       # pnpm into a JOB-PRIVATE prefix (item #1144), AFTER setup-node so its PATH entry wins over the
       # shared tool-cache Node's bin. This host runner shares $HOME and ~/.cache/act/tool_cache with
       # other projects' runners: a global install or setup-node's `cache: pnpm` would touch shared state.
@@ -327,7 +327,7 @@ jobs:
         if: ${{ env.RUN_SCAN == 'true' }}
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version: 26.14.0
+          node-version: 26.15.0
 
       - name: Install JS dependencies (the scanner + gate use the `yaml` package)
         if: ${{ env.RUN_SCAN == 'true' }}
