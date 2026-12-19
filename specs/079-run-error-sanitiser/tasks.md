@@ -130,4 +130,5 @@ Run against #1288's lock the same way as above, with the lock file taken from
       — GREEN: both files 28 passed on #1288's lock. Mutation: with the guard removed, `test_the_runtime_passthrough_never_leaves_the_gateway` failed (1 failed, 27 passed).
 - [x] T010 GREEN on #1288's lock and on `main`'s, with 0 skipped in the two touched files. Lint clean.
       — #1288's lock: unit 1345 passed, 1 skipped (an unrelated property case); integration 28 passed, 100 skipped (live stack or live model; CI runs them). `main`'s lock: unit 1345 passed, 1 skipped; integration 28 passed, 100 skipped; golden 10 passed, 41 skipped (no Anthropic key, by design). ruff format, ruff check and mypy are clean.
-- [ ] T011 Merge the fix. Confirm #1288 goes green after its rebase, and close item #1298.
+- [x] T011 Merge the fix. Confirm #1288 goes green after its rebase, and close item #1298.
+      — PR #1299 merged as 528c15a5 (cd-deploy run 10787 succeeded). After a `rebase-branch=` tick and a live dispatch, #1288 was rebuilt as 7ce28da9 (`langchain-core` 1.9.5, `expo-server` 58.1.2): VERDICT mergeable, COMBINED success, with `app-e2e`, `coverage` and `agent-gates` passing. The controller merged it as 79d0fc49 on its 14:00 pass on 2026-12-19, and cd-deploy run 10799 succeeded. Item #1298 closed.
