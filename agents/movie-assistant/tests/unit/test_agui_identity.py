@@ -278,6 +278,61 @@ async def test_a_foreign_run_error_is_rewritten_on_the_way_out() -> None:
     assert "Nosferatu" not in events[0].model_dump_json()
 
 
+async def test_the_runtime_passthrough_never_leaves_the_gateway() -> None:
+    """079 FR-009 (item #1298). A `RAW` event re-emits the underlying LangGraph event, and from
+    `langchain-core` 1.9.5 that includes `on_chain_error` with the exception serialised. It is
+    dropped, and every other event leaves without its `raw_event` copy, in the original order."""
+    from ag_ui.core import (
+        EventType,
+        RawEvent,
+        RunFinishedEvent,
+        RunStartedEvent,
+        TextMessageContentEvent,
+    )
+
+    leaked_raw = {"event": "on_chain_error", "data": {"error": {"message": LEAKED}}}
+
+    async def runtime(self, input):  # noqa: A002, ARG001
+        yield RunStartedEvent(type=EventType.RUN_STARTED, thread_id="t-1", run_id="r-1")
+        yield RawEvent(type=EventType.RAW, event=leaked_raw)
+        yield TextMessageContentEvent(
+            type=EventType.TEXT_MESSAGE_CONTENT, message_id="m-1", delta="hi", raw_event=leaked_raw
+        )
+        yield RunFinishedEvent(type=EventType.RUN_FINISHED, thread_id="t-1", run_id="r-1")
+
+    agent, base, original = _agent_over(runtime)
+    try:
+        events = await _drain(agent)
+    finally:
+        base.run = original
+
+    assert [e.type for e in events] == [
+        EventType.RUN_STARTED,
+        EventType.TEXT_MESSAGE_CONTENT,
+        EventType.RUN_FINISHED,
+    ]
+    assert events[1].delta == "hi"
+    assert all(e.raw_event is None for e in events)
+    assert not any("Nosferatu" in e.model_dump_json() for e in events)
+
+
+def test_the_agent_builds_no_passthrough_and_the_clone_keeps_that() -> None:
+    """079 FR-010 (item #1298). The endpoint clones the agent per request, and the runtime's
+    `clone()` reverts a flag it cannot pass. The default must hold on the clone too."""
+    from langgraph.graph import END, START, MessagesState, StateGraph
+
+    from src.agui_identity import IdentityAwareAGUIAgent
+
+    builder = StateGraph(MessagesState)
+    builder.add_node("node", lambda _state: {})
+    builder.add_edge(START, "node")
+    builder.add_edge("node", END)
+    agent = IdentityAwareAGUIAgent(name="movie_assistant", graph=builder.compile())
+
+    assert agent.emit_raw_events is False
+    assert agent.clone().emit_raw_events is False
+
+
 async def test_a_stream_failure_before_the_run_started_yields_started_then_the_facts(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

@@ -204,9 +204,24 @@ async def test_a_successful_run_still_finishes_and_emits_no_run_error() -> None:
     assert result["outcome"] == "closed"
     assert any("RUN_FINISHED" in line for line in result["lines"]), result["lines"]
     assert not any("RUN_ERROR" in line for line in result["lines"]), result["lines"]
+    # 079 FR-009/FR-011 (item #1298): the underlying runtime event never rides along, on the success
+    # path either. The reply itself still arrives.
+    assert any("echo: import my movies" in line for line in result["lines"]), result["lines"]
+    _assert_no_runtime_passthrough(result["lines"])
 
 
 # ── FR-010: the terminal event crosses the network — it must carry no member text ───────────────
+
+# A credential the provider SDK puts on its own request. It must never reach a line of the stream.
+CANARY_KEY = "sk-ant-canary-1298-must-not-stream"
+
+
+def _assert_no_runtime_passthrough(lines: list[str]) -> None:
+    """079 FR-009 (item #1298). The runtime's `RAW` passthrough re-emits the underlying LangGraph
+    event, and from `langchain-core` 1.9.5 that includes `on_chain_error` with the live exception
+    serialised: provider message, body, request headers. No event type and no field carries it."""
+    assert not any('"type":"RAW"' in line for line in lines), lines
+    assert not any('"rawEvent"' in line for line in lines), lines
 
 
 async def test_the_terminal_error_message_leaks_no_member_text() -> None:
@@ -218,7 +233,10 @@ async def test_the_terminal_error_message_leaks_no_member_text() -> None:
 
         leaked = "rejected: add Nosferatu to my Horror collection"
         body = {"type": "error", "error": {"type": "invalid_request_error", "message": leaked}}
-        request = httpx.Request("POST", "https://api.anthropic.com/v1/messages")
+        # The SDK's real request carries the credential; item #1298 streamed these headers.
+        request = httpx.Request(
+            "POST", "https://api.anthropic.com/v1/messages", headers={"x-api-key": CANARY_KEY}
+        )
         raise anthropic.BadRequestError(
             leaked, response=httpx.Response(400, request=request, json=body), body=body
         )
@@ -230,6 +248,8 @@ async def test_the_terminal_error_message_leaks_no_member_text() -> None:
     assert any("RUN_ERROR" in line for line in result["lines"]), result["lines"]
     assert "Nosferatu" not in stream
     assert "Horror" not in stream
+    assert CANARY_KEY not in stream
+    _assert_no_runtime_passthrough(result["lines"])
     # 079 US1-AC2 — sanitised, not blanked. The provider FACTS still reach the client; a fix that
     # only replaced the message with a generic one would pass the two lines above and fail these.
     assert "status=400" in stream, result["lines"]

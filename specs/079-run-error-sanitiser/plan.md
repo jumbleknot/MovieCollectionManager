@@ -69,3 +69,28 @@ facts assertion fails, which turns the regression into a red gate rather than a 
 - `nx lint`, `nx test`, `nx run …:test:integration` for `movie-assistant`; watch the skip count.
 - CI: `app-e2e › agent-integration` on the fix PR (0.0.45), then on #638 after merging `main` in
   (0.0.46).
+
+## Amendment — item #1298 (2026-12-19)
+
+**Problem**: `langchain-core` 1.9.5 streams `on_*_error` events carrying the live exception. The
+runtime's `RAW` passthrough serialises the exception to the client, request headers included. See
+the spec's amendment.
+
+**Design**: two layers, each enough alone.
+
+1. **Outbound guard in `run()`** (FR-009). It drops every `RAW` event, and strips `raw_event` from
+   every other event (`model_copy`, so the runtime's object is not mutated). This sits beside the
+   existing foreign-`RUN_ERROR` rewrite, at the one seam every event passes. It makes the guarantee
+   independent of the runtime version and of the flag below.
+2. **`emit_raw_events=False` by default** on `IdentityAwareAGUIAgent` (FR-010). The runtime then
+   builds and serialises no passthrough at all. The runtime's `clone()` is signature-aware: a
+   non-default flag the subclass cannot accept raises. So the subclass takes the flag as a named
+   `__init__` parameter, and a unit test pins that the flag survives `clone()`.
+
+**Why not drop only `on_*_error` RAW events**: the next new event type would leak again. The
+passthrough has no consumer (spec), so the narrow filter keeps a risk and buys nothing.
+
+**No dependency change.** `pyproject.toml` and `uv.lock` are untouched; #1288 carries the bump.
+
+**Verification**: RED on #1288's lock (swapped into the worktree, never committed), GREEN on that
+lock and on `main`'s. Lint, unit and integration for `movie-assistant`, watching the skip count.

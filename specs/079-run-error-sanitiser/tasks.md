@@ -108,3 +108,26 @@ pnpm nx lint movie-assistant && pnpm nx test movie-assistant && pnpm nx run movi
 - [x] GREEN on 0.0.46 and on 0.0.45, 0 skipped
 - [x] ruff + mypy clean
 - [x] No `uv.lock` / `pyproject.toml` change in the fix PR
+
+---
+
+## Phase 3: User Story 4 — no underlying runtime event leaves the gateway (item #1298)
+
+Run against #1288's lock the same way as above, with the lock file taken from
+`origin/renovate/lock-file-maintenance`, never committed.
+
+- [x] T007 RED (integration): in `test_the_terminal_error_message_leaks_no_member_text`, give the
+      error's request a canary `x-api-key`, and assert it appears on no line. Also assert no `RAW`
+      line and no `rawEvent` field, on that test and on the successful run. Observe RED on #1288's
+      lock.
+      — RED on #1288's lock: the leak test (`Nosferatu` and the canary on 2 `RAW` `on_chain_error` lines) and the success-path test (a `RAW` line) both failed.
+- [x] T008 RED (unit): `run()` drops a `RAW` event that carries member text, and strips `raw_event`
+      from a non-terminal event, keeping the order. `IdentityAwareAGUIAgent` defaults
+      `emit_raw_events` to False, and the default survives `clone()`.
+      — RED: the guard test saw `RAW` at index 1. The default test saw `emit_raw_events is True`.
+- [x] T009 GREEN: implement the outbound guard and the default (plan amendment, items 1 and 2).
+      Mutation-check each layer: with the guard removed, the unit guard test goes red.
+      — GREEN: both files 28 passed on #1288's lock. Mutation: with the guard removed, `test_the_runtime_passthrough_never_leaves_the_gateway` failed (1 failed, 27 passed).
+- [x] T010 GREEN on #1288's lock and on `main`'s, with 0 skipped in the two touched files. Lint clean.
+      — #1288's lock: unit 1345 passed, 1 skipped (an unrelated property case); integration 28 passed, 100 skipped (live stack or live model; CI runs them). `main`'s lock: unit 1345 passed, 1 skipped; integration 28 passed, 100 skipped; golden 10 passed, 41 skipped (no Anthropic key, by design). ruff format, ruff check and mypy are clean.
+- [ ] T011 Merge the fix. Confirm #1288 goes green after its rebase, and close item #1298.
