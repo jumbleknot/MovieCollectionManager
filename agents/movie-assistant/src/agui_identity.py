@@ -196,8 +196,22 @@ class IdentityAwareAGUIAgent(LangGraphAGUIAgent):
     """AG-UI agent that bridges the per-request subject token into `config["configurable"]`.
 
     `clone()` (called per request by the endpoint) re-creates via `type(self)(...)`, so the
-    subclass is preserved; no new __init__ params are added.
+    subclass is preserved. The one `__init__` parameter of its own is the runtime's
+    `emit_raw_events`, with the opposite default (079 FR-010, item #1298).
     """
+
+    def __init__(self, *args: Any, emit_raw_events: bool = False, **kwargs: Any) -> None:
+        """Build no `RAW` passthrough unless a caller explicitly asks for one (079 FR-010).
+
+        The runtime re-emits every underlying LangGraph event as a `RAW` event plus a `raw_event`
+        copy on most others. From `langchain-core` 1.9.5 that includes `on_chain_error` with the
+        live exception serialised: the provider's message, body and request headers (item #1298).
+        Nothing downstream reads the passthrough. A NAMED parameter, because the runtime's
+        `clone()` is signature-aware: it raises on a non-default flag the subclass cannot accept,
+        rather than silently reverting it. `run()`'s outbound guard enforces the same rule
+        whatever this flag says.
+        """
+        super().__init__(*args, emit_raw_events=emit_raw_events, **kwargs)
 
     async def prepare_stream(self, input: Any, agent_state: Any, config: Any) -> Any:  # noqa: A002
         if _requests_resume(input) and getattr(agent_state, "created_at", None) is None:
@@ -267,6 +281,10 @@ class IdentityAwareAGUIAgent(LangGraphAGUIAgent):
           fixed message and no raw event. It cannot recover the facts, but it cannot leak either,
           so a runtime that stops calling `_handle_stream_events` degrades to "less specific", not
           to "leaks again";
+        * the PASSTHROUGH GUARD (079 FR-009, item #1298): no `RAW` event leaves, and no event keeps
+          its `raw_event`. `langchain-core` 1.9.5 started streaming `on_chain_error` with the live
+          exception, which the runtime serialised to the client, request headers included. A new
+          upstream event type cannot reopen that, whatever `emit_raw_events` says;
         * this `except`, for an exception raised outside the stream on a runtime that still lets
           it escape (0.0.45).
         """
@@ -276,12 +294,16 @@ class IdentityAwareAGUIAgent(LangGraphAGUIAgent):
             # untyped call. The same reason `add_langgraph_fastapi_endpoint` is imported under
             # `type: ignore[import-untyped]` in gateway.py — the library ships no type information.
             async for event in super().run(input):  # type: ignore[no-untyped-call]
+                if getattr(event, "type", None) == EventType.RAW:
+                    continue  # 079 FR-009 — the underlying runtime event never leaves (#1298)
                 if getattr(event, "type", None) == EventType.RUN_ERROR and not isinstance(
                     event, SanitisedRunErrorEvent
                 ):
                     event = event.model_copy(
                         update={"message": FOREIGN_RUN_ERROR_MESSAGE, "raw_event": None}
                     )
+                elif getattr(event, "raw_event", None) is not None:
+                    event = event.model_copy(update={"raw_event": None})
                 terminal = terminal or getattr(event, "type", None) in _TERMINAL
                 yield event
         except Exception as exc:  # noqa: BLE001 — the terminal event is the whole point

@@ -131,3 +131,67 @@ HTTP, and inspect the terminal event.
   returning silently.
 - Holding the runtime below 0.0.46 was considered and rejected as the fix: it unblocks #638 only by
   forgoing the upgrade, and leaves the next upgrade to rediscover the same break.
+
+## Amendment — item #1298: no underlying runtime event leaves the gateway (2026-12-19)
+
+**Input**: Backlog item #1298 — the lock refresh #1288 fails
+`test_the_terminal_error_message_leaks_no_member_text`.
+
+### Measured baseline
+
+Measured 2026-12-19 on #1288's head `0cc94fc7`, `tests/integration/test_gateway_provider_error.py`:
+**1 failed**, 5 passed. The same file on `main`'s lock: 6 passed.
+
+**What changed.** `langchain-core` 1.9.5 added `on_<type>_error` events to `astream_events`, with
+the live exception in `data.error`. 1.9.2, 1.9.3 and 1.9.4 emit none (checked in their wheels). The
+agent runtime (`ag-ui-langgraph` 0.1.0, unchanged by #1288) forwards every stream event to the client
+as a `RAW` event, and attaches a `raw_event` copy to most other events. It makes each one JSON-safe by
+serialising the exception's attributes. The failing stream carries two `RAW` `on_chain_error` lines.
+Each holds the provider's message, its body, and the `httpx` request **with its headers**.
+
+**The headers matter more than the message.** The same harness, with a dummy `x-api-key` on the
+error's request (the Anthropic SDK's real request carries one), put the dummy key in 2 SSE lines. So
+on this lock, a provider error would send the provider credential to the BFF.
+
+**Nothing consumes the passthrough.** The BFF reads the gateway through `@ag-ui/client`'s `HttpAgent`.
+`@copilotkit/runtime` 1.92.0 reads `rawEvent` only to collect an optional model name for telemetry,
+and skips events that have none.
+
+### User Story 4 — Error bodies never cross the network, on any event type (Priority: P1)
+
+A provider refuses a request. No event the gateway streams contains the provider's message, its body,
+or the request it was answering, whatever the agent runtime or its tracing layer starts emitting.
+
+**Why this priority**: the leak includes the provider credential, and it blocks the lock refresh.
+
+**Independent Test**: inject a provider 400 whose message names a film and whose request carries a
+canary `x-api-key`. Stream one turn over real HTTP and search every line.
+
+**Acceptance Scenarios**:
+
+1. **Given** a runtime that emits `on_chain_error` stream events, **When** a node raises a provider
+   400, **Then** no SSE line contains the member text, and none contains the canary key.
+2. **Given** any run, failing or successful, **When** it streams, **Then** no event has type `RAW` and
+   no event carries a `rawEvent` field.
+3. **Given** a successful run, **Then** it still streams its messages and ends `RUN_FINISHED`.
+
+### Functional Requirements (amendment)
+
+- **FR-009** No event leaving the gateway MUST carry the underlying runtime event. No `RAW` event is
+  emitted, and no event has a `raw_event`. This is enforced on the way out of `run()`, whatever the
+  runtime version or its settings.
+- **FR-010** The agent MUST be constructed so that the runtime does not build the passthrough at all
+  (`emit_raw_events=False`), and that setting MUST survive the per-request clone.
+- **FR-011** Apart from the passthrough, the success path MUST be unchanged (FR-008).
+
+### Success Criteria (amendment)
+
+- **SC-004** With #1288's lock, the integration file passes with 0 skipped, including the canary-key
+  assertion.
+- **SC-005** The same file passes on `main`'s lock.
+- **SC-006** #1288 (or its successor lock-maintenance PR) is green, with `app-e2e` actually run.
+
+### Assumptions (amendment)
+
+- Holding `langchain-core` below 1.9.5 was rejected as the fix, for the same reason the runtime pin
+  was rejected above. It would also leave the passthrough free to forward the next new event type.
