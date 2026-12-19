@@ -98,7 +98,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version: 26.14.0
+          node-version: 26.15.0
       - name: Install pnpm (version from package.json packageManager; Node 26 has no corepack)
         run: bash scripts/ci-log-step.sh advisory-install-pnpm sh scripts/install-pnpm.sh
       - name: Install JS dependencies (yaml for the scanners and gate; pnpm audit reads the lockfiles)
@@ -112,7 +112,7 @@ jobs:
       - name: Set up uv (pip-audit audits the synced venvs)
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: '0.13.14' # uv-version
+          version: '0.14.0' # uv-version
           github-token: ${{ secrets.RENOVATE_GITHUB_COM_TOKEN }}
       - name: Sync the four Python envs pip-audit audits
         run: |
@@ -174,7 +174,7 @@ jobs:
       # ordering; `check-toolchain-consistency.mjs` validates the version against `engines.node`.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version: 26.14.0
+          node-version: 26.15.0
       # Renovate runs the manifest bump AND regenerates the lockfile ("artifacts" step) as child
       # processes using tools on PATH (binarySource=global for an npx install). The bare node:22-bookworm
       # runner has neither pnpm nor cargo, so lockfile regen failed → `renovate/artifacts` red and PRs
@@ -217,7 +217,7 @@ jobs:
           # uv's VERSION, item #307. The action is digest-pinned; without this input the uv it
           # installs is whatever is newest at run time — and uv is the generator for the uv.lock
           # files the weekly lockFileMaintenance channel merges. One version across every site.
-          version: '0.13.14' # uv-version
+          version: '0.14.0' # uv-version
           # Authenticate the GitHub API call that resolves uv "latest" — the Forgejo runner has no GitHub
           # token, so the anonymous call hits the 60/hr rate limit and fails ("Set up uv", cd-deploy 2026-07-06).
           # Same pin and same reasoning as app-ci.yml and cd-deploy.yml.

@@ -153,7 +153,7 @@ jobs:
       # Pin Node (item #992): without this the job runs the runner's implicit Node, not the repo's —
       # check-toolchain-consistency.mjs rule 4 fails a Node-running job that has no setup-node.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with: { node-version: 26.14.0 }
+        with: { node-version: 26.15.0 }
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4
         id: filter
         with:
@@ -320,14 +320,14 @@ jobs:
       # this step — setup-node's `cache: pnpm` runs `pnpm store path`, so pnpm must be on PATH already.
       # scripts/install-pnpm.sh everywhere; on the shared `kvm:host` runner it installs into a job-private
       # PNPM_PREFIX AFTER setup-node, with no `cache: pnpm` (item #1144, renovate-workflow.guard.test.mjs).
-        with: { node-version: 26.14.0, cache: pnpm }
+        with: { node-version: 26.15.0, cache: pnpm }
       - name: Set up uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           # uv's VERSION, item #307. The action is digest-pinned; without this input the uv it
           # installs is whatever is newest at run time — and uv is the generator for the uv.lock
           # files the weekly lockFileMaintenance channel merges. One version across every site.
-          version: '0.13.14' # uv-version
+          version: '0.14.0' # uv-version
           # Authenticate the GitHub API call that resolves uv "latest" — the Forgejo runner has no GitHub
           # token, so the anonymous call hits the 60/hr rate limit and fails ("Set up uv", cd-deploy 2026-07-06).
           # RENOVATE_GITHUB_COM_TOKEN is the repo's read-only github.com PAT (also used by renovate.yml).
@@ -450,7 +450,7 @@ jobs:
         run: bash scripts/ci-log-step.sh mc-service-checks-install-pnpm sh scripts/install-pnpm.sh
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
       # Node >= 22.13 required by pnpm 11; matches the BFF runtime image + cd-deploy (see `affected`).
-        with: { node-version: 26.14.0, cache: pnpm }
+        with: { node-version: 26.15.0, cache: pnpm }
       - name: Install dependencies
         run: bash scripts/ci-log-step.sh mc-service-install pnpm install --frozen-lockfile
       # `--all-targets` lives in the Nx target, not here — see backend/mc-service/project.json and
@@ -563,7 +563,7 @@ jobs:
           fi
           CI_LOG_STEP
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with: { node-version: 26.14.0 }
+        with: { node-version: 26.15.0 }
       # pnpm into a JOB-PRIVATE prefix (item #1144), AFTER setup-node so its PATH entry wins over the
       # shared tool-cache Node's bin. This host runner shares $HOME and ~/.cache/act/tool_cache with
       # other projects' runners: a global install, pnpm/action-setup's ~/setup-pnpm, or setup-node's
@@ -742,7 +742,7 @@ jobs:
           fi
           CI_LOG_STEP
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with: { node-version: 26.14.0 }
+        with: { node-version: 26.15.0 }
       # pnpm into a JOB-PRIVATE prefix (item #1144), AFTER setup-node so its PATH entry wins over the
       # shared tool-cache Node's bin. This host runner shares $HOME and ~/.cache/act/tool_cache with
       # other projects' runners: a global install, pnpm/action-setup's ~/setup-pnpm, or setup-node's
@@ -990,7 +990,7 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
       # Node >= 22.13 required by pnpm 11; matches the BFF runtime image + cd-deploy (see `affected`).
-        with: { node-version: 26.14.0 }
+        with: { node-version: 26.15.0 }
       # pnpm into a JOB-PRIVATE prefix (item #1144), AFTER setup-node so its PATH entry wins over the
       # shared tool-cache Node's bin. This host runner shares $HOME and ~/.cache/act/tool_cache with
       # other projects' runners: a global install, pnpm/action-setup's ~/setup-pnpm, or setup-node's
@@ -1038,7 +1038,7 @@ jobs:
           # uv's VERSION, item #307. The action is digest-pinned; without this input the uv it
           # installs is whatever is newest at run time — and uv is the generator for the uv.lock
           # files the weekly lockFileMaintenance channel merges. One version across every site.
-          version: '0.13.14' # uv-version
+          version: '0.14.0' # uv-version
           # Authenticate the GitHub API call that resolves uv "latest" — the Forgejo runner has no GitHub
           # token, so the anonymous call hits the 60/hr rate limit and fails ("Set up uv", cd-deploy 2026-07-06).
           # RENOVATE_GITHUB_COM_TOKEN is the repo's read-only github.com PAT (also used by renovate.yml).
@@ -2210,7 +2210,7 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
       # Node >= 22.13 required by pnpm 11; matches the BFF runtime image + cd-deploy (see `affected`).
-        with: { node-version: 26.14.0 }
+        with: { node-version: 26.15.0 }
       # pnpm into a JOB-PRIVATE prefix (item #1144), AFTER setup-node so its PATH entry wins over the
       # shared tool-cache Node's bin. This host runner shares $HOME and ~/.cache/act/tool_cache with
       # other projects' runners: a global install, pnpm/action-setup's ~/setup-pnpm, or setup-node's
@@ -2230,7 +2230,7 @@ jobs:
           # uv's VERSION, item #307. The action is digest-pinned; without this input the uv it
           # installs is whatever is newest at run time — and uv is the generator for the uv.lock
           # files the weekly lockFileMaintenance channel merges. One version across every site.
-          version: '0.13.14' # uv-version
+          version: '0.14.0' # uv-version
           github-token: ${{ secrets.RENOVATE_GITHUB_COM_TOKEN }}
 
       - name: Install dependencies
@@ -2486,7 +2486,7 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         if: ${{ env.RUN_SCAN == 'true' }}
-        with: { node-version: 26.14.0 }
+        with: { node-version: 26.15.0 }
       # pnpm into a JOB-PRIVATE prefix (item #1144), AFTER setup-node so its PATH entry wins over the
       # shared tool-cache Node's bin. This host runner shares $HOME and ~/.cache/act/tool_cache with
       # other projects' runners: a global install, pnpm/action-setup's ~/setup-pnpm, or setup-node's
@@ -2630,7 +2630,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         # The gate and its libraries use Node built-ins only (no install step); the version matches
         # every other job (check-toolchain-consistency.mjs).
-        with: { node-version: 26.14.0 }
+        with: { node-version: 26.15.0 }
       # act_runner supports artifacts v3 only (cd-deploy.yml notes v4's GHESNotSupportedError).
       # No `name`: every artifact of this run lands under coverage-results/<artifact>/.
       - name: Download coverage results
@@ -2718,7 +2718,7 @@ jobs:
       # Pin Node (item #992): without this the job runs the runner's implicit Node, not the repo's —
       # check-toolchain-consistency.mjs rule 4 fails a Node-running job that has no setup-node.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with: { node-version: 26.14.0 }
+        with: { node-version: 26.15.0 }
 
       # Defense-in-depth: app-ci is green by construction (this job `needs:` its jobs), but cd-deploy is
       # meant to gate on guardrails too. guardrails is a separate, fast workflow that has long since
