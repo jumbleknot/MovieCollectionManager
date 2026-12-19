@@ -144,7 +144,7 @@
         "type": "string",
         "minLength": 1
       },
-      "description": "Optional. Exact package names (the update table's Package column). A PR whose update table carries any of them is ineligible, a security fix included: for a package whose ordinary minor needs a person, e.g. one that runs data migrations on deploy (ADR-0002)."
+      "description": "Optional. Exact package names (the update table's Package column). A PR whose update table carries a VERSION change of any of them is ineligible, a security fix included: for a package whose ordinary minor needs a person, e.g. one that runs data migrations on deploy (ADR-0002). A same-tag digest refresh (both sides of the row are digests) carries no migration and is not held (item #1294): it is judged by its branch entry like any other row."
     },
     "majors": {
       "const": "never",

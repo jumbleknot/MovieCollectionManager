@@ -3,10 +3,10 @@ type: Runbook
 title: Renovate dependency bot
 description: Operating the Renovate dependency bot — the security, lockfile-refresh, docker-base-image, docker-digest-pin and routine channels with their Friday-window versus 12-hourly security-cron cadences and the prPriority ranking (5/3/2/0, and -1 for the OpenWiki generator's lock refresh) that allocates the six in-window PR slots, the CVE sweep's Friday-and-Tuesday slots ordered strictly ahead of the window, the one-runner Friday cron ladder, the PR budget that binds before the schedule and blocks branch creation too, the dispatch-and-verify procedure with the renovate/mode status, the Dependency Dashboard tick reference, the version holds and approval gates (including the item 912 upload-artifact ceiling and the item 913 java-jdk regex hold), the pinned toolchains and the answered python re-lock question, the floating-tag cooldown treadmill, the uv lockfile cooldown (cargo an accepted residual), the silent failure modes (pinDigest collisions, timestamp-pending registries, unmatched files, rules with no extractor), the accepted residuals, and the two-place config validator that is deliberately not path-gated, and the version-pin guard that fails any pin no manager captures and no reasoned exclusion excuses, and the feature 117 automerge controller with its policy, ledger, pause and stop, and the weekly triage of the #311 digest's feature 117 sections.
 resource: docs/runbooks/renovate.md
-resource-sha256: 88fe69cb024189682943e27c2d2c3ab07a1327a182c98219b147dc701696dc6a
+resource-sha256: 480832ab004b106e4c3e402fe941d5671d86bd5d91375e5a988ea69dd7a2689f
 tags: [renovate, ci, dependencies, runbook]
 generated: { by: "openwiki/0.7.1", at: "2026-11-07T19:55:04.696Z" }
-timestamp: 2026-12-18T01:45:25.770Z
+timestamp: 2026-12-19T22:47:57.606Z
 ---
 
 # Renovate dependency bot
@@ -367,7 +367,8 @@ at every site, and tracked by something that will move it.
 the SCA scanners and the `sast` gate, posts the non-required `dependency-advisories` status, and files
 one backlog item per blocking advisory. `renovate` needs it but runs whatever it concludes, so on the
 Friday run the check is minutes old when the window opens. A red advisory job reddens the run, so
-`renovate-health.mjs` judges the window run by its `renovate` job.
+`renovate-health.mjs` judges the window run by its `renovate` job, paging the repository-wide job rows until
+it reaches them (one page missed them after a busy window, item #1295).
 
 **Checksum-pinned installers carry their checksum (feature 117).** Seven `scripts/ci-install-*.sh`
 (Trivy, rustup-init, cargo-audit, Docker Compose, Maestro, PowerShell, cargo-llvm-cov) pin a
@@ -711,7 +712,8 @@ the push whitelist), merges at most one PR per pass:
 - **Eligible** only when the PR is authored by `accounts.dependencyBot` (`mcm-renovate`) *and* carries
   Renovate's footer; a look-alike by anyone else, the owner included, never is. Its branch and every update row match an `eligible` entry of
   `.forgejo/dependency-automerge-policy.json` (security fixes and the routine groups; never a major, nor a cargo
-  `0.x` minor), no update row names a `neverPackages` package (both Langfuse images, ADR-0002, plus Keycloak
+  `0.x` minor), no update row carries a version change of a `neverPackages` package (a same-tag digest refresh
+  is not held and merges with `digest pins`, item #1294; both Langfuse images, ADR-0002, plus Keycloak
   and Unleash: each minor migrates a prod database, so their non-majors also keep reviewed `langfuse`,
   `keycloak` and `unleash` groups outside the routine five; a new stateful image needs both halves),
   every file is under `allowedPaths` and none under `neverAutomerge` (the controller, its policy,

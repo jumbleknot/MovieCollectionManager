@@ -198,8 +198,14 @@ export function eligibility(pr, files, policy) {
   if (!rows.length && !lfm) return no('major', 'the body has no update table, so no row can be shown not to be a major');
   // A package whose ordinary minor needs a person (ADR-0002: a Langfuse minor runs prod migrations) is refused by
   // name, whatever branch carries it — a security fix included. Exact names: the cell's first word, links stripped.
+  // Item #1294: only a VERSION change is held. A row whose both sides are digests is a same-tag rebuild (a tag change
+  // shows the tags, never digests), which carries no migration — renovate.json keeps those in `digest pins` on
+  // purpose — so it is judged like any other row: admitted by digest-pins, refused by every patch/minor entry.
   const neverPkgs = new Set(policy.neverPackages ?? []);
-  const held = rows.map((r) => String(r.package).trim().split(/\s+/)[0]).filter((name) => neverPkgs.has(name));
+  const held = rows
+    .filter((r) => !(rowClass(r) === 'digest' && (r.type === null || r.type === 'digest' || r.type === 'pinDigest')))
+    .map((r) => String(r.package).trim().split(/\s+/)[0])
+    .filter((name) => neverPkgs.has(name));
   if (held.length) return no('never-package', `updates ${[...new Set(held)].join(', ')}, which the policy's neverPackages holds for a person`);
   for (const r of rows) {
     let cls = rowClass(r);

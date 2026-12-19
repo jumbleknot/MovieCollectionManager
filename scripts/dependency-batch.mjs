@@ -149,7 +149,7 @@ export function resolveCommand(argv) {
     }
     const branches = p.lists.get('--branch');
     for (const b of branches) {
-      if (!/^renovate\/[A-Za-z0-9._/-]+$/.test(b)) throw new ArgvError(`--branch ${b} is not a renovate/ branch\n\n${USAGE}`);
+      if (!/^renovate\/[A-Za-z0-9._/()-]+$/.test(b)) throw new ArgvError(`--branch ${b} is not a renovate/ branch\n\n${USAGE}`);
     }
     return { command: 'select-waiting', sections, branches, dryRun: p.flags.has('--dry-run') };
   }

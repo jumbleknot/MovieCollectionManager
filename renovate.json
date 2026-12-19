@@ -1437,7 +1437,8 @@
         "automerge policy admits. `.forgejo/dependency-automerge-policy.json` also names both images in neverPackages,",
         "which covers a Langfuse security fix on its own `-vulnerability` branch. Not a routine group: it counts against",
         "neither SC-005's five nor the automerge order. Web and worker stay one group (one deployment, one database).",
-        "Digest refreshes of the same tag carry no migration and stay in `digest pins`. prPriority 0 is the item #486",
+        "Digest refreshes of the same tag carry no migration and stay in `digest pins`; the policy holds only a version",
+        "change of a neverPackages image, so they merge with that group (item #1294). prPriority 0 is the item #486",
         "reset: this rule takes a groupName away from `docker images` and must not inherit its 2."
       ],
       "matchDatasources": ["docker"],
@@ -1454,8 +1455,8 @@
         "their patch and minor updates keep REVIEWED groups of their own rather than riding `docker images`, the group the",
         "feature 117 automerge policy admits, and `.forgejo/dependency-automerge-policy.json` names both images in",
         "neverPackages, which covers a security fix on its own `-vulnerability` branch. One group per server: they share no",
-        "deployment and no schema. Not routine groups. Digest refreshes stay in `digest pins`. prPriority 0 is the",
-        "item #486 reset."
+        "deployment and no schema. Not routine groups. Digest refreshes stay in `digest pins`, which neverPackages does",
+        "not hold (it holds version changes only, item #1294). prPriority 0 is the item #486 reset."
       ],
       "matchDatasources": ["docker"],
       "matchPackageNames": ["quay.io/keycloak/keycloak"],
