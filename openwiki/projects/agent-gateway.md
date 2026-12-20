@@ -3,10 +3,10 @@ type: Service
 title: Agent Gateway (LangGraph)
 description: The Python LangGraph supervisor graph that powers the MCM conversational assistant, served over AG-UI by a FastAPI app, reachable only from the BFF, orchestrating tool calls to three scoped MCP servers through one code-driven chokepoint, owning no domain data, authenticating no end user, and turning any escaping exception into a sanitised terminal RUN_ERROR event rather than an aborted stream.
 resource: docs/runbooks/agent-layer.md
-resource-sha256: 7a9f60e8fc35b27907815ce821e3a7cb9826b215037f0941de74f9fd58cc7eeb
+resource-sha256: 804ed3b926ebf63d7a070147600021368f1552ec19ad08a57df8116ab9d2d60a
 tags: [langgraph, python, mcp, agent, ai, ag-ui]
 generated: { by: "openwiki/0.7.1", at: "2026-10-10T02:25:55.688Z" }
-timestamp: 2026-12-16T12:07:45.862Z
+timestamp: 2026-12-20T17:21:45.960Z
 ---
 
 # Agent Gateway (LangGraph)
@@ -66,7 +66,7 @@ The checkpointer is a `BoundedInMemorySaver`. It evicts a thread idle for longer
 count. A resume of a thread with no checkpoint ends with `RUN_ERROR` `code=conversation_expired`,
 not a silent fresh run. Being in memory, it never opens `AGENT_DB_URL`: the `movie-assistant-store-postgres`
 database holds no tables. It still runs (on PostgreSQL 19 since feature 120, volume
-`movie-assistant-store-postgres-v19-data`; the runbook's move section keeps the 18 volume as the rollback).
+`movie-assistant-store-postgres-v19-data`; the 18 rollback volume was deleted after the soak on 2026-12-20).
 
 The terminal-error seam is the other half of the boundary, and it is no longer a single method. An
 escaping exception must leave the stream as a terminal `RunErrorEvent`, never as an aborted socket:

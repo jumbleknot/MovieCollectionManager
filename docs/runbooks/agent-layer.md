@@ -568,7 +568,9 @@ diff "$DIR/counts-18.txt" "$DIR/counts-live19.txt" && echo LIVE-COUNTS-EQUAL    
 
 Then the app-level check: one assistant turn in the app answers normally.
 
-**Rollback** (any time after step 5): revert the merge in a pull request (`main` is protected), merge it, and
-redeploy `prod-movie-assistant`: 18 restarts on `movie-assistant-store-postgres-data`, untouched. **Afterwards**:
-once 19 has run for a while, delete `movie-assistant-store-postgres-data` and `$DIR`; neither is part of
-this procedure.
+**Rollback** (any time after step 5): *Closed 2026-12-20: the 18 volume was deleted after the soak (Afterwards
+below), so this rollback is no longer possible; a restore now means a dump into a new 19 volume.* Revert the
+merge in a pull request (`main` is protected), merge it, and redeploy `prod-movie-assistant`: 18 restarts on
+`movie-assistant-store-postgres-data`, untouched. **Afterwards**: once 19 has run for a while, delete
+`movie-assistant-store-postgres-data` and `$DIR`; neither is part of this procedure. **Done 2026-12-20**
+([infra-image-scanning.md](infra-image-scanning.md)).

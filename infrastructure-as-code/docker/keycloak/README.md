@@ -304,6 +304,9 @@ realm user signs in with the same password against the restored 19 store (FR-009
 
 ### Rollback (feature 120 US5)
 
+*Closed 2026-12-20: the 18 volume was deleted after the soak (Afterwards), so this rollback is no longer
+possible; a restore now means a dump into a new 19 volume.*
+
 Revert the merge through a pull request, merge it, and redeploy `prod-auth`. 18 starts again on the untouched
 `keycloak-store-postgres-data`, in the state of step 1. Users, passwords and settings changed on 19 after the
 cutover are **not** carried back. The dump in `$DIR` is a second way back.
@@ -311,4 +314,4 @@ cutover are **not** carried back. The dump in `$DIR` is a second way back.
 ### Afterwards
 
 Once 19 has run for a while: delete `keycloak-store-postgres-data` and `$DIR`. **Neither deletion is part of
-this procedure.**
+this procedure.** **Done 2026-12-20** ([infra-image-scanning.md](../../../docs/runbooks/infra-image-scanning.md)).

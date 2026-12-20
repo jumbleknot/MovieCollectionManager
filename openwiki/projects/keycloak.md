@@ -3,10 +3,10 @@ type: Service
 title: Keycloak (Identity and Access Management)
 description: The Keycloak IAM instance that fronts the whole MCM platform — realm grumpyrobot and its clients and client roles, the digest-pinned keycloak-service service head and its PostgreSQL 19 realm store (feature 120) whose volume must mount the parent /var/lib/postgresql, the three realm variants (dev/CI/prod) and why their token lifespans differ, the three separate realm-import paths, the kc-admin-api client scope Keycloak 26.8.2 requires on mcm-bff-service together with the service-account roles and the six redirect addresses production must list by hand, the 2026-11-07 console correction of production's running realm versus what the committed file guarantees for a rebuild, RFC 8693 token exchange, the dedicated backup-consent client that keeps grant revocation from ending a member's session, and the realm guards plus service/network topology rules that keep auth reachable.
 resource: infrastructure-as-code/docker/keycloak/README.md
-resource-sha256: c52d02605f8324c995355e448987269ec79cbe58842a61f9b87d2a0465e806cf
+resource-sha256: 939a7e11ab75180e95570fedada7b61c4ad968d9f9852e874e7acf1162c6b9a4
 tags: [auth, keycloak, iam, docker, realm, jwt]
 generated: { by: "openwiki/0.7.1", at: "2026-11-07T15:45:38.591Z" }
-timestamp: 2026-12-17T01:15:05.566Z
+timestamp: 2026-12-20T17:21:45.963Z
 ---
 
 # Keycloak (Identity and Access Management)
@@ -495,7 +495,8 @@ secrets all agree.
 The store was the last of the five databases feature 120 moved from 18 to 19, one stack per pull request,
 after the method had run three times in production. 19 refuses an 18 data directory, so the store mounts a
 **new** external volume, `keycloak-store-postgres-v19-data`. The 18 volume, `keycloak-store-postgres-data`,
-stays untouched as the rollback, locally, in CI (app-ci creates and removes the new name) and in production.
+stayed untouched as the rollback, locally, in CI (app-ci creates and removes the new name) and in production,
+until the operator deleted the production one after the soak on 2026-12-20; the rollback is now closed.
 `postgres-image.guard.test.mjs` holds all of that, plus the two dev scripts that tell a developer how to
 wipe the volume.
 

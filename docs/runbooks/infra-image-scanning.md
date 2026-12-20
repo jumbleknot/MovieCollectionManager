@@ -117,6 +117,11 @@ a time, after `docker ps -a --filter volume=<name>` shows no container using it,
 under `$HOME/120-*`. Nothing deletes them automatically, and **no rollback is possible afterwards**: from then on,
 a restore means restoring a dump into a new 19 volume.
 
+**Done 2026-12-20.** The operator first confirmed each of the five postgres containers ran `PostgreSQL 19.0` on its
+`…-v19-data` volume and that `docker ps -a --filter volume=` listed no container for any old volume, then removed
+all seven (the five 18 volumes and the two 16 `observability-{langfuse,unleash}-postgres-data`) and the four
+`$HOME/120-*` dump folders. Every feature 120 rollback section now reads closed.
+
 ### A Trivy DB-download blip is bounded-retried — item #495
 
 Trivy fetches its vulnerability DB over the network on **every** run here, and this scanner is

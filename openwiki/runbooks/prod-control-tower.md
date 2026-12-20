@@ -3,10 +3,10 @@ type: Runbook
 title: Prod control tower (observability / audit / dormant Vault)
 description: The three independently up/down-able production support stacks — prod-audit, prod-observability and the deliberately dormant prod-vault — how consumer env alone turns each capability on, and the six one-time stateful cutovers they have carried — the completed and closed-out RustFS object-store swap on the shipped 1.0.4 line, Langfuse 4 + ClickHouse 25 on recreated volumes, OpenSearch 2→3 with history preserved, the spec-081 US8b observability Postgres 16→18 move, and the two schema-carrying Langfuse minors (4.56.0 → 4.68.0, item 839, and 4.68.0 → 4.72.0, item 895) whose merge is the migration — with their measured traps.
 resource: docs/runbooks/prod-control-tower.md
-resource-sha256: 2fb9d0b6b423d4bcd688a7799397df2110dd362dad53e6497de6e99a3d63d141
+resource-sha256: 70797798584e168af6444803d38d7a329de7f21d9797f8537bf04545db85739e
 tags: [production, observability, audit, vault, komodo, opensearch, langfuse, rustfs, postgres, clickhouse, cutover, runbook]
 generated: { by: "openwiki/0.7.1", at: "2026-11-07T15:45:38.591Z" }
-timestamp: 2026-12-17T01:15:05.953Z
+timestamp: 2026-12-20T17:21:45.970Z
 ---
 
 # Prod control tower (observability / audit / dormant Vault)
@@ -577,7 +577,7 @@ on 2026-10-20.*
 
 ### Rollback
 
-Revert the merge and redeploy: the compose goes back to `postgres:16-alpine` on the ORIGINAL
+*Closed 2026-12-20: the 16 volumes were deleted.* Revert the merge and redeploy: the compose goes back to `postgres:16-alpine` on the ORIGINAL
 `observability-{langfuse,unleash}-postgres-data` volumes, which hold the state exactly as it was when the
 writers were stopped. **Non-lossy for Unleash** — but flag changes made on 18 after the cutover are not
 carried back, and the `pg_dumpall` of the 16 instance is a second way back. `main` is protected, so the
@@ -625,7 +625,7 @@ The same two databases moved one major further in feature 120 (proposal #1269), 
 moved to PostgreSQL 19 one pull request at a time. The shape is the US8b one above: 19 refuses an 18 data
 directory, so both services build `mcm-postgres:19` (from `infrastructure-as-code/docker/postgres-19`) and
 mount **new** external volumes, `observability-{unleash,langfuse}-postgres-v19-data`. The `-v18-data`
-volumes stay untouched as the rollback. The shared-pin guard was updated at its cause: the shared image is
+volumes stayed untouched as the rollback until the operator deleted them on 2026-12-20. The shared-pin guard was updated at its cause: the shared image is
 now on the **19** line, the volumes carry the `-v19` marker, and neither the 16 nor the 18 volume may be
 mounted again. `postgres-image.guard.test.mjs` adds the stack to its moved-stacks table as well.
 
