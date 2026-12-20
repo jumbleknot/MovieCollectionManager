@@ -354,7 +354,7 @@ Feature 101 (doc-drift prevention) shows how the layers meet in practice.
 | `lockfile-refresh-check.yml` | Fri 10:00 | Checks that a lockfile-refresh PR actually appeared. |
 | `renovate-health.yml` | Fri 11:00 | Checks the bot is alive and effective. |
 | `branch-reaper.yml` | daily 02:30 | Deletes remote branches already merged into main that nothing is using. A surviving Renovate branch is reused verbatim, which once opened four empty lockfile PRs. |
-| `registry-retention.yml` | Sun 06:00 | Weekly report of what the package-registry retention policy keeps and deletes. The schedule never deletes; that takes an explicit dispatch and a config switch. |
+| `registry-retention.yml` | Sun 06:00 | Weekly apply of the package-registry retention policy: deletes what it does not keep, while the committed config says `mode: apply` (`mode: report` turns the schedule into a refusal). Report-only until 2026-12-20. |
 
 Four design choices worth stealing:
 

@@ -1,10 +1,14 @@
-# Package-registry retention (spec 084 US5, item #863). Weekly REPORT of what
+# Package-registry retention (spec 084 US5, item #863). Weekly APPLY of what
 # infrastructure-as-code/forgejo/registry-retention.yaml keeps and deletes in the forge's package
-# registry; deletes only on a dispatch with `apply: true` AND `mode: apply` in that file.
+# registry, as long as that file says `mode: apply`.
 #
-# The schedule NEVER deletes: `--apply` is passed only by a workflow_dispatch whose `apply` input is
-# true (a guard in scripts/__tests__/registry-retention.test.mjs fails otherwise), and the script
-# refuses it while the config says `mode: report`. Two independent keys, held in two places.
+# The Sunday schedule passes `--apply`; a dispatch passes it only when its `apply` input is true, so a
+# dispatch without it is a report. The off switch is the committed config: with `mode: report` the
+# script refuses `--apply` and the schedule fails loudly instead of deleting. FR-023 required only
+# that the FIRST production run be report-only and reviewed (run 6350, item #863); after that one
+# apply, a report-only schedule let the registry regrow from 31.6 GB to ~147 GB of deletable versions
+# in seven weeks, because nobody dispatched it. The guard in scripts/__tests__/registry-retention.test.mjs
+# pins exactly these two paths to --apply.
 #
 # fetch-depth: 0 because the protected set is read from git history: the digests pinned in every
 # .env.deploy at the newest promotion and the five before it (the rollback targets). The script
@@ -50,9 +54,10 @@ jobs:
           MCM_FORGE_URL: ${{ github.server_url }}
           REGISTRY_CLEANUP_TOKEN: ${{ secrets.REGISTRY_CLEANUP_TOKEN }}
           REGISTRY_USER: ${{ vars.REGISTRY_USER }}
-          # Through env, never interpolated into `run:` (semgrep run-shell-injection). Empty unless
-          # a dispatch asked for apply.
-          RETENTION_ARGS: ${{ (github.event_name == 'workflow_dispatch' && inputs.apply == true) && '--apply' || '' }}
+          # Through env, never interpolated into `run:` (semgrep run-shell-injection). `--apply` on the
+          # weekly schedule (event_name is `schedule` on this forge's cron: ci-diagnostics, item #418)
+          # and on a dispatch that asked for it; empty otherwise.
+          RETENTION_ARGS: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.apply == true)) && '--apply' || '' }}
         run: |
           bash scripts/ci-log-step.sh registry-retention bash -e /dev/stdin <<'CI_LOG_STEP'
           set -o pipefail

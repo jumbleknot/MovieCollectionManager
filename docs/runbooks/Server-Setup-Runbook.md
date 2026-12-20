@@ -482,10 +482,17 @@ for every evidence package (`ci-failures` or `*-ci-failures`). Another repositor
 is not listed, so it is never deleted.
 
 The dev-container digest is pinned only in each developer's gitignored `MCM_DEVCONTAINER_IMAGE`, so git
-cannot protect it. Refresh your pin from the newest `devcontainer-image` run within 21 days.
+cannot protect it. Refresh your pin from the newest `devcontainer-image` run within 21 days: the Sunday
+run deletes an older one, and the next rebuild of your dev container then fails to pull it.
 
-**Report → review → apply.** Two independent keys, in two places:
-1. The weekly run, and any dispatch, is a **report**. The job summary lists the `delete` rows and the
+**Report → review → apply, then weekly apply.** Since 2026-12-20 the **Sunday run deletes**: the
+schedule passes `--apply`, and the committed config's `mode: apply` is the switch (set it back to
+`mode: report` and the schedule fails loudly instead of deleting). Why: FR-023 asked only that the
+*first* production run be reviewed. After that one apply (2026-10-31, 109 GB → 31.6 GB), seven weeks
+of report-only Sundays let the registry regrow to ~147 GB of deletable versions (1,779), because an
+apply needed someone to dispatch it. A dispatch without `apply: true` is still a report. The steps
+below are how the switch was first turned, and how to turn it again after `mode: report`:
+1. A dispatch without `apply: true` is a **report**. The job summary lists the `delete` rows and the
    totals per package. Locally: `MCM_FORGE_URL=<forge> MCM_FORGE_TOKEN=… node scripts/registry-retention.mjs --json`.
    The first report (2026-10-31): 2,496 of 3,739 versions to delete, up to 138.6 GB. That is an upper
    bound, since a blob shared with a kept version is not freed. 0 pinned digests were among the deletes,
@@ -493,8 +500,8 @@ cannot protect it. Refresh your pin from the newest `devcontainer-image` run wit
 2. Review it. No `delete` row's `digest` may appear in any `.env.deploy` of the last 6 promotions.
 3. Open a one-line PR flipping `mode: report` → `mode: apply`, and link the report. After it merges,
    dispatch `registry-retention` with `apply: true`. (Done: the config reads `mode: apply` since the
-   first report, run 6350, reviewed on item #863 — so a delete today is the dispatch alone.) The schedule never passes `--apply`, and the script
-   refuses it while the config says `report`.
+   first report, run 6350, reviewed on item #863.) The script refuses `--apply` while the config
+   says `report`, on the schedule as on a dispatch.
 4. Storage is freed only by the forge's own package-cleanup cron, which removes unreferenced blobs. Check
    `du -sh` of the package store after it has run.
 

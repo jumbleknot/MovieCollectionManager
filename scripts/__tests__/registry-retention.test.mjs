@@ -425,10 +425,12 @@ test('CLI: no MCM_FORGE_URL or no token is a usage error, never a default host',
 
 // ── workflow ──────────────────────────────────────────────────────────────────────────────────
 
-test('workflow: the schedule can never pass --apply, and protection reads full history', () => {
+test('workflow: only the schedule and an apply dispatch pass --apply, and protection reads full history', () => {
   const text = readFileSync(join(WORKFLOWS, 'registry-retention.yml'), 'utf8');
   const wf = parseYaml(text);
   assert.ok(wf.on.schedule, 'no weekly schedule');
+  // No other trigger: a push or pull_request run must never reach the delete path.
+  assert.deepEqual(Object.keys(wf.on).sort(), ['schedule', 'workflow_dispatch']);
   assert.equal(wf.on.workflow_dispatch?.inputs?.apply?.type, 'boolean');
   assert.equal(wf.on.workflow_dispatch.inputs.apply.default, false);
   const steps = Object.values(wf.jobs).flatMap((j) => j.steps);
@@ -436,12 +438,14 @@ test('workflow: the schedule can never pass --apply, and protection reads full h
   assert.equal(checkout?.with?.['fetch-depth'], 0, 'protection reads git history; a shallow clone protects nothing');
   const run = steps.find((s) => /registry-retention\.mjs/.test(s.run ?? ''));
   assert.ok(run, 'the workflow does not run the script');
-  // --apply appears ONLY behind a dispatch with apply == true, carried through env (an expression
-  // interpolated into `run:` is a shell-injection finding) and passed on by that variable alone.
+  // --apply appears ONLY behind the weekly schedule or a dispatch with apply == true (a dispatch
+  // without it stays a report), carried through env (an expression interpolated into `run:` is a
+  // shell-injection finding) and passed on by that variable alone. The off switch is `mode: report`
+  // in the config, which the script enforces (the CLI tests above).
   const applies = [...JSON.stringify(run).matchAll(/--apply/g)];
   assert.equal(applies.length, 1, 'more than one --apply in the step');
   assert.doesNotMatch(run.run, /\$\{\{/, 'an expression is interpolated into run:');
-  assert.match(run.env?.RETENTION_ARGS ?? '', /^\$\{\{ \(github\.event_name == 'workflow_dispatch' && inputs\.apply == true\) && '--apply' \|\| '' \}\}$/);
+  assert.match(run.env?.RETENTION_ARGS ?? '', /^\$\{\{ \(github\.event_name == 'schedule' \|\| \(github\.event_name == 'workflow_dispatch' && inputs\.apply == true\)\) && '--apply' \|\| '' \}\}$/);
   assert.match(run.run, /registry-retention\.mjs \$\{RETENTION_ARGS:\+"\$RETENTION_ARGS"\}/);
   assert.match(JSON.stringify(run.env ?? {}), /secrets\.REGISTRY_CLEANUP_TOKEN/);
 });
