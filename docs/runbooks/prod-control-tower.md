@@ -29,7 +29,7 @@ here now bind `0.0.0.0` (rootless-before-tailscaled boot race) and the post-rebo
 
 ```sh
 # 9 external volumes (data survives redeploys)
-docker volume create observability-langfuse-postgres-v19-data   # feature 120 US4: postgres 19 (the -v18-data volume is the rollback)
+docker volume create observability-langfuse-postgres-v19-data   # feature 120 US4: postgres 19 (18 rollback volume deleted 2026-12-20)
 docker volume create observability-langfuse-clickhouse-data
 docker volume create observability-langfuse-clickhouse-logs
 # observability-langfuse-rustfs-data: on a FRESH host with no prior Langfuse data, create it empty
@@ -250,7 +250,7 @@ docker volume rm observability-langfuse-postgres-data \
                  observability-langfuse-clickhouse-logs
 
 # ── 3. RE-CREATE them immediately — external volumes are not auto-created ──────────────────────────
-docker volume create observability-langfuse-postgres-v19-data   # feature 120 US4: postgres 19 (the -v18-data volume is the rollback)
+docker volume create observability-langfuse-postgres-v19-data   # feature 120 US4: postgres 19 (18 rollback volume deleted 2026-12-20)
 docker volume create observability-langfuse-clickhouse-data
 docker volume create observability-langfuse-clickhouse-logs
 
@@ -562,6 +562,8 @@ diff "$DIR/counts-16.txt" "$DIR/counts-live18.txt" && echo LIVE-COUNTS-EQUAL    
 
 ### Rollback — non-lossy for Unleash
 
+*Closed 2026-12-20: the 16 volumes were deleted (Afterwards below).*
+
 Revert the merge and redeploy `prod-observability`. The compose goes back to `postgres:16-alpine` on the
 ORIGINAL `-postgres-data` volumes, which hold the state exactly as it was at step 1. Flag changes made on 18
 after the cutover are **not** carried back. `"$DIR/unleash-16.sql"` is a second way back.
@@ -576,8 +578,9 @@ git revert --no-edit -m 1 44817a42 && git push origin HEAD:revert-081-us8b
 
 ### Afterwards
 
-Once 18 has run for a while: delete `observability-unleash-postgres-data`, `observability-langfuse-postgres-data`
-(the 16 volumes) and `$DIR`. **Neither deletion is part of this procedure.**
+Once 18 has run for a while: delete `observability-unleash-postgres-data`,
+`observability-langfuse-postgres-data` (the 16 volumes) and `$DIR`. **Neither deletion is part of this
+procedure.** **Done 2026-12-20** (the 16 volumes, with the feature 120 retirement).
 
 ## One-time: observability postgres 18 -> 19 for Unleash + Langfuse, PRESERVING both (feature 120 US4)
 
@@ -751,6 +754,9 @@ clients work against 19 (FR-009).
 
 ### Rollback (feature 120 US4)
 
+*Closed 2026-12-20: the two `-v18-data` volumes were deleted after the soak (Afterwards below), so this
+rollback is no longer possible; a restore now means a dump into a new 19 volume.*
+
 Revert the merge through a pull request (as for US8b above), merge it, and redeploy `prod-observability`.
 18 starts again on the untouched `-v18-data` volumes, in the state of step 1. Flag changes and Langfuse
 settings made on 19 after the cutover are **not** carried back. The two dumps in `$DIR` are a second way back.
@@ -758,7 +764,8 @@ settings made on 19 after the cutover are **not** carried back. The two dumps in
 ### Afterwards
 
 Once 19 has run for a while: delete the `-v18-data` volumes (and the 16 `-postgres-data` ones, if they are
-still there) and `$DIR`. **Neither deletion is part of this procedure.**
+still there) and `$DIR`. **Neither deletion is part of this procedure.** **Done 2026-12-20**, both pairs
+([infra-image-scanning.md](infra-image-scanning.md)).
 
 ## Langfuse minor with schema: back up BEFORE the merge (4.56.0 -> 4.68.0, spec 081 US8 PR 8d, item #839)
 

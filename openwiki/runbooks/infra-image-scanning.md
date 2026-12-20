@@ -3,10 +3,10 @@ type: Runbook
 title: Infra-image CVE scanning
 description: Trivy's keyless, twice-weekly sweep over the third-party server images this project pulls but does not build (Keycloak, Mongo, Vault, OpenSearch, Langfuse, Grafana, Unleash, Caddy, RustFS and the rest of infrastructure-as-code), plus how to read or triage a red result — one scanner per image, the fixable-Critical-only gate, the allowlist cohorts and how an entry is discharged, the bounded retry, the in-tree PostgreSQL variant and the job that builds and scans it, the one pinned installer all three scanning workflows share, the shared per-image pipeline both the PR and the deploy call, the labelled container holds that keep the PR's run-scoped scan tags alive across another run's prune, and the publish-versus-promote split.
 resource: docs/runbooks/infra-image-scanning.md
-resource-sha256: 480f5ca811edf2b6232b2258fe4c7284776580dc6a7a275bf894db37921dbd11
+resource-sha256: 0ffc5e603c9e7d2fa2f135c0caa786e34c076f727f65f95cdb3b5a946e96a89a
 tags: [security, cve, trivy, ci, runbook]
 generated: { by: "openwiki/0.7.1", at: "2026-11-07T19:55:04.696Z" }
-timestamp: 2026-12-17T03:01:20.103Z
+timestamp: 2026-12-20T17:21:45.966Z
 ---
 
 # Infra-image CVE scanning
@@ -132,7 +132,7 @@ findings readable.
   `pnpm nx postgres-image infrastructure-as-code` and judges it with `--image` and the same gate (during a
   future major's move, each tag in turn, because each scan rewrites the report). The runbook also says when
   and how the operator removes the 18 rollback volumes after the soak: by hand, one at a time, and with no
-  rollback afterwards. The required
+  rollback afterwards. That was done on 2026-12-20 (all seven old volumes and the dump folders). The required
   `infra-image-scan` job needs it and fails unless it succeeded, or was skipped on a PR with no infra change.
   The replacement is not at the old `/usr/local/bin/gosu` path because Trivy kept the deleted binary's
   finding for anything re-created there. Those six are not unscanned, though: since spec 084 US3 the same per-image pipeline

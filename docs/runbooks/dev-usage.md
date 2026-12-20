@@ -481,10 +481,11 @@ Then the app-level check, from the dev container (§4): after the next ship, `no
 shows a recent `last ship:`, `spool: 0 files` and no `back-off:` line. Counts may then **exceed** the 18 ones:
 that is the spooled capture arriving. The §3.4 `curl` still answers `401`.
 
-**Rollback** (any time after step 5): revert the merge in a pull request (`main` is protected), merge it, and
-redeploy `prod-dev-usage`. 18 restarts on `dev-usage-postgres-data`, which holds the store as it was at step
-1. Capture shipped to 19 after the cutover is **not** carried back. `"$DIR/dev-usage-18.sql"` is a second
-way back.
+**Rollback** (any time after step 5): *Closed 2026-12-20: the 18 volume was deleted after the soak (Afterwards
+below), so this rollback is no longer possible; a restore now means a dump into a new 19 volume.* Revert the
+merge in a pull request (`main` is protected), merge it, and redeploy `prod-dev-usage`. 18 restarts on
+`dev-usage-postgres-data`, which holds the store as it was at step 1. Capture shipped to 19 after the cutover
+is **not** carried back. `"$DIR/dev-usage-18.sql"` is a second way back.
 
 **Afterwards**: once 19 has run for a while, delete `dev-usage-postgres-data` and `$DIR`. Neither deletion
-is part of this procedure.
+is part of this procedure. **Done 2026-12-20** ([infra-image-scanning.md](infra-image-scanning.md)).
