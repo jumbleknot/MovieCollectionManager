@@ -3,10 +3,10 @@ type: Runbook
 title: Containerized dev environment (devcontainer — Docker Desktop / DinD path)
 description: The RETAINED Docker Desktop / Docker-in-Docker dev container — kept solely for Android emulator support via /dev/kvm, while the Docker Sandbox microVM is the primary environment. Summarizes the two-tier isolation model, the thin Dockerfile layer and its measured ~13 GB copy-up cost, the canonical egress allowlist behind the in-container firewall (its schema, exclusions and fatal-precondition design), the in-container dev-ollama helper, the MCM_-prefixed credential rule (Anthropic and Fireworks), and the worktree, DinD-lock, pnpm-store and Android-KVM traps.
 resource: docs/runbooks/devcontainer.md
-resource-sha256: 049a9f18c51a723535a7d43933e8f31627496c5740b302d0601b106b9249ebcf
+resource-sha256: 26deaab7382350363f682b38246bc083ceac6101eefe24455ac00fc01c6cbbd6
 tags: [devcontainer, docker, security, isolation, runbook, android]
 generated: { by: "openwiki/0.7.1", at: "2026-11-07T15:45:38.591Z" }
-timestamp: 2026-12-20T18:22:57.456Z
+timestamp: 2026-12-20T23:25:08.771Z
 ---
 
 # Containerized dev environment (devcontainer — Docker Desktop / DinD path)
@@ -32,7 +32,9 @@ re-downloads once the egress firewall is up. `.devcontainer/Dockerfile` is a **t
 heavy image to be prebuilt and pulled per open. The pinned ref arrives from the host as
 `MCM_DEVCONTAINER_IMAGE`, so the forge host literal never enters git; only the reviewed digest is
 committed, in `.devcontainer/devcontainer-image.digest` (item #1308), and
-`.devcontainer/sync-devcontainer-pin.sh` re-pins a `KEY='value'` env file to it. The local-fallback tag is
+`.devcontainer/sync-devcontainer-pin.sh` re-pins a `KEY='value'` env file to it. Images are published
+only from `main`, the Friday cron and dispatch (item #1312), and a run on `main` opens or updates the one
+PR that bumps that digest (branch `devcontainer-image-pin`, item #1311), which a person merges. The local-fallback tag is
 **colon-free** because `${localEnv:VAR:default}` truncates its default at the first colon — an
 env *value* containing a colon (the digest pin) passes through intact.
 
