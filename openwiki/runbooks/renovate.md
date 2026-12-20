@@ -3,10 +3,10 @@ type: Runbook
 title: Renovate dependency bot
 description: Operating the Renovate dependency bot — the security, lockfile-refresh, docker-base-image, docker-digest-pin and routine channels with their Friday-window versus 12-hourly security-cron cadences and the prPriority ranking (5/3/2/0, and -1 for the OpenWiki generator's lock refresh) that allocates the six in-window PR slots, the CVE sweep's Friday-and-Tuesday slots ordered strictly ahead of the window, the one-runner Friday cron ladder, the PR budget that binds before the schedule and blocks branch creation too, the dispatch-and-verify procedure with the renovate/mode status, the Dependency Dashboard tick reference, the version holds and approval gates (including the item 912 upload-artifact ceiling and the item 913 java-jdk regex hold), the pinned toolchains and the answered python re-lock question, the floating-tag cooldown treadmill, the uv lockfile cooldown (cargo an accepted residual), the silent failure modes (pinDigest collisions, timestamp-pending registries, unmatched files, rules with no extractor), the accepted residuals, and the two-place config validator that is deliberately not path-gated, and the version-pin guard that fails any pin no manager captures and no reasoned exclusion excuses, and the feature 117 automerge controller with its policy, ledger, pause and stop, and the weekly triage of the #311 digest's feature 117 sections.
 resource: docs/runbooks/renovate.md
-resource-sha256: 984d102337bdf804d833c1542b65f67a2f03a66ebe95d09ef640f152af30f48d
+resource-sha256: 8b21781bc57440d14b3ac18266e5ffd892051b301187f5f350af761157b684af
 tags: [renovate, ci, dependencies, runbook]
 generated: { by: "openwiki/0.7.1", at: "2026-11-07T19:55:04.696Z" }
-timestamp: 2026-12-19T22:55:09.269Z
+timestamp: 2026-12-20T05:36:59.987Z
 ---
 
 # Renovate dependency bot
@@ -727,7 +727,8 @@ the push whitelist), merges at most one PR per pass:
   failure, and once it is green on `main` the affected and waiting boxes are ticked and Renovate dispatched once.
   A red eligible PR no retry covers gets one `failed` record per head (listed in the weekly digest) and, when
   `main` has moved past its base, a rebase once per main sha within the same cap; a refused merge leaves one
-  `skipped` record per head with the reason (item #1300).
+  `skipped` record per head with the reason (item #1300). A red lock-file refresh also gets a PR comment ranking
+  the packages each lockfile moved, direct dependencies and majors first (item #1304).
 - **Ledger** item #1253 records every act as a comment with a `dep-automerge` trailer. Label it
   `automerge/paused` to pause, close it to switch the controller off; the policy itself only changes through a
   human-merged PR.

@@ -38,6 +38,11 @@ node scripts/dependency-automerge.mjs pass [--dry-run]
      `rebased` with `cause=main-advanced` and `base=<main sha>`; it counts toward the same cap of 3 per update set.
      Green and pending PRs are never rebased this way, so the ~35-minute `app-e2e` is paid only for a PR that
      cannot merge anyway;
+   - (amended 2026-12-20, item #1304) when that `failed` record is written for a PR on the lock-file-maintenance
+     entry, also comment on the PR, once per head, with the packages each changed lockfile (pnpm-lock.yaml,
+     uv.lock, Cargo.lock) moved between the PR's merge base and its head, ranked direct first, then major, minor,
+     patch, added, removed. Its marker `<!-- dep-automerge-lockfile-diff pr=<n> head=<sha> -->` is not a ledger
+     trailer. A dry run posts nothing; a read or post failure is logged and never fails the pass;
    - if anything was ticked in this pass, dispatch `renovate.yml` once with `dryRun=false`.
 6. **Merge at most one.** From the open PRs, compute eligibility (data-model, "Eligibility verdict")
    and order them by `policy.order`. Take the first one whose required checks all passed on its

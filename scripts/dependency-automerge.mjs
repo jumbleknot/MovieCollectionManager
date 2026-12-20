@@ -371,6 +371,15 @@ export function makeControllerIo(tokens, { log = console.log } = {}) {
       const comments = await pages(`${R}/issues/${n}/comments`, `GET issues/${n}/comments`);
       return usableDigests(comments, { author, head, pr: n });
     },
+    /** A file's text at a commit (item #1304, the lockfile moves); null when the file is absent there. */
+    async readFileAt(path, ref) {
+      const url = `${apiBase}${R}/raw/${path.split('/').map(encodeURIComponent).join('/')}?ref=${encodeURIComponent(ref)}`;
+      const res = await fetch(url, { headers: { Authorization: `token ${tokens.read}` }, signal: AbortSignal.timeout(60000) });
+      if (res.status === 404) return null;
+      if (res.status === 401 || res.status === 403) throw new AuthError(`GET raw/${path} answered ${res.status}`);
+      if (!res.ok) throw new Error(`GET raw/${path} answered ${res.status}`);
+      return res.text();
+    },
     async dispatchRenovate() {
       const w = forgeClient({ apiBase, token: tokens.write() });
       ok(await w.request('POST', `${R}/actions/workflows/renovate.yml/dispatches`, { ref: 'main', inputs: { dryRun: 'false' } }), 'dispatch renovate.yml', [204]);

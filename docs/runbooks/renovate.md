@@ -1130,6 +1130,9 @@ This checklist is for a red or silent Renovate run. The weekly read of the #311 
    for a gate, tick `rebase-branch=` on every open Renovate PR that failed that gate, and dispatch once (§3).**
    The setting stays: rebasing every branch on every `main` merge would cost a ~35-minute app-e2e cycle per
    branch on the one runner, and the controller rebases only PRs that are red and so cannot merge anyway.
+7. **Which package moved?** A lock-file refresh's body lists no transitive update. The controller's
+   lockfile-moves comment on the PR (item #1304, §11) ranks every version move per lockfile; read the failing
+   job against its top rows before diffing the lockfiles by hand.
 
 ## 7. Accepted residuals — decided, not overlooked
 
@@ -1563,6 +1566,10 @@ resumes merging without that evidence: don't.
   contexts, and the weekly digest lists it; if `main` has moved past its merge base it is also rebased, once per
   (PR, main sha), within the same cap. A refused merge attempt leaves one `skipped` (`merge-refused`) record per
   head with the reason;
+- a red lock-file-maintenance PR (item #1304) also gets, with that first `failed` record per head, a comment on the
+  PR listing the packages each lockfile moved between its merge base and its head, most likely culprit first:
+  direct dependencies, then majors (a 0.x minor counts as one), minors, patches, added, removed, at most 25 rows per
+  lockfile (`scripts/lib/lockfile-diff.mjs`). Start triage there: on #1288 the two culprits ranked 6th and 8th;
 - none of these ticks ever reaches a PR labelled `automerge/non-bot-work` (below);
 - a required context failing on more than half of 2 or more open Renovate PRs is recorded as a
   `shared-failure`. When it is green on `main` again, the affected PRs and the waiting Rate-Limited and
