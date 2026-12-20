@@ -124,11 +124,26 @@ export function loadConfig(text, { bundleJobs = bundlePublishingJobs() } = {}) {
 
 const DEPLOY_PATHSPEC = 'infrastructure-as-code/docker/*/.env.deploy';
 const DIGEST_LINE = /^([A-Z][A-Z0-9_]*)_DIGEST=(sha256:[0-9a-f]{64})\s*$/gm;
+// Item #1308: the reviewed dev-container image, committed as its digest alone (the forge host stays
+// out of git). Developers re-pin their gitignored MCM_DEVCONTAINER_IMAGE to it with
+// .devcontainer/sync-devcontainer-pin.sh, so protecting it here protects the pin everyone runs.
+export const DEVCONTAINER_DIGEST_PATH = '.devcontainer/devcontainer-image.digest';
+const DEVCONTAINER_PACKAGE = 'mcm-devcontainer';
+
+/** The one `sha256:<64 hex>` line of the dev-container digest file; `#` lines and blanks are ignored. */
+export function parseDevcontainerDigest(text, where) {
+  const lines = text.split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
+  if (lines.length !== 1 || !/^sha256:[0-9a-f]{64}$/.test(lines[0])) {
+    throw new ConfigError(`${where}: expected exactly one line \`sha256:<64 hex>\` (comments aside), found ${lines.length} line(s)`);
+  }
+  return lines[0];
+}
 
 /**
  * Every digest pinned in a `.env.deploy` at the newest promotion and the `history` before it — the
  * deployed set plus the rollback targets (a rollback is a `git revert` of a promotion commit).
- * Keyed by digest; `package` is the variable's name (`MCM_BFF_DIGEST` → `mcm-bff`).
+ * Keyed by digest; `package` is the variable's name (`MCM_BFF_DIGEST` → `mcm-bff`). Plus the
+ * committed dev-container digest at HEAD and its `history` previous versions (item #1308).
  *
  * A shallow clone is REFUSED: it has no history, so it would read as "nothing but HEAD to protect".
  */
@@ -149,6 +164,15 @@ export function protectedDigests({ cwd = REPO_ROOT, history = 5 } = {}) {
         }
       }
     }
+  }
+  // --diff-filter=ACMRT: a commit that deletes the file has no version to read. (An exclude-only
+  // `--diff-filter=d` returns NOTHING on git 2.39 — measured — so the filter names what it includes.)
+  const devcontainer = git('log', '--diff-filter=ACMRT', '--format=%H', '-n', String(history + 1), '--', DEVCONTAINER_DIGEST_PATH)
+    .split('\n').filter(Boolean);
+  for (const c of devcontainer) {
+    const source = `${DEVCONTAINER_DIGEST_PATH}@${c.slice(0, 8)}`;
+    const digest = parseDevcontainerDigest(git('show', `${c}:${DEVCONTAINER_DIGEST_PATH}`), source);
+    if (!out.has(digest)) out.set(digest, { package: DEVCONTAINER_PACKAGE, source });
   }
   return out;
 }

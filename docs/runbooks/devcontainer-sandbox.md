@@ -606,6 +606,24 @@ PATH (probed from an empty directory) with `packageManager` and, when they diffe
 `postStartCommand` does not fire on a Docker-level restart, so after pulling a pnpm bump into a running
 container, run it by hand: `bash .devcontainer/sync-pnpm-pin.sh`.
 
+**The committed digest is the pin (item #1308).** `.devcontainer/devcontainer-image.digest` holds the
+reviewed `mcm-devcontainer` index digest; only the digest is in git, the host stays in
+`~/.mcm-sandbox-env`. registry-retention protects it and its previous 5 versions, so a pin that matches
+it is never deleted, while a pin that does not is deleted by the Sunday retention run once it is older
+than 21 days (and the next recreate then fails to pull its base image). So the ordinary re-pin is:
+`git pull` in the VM's checkout, then, in the VM shell,
+
+```bash
+bash /workspaces/mcm/.devcontainer/sync-devcontainer-pin.sh --check   # exit 1: your pin differs
+bash /workspaces/mcm/.devcontainer/sync-devcontainer-pin.sh           # rewrites only the digest, keeps host/namespace, writes .bak
+```
+
+and its printed `docker pull` / `set -a` / `devcontainer up` lines, which are steps 1b, 3 and 4 below. It
+refuses a pin that is not digest-pinned (set that once by hand, below) and a malformed committed file.
+**Bumping the committed digest** is a PR changing the file's last line to a digest a `devcontainer-image`
+run on `main` published, resolved with step 0 below and checked with its build-history walk; never a
+build from a Renovate branch, which the workflow also publishes.
+
 **The procedure, in full — and it runs in the VM shell, not the container.** A container cannot
 rebuild itself; `devcontainer up` must run from `ssh mcm.sbx`, and it destroys the container you may
 be working in. Everything below is one VM-shell session, because step 3's `set -a` only holds there.

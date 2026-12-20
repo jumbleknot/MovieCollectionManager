@@ -10,8 +10,10 @@
 # tools (RTK/plugins live in the out-of-repo dotfiles layer — FR-009/FR-010).
 #
 # Refresh model (FR-013 / research D8): the DIGEST is the staleness signal. Re-run this workflow
-# (dispatch, a toolchain.Dockerfile change, or the weekly cron) → a new @sha256 digest → the
-# developer updates their local MCM_DEVCONTAINER_IMAGE. No forced local rebuild for a refresh.
+# (dispatch, a toolchain.Dockerfile change, or the weekly cron) → a new @sha256 digest → a PR sets
+# it in .devcontainer/devcontainer-image.digest (item #1308: the reviewed pin, which
+# registry-retention protects) → each developer runs .devcontainer/sync-devcontainer-pin.sh. No
+# forced local rebuild for a refresh.
 #
 # A `packageManager` bump is a toolchain change too: the image installs pnpm at that pin. Path
 # filters cannot see inside package.json, so it is in `paths:` and the `gate` step below stops the
@@ -139,6 +141,11 @@ jobs:
             echo '```'
             echo ""
             echo "Then rebuild the dev container. See docs/runbooks/devcontainer.md."
+            echo ""
+            echo "To make this the reviewed pin (item #1308; a run on \`main\` only), open a PR setting the"
+            echo "last line of \`.devcontainer/devcontainer-image.digest\` to \`$DIGEST\`. This summary cannot"
+            echo "be read back on this forge (item #268), so resolve it from the registry: devcontainer-sandbox.md §7d."
+            echo "Until it merges, this digest is protected only by the newest-4 / 21-day rule."
           } >> "$GITHUB_STEP_SUMMARY"
           CI_LOG_STEP
       # Feature 042 — publish an agent-readable failure digest. The forge API exposes no log or

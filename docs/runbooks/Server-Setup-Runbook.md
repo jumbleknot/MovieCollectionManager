@@ -455,7 +455,7 @@ git file names, they live only in the web UI, and they have no report-only run.
 
 | Reason | What it keeps |
 |---|---|
-| `keep:protected` | every digest pinned in an `infrastructure-as-code/docker/*/.env.deploy` at the newest promotion **and the 5 before it** (the deployed set plus the rollback targets: a rollback is a `git revert` of a promotion), read from git **before** any API call |
+| `keep:protected` | every digest pinned in an `infrastructure-as-code/docker/*/.env.deploy` at the newest promotion **and the 5 before it** (the deployed set plus the rollback targets: a rollback is a `git revert` of a promotion), plus the committed dev-container digest and its 5 previous versions (`.devcontainer/devcontainer-image.digest`, item #1308), read from git **before** any API call |
 | `keep:newest` / `keep:recent` | the newest `keepNewest` tags, and anything younger than `keepDays` (app images 40 / 30 days, `mcm-devcontainer` 4 / 21 days) |
 | `keep:referenced` | a `sha256:` child that a kept index points at, **whatever its age** |
 | `keep:all` | `mcm-app-android` (not rebuildable) |
@@ -481,9 +481,13 @@ and only enforces the floor that `ci-status durations` needs: 25 runs × every b
 for every evidence package (`ci-failures` or `*-ci-failures`). Another repository's `<repo>-ci-failures`
 is not listed, so it is never deleted.
 
-The dev-container digest is pinned only in each developer's gitignored `MCM_DEVCONTAINER_IMAGE`, so git
-cannot protect it. Refresh your pin from the newest `devcontainer-image` run within 21 days: the Sunday
-run deletes an older one, and the next rebuild of your dev container then fails to pull it.
+The dev-container digest is committed in `.devcontainer/devcontainer-image.digest` (item #1308), and the
+script protects it like a promotion: the digest at HEAD and its previous 5 versions are
+`keep:protected`, source `.devcontainer/devcontainer-image.digest@<sha>`. Each developer's gitignored
+`MCM_DEVCONTAINER_IMAGE` is protected only while it matches; re-pin with
+`.devcontainer/sync-devcontainer-pin.sh` (devcontainer-sandbox.md §7d). A pin that matches no committed
+version is deleted by the Sunday run once it is older than 21 days, and the next rebuild of that dev
+container then fails to pull it.
 
 **Report → review → apply, then weekly apply.** Since 2026-12-20 the **Sunday run deletes**: the
 schedule passes `--apply`, and the committed config's `mode: apply` is the switch (set it back to

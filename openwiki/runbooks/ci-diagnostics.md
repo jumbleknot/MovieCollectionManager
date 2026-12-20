@@ -980,7 +980,7 @@ because nobody dispatched; `mode: report` is now the off switch. Each version is
 
 | Keep reason | What it keeps |
 |---|---|
-| `keep:protected` | a digest pinned in an `infrastructure-as-code/docker/*/.env.deploy` at the newest promotion **or one of the 5 before it** — the deployed set plus the rollback targets |
+| `keep:protected` | a digest pinned in an `infrastructure-as-code/docker/*/.env.deploy` at the newest promotion **or one of the 5 before it** — the deployed set plus the rollback targets — and the committed `.devcontainer/devcontainer-image.digest` at HEAD or one of its 5 previous versions (item #1308) |
 | `keep:newest` / `keep:recent` | among the newest `keepNewest` tags, or younger than `keepDays` (app images 40 / 30 days, the dev-container image 4 / 21) |
 | `keep:referenced` | a `sha256:` child that a kept index points at, **whatever its age** |
 | `keep:unverified` | a `sha256:` child of a package whose kept index could not be read — the conservative answer, since an unreadable index may point at anything |

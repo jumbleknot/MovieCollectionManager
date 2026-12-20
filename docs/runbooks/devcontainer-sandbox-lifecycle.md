@@ -513,7 +513,9 @@ restored `~/.mcm-sandbox-env` is whatever was pinned at the last re-pin, and reg
 deletes `mcm-devcontainer` versions beyond the newest 4 / 21 days. The old VM never notices — it
 holds the image locally — so the first sign is a recreate failing on `not found`. Check before
 `devcontainer up`: `docker pull "$MCM_DEVCONTAINER_IMAGE"` (after `set -a; . ~/.mcm-sandbox-env;
-set +a`), and re-pin to the newest tag if it fails (§10b).
+set +a`). Since item #1308 the fix is `bash .devcontainer/sync-devcontainer-pin.sh`, which re-pins to the
+committed digest in `.devcontainer/devcontainer-image.digest`; retention protects that one and its 5
+previous versions, so a pin that matches it does not vanish (§10b for the rest of the re-pin).
 
 **5. The VM has no dynamic-linker cache, so VS Code refuses to connect** (added 2026-11-03). The
 v0.51.0 shell kit is a minimal hardened image shipped without `/etc/ld.so.cache`. VS Code's

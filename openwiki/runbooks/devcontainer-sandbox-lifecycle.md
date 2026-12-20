@@ -3,10 +3,10 @@ type: Runbook
 title: Dev container on Docker Sandbox microVM — lifecycle (recreate, disk, harness, sbx upgrades)
 description: "The lifecycle half of the Docker Sandbox dev-container runbook, pinned to sbx v0.53.0 — template recreate-from-nothing and why it is fast but cold, the three creation-time-resizable volumes and how a full disk disguises itself, the six gaps a cold recreate must fill, the memory bound that keeps an OOM kill off Keycloak (Jest workers capped at 4, a 10 GiB dev container), the destructive verification harness with its three vantage points and one vacuous pass, and the ritual before upgrading the sbx binary."
 resource: docs/runbooks/devcontainer-sandbox-lifecycle.md
-resource-sha256: a0aa97435382ed16bf1ad0d57e541fc12505a680958cbcd69047184c770bec81
+resource-sha256: 7aa9a12acb50eb9df71988bb7c7d479f1e3267c24edd5dfe0c383bd638875663
 tags: [devcontainer, sandbox, docker, lifecycle, disk, verification, runbook]
 generated: { by: "openwiki/0.7.1", at: "2026-11-06T07:34:17.095Z" }
-timestamp: 2026-11-23T12:12:36.370Z
+timestamp: 2026-12-20T18:22:57.449Z
 ---
 
 # Dev container on Docker Sandbox microVM — lifecycle (recreate, disk, harness, sbx upgrades)
@@ -197,8 +197,10 @@ dead, and the sixth stops the first commit.**
    deletes `mcm-devcontainer` versions beyond the **newest 4 / 21 days**. The old VM never notices — it
    holds the image locally — so the first sign is a recreate failing on `not found`. Check before
    `devcontainer up`: `docker pull "$MCM_DEVCONTAINER_IMAGE"` (after
-   `set -a; . ~/.mcm-sandbox-env; set +a`), and **re-pin to the newest tag if it fails** (the re-pin
-   procedure is in the operating manual, [§7d](./devcontainer-sandbox.md)). A `docker login` does not
+   `set -a; . ~/.mcm-sandbox-env; set +a`). If it fails, **re-pin to the committed digest** with
+   `bash .devcontainer/sync-devcontainer-pin.sh` (item #1308): retention protects
+   `.devcontainer/devcontainer-image.digest` and its 5 previous versions, so a matching pin does not
+   vanish (the rest of the re-pin procedure is in the operating manual, [§7d](./devcontainer-sandbox.md)). A `docker login` does not
    help — it is not auth.
 5. **The VM has no dynamic-linker cache, so VS Code refuses to connect.** The v0.51.0 shell kit is a
    minimal hardened image shipped without `/etc/ld.so.cache`. VS Code's Remote-SSH server check

@@ -3,10 +3,10 @@ type: Runbook
 title: Homelab server setup (CI/CD + production host)
 description: The phase-ordered from-scratch bring-up runbook for the single physical homelab host running two segregated rootless Docker daemons (CI and prod), Forgejo as source-of-truth forge with its own OCI and generic package registries and a registry-retention job whose weekly run only reports while deleting needs a committed apply mode plus an apply dispatch, a RustFS-backed Nx remote cache whose feature-080 store cutovers are complete and whose temporary migration tooling has since been deleted, a config-as-code nightly host backup whose post-spec-084 restore format the 2026-10-31 restore drill proved, and Komodo for CD to production — summarized phase by phase (0 through 17 plus the quick-reference appendix), with the load-bearing gotchas and the two risks the hardening phase consciously defers.
 resource: docs/runbooks/Server-Setup-Runbook.md
-resource-sha256: a099198e622d6d95e100e38e87e53eb059e09fc955796a9de1ddc927ab4ab32a
+resource-sha256: b3365173db2ec382aaab3d8dc0dede59ac040de92d2f7db41c0e4fc895bc9645
 tags: [infrastructure, homelab, rootless-docker, forgejo, registry, komodo, rustfs, backups, runbook]
 generated: { by: "openwiki/0.7.1", at: "2026-11-07T15:45:38.591Z" }
-timestamp: 2026-12-20T18:09:05.930Z
+timestamp: 2026-12-20T18:22:57.458Z
 ---
 
 # Homelab server setup (CI/CD + production host)
@@ -563,11 +563,14 @@ The bring-up spine: every phase consumes state an earlier one created, so a rebu
   - **The apply uses its own `write:package` token.** The workflow reads `REGISTRY_CLEANUP_TOKEN` (token
     `registry-cleanup`, §6.5 of the runbook) — deliberately separate from `actions-ci-push`, so rotating
     either cannot break the other. A report is satisfiable with any read token.
-  - **The dev-container digest cannot be protected by git, and that is why its numbers differ.** The
-    `mcm-devcontainer` image's digest is pinned only in each developer's **gitignored**
-    `MCM_DEVCONTAINER_IMAGE`, so no `.env.deploy` names it and `keep:protected` can never cover it: the
-    newest **4** or **21 days** is what keeps a developer's pin alive, against the app images' 40 / 30. A
-    stale pin must be refreshed from the newest `devcontainer-image` run within 21 days.
+  - **The dev-container digest is protected through a committed file, not the developer's env (item
+    #1308).** Each developer's pin lives in a **gitignored** `MCM_DEVCONTAINER_IMAGE` that git cannot
+    see, so the reviewed digest is committed alone in `.devcontainer/devcontainer-image.digest` and the
+    script protects it and its 5 previous versions as `keep:protected` (source
+    `.devcontainer/devcontainer-image.digest@<sha>`). A developer's pin is safe only while it matches;
+    `.devcontainer/sync-devcontainer-pin.sh` re-pins to it. Beyond that, the newest **4** or **21 days**
+    (against the app images' 40 / 30) is all that keeps an unreviewed pin alive, and the Sunday run
+    deletes it after that.
   - **Evidence bundles are pruned elsewhere, so the config only enforces a floor.** `ci-failure-digest.mjs`
     already deletes its own bundles at **30 days** on every publish, in the repo-scoped `mcm-ci-failures`
     and the draining legacy `ci-failures` (feature 106). The config lists both; each evidence entry
