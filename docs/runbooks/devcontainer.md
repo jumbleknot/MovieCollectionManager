@@ -1188,9 +1188,12 @@ git** (topology-scrub; same rule as `FORGE_REGISTRY_HOST`).
 > what the runner will use: `devcontainer read-configuration --workspace-folder .` →
 > `.configuration.build.args.BASE_IMAGE` must be non-empty.
 
-**Fast path (forge image):** trigger the `devcontainer-image` workflow (`workflow_dispatch`), put
-the published `…/mcm-devcontainer@sha256:<digest>` into your gitignored `MCM_DEVCONTAINER_IMAGE`,
-then rebuild the container → a `docker pull`, not a compile. **Get that digest from the registry,
+**Fast path (forge image):** put `…/mcm-devcontainer@` plus the digest committed in
+`.devcontainer/devcontainer-image.digest` (item #1308: the reviewed pin, which registry retention
+protects) into your gitignored `MCM_DEVCONTAINER_IMAGE`, then rebuild the container → a `docker pull`,
+not a compile. `bash .devcontainer/sync-devcontainer-pin.sh` does the substitution for a `KEY='value'`
+env file such as the sandbox's `~/.mcm-sandbox-env`; on Windows `setx` the same ref. To publish a new
+image, trigger the `devcontainer-image` workflow (`workflow_dispatch`) and bump the committed digest in a PR. **Get that digest from the registry,
 not from the run summary** — the workflow writes it to `$GITHUB_STEP_SUMMARY` and this forge exposes
 no way to read it back (item #268). The `manifests/<sha>` recipe, and why the packages API returns
 the wrong digest, are in [devcontainer-sandbox.md §7d](devcontainer-sandbox.md).

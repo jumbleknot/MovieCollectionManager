@@ -1,0 +1,10 @@
+# The reviewed dev-container toolchain image (item #1308): the `mcm-devcontainer` index digest every
+# developer pins. Only the digest lives in git; the forge host stays in ~/.mcm-sandbox-env.
+#
+# - registry-retention protects this digest and its previous 5 versions, so a pin that matches it is
+#   never deleted (an unreviewed local pin older than 21 days is).
+# - Re-pin to it on the host: `bash .devcontainer/sync-devcontainer-pin.sh` (docs/runbooks/devcontainer-sandbox.md).
+# - Bump it in a PR, to a digest a `devcontainer-image` run on `main` published (its summary prints the line).
+#
+# Built from main @ fd43c52b (devcontainer-image, 2026-12-19).
+sha256:34888d8c4a2f44d71166b53f2ea1ce4edb4f2dcd718ef1b64b97c4a7d44f6877

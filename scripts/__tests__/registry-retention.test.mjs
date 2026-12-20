@@ -25,6 +25,7 @@ import { parse as parseYaml } from 'yaml';
 
 import {
   loadConfig, ConfigError, protectedDigests, decide, main, CONFIG_PATH, bundlePublishingJobs,
+  DEVCONTAINER_DIGEST_PATH,
 } from '../registry-retention.mjs';
 import { DEFAULT_DURATION_RUNS } from '../ci-status.mjs';
 
@@ -180,6 +181,64 @@ test('protected set: a shallow clone is refused, not read as "nothing to protect
   const dir = mkdtempSync(join(tmpdir(), 'retention-shallow-'));
   execFileSync('git', ['clone', '-q', '--depth', '1', `file://${src}`, dir]);
   assert.throws(() => protectedDigests({ cwd: dir }), /shallow/);
+});
+
+// ── item #1308: the committed dev-container digest is protected like a promotion ──────────────
+//
+// `.devcontainer/devcontainer-image.digest` holds the reviewed `mcm-devcontainer` index digest. Before
+// it, the pin lived only in each developer's gitignored env, so git could not protect it and the
+// Sunday apply would delete any pin older than keepDays (21).
+
+function devcontainerRepo(versions, { body = (i) => `# reviewed dev-container image\n${digestOf(500 + i)}\n` } = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'retention-devc-'));
+  const git = (...a) => execFileSync('git', a, { cwd: dir, encoding: 'utf8' });
+  git('init', '-q', '-b', 'main');
+  git('config', 'user.email', 'test@example.invalid');
+  git('config', 'user.name', 'test');
+  mkdirSync(join(dir, '.devcontainer'), { recursive: true });
+  for (let i = 1; i <= versions; i++) {
+    writeFileSync(join(dir, DEVCONTAINER_DIGEST_PATH), body(i));
+    git('add', '-A');
+    git('commit', '-q', '-m', `devcontainer ${i}`);
+    writeFileSync(join(dir, 'README.md'), `r${i}\n`);
+    git('add', '-A');
+    git('commit', '-q', '-m', `docs ${i}`);
+  }
+  return dir;
+}
+
+test('protected set: the committed dev-container digest at HEAD and its previous 5 versions, not the 6th back', () => {
+  const dir = devcontainerRepo(7);
+  const p = protectedDigests({ cwd: dir });
+  for (let i = 2; i <= 7; i++) {
+    const hit = p.get(digestOf(500 + i));
+    assert.ok(hit, `dev-container version ${i} is not protected`);
+    assert.equal(hit.package, 'mcm-devcontainer');
+    assert.match(hit.source, /^\.devcontainer\/devcontainer-image\.digest@[0-9a-f]{8}$/);
+  }
+  assert.ok(!p.has(digestOf(501)), 'the 7th-newest dev-container version is protected — the window is not 6');
+});
+
+test('protected set: a malformed dev-container digest file is refused, not ignored', () => {
+  for (const bad of ['sha256:abc\n', `${digestOf(1)}\n${digestOf(2)}\n`, 'mcm-devcontainer\n', '\n']) {
+    const dir = devcontainerRepo(1, { body: () => bad });
+    assert.throws(() => protectedDigests({ cwd: dir }), (e) => e instanceof ConfigError && /devcontainer-image\.digest/.test(e.message), JSON.stringify(bad));
+  }
+});
+
+test('protected set: a commit that deletes the dev-container digest file does not break the read', () => {
+  const dir = devcontainerRepo(2);
+  execFileSync('git', ['rm', '-q', DEVCONTAINER_DIGEST_PATH], { cwd: dir });
+  execFileSync('git', ['commit', '-q', '-m', 'drop'], { cwd: dir });
+  const p = protectedDigests({ cwd: dir });
+  assert.ok(p.has(digestOf(502)) && p.has(digestOf(501)));
+});
+
+test('protected set: the repository\'s committed dev-container digest parses and is protected', () => {
+  const body = readFileSync(join(REPO_ROOT, DEVCONTAINER_DIGEST_PATH), 'utf8');
+  const dir = devcontainerRepo(1, { body: () => body });
+  const p = protectedDigests({ cwd: dir });
+  assert.equal([...p.values()].filter((x) => x.package === 'mcm-devcontainer').length, 1);
 });
 
 // ── decisions ─────────────────────────────────────────────────────────────────────────────────
