@@ -10,6 +10,8 @@
 //             one retry is spent): record `failed` once per head, naming the failing contexts, so it is visible; and
 //             when main has moved past the PR's merge base, tick `rebase-branch=` once per (pr, main sha), within the
 //             same cap of 3 rebases per update set, so a fix on main reaches it. Green and pending PRs are untouched.
+//             (item #1304) A lock-file-maintenance PR also gets, with that first `failed` record per head, a comment
+//             on the PR listing the packages each lockfile moved, most likely culprit first (lib/lockfile-diff.mjs).
 //   shared    >=2 open Renovate PRs and MORE than half of them failing one required context: record `shared-failure`
 //             once; when that context passes on main (or dependency-advisories went failure → success), tick the
 //             affected PRs and the dashboard's waiting entries, and record `re-requested` per branch
@@ -26,6 +28,7 @@ import * as ledger from './automerge-ledger.mjs';
 import { classify, parseDigest } from './failure-cause.mjs';
 import { parseCheckboxes, tickCheckbox } from './renovate-dashboard.mjs';
 import { updatesHash } from './automerge-policy.mjs';
+import { postLockfileReport } from './lockfile-diff.mjs';
 
 /** `guardrails / sast (pull_request)` → `guardrails/sast`: one key for a context on either event. */
 export const contextKey = (context) => String(context).replace(/\s*\((?:push|pull_request)\)\s*$/, '').replace(/\s*\/\s*/g, '/').trim();
@@ -65,7 +68,7 @@ export function sharedFailures(checks) {
  * moved past the PR's merge base, one `rebase-branch=` tick per (pr, main sha), counted in the same cap of 3 rebases
  * per update set, so a fix that landed on main reaches the PR without a person ticking the box.
  */
-async function redOnItsOwn(ctx, { p, updates, failed, tick, retrySpent, main }) {
+async function redOnItsOwn(ctx, { p, entry, updates, failed, tick, retrySpent, main }) {
   const { records, log } = ctx;
   const branch = p.head.ref;
   const head = p.head.sha;
@@ -80,6 +83,8 @@ async function redOnItsOwn(ctx, { p, updates, failed, tick, retrySpent, main }) 
     const why = retrySpent ? 'its one retry is already spent' : 'its own change caused it (no measured not-caused-by-change signature)';
     await ctx.record('failed', { pr: p.number, branch, head, updates, cause: contexts.join(',') || 'unknown' },
       `PR #${p.number} (${branch}) is red on ${String(head).slice(0, 12)}: ${contexts.join(', ') || 'a required check'} failed, and ${why}. It waits for a fix (on main, then a rebase) or a person.`);
+    // Its body lists no transitive move, so the person fixing it gets the lockfile diff instead (item #1304).
+    if (entry?.updateTypes?.includes('lockFileMaintenance')) await postLockfileReport(ctx, { p, contexts });
   }
   const mainSha = ctx.mainHead;
   const base = p.merge_base;
@@ -162,7 +167,7 @@ export async function recover(ctx, prs, main = {}) {
     } else {
       log(`#${p.number}: red, and not a measured not-caused-by-change failure — no retry`);
     }
-    await redOnItsOwn(ctx, { p, updates, failed, tick, retrySpent: verdict.verdict === 'not-caused-by-change', main });
+    await redOnItsOwn(ctx, { p, entry: v.entry, updates, failed, tick, retrySpent: verdict.verdict === 'not-caused-by-change', main });
   }
 
   // Shared failure: more than half of >=2 open Renovate PRs failing one required context.

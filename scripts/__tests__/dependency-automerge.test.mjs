@@ -68,7 +68,8 @@ function forge({ prs = [], checks = {}, labels = [], state = 'open', comments = 
     comments: comments.map((c) => comment(c)),
     mainHead,
     dashboard,
-    calls: { merge: [], post: [], addLabel: [], removeLabel: [], dispatch: [], writes: [], edits: [], prLabel: [] },
+    calls: { merge: [], post: [], addLabel: [], removeLabel: [], dispatch: [], writes: [], edits: [], prLabel: [], prComment: [], reads: [] },
+    files: {},
   };
   const q = Object.fromEntries(Object.entries(checks).map(([k, v]) => [k, Array.isArray(v) ? [...v] : [v]]));
   if (!q[MAIN]) q[MAIN] = [{ code: 0, settled: true, deploy: { state: 'passed', runId: 1 }, cd: 'dispatch' }];
@@ -80,7 +81,13 @@ function forge({ prs = [], checks = {}, labels = [], state = 'open', comments = 
     requiredChecks: async () => { f.calls.protection = (f.calls.protection ?? 0) + 1; return protection; },
     getIssue: async (n) => (n === LEDGER ? { number: n, state: f.issue.state, labels: f.issue.labels.map((name) => ({ name })) } : null),
     listComments: async () => f.comments.map((c) => ({ ...c })),
-    postComment: async (_n, body) => { f.calls.post.push(body); f.comments.push(comment(body)); },
+    // Item #1304: a comment on any other number is a PR comment (the lockfile moves), never a ledger record.
+    postComment: async (n, body) => {
+      if (n !== LEDGER) { f.calls.prComment.push([n, body]); return; }
+      f.calls.post.push(body);
+      f.comments.push(comment(body));
+    },
+    readFileAt: async (path, ref) => { f.calls.reads.push(`${ref}:${path}`); return f.files[`${ref}:${path}`] ?? null; },
     addLabel: async (_n, name) => { f.calls.addLabel.push(name); f.issue.labels.push(name); },
     removeLabel: async (_n, name) => { f.calls.removeLabel.push(name); f.issue.labels = f.issue.labels.filter((l) => l !== name); },
     mainHead: async () => f.mainHead,
@@ -907,4 +914,57 @@ test('renamed bot: renaming accounts.dependencyBot changes whose PRs are eligibl
   const v = (p) => pol.eligibility(p, p.files, policy);
   assert.equal(v(pr(1, 'renovate/ci-tooling', sha('a'), { author: 'other-bot' })).eligible, true);
   assert.equal(v(pr(1, 'renovate/ci-tooling', sha('a'))).reason, 'author', 'the old bot is no longer the bot');
+});
+
+// ── item #1304: a red lock-file refresh is posted with the packages each lockfile moved ─────────────────────────
+
+const LOCK = (pkgs) => `lockfileVersion: '9.0'\n\nimporters:\n\n  .:\n    dependencies:\n      expo-server:\n        specifier: ^58\n        version: 58.1.1\n\npackages:\n\n${pkgs.map((k) => `  '${k}':\n    resolution: {integrity: sha512-x}\n`).join('\n')}`;
+
+test('item #1304: a red lock-file refresh gets ONE lockfile-moves comment per head, with its first failed record', async () => {
+  const [a, b] = [sha('a'), sha('b')];
+  const f = recoveryForge({ prs: [withBase(pr(7, 'renovate/lock-file-maintenance', a, { body: LFM_BODY, files: ['pnpm-lock.yaml', 'package.json'] }), MAIN)], checks: { [a]: redOn(COVERAGE) }, dashboard: DASH(['renovate/lock-file-maintenance']) });
+  f.files = { [`${MAIN}:pnpm-lock.yaml`]: LOCK(['expo-server@58.1.1', 'leftpad@1.0.0']), [`${a}:pnpm-lock.yaml`]: LOCK(['expo-server@58.1.2', 'leftpad@1.0.0']) };
+  await am.pass({}, f.io);
+  await am.pass({}, f.io);
+  assert.equal(f.calls.prComment.length, 1, 'a re-run on the same head posts nothing new');
+  const [n, body] = f.calls.prComment[0];
+  assert.equal(n, 7);
+  assert.match(body, /dep-automerge-lockfile-diff pr=7 head=/);
+  assert.match(body, /\| \*\*expo-server\*\* \| `58\.1\.1` \| `58\.1\.2` \| patch, direct \|/);
+  assert.doesNotMatch(body, /leftpad/, 'an unmoved package is not listed');
+  assert.match(body, /`app-ci\/coverage`/);
+  assert.deepEqual(f.calls.reads, [`${MAIN}:pnpm-lock.yaml`, `${a}:pnpm-lock.yaml`], 'read at the merge base and the head, lockfiles only');
+  assert.equal(records(f).filter((r) => r.kind === 'failed').length, 1);
+  // A new head is a new report.
+  f.prs[0].head.sha = b;
+  f.files[`${b}:pnpm-lock.yaml`] = f.files[`${a}:pnpm-lock.yaml`];
+  f.io.checkSha = ((orig) => async (x) => (x.sha === b ? redOn(COVERAGE) : orig(x)))(f.io.checkSha);
+  await am.pass({}, f.io);
+  assert.equal(f.calls.prComment.length, 2);
+  assert.match(f.calls.prComment[1][1], new RegExp(`head=${b}`));
+});
+
+test('item #1304: no lockfile-moves comment for another group, a green PR, or a dry run; a read failure still records failed', async () => {
+  const [a, c, d] = [sha('a'), sha('c'), sha('e')];
+  const f = recoveryForge({
+    prs: [withBase(pr(7, 'renovate/patch-and-minor', a, { files: ['pnpm-lock.yaml', 'package.json'] }), MAIN), withBase(pr(8, 'renovate/lock-file-maintenance', c, { body: LFM_BODY }), MAIN)],
+    checks: { [a]: redOn(COVERAGE), [c]: GREEN },
+    dashboard: DASH(['renovate/patch-and-minor', 'renovate/lock-file-maintenance']),
+  });
+  await am.pass({}, f.io);
+  assert.deepEqual(f.calls.prComment, [], 'the patch-and-minor body already lists its updates; a green refresh needs nothing');
+  assert.equal(records(f).filter((r) => r.kind === 'failed').length, 1, 'the red patch-and-minor PR is still recorded');
+
+  const g = recoveryForge({ prs: [withBase(pr(9, 'renovate/lock-file-maintenance', d, { body: LFM_BODY }), MAIN)], checks: { [d]: redOn(COVERAGE) }, dashboard: DASH(['renovate/lock-file-maintenance']) });
+  const lines = [];
+  g.io.log = (l) => lines.push(l);
+  await am.pass({ dryRun: true }, g.io);
+  assert.deepEqual(g.calls.prComment, []);
+  assert.ok(lines.some((l) => /\[dry-run\] would post the lockfile moves on #9/.test(l)), lines.join('\n'));
+
+  g.io.readFileAt = async () => { throw new Error('GET raw/pnpm-lock.yaml answered 500'); };
+  await am.pass({}, g.io);
+  assert.equal(records(g).filter((r) => r.kind === 'failed').length, 1);
+  assert.equal(g.calls.prComment.length, 1, 'the comment still goes out, naming what it could not read');
+  assert.match(g.calls.prComment[0][1], /\*\*pnpm-lock\.yaml\*\*: not read \(GET raw\/pnpm-lock\.yaml answered 500\)/);
 });
