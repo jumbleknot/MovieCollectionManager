@@ -3,10 +3,10 @@ type: Runbook
 title: Homelab server setup (CI/CD + production host)
 description: The phase-ordered from-scratch bring-up runbook for the single physical homelab host running two segregated rootless Docker daemons (CI and prod), Forgejo as source-of-truth forge with its own OCI and generic package registries and a registry-retention job whose weekly run only reports while deleting needs a committed apply mode plus an apply dispatch, a RustFS-backed Nx remote cache whose feature-080 store cutovers are complete and whose temporary migration tooling has since been deleted, a config-as-code nightly host backup whose post-spec-084 restore format the 2026-10-31 restore drill proved, and Komodo for CD to production — summarized phase by phase (0 through 17 plus the quick-reference appendix), with the load-bearing gotchas and the two risks the hardening phase consciously defers.
 resource: docs/runbooks/Server-Setup-Runbook.md
-resource-sha256: f06b450d8350d0c2aae97ce402411fb8fac8d427ddf5504aaafda10c613bc351
+resource-sha256: a099198e622d6d95e100e38e87e53eb059e09fc955796a9de1ddc927ab4ab32a
 tags: [infrastructure, homelab, rootless-docker, forgejo, registry, komodo, rustfs, backups, runbook]
 generated: { by: "openwiki/0.7.1", at: "2026-11-07T15:45:38.591Z" }
-timestamp: 2026-12-17T23:52:28.519Z
+timestamp: 2026-12-20T18:09:05.930Z
 ---
 
 # Homelab server setup (CI/CD + production host)
@@ -73,8 +73,8 @@ stacks are deployed), so a partial rebuild cannot skip ahead. The phases, in ord
   a push mirror so Forgejo stays SSOT, and every automated consumer gets its own minimally-scoped
   named access token. The same phase documents the generic package registry that carries the release
   APK, and — since spec 084 US5 — the **registry retention** sweep that is the only thing that ever
-  deletes from the OCI registry; the weekly schedule only ever reports, and a delete needs both
-  `mode: apply` in the committed config and a dispatch with `apply: true`. Its gotchas are below.
+  deletes from the OCI registry; since 2026-12-20 the weekly schedule applies it, as long as the
+  committed config says `mode: apply` (a dispatch deletes only with `apply: true`). Its gotchas are below.
   **Upgrades:** `:15` floats on the LTS line, so a patch is `pull` + `up -d` (15.0.14 since 2026-12-17).
   A major version cannot be rolled back, and 16.0 started reporting skipped checks as skipped rather
   than succeeded, which matters to `main`'s required globs. Back up by running the nightly
@@ -508,8 +508,8 @@ The bring-up spine: every phase consumes state an earlier one created, so a rebu
   [retention section of Phase 6](../../docs/runbooks/Server-Setup-Runbook.md#retention--what-the-registry-keeps-spec-084-us5).
   - **The committed mode is now `apply` — and getting there was the reviewed first report, not a
     default.** The config reads `mode: apply` since the first report (run 6350, reviewed on backlog item
-    #863), so the weekly schedule still only ever reports while a dispatch with `apply: true` really
-    deletes. FR-023 is what keeps that honest: the script refuses a `mode` other than `report`/`apply`,
+    #863), and since 2026-12-20 the weekly schedule deletes too, while a dispatch without `apply: true`
+    stays a report. FR-023 is what keeps that honest: the script refuses a `mode` other than `report`/`apply`,
     and the test refuses `mode: apply` unless the config's own header names the report-only run that was
     reviewed and the item it was reviewed on — so apply cannot land without a reviewed report behind it,
     and the mode is a value in a reviewed file rather than a forge setting.
@@ -536,17 +536,21 @@ The bring-up spine: every phase consumes state an earlier one created, so a rebu
     protected digest is not found in the registry it **exits 5** and deletes nothing: that is a real
     alarm, meaning a deployed or rollback image is gone or the pin is wrong. Indexes are deleted
     **before** their children, so no index that survives a partial run points at a deleted child.
-  - **Report → review → apply is two independent keys, held in two places — and the config's key is now
-    turned.** The weekly schedule and any dispatch without `apply: true` are **report-only**; the report
+  - **Report → review → apply was the first run; the Sunday schedule now applies (2026-12-20).** FR-023
+    asked only that the FIRST production run be reviewed. After that apply (2026-10-31, 109 GB → 31.6 GB)
+    seven weeks of report-only Sundays let the registry regrow to ~147 GB of deletable versions, because
+    a delete waited on someone dispatching it. So the schedule passes `--apply`, and `mode: apply` in the
+    committed config is the switch: `mode: report` makes the script refuse and the schedule fail loudly.
+    A dispatch without `apply: true` is **report-only**; the report
     has one row per version, so the job summary carries only the `delete` rows and the totals, and the
     full report is available as `--json` or locally as
     `MCM_FORGE_URL=<forge> MCM_FORGE_TOKEN=… node scripts/registry-retention.mjs --json`
     (`MCM_FORGE_URL` has no default — the script refuses without it). Enabling deletion takes a
     **one-line PR** flipping `mode: report` → `mode: apply` that links the reviewed report, **and then**
     a `registry-retention` dispatch with `apply: true`. That flip has been made — the committed config
-    reads `mode: apply` since the reviewed first report (run 6350, item #863) — so a delete today is the
-    dispatch alone. The guards stay because they are what the flip rests on: the schedule never passes
-    `--apply`, the script refuses `--apply` while the config says `report`, and the test refuses
+    reads `mode: apply` since the reviewed first report (run 6350, item #863). The guards stay because
+    they are what the flip rests on: only the schedule and an `apply: true` dispatch pass `--apply` (no
+    other trigger exists on the workflow), the script refuses `--apply` while the config says `report`, and the test refuses
     `mode: apply` unless the config's own header cites the report-only run that was reviewed and the
     item it was reviewed on (FR-023), so the mode is a reviewed value rather than a forge setting. What
     a reviewer checks is that no `delete` row's `digest` appears in any `.env.deploy` of the last 6
@@ -579,11 +583,11 @@ The bring-up spine: every phase consumes state an earlier one created, so a rebu
 
 ```mermaid
 flowchart TD
-  Schedule["Weekly schedule · Sundays 06:00 UTC"] --> Report["report-only run: one row per version"]
-  Dispatch["Manual dispatch, apply false"] --> Report
-  Report --> Review["review the delete rows against every .env.deploy"]
+  Dispatch["Manual dispatch, apply false"] --> Report["report-only run: one row per version"]
+  Report --> Review["first run only: review the delete rows against every .env.deploy"]
   Review --> PR["one-line PR: mode report to mode apply, merged"]
   PR --> ApplyDispatch["dispatch with apply true"]
+  Schedule["Weekly schedule · Sundays 06:00 UTC, applies since 2026-12-20"] --> Gate
   ApplyDispatch --> Gate{"config says mode apply?"}
   Gate -->|"no"| Refuse["script refuses --apply"]
   Gate -->|"yes"| Delete["delete indexes before their children"]
@@ -591,7 +595,7 @@ flowchart TD
   Report -.->|"a protected digest is missing"| Alarm["exit 5, nothing deleted"]
 ```
 
-*The two keys: a report never deletes, and an apply needs both `mode: apply` in the committed config and the dispatch.*
+*A report never deletes; the Sunday schedule and an `apply: true` dispatch delete only while the committed config says `mode: apply`.*
 - **`ubuntu-latest` on this forge is `node:22-bookworm` — GitHub-hosted-runner recipes do not transfer
   (item #457).** The runner label maps `ubuntu-latest` to a plain Node image, not a GitHub-hosted
   Ubuntu runner. Three consequences bite copied workflow snippets:

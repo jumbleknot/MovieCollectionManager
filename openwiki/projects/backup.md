@@ -266,10 +266,9 @@ contract, at the level of what each piece achieves:
   would delete and keeps every digest pinned in an `infrastructure-as-code/docker/*/.env.deploy` at the
   newest promotion **and the five before it**, read from git history rather than from `HEAD` — plus every
   `mcm-app-android` version under `keepAll`, which is why the `release-apks` dump exists at all.
-  **The schedule itself never deletes.** Deletion needs two independent keys: `mode: apply` in
-  [`registry-retention.yaml`](../../infrastructure-as-code/forgejo/registry-retention.yaml) *and* a
-  `registry-retention` dispatch with `apply: true`. So the exclusion stays safe for a rollback to an
-  older digest.
+  **Since 2026-12-20 the Sunday schedule deletes**, gated by `mode: apply` in
+  [`registry-retention.yaml`](../../infrastructure-as-code/forgejo/registry-retention.yaml); it never
+  deletes a protected digest, so the exclusion stays safe for a rollback to an older digest.
 - **A dump that passes its format check is still not a proven backup.** The checks prove the file was
   written and is the right shape; only a restore proves the content. That is what the drill below is
   for.

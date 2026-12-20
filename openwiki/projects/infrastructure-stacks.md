@@ -378,7 +378,7 @@ what keeps a deployed image pullable: a digest that appears in no `.env.deploy` 
 deletion once it is past `keepNewest` / `keepDays`, and a `.env.deploy` edited by hand pins an image no
 rollback can reach. It is also why that job's checkout is `fetch-depth: 0` — a shallow clone would read
 as "nothing but HEAD to protect", and the script refuses one rather than reporting a smaller protected
-set. The retention posture itself, and the two keys that gate an actual delete, belong to
+set. The retention posture itself, and the config switch that gates an actual delete, belong to
 [CI diagnostics](../runbooks/ci-diagnostics.md).
 
 `scan-push.sh` names each promoted variable `<REPO_UPPER>_DIGEST` (`mcm-bff → MCM_BFF_DIGEST`), and

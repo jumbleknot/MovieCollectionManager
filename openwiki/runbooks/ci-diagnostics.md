@@ -969,15 +969,14 @@ and run weekly by [`.forgejo/workflows/registry-retention.yml`](../../.forgejo/w
 name regex, so they cannot protect a digest a git file names; they live only in the web UI; and they
 have no report-only run.
 
-**Report-only is the script's default, and a delete needs two keys in two places.** A bare invocation,
-the weekly schedule and any dispatch all produce a **report**; `--apply` is passed only by a
-`workflow_dispatch` whose `apply` input is `true`, and the script refuses it (exit 2, naming the
-mismatch) unless the committed config also says `mode: apply`. Neither key alone deletes anything, and
-the schedule never passes `--apply`. The procedure is report → review → a one-line PR flipping
-`mode: report` to `mode: apply` that links the reviewed report → a dispatch with `apply: true` — and
-that flip has already happened: the committed config has said `mode: apply` since the first report was
-reviewed (run 6350, item #863), so a dispatch is what deletes today while the schedule still only
-reports. Each version is kept by its **first** reason, else deleted:
+**Report-only is the script's default; the weekly schedule applies, gated by the committed config.** A
+bare invocation and a dispatch without `apply: true` produce a **report**; `--apply` is passed by the
+Sunday schedule (since 2026-12-20) and by a `workflow_dispatch` whose `apply` input is `true`, and the
+script refuses it (exit 2, naming the mismatch) unless the committed config also says `mode: apply`. The
+first run went report → review → a one-line PR flipping `mode: report` to `mode: apply` that links the
+reviewed report (run 6350, item #863) → a dispatch with `apply: true`. The schedule stayed report-only
+after that until 2026-12-20, and the registry regrew to ~147 GB of deletable versions in seven weeks
+because nobody dispatched; `mode: report` is now the off switch. Each version is kept by its **first** reason, else deleted:
 
 | Keep reason | What it keeps |
 |---|---|
