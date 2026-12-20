@@ -10,10 +10,17 @@
 # tools (RTK/plugins live in the out-of-repo dotfiles layer — FR-009/FR-010).
 #
 # Refresh model (FR-013 / research D8): the DIGEST is the staleness signal. Re-run this workflow
-# (dispatch, a toolchain.Dockerfile change, or the weekly cron) → a new @sha256 digest → a PR sets
-# it in .devcontainer/devcontainer-image.digest (item #1308: the reviewed pin, which
-# registry-retention protects) → each developer runs .devcontainer/sync-devcontainer-pin.sh. No
-# forced local rebuild for a refresh.
+# (dispatch, a toolchain.Dockerfile change, or the weekly cron) → a new @sha256 digest → the last
+# step opens (or updates) ONE PR setting it in .devcontainer/devcontainer-image.digest (item #1311;
+# the reviewed pin of item #1308, which registry-retention protects) → a person merges it → each
+# developer runs .devcontainer/sync-devcontainer-pin.sh. No forced local rebuild for a refresh.
+#
+# Where images come from (item #1312): a push to `main`, the Friday cron and a dispatch. A push to any
+# other branch (every Renovate toolchain pin) publishes NOTHING: a branch build is never the reviewed
+# pin, and in the 2026-12-20 retention report half the newest builds were branch builds, ~0.9 GB a
+# version. A dispatch on a branch still builds and publishes, for testing, but opens no pin PR. A
+# branch's toolchain change is first built when it reaches `main` (no unpushed branch build — the
+# item's default; a broken build there is caught by this run and the pin PR simply does not open).
 #
 # A `packageManager` bump is a toolchain change too: the image installs pnpm at that pin. Path
 # filters cannot see inside package.json, so it is in `paths:` and the `gate` step below stops the
@@ -24,6 +31,9 @@ name: devcontainer-image
 on:
   workflow_dispatch:
   push:
+    # main ONLY (item #1312). Dropping this filter publishes a ~0.9 GB image for every Renovate branch;
+    # scripts/__tests__/devcontainer-image-workflow.guard.test.mjs fails if it goes.
+    branches: [main]
     # Keep in step with IMAGE_INPUTS in scripts/devcontainer-image-gate.mjs (+ package.json, gated).
     paths:
       - '.devcontainer/toolchain.Dockerfile'
@@ -142,12 +152,24 @@ jobs:
             echo ""
             echo "Then rebuild the dev container. See docs/runbooks/devcontainer.md."
             echo ""
-            echo "To make this the reviewed pin (item #1308; a run on \`main\` only), open a PR setting the"
-            echo "last line of \`.devcontainer/devcontainer-image.digest\` to \`$DIGEST\`. This summary cannot"
-            echo "be read back on this forge (item #268), so resolve it from the registry: devcontainer-sandbox.md §7d."
-            echo "Until it merges, this digest is protected only by the newest-4 / 21-day rule."
+            echo "On \`main\`, the next step opens (or updates) the PR that makes this the reviewed pin in"
+            echo "\`.devcontainer/devcontainer-image.digest\` (items #1308, #1311). Until it merges, this digest"
+            echo "is protected only by the newest-4 / 21-day rule."
           } >> "$GITHUB_STEP_SUMMARY"
           CI_LOG_STEP
+      # Item #1311 — propose the pin. On main only (a branch dispatch publishes for testing, never a pin),
+      # and only after a push that really happened. The script resolves the INDEX digest from the
+      # registry (§7d, never the packages API), force-pushes ONE commit on the newest main to the bot
+      # branch `devcontainer-image-pin`, and opens or rewrites that one PR. Never automerged: the
+      # automerge controller considers renovate/ branches only, and a person merges a toolchain change.
+      # PIN_PR_TOKEN is the restricted dependency-bot account's (mcm-renovate: Write, not on main's push
+      # allowlist), so this step can open a PR and can never land on main.
+      - name: Open or update the digest-bump PR (main only)
+        if: steps.gate.outputs.build == 'true' && github.ref == 'refs/heads/main'
+        env:
+          REGISTRY_TOKEN: ${{ secrets.REGISTRY_TOKEN }}
+          PIN_PR_TOKEN: ${{ secrets.RENOVATE_TOKEN }}
+        run: bash scripts/ci-log-step.sh devcontainer-image-pin-pr node scripts/devcontainer-digest-pr.mjs
       # Feature 042 — publish an agent-readable failure digest. The forge API exposes no log or
       # artifact endpoint, so each job PUSHES a distilled, redacted digest into a channel the API can
       # already read (a PR comment, or a commit status on push).

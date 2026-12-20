@@ -620,9 +620,15 @@ bash /workspaces/mcm/.devcontainer/sync-devcontainer-pin.sh           # rewrites
 
 and its printed `docker pull` / `set -a` / `devcontainer up` lines, which are steps 1b, 3 and 4 below. It
 refuses a pin that is not digest-pinned (set that once by hand, below) and a malformed committed file.
-**Bumping the committed digest** is a PR changing the file's last line to a digest a `devcontainer-image`
-run on `main` published, resolved with step 0 below and checked with its build-history walk; never a
-build from a Renovate branch, which the workflow also publishes.
+**Bumping the committed digest happens automatically** (item #1311): after a `devcontainer-image` run on
+`main` publishes, its last step resolves the new index digest exactly as step 0 below does and opens, or
+rewrites, one PR from the bot branch `devcontainer-image-pin` that changes only this file. A rerun or a
+later build updates that PR rather than opening another. It is **never automerged**: a person merges it,
+ideally after step 0's build-history walk, because merging changes every developer's toolchain. Do not
+push to that branch by hand; every later build force-pushes it from the newest `main`. Images come only
+from `main`, the Friday cron and dispatch (item #1312): a Renovate branch publishes nothing, and a branch
+dispatch publishes for testing but opens no pin PR. Step 0 stays the way to resolve a digest by hand, for
+example to pin a branch dispatch locally.
 
 **The procedure, in full — and it runs in the VM shell, not the container.** A container cannot
 rebuild itself; `devcontainer up` must run from `ssh mcm.sbx`, and it destroys the container you may

@@ -69,6 +69,11 @@ test('every step after the gate except the failure digest is conditioned on it',
       assert.match(s.run, /^bash scripts\/ci-log-step\.sh [a-z-]+ rm -rf "\$MCM_DOCKER_CONFIG"$/, `step "${s.name}" must only remove the config`);
       continue;
     }
+    // Item #1311: the digest-bump PR step is gated AND main-only — exactly that conjunction.
+    if (/devcontainer-digest-pr\.mjs/.test(s.run ?? '')) {
+      assert.equal(s.if, "steps.gate.outputs.build == 'true' && github.ref == 'refs/heads/main'", `step "${s.name}" must be gated and main-only`);
+      continue;
+    }
     assert.equal(s.if, "steps.gate.outputs.build == 'true'", `step "${s.name}" must be gated`);
   }
 });

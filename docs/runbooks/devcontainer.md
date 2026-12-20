@@ -1192,8 +1192,11 @@ git** (topology-scrub; same rule as `FORGE_REGISTRY_HOST`).
 `.devcontainer/devcontainer-image.digest` (item #1308: the reviewed pin, which registry retention
 protects) into your gitignored `MCM_DEVCONTAINER_IMAGE`, then rebuild the container → a `docker pull`,
 not a compile. `bash .devcontainer/sync-devcontainer-pin.sh` does the substitution for a `KEY='value'`
-env file such as the sandbox's `~/.mcm-sandbox-env`; on Windows `setx` the same ref. To publish a new
-image, trigger the `devcontainer-image` workflow (`workflow_dispatch`) and bump the committed digest in a PR. **Get that digest from the registry,
+env file such as the sandbox's `~/.mcm-sandbox-env`; on Windows `setx` the same ref. Images are
+published only from `main` (a push touching the image inputs), the Friday cron and `workflow_dispatch`
+(item #1312); a push to any other branch publishes nothing. A run on `main` then opens, or updates, the
+one PR that bumps the committed digest (branch `devcontainer-image-pin`, item #1311), which a person
+merges. To resolve a digest by hand, **get it from the registry,
 not from the run summary** — the workflow writes it to `$GITHUB_STEP_SUMMARY` and this forge exposes
 no way to read it back (item #268). The `manifests/<sha>` recipe, and why the packages API returns
 the wrong digest, are in [devcontainer-sandbox.md §7d](devcontainer-sandbox.md).
