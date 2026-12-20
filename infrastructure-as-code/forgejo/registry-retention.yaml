@@ -23,9 +23,11 @@ packages:
   - { name: movie-mcp, type: container, keepNewest: 40, keepDays: 30 }
   - { name: web-api-mcp, type: container, keepNewest: 40, keepDays: 30 }
   - { name: spreadsheet-mcp, type: container, keepNewest: 40, keepDays: 30 }
-  # The dev-container toolchain image. Its digest is pinned only in each developer's gitignored
-  # MCM_DEVCONTAINER_IMAGE, so git cannot protect it: the newest 4 (about a month of the weekly
-  # rebuild) or 21 days is what keeps a developer's pin alive. Refresh the pin from the newest run.
+  # The dev-container toolchain image. The reviewed digest is committed in
+  # .devcontainer/devcontainer-image.digest (item #1308), and the script protects it and its previous
+  # 5 versions as keep:protected. A developer's gitignored MCM_DEVCONTAINER_IMAGE is protected only
+  # while it matches one of those; otherwise the newest 4 or 21 days is all that keeps it alive.
+  # Re-pin with .devcontainer/sync-devcontainer-pin.sh.
   - { name: mcm-devcontainer, type: container, keepNewest: 4, keepDays: 21 }
   # Evidence bundles. ci-failure-digest.mjs ALREADY prunes these at its RETENTION_DAYS (30) on every
   # publish, so this rule is the floor `ci-status durations` needs, not the deleter: 25 runs × 29
