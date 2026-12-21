@@ -19,7 +19,9 @@
 // time and the moment this script first saw the digest, so a digest is never aged further than either proves.
 //
 // A failure here never stops Renovate (FR-007): the workflow step is `continue-on-error`. One unreadable
-// image is reported and the others are recorded; the next run, at most 12 h later, tries again.
+// image is reported and the others are recorded; the next run, at most 12 h later, tries again. Every run
+// that can write also logs itself in `records/_runs.json`, which the weekly health digest reads. A run that
+// could not write (the forge, the branch check) logs nothing, and the digest sees the hole it leaves.
 //
 // THE STAMP. A pin carries its digest's `version` on a `# renovate-matured:` line above it, because Renovate
 // needs an orderable current value and a digest is not one. `restamp` writes that line, and Renovate runs it
@@ -40,6 +42,8 @@ import { isMain } from './lib/is-main.mjs';
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 export const RECORD_BRANCH = 'renovate-digest-record';
+export const RUNS_PATH = 'records/_runs.json';
+const RUNS_KEPT = 30; // two weeks of a 12-hourly schedule
 export const ACCEPTED_FLAGS = ['--dry-run', '--write', '--help', '-h'];
 export const USAGE = `Usage: node scripts/digest-recorder.mjs record [--dry-run]
        node scripts/digest-recorder.mjs restamp [--write] [<file>…]
@@ -300,6 +304,18 @@ async function pool(items, work) {
   }));
 }
 
+/** The run log with `entry` first. Text that is not a run log starts a new one: it is a report, not the record. */
+function appendRun(text, entry) {
+  let runs = [];
+  try {
+    const old = JSON.parse(text).runs;
+    if (Array.isArray(old)) runs = old;
+  } catch {
+    // No log yet, or not JSON.
+  }
+  return { runs: [entry, ...runs].slice(0, RUNS_KEPT) };
+}
+
 /**
  * Record every pinned tag. Resolves to the exit code; every outside effect is injected.
  * `forge` is null for a dry run with no token, which then compares with an empty record.
@@ -329,7 +345,7 @@ export async function record({ pins, forge, registry, bot, now = new Date(), dry
 
   const byImage = Map.groupBy(pins, (p) => p.image);
   const files = [];
-  let failed = 0;
+  const errors = [];
   await pool([...byImage.keys()].sort(), async (image) => {
     const group = byImage.get(image);
     const path = recordPath(group[0]);
@@ -347,23 +363,37 @@ export async function record({ pins, forge, registry, bot, now = new Date(), dry
       const { version } = next.history.find((e) => e.digest === current.digest);
       log(`${changed ? 'recorded' : 'unchanged'} ${image} ${current.digest.slice(0, 19)} ${version}`);
     } catch (err) {
-      failed++;
+      errors.push({ image, reason: err.message.slice(0, 200) });
       log(`error ${image} - -`);
       warn(image, err);
     }
   });
 
+  const changed = files.length;
+  let logged = true;
+  if (!dryRun) {
+    errors.sort((a, b) => (a.image < b.image ? -1 : 1));
+    const outcome = !errors.length ? 'ok' : errors.length < byImage.size ? 'partial' : 'failed';
+    try {
+      const stored = await forge.readFile(RUNS_PATH, head);
+      const next = appendRun(stored?.text, { at: isoSeconds(now), outcome, recorded: changed, errors });
+      files.push({ path: RUNS_PATH, text: `${JSON.stringify(next, null, 2)}\n`, sha: stored?.sha ?? null });
+    } catch (err) {
+      logged = false;
+      warn(RUNS_PATH, err);
+    }
+  }
   if (files.length && !dryRun) {
     files.sort((a, b) => (a.path < b.path ? -1 : 1));
     try {
-      await forge.commit({ message: `chore(deps): record ${files.length} image digest change(s) (item #1313)`, files });
+      await forge.commit({ message: `chore(deps): record ${changed} image digest change(s) (item #1313)`, files });
     } catch (err) {
       warn(`writing ${files.length} file(s) to ${RECORD_BRANCH}`, err);
       return 1;
     }
   }
-  log(`digest-recorder: ${byImage.size} image(s), ${files.length} changed, ${failed} failed${dryRun ? ' (dry run: nothing written)' : ''}`);
-  return failed ? 1 : 0;
+  log(`digest-recorder: ${byImage.size} image(s), ${changed} changed, ${errors.length} failed${dryRun ? ' (dry run: nothing written)' : ''}`);
+  return errors.length || !logged ? 1 : 0;
 }
 
 // ── The stamps in the repository's own files ─────────────────────────────────────────────────────
@@ -385,10 +415,11 @@ export function restampText(text, path, stampFor) {
 }
 
 /**
- * Reads the record through git, with whatever credential origin already has: a developer's own, or Renovate's
- * clone, whose post-upgrade commands are given no token. Throws when the branch cannot be fetched.
+ * Reads the data branch's files through git, with whatever credential origin already has: a developer's own, or Renovate's
+ * clone, whose post-upgrade commands are given no token. Resolves to a file's text, or null when the branch has
+ * no such file. Throws when the branch cannot be fetched.
  */
-export function gitRecordReader(root) {
+export function gitBranchReader(root) {
   const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });
   const ref = `refs/remotes/origin/${RECORD_BRANCH}`;
   let paths = null;
@@ -401,8 +432,16 @@ export function gitRecordReader(root) {
       }
       paths = new Set(git('ls-tree', '-r', '--name-only', ref).split('\n'));
     }
-    if (!paths.has(path)) return null;
-    const rec = JSON.parse(git('show', `${ref}:${path}`));
+    return paths.has(path) ? git('show', `${ref}:${path}`) : null;
+  };
+}
+
+/** One image's record from the data branch, checked against its contract, or null when it has none. */
+export function gitRecordReader(root, read = gitBranchReader(root)) {
+  return async (path) => {
+    const text = await read(path);
+    if (text === null) return null;
+    const rec = JSON.parse(text);
     const broken = validateRecord(rec);
     if (broken.length) throw new Error(`${path} breaks the record contract: ${broken[0]}`);
     return rec;

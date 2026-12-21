@@ -714,3 +714,92 @@ test('(1283) no pass this week is absent, unreadable runs are unknown — neithe
   assert.doesNotMatch(buildDigest({ ...CLEAN, controller: controllerPassesSection(null, WEEK_END) }), /✅ \*\*Healthy/);
   assert.match(buildDigest({ ...CLEAN, controller: controllerPassesSection(halfHourly(2), WEEK_END) }), /✅ \*\*Healthy/);
 });
+
+// ── Feature 121 (US3; FR-007, FR-010, SC-004): the digest record and what it holds for each pin ───────────────
+
+const HEX = (c) => `sha256:${c.repeat(64)}`;
+const at = (days) => new Date(NOW - days * DAY).toISOString().slice(0, 19) + 'Z';
+const stampAt = (days) => at(days).replace(/\D/g, '');
+const release = (c, days) => ({ version: stampAt(days), digest: HEX(c), releaseTimestamp: at(days) });
+const pinned = (c, days, image = 'docker.io/library/node:26-bookworm') => ({ image, digest: HEX(c), stamp: stampAt(days) });
+const okRuns = (fromDays = 7) => Array.from({ length: fromDays * 2 }, (_, i) => ({ at: at(i / 2), outcome: 'ok', recorded: 0, errors: [] }));
+const matured = (over) => rh.maturedDigestsSection({ pins: [], records: new Map(), runs: okRuns(), excluded: new Map(), now: NOW, ...over });
+
+test('Matured digests: a normal week shows each pin, its age, the newest recorded digest and the newest one aged 3 days', () => {
+  const image = 'docker.io/library/node:26-bookworm';
+  const { state, lines } = matured({
+    pins: [pinned('a', 6), pinned('a', 6)],
+    records: new Map([[image, { releases: [release('a', 6), release('b', 4), release('c', 1)] }]]),
+  });
+  const text = lines.join('\n');
+  assert.equal(state, 'ok');
+  assert.match(text, /Matured digests/);
+  const row = lines.filter((l) => l.includes('node:26-bookworm'));
+  assert.equal(row.length, 1, 'the same pin in two files is one row');
+  assert.match(row[0], /aaaaaaa.*6 d.*ccccccc.*1 d.*bbbbbbb.*4 d/);
+  assert.doesNotMatch(text, /⚠️/);
+});
+
+test('Matured digests: a pin over 10 days old with a newer matured digest is flagged; an old pin with nothing newer is not', () => {
+  const image = 'docker.io/library/node:26-bookworm';
+  const behind = matured({ pins: [pinned('a', 12)], records: new Map([[image, { releases: [release('a', 12), release('b', 4)] }]]) });
+  assert.match(behind.lines.find((l) => l.includes('node:26')), /⚠️/);
+  for (const releases of [[release('a', 12)], [release('a', 12), release('b', 1)]]) {
+    const { lines } = matured({ pins: [pinned('a', 12)], records: new Map([[image, { releases }]]) });
+    assert.doesNotMatch(lines.join('\n'), /⚠️/);
+  }
+});
+
+test('Matured digests: a failed or partial run this week is reported with its images and reasons; an older one is not', () => {
+  const runs = okRuns();
+  runs[3] = { ...runs[3], outcome: 'partial', errors: [{ image: 'ghcr.io/astral-sh/uv:0.14.0', reason: 'ghcr.io manifests/0.14.0 → 503' }] };
+  runs.push({ at: at(9), outcome: 'failed', recorded: 0, errors: [{ image: 'quay.io/old/one:1', reason: 'x' }] });
+  const { state, lines } = matured({ runs });
+  assert.equal(state, 'failing');
+  const text = lines.join('\n');
+  assert.match(text, /⚠️.*partial.*ghcr\.io\/astral-sh\/uv:0\.14\.0.*503/);
+  assert.doesNotMatch(text, /quay\.io\/old/);
+});
+
+test('Matured digests: one missed run, a recorder that stopped, and an empty log are each reported', () => {
+  const missedOne = okRuns();
+  missedOne.splice(4, 1); // a 24 h hole in a 12-hourly schedule
+  assert.equal(matured({ runs: missedOne }).state, 'failing');
+  assert.match(matured({ runs: missedOne }).lines.join('\n'), /⚠️.*no run for 24 h/);
+  const stopped = matured({ runs: okRuns().slice(6) });
+  assert.match(stopped.lines.join('\n'), /⚠️.*no run for 72 h/);
+  assert.match(matured({ runs: [] }).lines.join('\n'), /⚠️.*no run/);
+});
+
+test('Matured digests: a hole that began before this week still counts when it ended in it, and jitter does not', () => {
+  const hole = [...okRuns(6), { at: at(8), outcome: 'ok', recorded: 0, errors: [] }];
+  assert.match(matured({ runs: hole }).lines.join('\n'), /⚠️.*no run for/);
+  const late = okRuns().map((r, i) => (i === 5 ? { ...r, at: at(5 / 2 - 0.2) } : r));
+  assert.equal(matured({ runs: late }).state, 'ok', 'a run started five hours late is not a missed one');
+});
+
+test('Matured digests: an unreadable branch is UNKNOWN, never hidden, and an unreadable or missing record names its image', () => {
+  const unknown = matured({ runs: null });
+  assert.equal(unknown.state, 'unknown');
+  assert.match(unknown.lines.join('\n'), /⚠️.*could not/i);
+  const one = matured({ pins: [pinned('a', 6), pinned('b', 6, 'quay.io/x/y:1')], records: new Map([['quay.io/x/y:1', null]]) });
+  assert.match(one.lines.find((l) => l.includes('node:26')), /no record/);
+  assert.match(one.lines.find((l) => l.includes('quay.io/x/y')), /no record/);
+});
+
+test('Matured digests: an excluded image is listed with its reason instead of ages', () => {
+  const { lines } = matured({ pins: [pinned('a', 40)], excluded: new Map([['docker.io/library/node:26-bookworm', 'needs a login']]) });
+  assert.match(lines.find((l) => l.includes('node:26')), /excluded: needs a login/);
+});
+
+test('Matured digests: buildDigest always carries the section, and a failing or unknown recorder is not Healthy', () => {
+  const healthy = rh.buildDigest({ ...CLEAN, matured: matured({}) });
+  assert.match(healthy, /Healthy/);
+  assert.match(healthy, /Matured digests/);
+  for (const runs of [null, []]) {
+    const body = rh.buildDigest({ ...CLEAN, matured: matured({ runs }) });
+    assert.doesNotMatch(body, /✅ \*\*Healthy/);
+    assert.match(body, /Matured digests/);
+  }
+  assert.match(rh.buildDigest(CLEAN), /Matured digests.*not read/s, 'a caller that never read the record says so');
+});

@@ -30,7 +30,8 @@ digest, which is already recorded and unchanged).
 ## Run log — `records/_runs.json` on the same branch
 
 `runs[]`, newest first, at most 30: `{ at, outcome: "ok"|"partial"|"failed", recorded: n, errors: [{ image, reason }] }`.
-Read by the weekly digest (FR-007, FR-010).
+`failed` means no image could be recorded; `recorded` counts changed record files. Text that is not a run log is replaced. Read by the
+weekly digest (FR-007, FR-010).
 
 ## Served pin — in a Dockerfile or compose file on `main`
 
