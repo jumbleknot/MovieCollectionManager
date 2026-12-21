@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "mcm/specs/121/digest-record",
+  "title": "Digest record file (one image tag), served as a Renovate custom-datasource release list",
+  "type": "object",
+  "required": ["image", "releases"],
+  "properties": {
+    "image": { "type": "string", "pattern": "^[^\\s@]+:[^\\s@]+$" },
+    "releases": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["version", "digest", "releaseTimestamp", "firstSeenAt", "source"],
+        "properties": {
+          "version": { "type": "string", "pattern": "^\\d{14}$" },
+          "digest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+          "releaseTimestamp": { "type": "string", "format": "date-time" },
+          "pushedAt": { "type": ["string", "null"], "format": "date-time" },
+          "firstSeenAt": { "type": "string", "format": "date-time" },
+          "source": { "enum": ["registry", "config-created"] }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}
