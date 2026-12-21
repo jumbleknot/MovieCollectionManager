@@ -1,27 +1,76 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "mcm/specs/121/digest-record",
-  "title": "Digest record file (one image tag), served as a Renovate custom-datasource release list",
+  "title": "Digest record file (one image tag): an append-only history plus the release list Renovate reads",
   "type": "object",
-  "required": ["image", "releases"],
+  "required": [
+    "image",
+    "history",
+    "releases"
+  ],
   "properties": {
-    "image": { "type": "string", "pattern": "^[^\\s@]+:[^\\s@]+$" },
+    "image": {
+      "type": "string",
+      "pattern": "^[^\\s@]+:[^\\s@]+$"
+    },
     "releases": {
       "type": "array",
+      "description": "Derived each run: history entries whose digest the registry still serves. What Renovate reads.",
       "items": {
-        "type": "object",
-        "required": ["version", "digest", "releaseTimestamp", "firstSeenAt", "source"],
-        "properties": {
-          "version": { "type": "string", "pattern": "^\\d{14}$" },
-          "digest": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
-          "releaseTimestamp": { "type": "string", "format": "date-time" },
-          "pushedAt": { "type": ["string", "null"], "format": "date-time" },
-          "firstSeenAt": { "type": "string", "format": "date-time" },
-          "source": { "enum": ["registry", "config-created"] }
-        },
-        "additionalProperties": false
+        "$ref": "#/$defs/entry"
+      }
+    },
+    "history": {
+      "type": "array",
+      "description": "Append-only canonical record, in append order.",
+      "items": {
+        "$ref": "#/$defs/entry"
       }
     }
   },
-  "additionalProperties": false
+  "additionalProperties": false,
+  "$defs": {
+    "entry": {
+      "type": "object",
+      "required": [
+        "version",
+        "digest",
+        "releaseTimestamp",
+        "firstSeenAt",
+        "source"
+      ],
+      "properties": {
+        "version": {
+          "type": "string",
+          "pattern": "^\\d{14}$"
+        },
+        "digest": {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        "releaseTimestamp": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "pushedAt": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        },
+        "firstSeenAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "source": {
+          "enum": [
+            "registry",
+            "config-created"
+          ]
+        }
+      },
+      "additionalProperties": false
+    }
+  }
 }

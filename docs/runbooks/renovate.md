@@ -938,6 +938,47 @@ npx --yes renovate@44 2>&1 | grep -A 4 'no releaseTimestamp to age against'
 > file visible*. The signal is the `minimumReleaseAgeBehaviour` field in the object logged beside it —
 > `timestamp-required` stalls for ever, `timestamp-optional` proceeds.
 
+### Matured digests: the recorder (feature 121, item #1313)
+
+Renovate knows only a tag's **current** digest and ages a refresh from that digest's push time. A tag rebuilt more
+often than the 3-day cooldown restarts the clock every time, so its pin is never refreshed. Registries do not list a
+tag's past digests, so they have to be written down as they appear.
+
+**What it does.** The step `Record the pinned images' digests` in `renovate.yml` runs
+`scripts/digest-recorder.mjs record` before Renovate on every live run. It reads every image pinned by tag and digest
+in a Dockerfile or compose file (`scripts/lib/digest-pins.mjs`; `docs/` and test fixtures are not read), asks the
+registry for the tag's current index digest, and appends an unseen one to that tag's record. Images listed in
+`.forgejo/matured-digest-exclusions.json` are skipped. **Nothing reads the record yet**: this step changes no Renovate
+behaviour until the serving half of feature 121 lands.
+
+**Where.** The data branch `renovate-digest-record`, one file per tag at `records/<registry>/<repository>/<tag>.json`.
+Its history is its own, not a branch of `main`; never merge it. The recorder creates it on its first live run.
+
+- `history` is append-only: an entry is never changed or removed.
+- `releases` is rebuilt each run from the `history` entries whose digest the registry still serves.
+- An entry's `version` is its age reference, `YYYYMMDDHHMMSS` UTC: the **later** of the registry's push time and the
+  moment the recorder first saw the digest. So a digest starts ageing when it is first recorded, even if it was pushed
+  days before.
+
+**Why a failure does not stop Renovate.** The step is `continue-on-error`: a security update must not wait for a
+registry hiccup. An image that fails is reported and skipped, the others are recorded, and the next run (at most 12 h
+later) tries again. The cost of a missed run is that a digest starts ageing later, or that one replaced within the gap
+is never seen.
+
+**Reading a failure.** The step's log has one line per image, `recorded|unchanged|error <image> <digest> <stamp>`, and
+a `::warning::digest-recorder:` line per failure:
+
+| warning | what to do |
+|---|---|
+| `<image>: … → 429` or `→ 5xx` | the registry refused or was down; nothing, unless it repeats |
+| `<image>: … tags/<tag> → 404` | upstream removed the tag; move the pin to a tag that exists |
+| `<image>: … breaks the record contract` | the file on the data branch was damaged; look at that branch's history |
+| `recent commits are not all mcm-renovate's` | somebody else wrote to the data branch. The recorder writes nothing until those commits are gone. Read them, then remove them (this needs the branch protection lifted) |
+| `writing … → 409` or `→ 422` | something changed the branch during the run; the next run starts from the new state |
+
+Check it from a checkout at any time, writing nothing: `node scripts/digest-recorder.mjs record --dry-run` (without
+`RENOVATE_TOKEN` it compares with an empty record, so every image prints `recorded`).
+
 ### A manager that matches no FILES is indistinguishable from one with no work (item #412)
 
 `docker:pinDigests` was in `extends` the whole time `ollama/ollama:0.32.1` sat un-pinned, because the

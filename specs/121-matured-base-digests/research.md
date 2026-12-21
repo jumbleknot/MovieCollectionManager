@@ -98,10 +98,13 @@ and the forge host needs a `hostRules` entry with `allowInternal: true` — the 
      against `manifests/<tag>` before the recorder trusts it).
    - ghcr.io, quay.io and any other v2 registry: anonymous bearer token, then `GET /v2/<repo>/manifests/<tag>` with the
      index `Accept` header → `docker-content-digest`; no push time, so first-seen (R5).
-3. Appends a new entry when the digest is not in the file; never edits an entry (FR-001).
+3. Appends a new entry to `history` when the digest is not in it; never edits an entry (FR-001). Then rebuilds
+   `releases` from the `history` entries whose digest the registry still serves (`HEAD /v2/<repo>/manifests/<digest>`),
+   so a withdrawn digest is never proposed (FR-004) while the history keeps it.
 4. Writes all changed files in **one commit** through the forge's multi-file contents endpoint
-   (`POST /repos/{owner}/{repo}/contents`, Gitea ≥ 1.20), with the branch head sha as the expected base, so two runs
-   cannot interleave.
+   (`POST /repos/{owner}/{repo}/contents`, Gitea ≥ 1.20). The endpoint takes no expected branch head (checked on
+   Forgejo 15.0.14 in implementation), so each update names the blob sha it was computed from and a create fails if the
+   path exists; two runs cannot overwrite each other. The branch itself is created by a git push of an orphan commit.
 5. Prints a summary line per image and writes a machine-readable run note (R7).
 
 ## R5. A digest's age reference
@@ -109,7 +112,9 @@ and the forge host needs a `hostRules` entry with `allowInternal: true` — the 
 **Decision**: `stamp = max(registry push time, first-seen time)` truncated to seconds; when the registry gives no push
 time, `stamp = first-seen`. FR-002 ("never older than either proves") is the `max`.
 
-**The pin's own stamp at bootstrap**: the pinned digest is usually not the tag's current digest, and registries do not
+**The pin's own stamp at bootstrap**: when the recorder first sees a served pin whose digest is not in `history`, it
+appends an entry with `source: config-created` and the pin's stamp, so every pin's stamp can afterwards be checked
+against a record entry (the gate, R8). The pinned digest is usually not the tag's current digest, and registries do not
 list past digests. Its stamp is taken from the image config's `created` time (index → linux/amd64 manifest → config
 blob), which a registry serves for any digest it still holds, capped at the pin commit's date. Only ordering matters
 for the pin: `created ≤ push` for the same digest, and every later digest is pushed later, so nothing newer is ever
@@ -143,7 +148,9 @@ digest past 3 days.
   registry the recorder cannot read). An entry without a reason fails the gate.
 - `scripts/check-matured-digest-coverage.mjs` (guardrails `naming` job): every `image:tag@sha256` pin in the
   inventory paths is either stamped (a `renovate-matured` line directly above) or excluded; a stamp is 14 digits; the
-  `renovate.json` rules above are present. Wired into the existing renovate-workflow guard tests.
+  `renovate.json` rules above are present. The Renovate contract is pinned by a new
+  `scripts/__tests__/matured-digest-config.guard.test.mjs`; the existing `renovate-workflow.guard.test.mjs` is only
+  narrowed where FR-009 changes the item #412 premise.
 
 ## R9. Tag changes by the version manager
 

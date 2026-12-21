@@ -279,6 +279,17 @@ jobs:
         env:
           RENOVATE_TOKEN: ${{ secrets.RENOVATE_TOKEN }}
         run: bash scripts/ci-log-step.sh renovate-preflight node scripts/renovate-verdict.mjs preflight
+      # Feature 121 (item #1313): write down each pinned tag's current digest BEFORE Renovate reads the
+      # record, because a registry never lists a tag's past digests. `continue-on-error`: a recorder
+      # failure is reported and never stops Renovate (FR-007). After the preflight, so the token is known
+      # to be the bot's, the only account that may write the data branch `renovate-digest-record`. A
+      # dry-run dispatch records nothing.
+      - name: 'Record the pinned images'' digests (feature 121, item #1313)'
+        continue-on-error: true
+        env:
+          RENOVATE_TOKEN: ${{ secrets.RENOVATE_TOKEN }}
+          RECORD_DRY_RUN: ${{ (github.event_name == 'workflow_dispatch' && inputs.dryRun) && '--dry-run' || '' }}
+        run: bash scripts/ci-log-step.sh renovate-record-digests node scripts/digest-recorder.mjs record $RECORD_DRY_RUN
       - name: Run Renovate
         id: run
         env:
