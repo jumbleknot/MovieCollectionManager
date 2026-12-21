@@ -3,10 +3,10 @@ type: Runbook
 title: Renovate dependency bot
 description: Operating the Renovate dependency bot — the security, lockfile-refresh, docker-base-image, docker-digest-pin and routine channels with their Friday-window versus 12-hourly security-cron cadences and the prPriority ranking (5/3/2/0, and -1 for the OpenWiki generator's lock refresh) that allocates the six in-window PR slots, the CVE sweep's Friday-and-Tuesday slots ordered strictly ahead of the window, the one-runner Friday cron ladder, the PR budget that binds before the schedule and blocks branch creation too, the dispatch-and-verify procedure with the renovate/mode status, the Dependency Dashboard tick reference, the version holds and approval gates (including the item 912 upload-artifact ceiling and the item 913 java-jdk regex hold), the pinned toolchains and the answered python re-lock question, the floating-tag cooldown treadmill, the uv lockfile cooldown (cargo an accepted residual), the silent failure modes (pinDigest collisions, timestamp-pending registries, unmatched files, rules with no extractor), the accepted residuals, and the two-place config validator that is deliberately not path-gated, and the version-pin guard that fails any pin no manager captures and no reasoned exclusion excuses, and the feature 117 automerge controller with its policy, ledger, pause and stop, and the weekly triage of the #311 digest's feature 117 sections.
 resource: docs/runbooks/renovate.md
-resource-sha256: 7998c771eb09f5e0f33d06e5d398bd9fd92eca1dacb6e9ea03a1459ab9ff3a69
+resource-sha256: d11f328c4885537cd66c1bdeb8fb547cc2a424bd4e9bc4915ad9a5530a096b27
 tags: [renovate, ci, dependencies, runbook]
 generated: { by: "openwiki/0.7.1", at: "2026-11-07T19:55:04.696Z" }
-timestamp: 2026-12-21T03:58:22.595Z
+timestamp: 2026-12-21T04:08:38.346Z
 ---
 
 # Renovate dependency bot
@@ -634,7 +634,8 @@ None of these produce a red build or a searchable error. They produce absence, a
   `node scripts/digest-recorder.mjs restamp --write`. A pin without a stamp fails
   `scripts/check-matured-digest-coverage.mjs` in guardrails, because nothing would refresh it. A dispatched run
   cannot test these rules on a branch, since Renovate reads `renovate.json` from `main`; the runbook has the
-  local dry run that can.
+  local dry run that can. A pin whose current digest is not in the record yet shows as a lookup warning on the
+  dashboard; it blocks nothing and ends when the pin moves.
 - **A manager that matches no FILES is indistinguishable from one with no work (item #412).**
   `docker:pinDigests` sat in `extends` while a family of compose files went un-pinned for a year, because
   the docker-compose manager's basename regex requires the file to start with `compose` or

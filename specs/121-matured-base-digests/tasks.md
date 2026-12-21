@@ -286,10 +286,16 @@ One module reads pins and stamps for the recorder, the restamp command, the gate
 - [ ] T036 (each PR) Refresh the openwiki pages whose `resource` changed (`node scripts/wiki-refresh.mjs --stale`, then
   `--diff`, edit, `--record`); expected `openwiki/runbooks/renovate.md` and `openwiki/runbooks/server-setup.md`.
   - **Done when**: `--stale` exits 0.
-- [ ] T037 (PR-B, before merge) Quickstart V4: forge dry run of `renovate.yml` on the PR-B branch (dispatch, `dryRun: full`).
+- [X] T037 (PR-B, before merge) Quickstart V4: forge dry run of `renovate.yml` on the PR-B branch (dispatch, `dryRun: full`).
   - **Done when**: the log shows the raw-URL fetch with HTTP 200, no `internalHostAccess` warning, and for a matured
     fixture tag a `DRY-RUN: Would commit` naming the stamp and digest lines; the recorder step took < 60 s (plan
     Performance Goals); quoted here.
+  - **Result** 2026-12-21, in two halves (research R12: a dispatch reads `main`'s `renovate.json`). Forge: run 10058 on the
+    branch, `dryRun: true`, succeeded, verdict step included. Local, Renovate 45.39.0 on the branch's rules against the
+    real forge through a GET-only proxy: 27 of 27 record fetches HTTP 200, no internal-host warning, 63 pins read; 19 pins of 6 images had a
+    newer digest, all `pendingChecks: true` on `renovate/digest-pins` (recorded that day), no docker `digest` update on any branch.
+    Nothing in the real record had aged 3 days yet, so the matured commit is T021's evidence, not this run's. Recorder: 27 images in 2.4 s.
+  - The proxy answered `/user`, `/orgs` and `/issues` itself, because the token used could not read them.
 - [X] T038 (after merge of PR-A) Operator: create the `renovate-digest-record` branch protection (T035's step), then
   confirm the next recorder run wrote its first commit as `mcm-renovate`.
   - **Done** 2026-12-21. The scheduled run at 03:03 UTC created the branch: `d3bbad31` (seed) and `372eadb5` (27 records), author and committer `mcm-renovate`. The rule, made at 03:43 UTC, allows pushes by `mcm-renovate` only.

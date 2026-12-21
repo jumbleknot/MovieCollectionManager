@@ -1016,10 +1016,14 @@ Renovate manager would not read the pin, or when `renovate.json` loses a rule th
 `renovate.json` packageRule, after the one that turns docker `digest` updates off, that turns them back on for that
 image. The gate requires both.
 
+**"Could not determine new digest for update (custom.digest-record …)"** on the Dependency Dashboard, or "Some dependencies
+could not be looked up" in a PR, means that pin's current digest is not in the record: it was pinned before recording
+began, or by hand. It blocks nothing and stops when the pin next moves. Any other lookup failure listed there is real.
+
 **Testing a change to these rules.** A dispatched run cannot do it: Renovate reads `renovate.json` from `main`, whatever
 branch the workflow runs on. Run Renovate locally against the branch, writing nothing:
-`RENOVATE_DRY_RUN=full RENOVATE_FORCE='{"baseBranchPatterns":["<branch>"],"useBaseBranchConfig":"merge"}'`, with a
-read-only forge token and the step's other settings from `renovate.yml`.
+`RENOVATE_DRY_RUN=full RENOVATE_FORCE='{"baseBranchPatterns":["<branch>"],"useBaseBranchConfig":"merge"}'`, with the
+step's other settings from `renovate.yml` and a forge token that can read repositories, issues, the user and organizations.
 
 ### A manager that matches no FILES is indistinguishable from one with no work (item #412)
 

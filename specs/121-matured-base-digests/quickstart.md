@@ -41,7 +41,8 @@ Renovate reads `renovate.json` from the default branch, so a dispatch on the PR 
 not the new rules (research R12). Both halves are therefore run:
 
 1. Dispatch `renovate.yml` on the branch with `dryRun: true`. Expected: the run succeeds, including its log verdict.
-2. From a checkout, run Renovate against the real forge with a read-only token, `RENOVATE_DRY_RUN=full` and
+2. From a checkout, run Renovate against the real forge with a token that can read repositories, issues, the user and
+   organizations, `RENOVATE_DRY_RUN=full` and
    `RENOVATE_FORCE='{"baseBranchPatterns":["<branch>"],"useBaseBranchConfig":"merge","schedule":null}'`. Expected in the log: every
    record fetched with HTTP 200, no `internalHostAccess` warning, no lookup failure for `custom.digest-record`.
 
