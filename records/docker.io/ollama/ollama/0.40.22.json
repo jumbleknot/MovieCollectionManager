@@ -1,0 +1,23 @@
+{
+  "image": "docker.io/ollama/ollama:0.40.22",
+  "history": [
+    {
+      "version": "20261221030415",
+      "digest": "sha256:d7edb5650ebf7affccf385e66c64dd65c73bb4d49b8d56f9d1250f5873ffcc06",
+      "releaseTimestamp": "2026-12-21T03:04:15Z",
+      "pushedAt": "2026-12-11T05:09:47.117873Z",
+      "firstSeenAt": "2026-12-21T03:04:15Z",
+      "source": "registry"
+    }
+  ],
+  "releases": [
+    {
+      "version": "20261221030415",
+      "digest": "sha256:d7edb5650ebf7affccf385e66c64dd65c73bb4d49b8d56f9d1250f5873ffcc06",
+      "releaseTimestamp": "2026-12-21T03:04:15Z",
+      "pushedAt": "2026-12-11T05:09:47.117873Z",
+      "firstSeenAt": "2026-12-21T03:04:15Z",
+      "source": "registry"
+    }
+  ]
+}

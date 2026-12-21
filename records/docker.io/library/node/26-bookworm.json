@@ -1,0 +1,23 @@
+{
+  "image": "docker.io/library/node:26-bookworm",
+  "history": [
+    {
+      "version": "20261221030415",
+      "digest": "sha256:46b1474ea201f33d5e7e48161021d9951de265d886ec0e638ebfb430ac3e84be",
+      "releaseTimestamp": "2026-12-21T03:04:15Z",
+      "pushedAt": "2026-12-19T17:39:41.654404Z",
+      "firstSeenAt": "2026-12-21T03:04:15Z",
+      "source": "registry"
+    }
+  ],
+  "releases": [
+    {
+      "version": "20261221030415",
+      "digest": "sha256:46b1474ea201f33d5e7e48161021d9951de265d886ec0e638ebfb430ac3e84be",
+      "releaseTimestamp": "2026-12-21T03:04:15Z",
+      "pushedAt": "2026-12-19T17:39:41.654404Z",
+      "firstSeenAt": "2026-12-21T03:04:15Z",
+      "source": "registry"
+    }
+  ]
+}

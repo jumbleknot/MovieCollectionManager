@@ -1,0 +1,23 @@
+{
+  "image": "docker.io/library/caddy:2.11.9-alpine",
+  "history": [
+    {
+      "version": "20261221030415",
+      "digest": "sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0",
+      "releaseTimestamp": "2026-12-21T03:04:15Z",
+      "pushedAt": "2026-11-13T08:52:38.2183Z",
+      "firstSeenAt": "2026-12-21T03:04:15Z",
+      "source": "registry"
+    }
+  ],
+  "releases": [
+    {
+      "version": "20261221030415",
+      "digest": "sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0",
+      "releaseTimestamp": "2026-12-21T03:04:15Z",
+      "pushedAt": "2026-11-13T08:52:38.2183Z",
+      "firstSeenAt": "2026-12-21T03:04:15Z",
+      "source": "registry"
+    }
+  ]
+}

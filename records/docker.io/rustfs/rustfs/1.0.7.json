@@ -1,0 +1,23 @@
+{
+  "image": "docker.io/rustfs/rustfs:1.0.7",
+  "history": [
+    {
+      "version": "20261221030415",
+      "digest": "sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c",
+      "releaseTimestamp": "2026-12-21T03:04:15Z",
+      "pushedAt": "2026-11-26T11:59:18.860234Z",
+      "firstSeenAt": "2026-12-21T03:04:15Z",
+      "source": "registry"
+    }
+  ],
+  "releases": [
+    {
+      "version": "20261221030415",
+      "digest": "sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c",
+      "releaseTimestamp": "2026-12-21T03:04:15Z",
+      "pushedAt": "2026-11-26T11:59:18.860234Z",
+      "firstSeenAt": "2026-12-21T03:04:15Z",
+      "source": "registry"
+    }
+  ]
+}

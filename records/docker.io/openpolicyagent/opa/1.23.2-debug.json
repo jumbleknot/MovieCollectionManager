@@ -1,0 +1,23 @@
+{
+  "image": "docker.io/openpolicyagent/opa:1.23.2-debug",
+  "history": [
+    {
+      "version": "20261221030415",
+      "digest": "sha256:fb3597a14d4241cd135d482d018663e93c853364e4486ad40526bca4dae41a6b",
+      "releaseTimestamp": "2026-12-21T03:04:15Z",
+      "pushedAt": "2026-12-09T22:12:06.406162Z",
+      "firstSeenAt": "2026-12-21T03:04:15Z",
+      "source": "registry"
+    }
+  ],
+  "releases": [
+    {
+      "version": "20261221030415",
+      "digest": "sha256:fb3597a14d4241cd135d482d018663e93c853364e4486ad40526bca4dae41a6b",
+      "releaseTimestamp": "2026-12-21T03:04:15Z",
+      "pushedAt": "2026-12-09T22:12:06.406162Z",
+      "firstSeenAt": "2026-12-21T03:04:15Z",
+      "source": "registry"
+    }
+  ]
+}

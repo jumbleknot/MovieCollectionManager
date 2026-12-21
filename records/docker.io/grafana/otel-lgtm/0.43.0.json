@@ -1,0 +1,23 @@
+{
+  "image": "docker.io/grafana/otel-lgtm:0.43.0",
+  "history": [
+    {
+      "version": "20261221030415",
+      "digest": "sha256:6e5adca86c16a083ab3b0b64a2b023e0edf2ab4aafd2135482fabc2e0e443de2",
+      "releaseTimestamp": "2026-12-21T03:04:15Z",
+      "pushedAt": "2026-12-11T09:09:07.662504Z",
+      "firstSeenAt": "2026-12-21T03:04:15Z",
+      "source": "registry"
+    }
+  ],
+  "releases": [
+    {
+      "version": "20261221030415",
+      "digest": "sha256:6e5adca86c16a083ab3b0b64a2b023e0edf2ab4aafd2135482fabc2e0e443de2",
+      "releaseTimestamp": "2026-12-21T03:04:15Z",
+      "pushedAt": "2026-12-11T09:09:07.662504Z",
+      "firstSeenAt": "2026-12-21T03:04:15Z",
+      "source": "registry"
+    }
+  ]
+}

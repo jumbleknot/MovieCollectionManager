@@ -1,0 +1,23 @@
+{
+  "image": "docker.io/clickhouse/clickhouse-server:26.10",
+  "history": [
+    {
+      "version": "20261221030415",
+      "digest": "sha256:4b7a0dc56a9f902aa264577e8231ac35990ad281be9a5fdd35350cd7ba74082b",
+      "releaseTimestamp": "2026-12-21T03:04:15Z",
+      "pushedAt": "2026-12-19T13:44:15.952143Z",
+      "firstSeenAt": "2026-12-21T03:04:15Z",
+      "source": "registry"
+    }
+  ],
+  "releases": [
+    {
+      "version": "20261221030415",
+      "digest": "sha256:4b7a0dc56a9f902aa264577e8231ac35990ad281be9a5fdd35350cd7ba74082b",
+      "releaseTimestamp": "2026-12-21T03:04:15Z",
+      "pushedAt": "2026-12-19T13:44:15.952143Z",
+      "firstSeenAt": "2026-12-21T03:04:15Z",
+      "source": "registry"
+    }
+  ]
+}
