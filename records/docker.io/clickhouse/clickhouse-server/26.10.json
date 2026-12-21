@@ -8,6 +8,22 @@
       "pushedAt": "2026-12-19T13:44:15.952143Z",
       "firstSeenAt": "2026-12-21T03:04:15Z",
       "source": "registry"
+    },
+    {
+      "version": "20261026000136",
+      "digest": "sha256:739e099abd1157390960a59e4532d21781d8fde57e6e4151cb920ea02c30b1ce",
+      "releaseTimestamp": "2026-10-26T00:01:36Z",
+      "pushedAt": null,
+      "firstSeenAt": "2026-12-21T15:03:53Z",
+      "source": "config-created"
+    },
+    {
+      "version": "20261221150353",
+      "digest": "sha256:5d5b35b2c59359532c0df9a0c45fe2daceb2fef9492cf1b6096bc84fe34e3791",
+      "releaseTimestamp": "2026-12-21T15:03:53Z",
+      "pushedAt": "2026-12-21T13:51:44.530762Z",
+      "firstSeenAt": "2026-12-21T15:03:53Z",
+      "source": "registry"
     }
   ],
   "releases": [
@@ -17,6 +33,22 @@
       "releaseTimestamp": "2026-12-21T03:04:15Z",
       "pushedAt": "2026-12-19T13:44:15.952143Z",
       "firstSeenAt": "2026-12-21T03:04:15Z",
+      "source": "registry"
+    },
+    {
+      "version": "20261026000136",
+      "digest": "sha256:739e099abd1157390960a59e4532d21781d8fde57e6e4151cb920ea02c30b1ce",
+      "releaseTimestamp": "2026-10-26T00:01:36Z",
+      "pushedAt": null,
+      "firstSeenAt": "2026-12-21T15:03:53Z",
+      "source": "config-created"
+    },
+    {
+      "version": "20261221150353",
+      "digest": "sha256:5d5b35b2c59359532c0df9a0c45fe2daceb2fef9492cf1b6096bc84fe34e3791",
+      "releaseTimestamp": "2026-12-21T15:03:53Z",
+      "pushedAt": "2026-12-21T13:51:44.530762Z",
+      "firstSeenAt": "2026-12-21T15:03:53Z",
       "source": "registry"
     }
   ]
