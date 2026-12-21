@@ -42,7 +42,7 @@ they ride in.
   - `docs/runbooks/infra-image-scanning.md:462` → no change: still true (digest = reproducibility, tag = upgrade path)
   - `openwiki/runbooks/devcontainer.md:293`, `openwiki/runbooks/index.md:22` → no change: unaffected statements
   - New operator step (no existing hit): branch protection for `renovate-digest-record` → T035
-- [ ] T002 [P] Create `.forgejo/matured-digest-exclusions.json` as `{ "exclusions": [] }` (data-model.md
+- [x] T002 [P] Create `.forgejo/matured-digest-exclusions.json` as `{ "exclusions": [] }` (data-model.md
   `Exclusion list`; `reason` non-empty is enforced by the gate, T017).
   - **Done when**: the file parses with `node -e "JSON.parse(require('fs').readFileSync('.forgejo/matured-digest-exclusions.json','utf8'))"`.
 
@@ -52,7 +52,7 @@ they ride in.
 
 One module reads pins and stamps for the recorder, the restamp command, the gate and the weekly digest.
 
-- [ ] T003 [P] Write `scripts/__tests__/digest-pins.test.mjs` for `scripts/lib/digest-pins.mjs`:
+- [x] T003 [P] Write `scripts/__tests__/digest-pins.test.mjs` for `scripts/lib/digest-pins.mjs`:
   `findPins(text, path)` returns every `image:tag@sha256:<64 hex>` reference in a Dockerfile (`FROM`, `COPY --from=`)
   or compose file (`image:`), each with `{ path, line, registry, repository, tag, digest, stamp|null }` where `stamp` is
   the 14-digit value of a `# renovate-matured:` line **directly above** (data-model.md `Served pin`; research R2);
@@ -63,9 +63,12 @@ One module reads pins and stamps for the recorder, the restamp command, the gate
   `infrastructure-as-code/docker/**/compose*.yaml`), excluding `scripts/__tests__/` fixtures.
   - **Scenarios covered**: foundation for FR-001, FR-008
   - **Verify RED**: `node --test scripts/__tests__/digest-pins.test.mjs` → expected: fails — `Cannot find module '../lib/digest-pins.mjs'`
-- [ ] T004 Implement `scripts/lib/digest-pins.mjs` (Node built-ins only) (prerequisite: T003 RED).
+- [x] T004 Implement `scripts/lib/digest-pins.mjs` (Node built-ins only) (prerequisite: T003 RED).
   - **Verify GREEN**: `node --test scripts/__tests__/digest-pins.test.mjs` → expected: 0 failures; and run against the
     real tree it finds ≥ 40 pins (`node -e` one-liner printed in the test's last case).
+  - **As built**: the inventory matches `compose` anywhere in a file name, not `compose*.yaml`, which misses the pin in
+    `infrastructure-as-code/docker/dev-ollama.compose.yaml`; and every Dockerfile spelling (`toolchain.Dockerfile`).
+    `docs/`, `specs/` and `openwiki/` are not read.
 
 **Checkpoint**: the inventory is the single source every later task reads.
 
@@ -79,7 +82,7 @@ One module reads pins and stamps for the recorder, the restamp command, the gate
 
 ### Tests for User Story 1 — the recorder (PR-A)
 
-- [ ] T005 [P] [US1] Write `scripts/__tests__/digest-recorder.test.mjs` — the record model, with injected registry and
+- [x] T005 [P] [US1] Write `scripts/__tests__/digest-recorder.test.mjs` — the record model, with injected registry and
   forge clients: the file's `image` is the normalised pin image (data-model.md `Digest record file.image`); a new digest
   is appended to `history` with `version`/`releaseTimestamp` = `max(pushedAt, firstSeenAt)` (R5; data-model.md
   `Digest record file.releases[].version`, `.releaseTimestamp`, `.pushedAt`, `.firstSeenAt`); an existing `history`
@@ -92,14 +95,14 @@ One module reads pins and stamps for the recorder, the restamp command, the gate
   - **Scenarios covered**: FR-001, FR-002, FR-004 (withdrawn digest), Story 1 scenario 5; edge cases "same digest
     re-pushed", "tag removed upstream"
   - **Verify RED**: `node --test scripts/__tests__/digest-recorder.test.mjs` → expected: fails — `Cannot find module '../digest-recorder.mjs'`
-- [ ] T006 [P] [US1] In the same file, a `describe('trust')` block: the recorder refuses to write when any commit on
+- [x] T006 [P] [US1] In the same file, a `describe('trust')` block: the recorder refuses to write when any commit on
   `renovate-digest-record` since its last run is not authored by `accounts.dependencyBot` from
   `.forgejo/dependency-automerge-policy.json` (R6, FR-006), and reports it; it writes all changed files in ONE commit
   through the multi-file contents call with the branch head as the expected base (R4.4); a 409/422 from the forge is a
   reported failure, never a retry onto a moved head.
   - **Scenarios covered**: FR-006; spec edge case "someone other than the bot writes to the record"
   - **Verify RED**: `node --test --test-name-pattern trust scripts/__tests__/digest-recorder.test.mjs` → expected: fails — module not found
-- [ ] T007 [P] [US1] In the same file, a `describe('registries')` block: Docker Hub tag API → `digest` + `tag_last_pushed`;
+- [x] T007 [P] [US1] In the same file, a `describe('registries')` block: Docker Hub tag API → `digest` + `tag_last_pushed`;
   a v2 registry (ghcr.io, quay.io) → anonymous bearer token then `manifests/<tag>` with the index `Accept` →
   `docker-content-digest`, `pushedAt: null`; the CLI rejects an unknown argument with exit 2 (`--dryrun`), and
   `record` exits 0 when nothing is new (contracts/digest-recorder-cli.md).
@@ -108,26 +111,36 @@ One module reads pins and stamps for the recorder, the restamp command, the gate
 
 ### Implementation for User Story 1 — the recorder (PR-A)
 
-- [ ] T008 [US1] Implement `record` and `record --dry-run` in `scripts/digest-recorder.mjs` (Node built-ins; reads pins
+- [x] T008 [US1] Implement `record` and `record --dry-run` in `scripts/digest-recorder.mjs` (Node built-ins; reads pins
   via T004; contracts/digest-recorder-cli.md) (prerequisite: T005–T007 RED).
   - **Verify GREEN**: `node --test scripts/__tests__/digest-recorder.test.mjs` → expected: 0 failures, 0 skipped
-- [ ] T009 [US1] Register `digest-recorder.mjs` in `scripts/__tests__/argv-mutating-default.guard.test.mjs` `VERDICTS`
+  - **As built**: (1) the forge's multi-file endpoint takes no expected branch head (Forgejo 15.0.14 `ChangeFilesOptions`),
+    so the base is pinned per file by blob sha (research R4.4). (2) The API can only branch FROM a branch, so the first
+    run pushes an orphan root commit with git. (3) An unstamped pin (every pin until PR-B) adds no `config-created`
+    entry; its tag's current digest is still recorded. (4) A bare invocation is refused; `record` is always named.
+  - **Verified** 2026-12-21 against a throwaway Forgejo 15.0.14 with a private repository and
+    `mcm-renovate` as a Write collaborator: branch created and 27 records written as `mcm-renovate`; a second run changed nothing; with the T038
+    protection the owner's write got 403; without it, the owner's commit made the recorder refuse and exit 1.
+- [x] T009 [US1] Register `digest-recorder.mjs` in `scripts/__tests__/argv-mutating-default.guard.test.mjs` `VERDICTS`
   as `rejects-already` with the reason (it pushes to the data branch).
   - **Verify GREEN**: `node --test scripts/__tests__/argv-mutating-default.guard.test.mjs` → expected: 0 failures
-- [ ] T010 [US1] Add the recorder step to `.forgejo/workflows/renovate.yml` **before** the Renovate step:
+- [x] T010 [US1] Add the recorder step to `.forgejo/workflows/renovate.yml` **before** the Renovate step:
   `bash scripts/ci-log-step.sh renovate-record-digests node scripts/digest-recorder.mjs record`, `continue-on-error:
   true`, env `RENOVATE_TOKEN: ${{ secrets.RENOVATE_TOKEN }}` (FR-007: never stops the run).
   - **Done when**: `node scripts/check-ci-digest-coverage.mjs` and `node scripts/check-no-argv-secrets.mjs` exit 0, and
     T011's guard passes.
-- [ ] T011 [US1] Write `scripts/__tests__/matured-digest-config.guard.test.mjs` part 1: the recorder step exists, runs
+  - **As built**: the step passes `--dry-run` on a dry-run dispatch, whose promise is that it creates nothing.
+- [x] T011 [US1] Write `scripts/__tests__/matured-digest-config.guard.test.mjs` part 1: the recorder step exists, runs
   before the Renovate step, is `continue-on-error`, and uses `secrets.RENOVATE_TOKEN` (never `CD_PUSH_TOKEN` or the owner's).
   - **Scenarios covered**: FR-007
   - **Verify RED**: before T010, `node --test scripts/__tests__/matured-digest-config.guard.test.mjs` → expected: 1+ failing — `no recorder step`
   - **Verify GREEN**: after T010 → expected: 0 failures
-- [ ] T012 [US1] Quickstart V2 (registry probe): `node scripts/digest-recorder.mjs record --dry-run` and compare
+- [x] T012 [US1] Quickstart V2 (registry probe): `node scripts/digest-recorder.mjs record --dry-run` and compare
   `node:26-bookworm`'s digest with `docker-content-digest` from `registry-1.docker.io/v2/library/node/manifests/26-bookworm`.
   - **Done when**: the two are equal and recorded here; if not, T008 takes the digest from `manifests/<tag>` (research R4)
     and its test is amended first.
+  - **Result** 2026-12-21: both `sha256:46b1474ea201f33d5e7e48161021d9951de265d886ec0e638ebfb430ac3e84be`; 27 images
+    resolved, 0 failed, 2.4 s.
 
 ### Tests for User Story 1 — serving and the gate (PR-B)
 
@@ -241,12 +254,13 @@ One module reads pins and stamps for the recorder, the restamp command, the gate
 
 ## Phase 6: Polish & Cross-Cutting Concerns
 
-- [ ] T031 [P] (PR-A) Add a "Matured digests: the recorder" subsection to `docs/runbooks/renovate.md`: what it records,
+- [x] T031 [P] (PR-A) Add a "Matured digests: the recorder" subsection to `docs/runbooks/renovate.md`: what it records,
   where (`renovate-digest-record`), why a step failure does not stop Renovate, and how to read a failure.
 - [ ] T032 Run the CI targets this diff touches before each push: `node --test scripts/__tests__/*.test.mjs` (count the
   SKIPs), `node scripts/check-ci-digest-coverage.mjs`, `node scripts/check-no-argv-secrets.mjs`,
   `node scripts/check-toolchain-consistency.mjs`, `node scripts/secret-scan.mjs`, okf and governance.
   - **Done when**: all exit 0 (environment-only failures named with evidence they fail on `main` too).
+  - **PR-A** 2026-12-21: 3265 pass, 0 fail, 0 skipped; every gate exits 0.
 - [ ] T033 [P] (PR-B) Update `docs/runbooks/renovate.md` "Routine groups" table: `digest pins` members now include
   record-served refreshes (`custom.digest-record`).
 - [ ] T034 (PR-B) Update `docs/runbooks/renovate.md` per T001: the line-546 residual (now fixed by this feature); the

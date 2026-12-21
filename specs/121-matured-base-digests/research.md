@@ -102,8 +102,9 @@ and the forge host needs a `hostRules` entry with `allowInternal: true` — the 
    `releases` from the `history` entries whose digest the registry still serves (`HEAD /v2/<repo>/manifests/<digest>`),
    so a withdrawn digest is never proposed (FR-004) while the history keeps it.
 4. Writes all changed files in **one commit** through the forge's multi-file contents endpoint
-   (`POST /repos/{owner}/{repo}/contents`, Gitea ≥ 1.20), with the branch head sha as the expected base, so two runs
-   cannot interleave.
+   (`POST /repos/{owner}/{repo}/contents`, Gitea ≥ 1.20). The endpoint takes no expected branch head (checked on
+   Forgejo 15.0.14 in implementation), so each update names the blob sha it was computed from and a create fails if the
+   path exists; two runs cannot overwrite each other. The branch itself is created by a git push of an orphan commit.
 5. Prints a summary line per image and writes a machine-readable run note (R7).
 
 ## R5. A digest's age reference

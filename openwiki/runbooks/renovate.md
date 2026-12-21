@@ -3,10 +3,10 @@ type: Runbook
 title: Renovate dependency bot
 description: Operating the Renovate dependency bot — the security, lockfile-refresh, docker-base-image, docker-digest-pin and routine channels with their Friday-window versus 12-hourly security-cron cadences and the prPriority ranking (5/3/2/0, and -1 for the OpenWiki generator's lock refresh) that allocates the six in-window PR slots, the CVE sweep's Friday-and-Tuesday slots ordered strictly ahead of the window, the one-runner Friday cron ladder, the PR budget that binds before the schedule and blocks branch creation too, the dispatch-and-verify procedure with the renovate/mode status, the Dependency Dashboard tick reference, the version holds and approval gates (including the item 912 upload-artifact ceiling and the item 913 java-jdk regex hold), the pinned toolchains and the answered python re-lock question, the floating-tag cooldown treadmill, the uv lockfile cooldown (cargo an accepted residual), the silent failure modes (pinDigest collisions, timestamp-pending registries, unmatched files, rules with no extractor), the accepted residuals, and the two-place config validator that is deliberately not path-gated, and the version-pin guard that fails any pin no manager captures and no reasoned exclusion excuses, and the feature 117 automerge controller with its policy, ledger, pause and stop, and the weekly triage of the #311 digest's feature 117 sections.
 resource: docs/runbooks/renovate.md
-resource-sha256: 8b21781bc57440d14b3ac18266e5ffd892051b301187f5f350af761157b684af
+resource-sha256: f07d176894e4e5038ddaa8fa677bb5dcdd25399164c7a66f4425ed10257e91d2
 tags: [renovate, ci, dependencies, runbook]
 generated: { by: "openwiki/0.7.1", at: "2026-11-07T19:55:04.696Z" }
-timestamp: 2026-12-20T05:36:59.987Z
+timestamp: 2026-12-21T02:37:14.612Z
 ---
 
 # Renovate dependency bot
@@ -620,6 +620,13 @@ None of these produce a red build or a searchable error. They produce absence, a
   logged object, not by counting `no releaseTimestamp to age against` lines — that line fires under
   both `timestamp-required` and `timestamp-optional` and says only that a timestamp was absent, not that
   anything stalled.
+- **A tag rebuilt faster than the 3-day cooldown never refreshes its pin (feature 121, item #1313).** Renovate
+  sees only a tag's current digest, so every rebuild restarts the clock. A step of `renovate.yml` before
+  Renovate (`scripts/digest-recorder.mjs record`) now writes each pinned tag's digests to the bot-only data
+  branch `renovate-digest-record`: an append-only `history`, and a `releases` list of the ones still served, each
+  aged from the later of its push time and the moment it was first seen. Nothing reads the record yet; the
+  serving half follows. The step is `continue-on-error`, so a failure shows only in its log, and it writes
+  nothing at all once somebody other than the bot has committed to that branch.
 - **A manager that matches no FILES is indistinguishable from one with no work (item #412).**
   `docker:pinDigests` sat in `extends` while a family of compose files went un-pinned for a year, because
   the docker-compose manager's basename regex requires the file to start with `compose` or
