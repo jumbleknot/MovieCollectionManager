@@ -144,20 +144,21 @@ One module reads pins and stamps for the recorder, the restamp command, the gate
 
 ### Tests for User Story 1 — serving and the gate (PR-B)
 
-- [ ] T013 [P] [US1] Extend `scripts/__tests__/digest-recorder.test.mjs` with `describe('restamp')`: a pin's stamp is
+- [X] T013 [P] [US1] Extend `scripts/__tests__/digest-recorder.test.mjs` with `describe('restamp')`: a pin's stamp is
   the record's `version` for its digest when recorded, else from the image config `created` time (index → linux/amd64
   manifest → config blob), capped at the pin line's last-commit date (R5; data-model.md `Digest record file.releases[].source`
   = `config-created`); `restamp` without `--write` exits 1 and prints the diff when a stamp would change; `--write`
   inserts or rewrites only the `# renovate-matured:` line, preserving indentation, and never touches the pin line.
   - **Scenarios covered**: research R2 (stamp must equal the record byte for byte), R9, R10
   - **Verify RED**: `node --test --test-name-pattern restamp scripts/__tests__/digest-recorder.test.mjs` → expected: fails — `restamp is not a command`
-- [ ] T014 [P] [US1] Write `scripts/__tests__/check-matured-digest-coverage.test.mjs` for the gate: an unstamped pin
+  - **As built**: there is no `--all` (bare means every pin), and the cap is "now", not the pin commit (research R12).
+- [X] T014 [P] [US1] Write `scripts/__tests__/check-matured-digest-coverage.test.mjs` for the gate: an unstamped pin
   fails naming file:line; a pin listed in `.forgejo/matured-digest-exclusions.json` with a non-empty `reason` passes, an
   empty reason fails (data-model.md `Exclusion list.reason`); a malformed stamp fails; the `renovate.json` contract
   rules (contracts/renovate-config.md) missing fails; `--selftest` exits 0.
   - **Scenarios covered**: FR-008, SC-003
   - **Verify RED**: `node --test scripts/__tests__/check-matured-digest-coverage.test.mjs` → expected: fails — `Cannot find module '../check-matured-digest-coverage.mjs'`
-- [ ] T015 [P] [US1] Extend `scripts/__tests__/matured-digest-config.guard.test.mjs` part 2, the Renovate contract
+- [X] T015 [P] [US1] Extend `scripts/__tests__/matured-digest-config.guard.test.mjs` part 2, the Renovate contract
   (contracts/renovate-config.md): one regex `customManagers` entry over the inventory files with the two-line
   `matchStrings`, `datasourceTemplate: custom.digest-record`, the stamp versioning and an `autoReplaceStringTemplate`
   writing `newValue` and `newDigest`; `customDatasources.digest-record` points at the `renovate-digest-record` raw path;
@@ -169,30 +170,40 @@ One module reads pins and stamps for the recorder, the restamp command, the gate
   fixture pin, re-extract `currentValue = newValue` and `currentDigest = newDigest` (research R1 residual).
   - **Scenarios covered**: FR-003, FR-004, FR-005, Story 1 scenario 6
   - **Verify RED**: `node --test scripts/__tests__/matured-digest-config.guard.test.mjs` → expected: part-2 cases failing — `no customManagers entry for custom.digest-record`
+  - **As built**: no `autoReplaceStringTemplate`, `allowInternal` or major/minor versioning; the reasons are in research R12. The host rule sits in `renovate.yml`.
 
 ### Implementation for User Story 1 — serving and the gate (PR-B)
 
-- [ ] T016 [US1] Implement `restamp [--write] [--all | <file>…]` in `scripts/digest-recorder.mjs` (prerequisite: T013 RED).
+- [X] T016 [US1] Implement `restamp [--write] [--all | <file>…]` in `scripts/digest-recorder.mjs` (prerequisite: T013 RED).
   - **Verify GREEN**: `node --test scripts/__tests__/digest-recorder.test.mjs` → expected: 0 failures
-- [ ] T017 [US1] Implement `scripts/check-matured-digest-coverage.mjs` (with `--selftest`, argv-contract rejection) (prerequisite: T014 RED).
+  - **GREEN**: `digest-recorder.test.mjs` 31 pass, 0 fail.
+- [X] T017 [US1] Implement `scripts/check-matured-digest-coverage.mjs` (with `--selftest`, argv-contract rejection) (prerequisite: T014 RED).
   - **Verify GREEN**: `node --test scripts/__tests__/check-matured-digest-coverage.test.mjs` → expected: 0 failures
-- [ ] T018 [US1] Edit `renovate.json` per contracts/renovate-config.md (customManagers, customDatasources, packageRules,
+  - **GREEN**: `check-matured-digest-coverage.test.mjs` 5 pass, 0 fail.
+- [X] T018 [US1] Edit `renovate.json` per contracts/renovate-config.md (customManagers, customDatasources, packageRules,
   hostRules) and `.forgejo/workflows/renovate.yml` `RENOVATE_ALLOWED_COMMANDS` (prerequisite: T015 RED). Every new
   rule carries a `description` naming item #1313 and research R-number, as the file's other rules do.
   - **Verify GREEN**: `node --test scripts/__tests__/matured-digest-config.guard.test.mjs scripts/__tests__/renovate-workflow.guard.test.mjs`
     → expected: 0 failures; and `npx --yes --package renovate@$(cat .forgejo/renovate-version) -- renovate-config-validator --strict --no-global renovate.json` → `Config validated successfully`
-- [ ] T019 [US1] Bootstrap: `node scripts/digest-recorder.mjs restamp --write --all` stamps every inventory pin (R10.2);
+  - **GREEN**: both guards pass (11 and 186); `Config validated successfully against 1 file(s)`.
+- [X] T019 [US1] Bootstrap: `node scripts/digest-recorder.mjs restamp --write --all` stamps every inventory pin (R10.2);
   any pin it cannot stamp (registry unreadable) goes into `.forgejo/matured-digest-exclusions.json` with its reason.
   - **Done when**: `node scripts/check-matured-digest-coverage.mjs` exits 0, and `git diff --stat` shows only
     `# renovate-matured:` lines added to Dockerfiles/compose files plus the exclusions file.
-- [ ] T020 [US1] Wire the gate into `.forgejo/workflows/guardrails.yml` job `naming` beside the other `check-*` gates
+  - **Result**: 63 stamps written, 0 failed; the gate exits 0 with 63 pins covered; no exclusion was needed.
+- [X] T020 [US1] Wire the gate into `.forgejo/workflows/guardrails.yml` job `naming` beside the other `check-*` gates
   (`--selftest` step, then the gate), wrapped in `scripts/ci-log-step.sh` (prerequisite: T017).
   - **Done when**: `node scripts/check-ci-digest-coverage.mjs` exits 0 and the guardrails naming job runs the gate on the PR.
-- [ ] T021 [US1] Quickstart V3: local Renovate dry run of the delivered `renovate.json` rules against a fixture record
+- [X] T021 [US1] Quickstart V3: local Renovate dry run of the delivered `renovate.json` rules against a fixture record
   served over local HTTP, the four scenarios of quickstart V3's table.
   - **Done when**: each scenario's `packageFiles with updates` output matches the table, and every update's
     `branchName` is `renovate/digest-pins` (one proposal that later runs update, Story 1 AC2 — the stamp versioning
     alone would give each stamp its own branch, as the spike showed); outputs quoted here.
+  - **Result** (Renovate 45.39.0 live against a throwaway Forgejo 15.0.14, so replacement, branches and PRs were real): of 1.5 d and 3.5 d
+    digests the 3.5 d one was proposed; of 3.5 d and 5.5 d, the 3.5 d one; with only 1 d and 2 d ones, `pendingChecks: true` and no edit; with
+    only older ones, nothing. A pin whose digest had been withdrawn still moved. All on `renovate/digest-pins`, one PR titled
+    `chore(deps): update digest pins`; a second run moved the same PR to a newer matured digest. The diff held stamp and digest lines only. A
+    tag bump (curl 8.20.0 to 8.24.0) arrived with its stamp rewritten and no artifact error.
 
 **Checkpoint**: US1 is complete when V3 passes locally and V4 (T037, after the operator step T038) passes on the forge.
 
@@ -204,23 +215,26 @@ One module reads pins and stamps for the recorder, the restamp command, the gate
 
 **Independent Test**: a ghcr/quay pin is not proposed before 3 days after first-seen.
 
-- [ ] T022 [P] [US2] Extend `scripts/__tests__/digest-recorder.test.mjs`: a v2-registry digest gets `pushedAt: null`,
+- [X] T022 [P] [US2] Extend `scripts/__tests__/digest-recorder.test.mjs`: a v2-registry digest gets `pushedAt: null`,
   `version` = first-seen; when both exist the later wins (US2-AC2; data-model.md `Digest record file.releases[].version`).
   - **Scenarios covered**: US2-AC1, US2-AC2, FR-002
   - **Verify RED**: mutation RED — change T008's `max(pushedAt, firstSeenAt)` to `pushedAt ?? firstSeenAt`, run
     `node --test scripts/__tests__/digest-recorder.test.mjs` → expected: 1 failing — `a digest is never treated as older than either proves`; revert.
-- [ ] T023 [P] [US2] Extend `scripts/__tests__/matured-digest-config.guard.test.mjs`: no rule that matches a served
+  - **Mutation RED**: with the push time alone, 2 tests fail, one of them `a digest is never treated as older than either proves`; reverted, 31 pass.
+- [X] T023 [P] [US2] Extend `scripts/__tests__/matured-digest-config.guard.test.mjs`: no rule that matches a served
   image (by datasource `custom.digest-record`, or docker `digest` for a served image) sets
   `minimumReleaseAgeBehaviour: "timestamp-optional"`; the existing item #412 rule still exists for unserved/excluded
   images (guard narrowed, never deleted).
   - **Scenarios covered**: FR-009
   - **Verify RED**: `node --test --test-name-pattern timestamp scripts/__tests__/matured-digest-config.guard.test.mjs` → expected: 1 failing — `served pins must not be timestamp-optional`
-- [ ] T024 [US2] Narrow the item #412 `timestamp-optional` rules in `renovate.json` so they do not match served images
+- [X] T024 [US2] Narrow the item #412 `timestamp-optional` rules in `renovate.json` so they do not match served images
   (prerequisite: T023 RED); update `scripts/__tests__/renovate-workflow.guard.test.mjs`'s item #412 assertions to the
   narrowed premise (AGENTS.md: update a guard at the cause, never delete it).
   - **Verify GREEN**: `node --test scripts/__tests__/matured-digest-config.guard.test.mjs scripts/__tests__/renovate-workflow.guard.test.mjs` → expected: 0 failures
-- [ ] T025 [US2] Re-run T021's V3 dry run with a fixture ghcr pin whose record has only first-seen times (1 day, then 3.5 days).
+  - **GREEN**: as T018.
+- [X] T025 [US2] Re-run T021's V3 dry run with a fixture ghcr pin whose record has only first-seen times (1 day, then 3.5 days).
   - **Done when**: no update at 1 day (`pendingChecks: true`), an update at 3.5 days; quoted here.
+  - **Result**: the ghcr pin was `pendingChecks: true` at 1 d; a quay pin with a first-seen time of 3.5 d was proposed.
 
 **Checkpoint**: US1 + US2 behave as specified; PR-B can open.
 
@@ -261,23 +275,30 @@ One module reads pins and stamps for the recorder, the restamp command, the gate
   `node scripts/check-toolchain-consistency.mjs`, `node scripts/secret-scan.mjs`, okf and governance.
   - **Done when**: all exit 0 (environment-only failures named with evidence they fail on `main` too).
   - **PR-A** 2026-12-21: 3265 pass, 0 fail, 0 skipped; every gate exits 0.
-- [ ] T033 [P] (PR-B) Update `docs/runbooks/renovate.md` "Routine groups" table: `digest pins` members now include
+- [X] T033 [P] (PR-B) Update `docs/runbooks/renovate.md` "Routine groups" table: `digest pins` members now include
   record-served refreshes (`custom.digest-record`).
-- [ ] T034 (PR-B) Update `docs/runbooks/renovate.md` per T001: the line-546 residual (now fixed by this feature); the
+- [X] T034 (PR-B) Update `docs/runbooks/renovate.md` per T001: the line-546 residual (now fixed by this feature); the
   item #412 / `timestamp-optional` sections (exemption narrowed to unserved images, FR-009); the
   `RENOVATE_ALLOWED_COMMANDS` paragraph (two commands); and a "Matured digests: serving" subsection (stamps, restamp,
   the gate, exclusions, how a human edits a pin).
-- [ ] T035 [P] (PR-B) Add the operator step to `docs/runbooks/Server-Setup-Runbook.md` §6.5 beside the `main`
+- [X] T035 [P] (PR-B) Add the operator step to `docs/runbooks/Server-Setup-Runbook.md` §6.5 beside the `main`
   protection: protect `renovate-digest-record` with push allowlist `mcm-renovate`, no force push, no deletion (R6).
 - [ ] T036 (each PR) Refresh the openwiki pages whose `resource` changed (`node scripts/wiki-refresh.mjs --stale`, then
   `--diff`, edit, `--record`); expected `openwiki/runbooks/renovate.md` and `openwiki/runbooks/server-setup.md`.
   - **Done when**: `--stale` exits 0.
-- [ ] T037 (PR-B, before merge) Quickstart V4: forge dry run of `renovate.yml` on the PR-B branch (dispatch, `dryRun: full`).
+- [X] T037 (PR-B, before merge) Quickstart V4: forge dry run of `renovate.yml` on the PR-B branch (dispatch, `dryRun: full`).
   - **Done when**: the log shows the raw-URL fetch with HTTP 200, no `internalHostAccess` warning, and for a matured
     fixture tag a `DRY-RUN: Would commit` naming the stamp and digest lines; the recorder step took < 60 s (plan
     Performance Goals); quoted here.
-- [ ] T038 (after merge of PR-A) Operator: create the `renovate-digest-record` branch protection (T035's step), then
+  - **Result** 2026-12-21, in two halves (research R12: a dispatch reads `main`'s `renovate.json`). Forge: run 10058 on the
+    branch, `dryRun: true`, succeeded, verdict step included. Local, Renovate 45.39.0 on the branch's rules against the
+    real forge through a GET-only proxy: 27 of 27 record fetches HTTP 200, no internal-host warning, 63 pins read; 19 pins of 6 images had a
+    newer digest, all `pendingChecks: true` on `renovate/digest-pins` (recorded that day), no docker `digest` update on any branch.
+    Nothing in the real record had aged 3 days yet, so the matured commit is T021's evidence, not this run's. Recorder: 27 images in 2.4 s.
+  - The proxy answered `/user`, `/orgs` and `/issues` itself, because the token used could not read them.
+- [X] T038 (after merge of PR-A) Operator: create the `renovate-digest-record` branch protection (T035's step), then
   confirm the next recorder run wrote its first commit as `mcm-renovate`.
+  - **Done** 2026-12-21. The scheduled run at 03:03 UTC created the branch: `d3bbad31` (seed) and `372eadb5` (27 records), author and committer `mcm-renovate`. The rule, made at 03:43 UTC, allows pushes by `mcm-renovate` only.
 - [ ] T039 **Close-out re-search**: re-run T001's searches; every remaining hit in a doc that states current procedure
   is fixed or justified here.
 - [ ] T040 **Open the PR** (each of PR-A, PR-B, PR-C) from a real branch (`git push origin HEAD:<branch>`, then

@@ -21,32 +21,43 @@
 // A failure here never stops Renovate (FR-007): the workflow step is `continue-on-error`. One unreadable
 // image is reported and the others are recorded; the next run, at most 12 h later, tries again.
 //
+// THE STAMP. A pin carries its digest's `version` on a `# renovate-matured:` line above it, because Renovate
+// needs an orderable current value and a digest is not one. `restamp` writes that line, and Renovate runs it
+// itself when it moves an image to a new tag (postUpgradeTasks in renovate.json).
+//
 // Node built-ins only: the Renovate job has no node_modules.
 // Usage, environment and exit codes: USAGE below. Contract: specs/121-matured-base-digests/contracts/.
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { botGit, dependencyBot } from './devcontainer-digest-pr.mjs';
 import { ArgvError, dieOnArgvError, partitionArgs, wantsHelp } from './lib/argv-contract.mjs';
-import { readExclusions, readPins, recordPath } from './lib/digest-pins.mjs';
+import { findPins, listPinFiles, readExclusions, readPins, recordPath } from './lib/digest-pins.mjs';
 import { isMain } from './lib/is-main.mjs';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 export const RECORD_BRANCH = 'renovate-digest-record';
-export const ACCEPTED_FLAGS = ['--dry-run', '--help', '-h'];
+export const ACCEPTED_FLAGS = ['--dry-run', '--write', '--help', '-h'];
 export const USAGE = `Usage: node scripts/digest-recorder.mjs record [--dry-run]
+       node scripts/digest-recorder.mjs restamp [--write] [<file>…]
 
   record            Append each pinned tag's current digest to its record on the data branch
                     ${RECORD_BRANCH}, in one commit. Needs RENOVATE_TOKEN (the dependency bot's),
                     GITHUB_SERVER_URL and GITHUB_REPOSITORY.
   record --dry-run  Resolve and print the same, write nothing. Without RENOVATE_TOKEN it compares
                     with an empty record.
+  restamp           Show which \`# renovate-matured:\` lines do not match their pin's digest. The stamp is
+                    the record's version (read with git from origin's ${RECORD_BRANCH}), else the image's
+                    build time. With files, only those files.
+  restamp --write   Write them. Run it after changing an image pin by hand.
   --help, -h        This text.
 
-Prints one line per image: recorded|unchanged|error <image> <digest> <stamp>.
-Exit: 0 recorded or nothing new; 1 at least one image, or the write, failed; 2 usage error.`;
+record prints one line per image: recorded|unchanged|error <image> <digest> <stamp>.
+Exit: 0 done or nothing to do; 1 an image or a write failed, or restamp without --write found a
+difference; 2 usage error.`;
 
 const DIGEST = /^sha256:[0-9a-f]{64}$/;
 const STAMP = /^\d{14}$/;
@@ -149,19 +160,25 @@ export function registryClient({ fetchImpl = fetch } = {}) {
     return body.token ?? body.access_token;
   }
 
-  // HEAD, not GET: it carries the digest header, and Docker Hub does not count it as a pull.
-  async function headManifest({ registry, repository }, reference) {
+  async function ask({ registry, repository }, kind, reference, method) {
     const host = registry === 'docker.io' ? 'registry-1.docker.io' : registry;
-    const url = `https://${host}/v2/${repository}/manifests/${reference}`;
-    const what = `${host} manifests/${reference.slice(0, 19)}`;
+    const url = `https://${host}/v2/${repository}/${kind}/${reference}`;
+    const what = `${host} ${kind}/${reference.slice(0, 19)}`;
     const key = `${host}/${repository}`;
-    const ask = () => get(url, { method: 'HEAD', headers: { Accept: INDEX_ACCEPT, ...(tokens.has(key) ? { Authorization: `Bearer ${tokens.get(key)}` } : {}) } });
-    let res = await ask();
+    const send = () => get(url, { method, headers: { Accept: INDEX_ACCEPT, ...(tokens.has(key) ? { Authorization: `Bearer ${tokens.get(key)}` } : {}) } });
+    let res = await send();
     if (res.status === 401) {
       tokens.set(key, await anonymousToken(res.headers.get('www-authenticate'), what));
-      res = await ask();
+      res = await send();
     }
     return { res, what };
+  }
+  // HEAD, not GET: it carries the digest header, and Docker Hub does not count it as a pull.
+  const headManifest = (pin, reference) => ask(pin, 'manifests', reference, 'HEAD');
+  async function getJson(pin, kind, reference) {
+    const { res, what } = await ask(pin, kind, reference, 'GET');
+    if (!res.ok) throw new Error(`${what} → ${res.status}`);
+    return res.json();
   }
 
   return {
@@ -188,6 +205,18 @@ export function registryClient({ fetchImpl = fetch } = {}) {
       if (res.status === 404) return false;
       if (!res.ok) throw new Error(`${what} → ${res.status}`);
       return true;
+    },
+    /** When the pinned image was built: index → its linux/amd64 manifest → the config blob's `created`. */
+    async createdAt(pin) {
+      let manifest = await getJson(pin, 'manifests', pin.digest);
+      if (manifest.manifests) {
+        const amd64 = manifest.manifests.find((m) => m.platform?.os === 'linux' && m.platform?.architecture === 'amd64');
+        if (!amd64) throw new Error('the index has no linux/amd64 image');
+        manifest = await getJson(pin, 'manifests', amd64.digest);
+      }
+      const { created } = await getJson(pin, 'blobs', manifest.config?.digest ?? '');
+      if (!isDate(created)) throw new Error(`the image config has no build time (${JSON.stringify(created ?? null)})`);
+      return created;
     },
   };
 }
@@ -337,14 +366,112 @@ export async function record({ pins, forge, registry, bot, now = new Date(), dry
   return failed ? 1 : 0;
 }
 
+// ── The stamps in the repository's own files ─────────────────────────────────────────────────────
+
+/** `text` with every pin's stamp line set to `stampFor(pin)`; null leaves that pin alone. Only stamp lines change. */
+export function restampText(text, path, stampFor) {
+  const eol = text.includes('\r\n') ? '\r\n' : '\n';
+  const lines = text.split(/\r?\n/);
+  // Bottom up, so an inserted line does not move the pins still to be done.
+  for (const pin of findPins(text, path).reverse()) {
+    const stamp = stampFor(pin);
+    if (stamp === null) continue;
+    const at = pin.line - 1;
+    const line = `${/^\s*/.exec(lines[at])[0]}# renovate-matured: ${stamp}`;
+    const hasLine = /^\s*# renovate-matured:/.test(lines[at - 1] ?? '');
+    lines.splice(hasLine ? at - 1 : at, hasLine ? 1 : 0, line);
+  }
+  return lines.join(eol);
+}
+
+/**
+ * Reads the record through git, with whatever credential origin already has: a developer's own, or Renovate's
+ * clone, whose post-upgrade commands are given no token. Throws when the branch cannot be fetched.
+ */
+export function gitRecordReader(root) {
+  const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });
+  const ref = `refs/remotes/origin/${RECORD_BRANCH}`;
+  let paths = null;
+  return async (path) => {
+    if (!paths) {
+      try {
+        git('fetch', '--quiet', 'origin', `+refs/heads/${RECORD_BRANCH}:${ref}`);
+      } catch {
+        throw new Error(`cannot fetch ${RECORD_BRANCH} from origin`);
+      }
+      paths = new Set(git('ls-tree', '-r', '--name-only', ref).split('\n'));
+    }
+    if (!paths.has(path)) return null;
+    const rec = JSON.parse(git('show', `${ref}:${path}`));
+    const broken = validateRecord(rec);
+    if (broken.length) throw new Error(`${path} breaks the record contract: ${broken[0]}`);
+    return rec;
+  };
+}
+
+/** Make every pin's stamp match its digest. Resolves to the exit code; every outside effect is injected. */
+export async function restamp({ root, files = [], write = false, excluded, readRecord, createdAt, now = new Date(), log = console.log }) {
+  const known = listPinFiles(root);
+  const unknown = files.filter((f) => !known.includes(f));
+  if (unknown.length) {
+    log(`::warning::digest-recorder: not a Dockerfile or compose file of this repository: ${unknown.join(', ')}`);
+    return 1;
+  }
+  const texts = new Map((files.length ? files : known).map((path) => [path, readFileSync(join(root, path), 'utf8')]));
+  const pins = [...texts].flatMap(([path, text]) => findPins(text, path)).filter((p) => !excluded.has(p.image));
+  const key = (p) => `${p.image}@${p.digest}`;
+  const stamps = new Map();
+  let failed = 0;
+  try {
+    if (pins.length) await readRecord(recordPath(pins[0]));
+  } catch (err) {
+    log(`::warning::digest-recorder: ${err.message}; nothing restamped`);
+    return 1;
+  }
+  await pool([...new Map(pins.map((p) => [key(p), p])).values()], async (p) => {
+    try {
+      const recorded = (await readRecord(recordPath(p)))?.history.find((e) => e.digest === p.digest);
+      if (recorded) {
+        stamps.set(key(p), recorded.version);
+        return;
+      }
+      const built = new Date(await createdAt(p));
+      stamps.set(key(p), stampOf(isoSeconds(built < now ? built : now)));
+    } catch (err) {
+      failed++;
+      log(`::warning::digest-recorder: ${p.image} ${p.digest.slice(0, 19)}: ${err.message}`);
+    }
+  });
+  let changed = 0;
+  for (const [path, text] of texts) {
+    const next = restampText(text, path, (p) => {
+      const stamp = stamps.get(key(p)) ?? null;
+      if (stamp !== null && stamp !== p.stamp) {
+        changed++;
+        log(`${path}:${p.line} ${p.image} ${p.stamp ?? '(no stamp)'} → ${stamp}`);
+      }
+      return stamp;
+    });
+    if (write && next !== text) writeFileSync(join(root, path), next);
+  }
+  log(`digest-recorder: ${pins.length} pin(s), ${changed} stamp(s) ${write ? 'written' : 'to change'}, ${failed} image(s) failed`);
+  return failed || (changed && !write) ? 1 : 0;
+}
+
 // ── The command line ─────────────────────────────────────────────────────────────────────────────
 
 /** Rejects anything it does not know, a bare invocation included: this script writes to the forge. */
 export function resolveCommand(argv) {
   if (wantsHelp(argv)) return { command: 'help' };
-  const { flags, positionals } = partitionArgs(argv, { accepted: ACCEPTED_FLAGS, maxPositionals: 1, usage: USAGE });
-  if (positionals[0] !== 'record') throw new ArgvError(`${positionals[0] ?? 'no command'}: expected \`record\`\n\n${USAGE}`);
-  return { command: 'record', dryRun: flags.has('--dry-run') };
+  const { flags, positionals: [command, ...files] } = partitionArgs(argv, { accepted: ACCEPTED_FLAGS, maxPositionals: Infinity, usage: USAGE });
+  const only = (flag) => {
+    const other = [...flags].find((f) => f !== flag);
+    if (other) throw new ArgvError(`${command} does not take ${other}\n\n${USAGE}`);
+    return flags.has(flag);
+  };
+  if (command === 'record' && !files.length) return { command, dryRun: only('--dry-run') };
+  if (command === 'restamp') return { command, write: only('--write'), files };
+  throw new ArgvError(`${argv.join(' ') || 'no command'}: expected \`record\` or \`restamp\`\n\n${USAGE}`);
 }
 
 export async function main(argv = process.argv.slice(2), env = process.env) {
@@ -359,15 +486,21 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
     console.log(USAGE);
     return 0;
   }
+  const excluded = readExclusions(REPO_ROOT);
+  if (cmd.command === 'restamp') {
+    return restamp({
+      root: REPO_ROOT, files: cmd.files, write: cmd.write, excluded,
+      readRecord: gitRecordReader(REPO_ROOT), createdAt: registryClient().createdAt,
+    });
+  }
   const { RENOVATE_TOKEN: token, GITHUB_SERVER_URL: server, GITHUB_REPOSITORY: repository } = env;
   if (!cmd.dryRun && !(token && server && repository)) {
     console.error('::warning::digest-recorder: RENOVATE_TOKEN, GITHUB_SERVER_URL and GITHUB_REPOSITORY must all be set');
     return 1;
   }
   const bot = dependencyBot(REPO_ROOT);
-  const exclusions = readExclusions(REPO_ROOT);
   return record({
-    pins: readPins(REPO_ROOT).filter((p) => !exclusions.has(p.image)),
+    pins: readPins(REPO_ROOT).filter((p) => !excluded.has(p.image)),
     forge: token && server && repository ? forgeClient({ server, repository, token, bot }) : null,
     registry: registryClient(),
     bot,

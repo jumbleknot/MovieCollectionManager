@@ -1,11 +1,12 @@
 // Feature 121 (item #1313) — the digest recorder, with injected registry and forge.
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  ACCEPTED_FLAGS, RECORD_BRANCH, USAGE, forgeClient, record, registryClient, resolveCommand, updateRecord, validateRecord,
+  ACCEPTED_FLAGS, RECORD_BRANCH, USAGE, forgeClient, record, registryClient, resolveCommand, restamp, restampText, updateRecord, validateRecord,
 } from '../digest-recorder.mjs';
 import { usageNamesEveryFlag } from '../lib/argv-contract.mjs';
 
@@ -269,12 +270,113 @@ describe('registries', () => {
   });
 
   test('the command line rejects what it does not know, and never records by default', () => {
-    for (const argv of [['record', '--dryrun'], ['record', 'x'], ['frobnicate'], [], ['--dry-run']]) {
+    for (const argv of [['record', '--dryrun'], ['record', 'x'], ['record', '--write'], ['frobnicate'], [], ['--dry-run'], ['restamp', '--wirte'], ['restamp', '--dry-run']]) {
       assert.throws(() => resolveCommand(argv), { name: 'ArgvError' }, JSON.stringify(argv));
     }
     assert.deepEqual(resolveCommand(['record']), { command: 'record', dryRun: false });
     assert.deepEqual(resolveCommand(['record', '--dry-run']), { command: 'record', dryRun: true });
+    assert.deepEqual(resolveCommand(['restamp']), { command: 'restamp', write: false, files: [] });
+    assert.deepEqual(resolveCommand(['restamp', '--write', 'a/Dockerfile', 'compose.yaml']), { command: 'restamp', write: true, files: ['a/Dockerfile', 'compose.yaml'] });
     assert.equal(resolveCommand(['record', '--help']).command, 'help');
     assert.deepEqual(usageNamesEveryFlag(USAGE, ACCEPTED_FLAGS), []);
+  });
+});
+
+describe('restamp', () => {
+  const FROM = `FROM node:26-bookworm@${d('a')} AS build`;
+  const inRepo = async (files, over = {}) => {
+    const root = mkdtempSync(join(tmpdir(), 'restamp-'));
+    const lines = [];
+    try {
+      for (const [f, text] of Object.entries(files)) writeFileSync(join(root, f), text);
+      const code = await restamp({
+        root, now: NOW, log: (l) => lines.push(l), excluded: new Map(),
+        readRecord: async () => null, createdAt: async () => '2026-12-01T10:11:12.5Z', ...over,
+      });
+      return { code, lines, text: Object.fromEntries(Object.keys(files).map((f) => [f, readFileSync(join(root, f), 'utf8')])) };
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  };
+
+  test('the stamp is the record\'s version, byte for byte, when the digest is recorded', async () => {
+    const rec = { image: IMAGE, history: [entry('a', '20261221030415')], releases: [] };
+    const { code, text } = await inRepo({ Dockerfile: `${FROM}\n` }, { write: true, readRecord: async (path) => (path === PATH ? rec : null), createdAt: () => assert.fail('not asked') });
+    assert.equal(code, 0);
+    assert.equal(text.Dockerfile, `# renovate-matured: 20261221030415\n${FROM}\n`);
+  });
+
+  test('otherwise it is the image\'s build time, never later than now', async () => {
+    const built = await inRepo({ Dockerfile: FROM }, { write: true });
+    assert.equal(built.text.Dockerfile, `# renovate-matured: 20261201101112\n${FROM}`);
+    const future = await inRepo({ Dockerfile: FROM }, { write: true, createdAt: async () => '2030-01-01T00:00:00Z' });
+    assert.equal(future.text.Dockerfile, `# renovate-matured: 20261221030010\n${FROM}`);
+  });
+
+  test('without --write it prints the change, writes nothing and exits 1', async () => {
+    const { code, lines, text } = await inRepo({ Dockerfile: FROM });
+    assert.equal(code, 1);
+    assert.equal(text.Dockerfile, FROM);
+    assert.ok(lines.some((l) => l.includes('Dockerfile:1') && l.includes('20261201101112')));
+    const clean = await inRepo({ Dockerfile: `# renovate-matured: 20261201101112\n${FROM}` });
+    assert.equal(clean.code, 0, 'nothing to change');
+  });
+
+  test('only the stamp line changes: indentation, CRLF, a stale or malformed stamp, other comments', () => {
+    const stampFor = () => '20261201101112';
+    const compose = `services:\r\n  a:\r\n    # why this image\r\n    image: redis:8@${d('b')}\r\n`;
+    assert.equal(restampText(compose, 'compose.yaml', stampFor), `services:\r\n  a:\r\n    # why this image\r\n    # renovate-matured: 20261201101112\r\n    image: redis:8@${d('b')}\r\n`);
+    for (const stale of ['20250101000000', 'oops']) {
+      assert.equal(restampText(`# renovate-matured: ${stale}\n${FROM}\nFROM alpine:3@${d('c')}`, 'Dockerfile', stampFor),
+        `# renovate-matured: 20261201101112\n${FROM}\n# renovate-matured: 20261201101112\nFROM alpine:3@${d('c')}`);
+    }
+  });
+
+  test('an excluded image is left alone', async () => {
+    const { code, text } = await inRepo({ Dockerfile: FROM }, { write: true, excluded: new Map([[IMAGE, 'why']]) });
+    assert.equal(code, 0);
+    assert.equal(text.Dockerfile, FROM);
+  });
+
+  test('named files limit the work, and a file that is not in the inventory is refused', async () => {
+    const both = { Dockerfile: FROM, 'compose.yaml': `image: redis:8@${d('b')}` };
+    const { text } = await inRepo(both, { write: true, files: ['compose.yaml'] });
+    assert.equal(text.Dockerfile, FROM);
+    assert.match(text['compose.yaml'], /^# renovate-matured:/);
+    const bad = await inRepo(both, { write: true, files: ['nope.yaml'] });
+    assert.equal(bad.code, 1);
+  });
+
+  test('an unreadable record or registry changes no pin it cannot prove, and exits 1', async () => {
+    const files = { Dockerfile: `# renovate-matured: 20250101000000\n${FROM}\n`, 'compose.yaml': `image: redis:8@${d('b')}` };
+    const noRecord = await inRepo(files, { write: true, readRecord: async () => { throw new Error('no branch'); } });
+    assert.equal(noRecord.code, 1);
+    assert.deepEqual(noRecord.text, files);
+    const oneDown = await inRepo(files, { write: true, createdAt: async (p) => { if (p.tag === '8') throw new Error('→ 503'); return '2026-12-01T10:11:12Z'; } });
+    assert.equal(oneDown.code, 1);
+    assert.equal(oneDown.text['compose.yaml'], files['compose.yaml']);
+    assert.match(oneDown.text.Dockerfile, /20261201101112/);
+  });
+
+  test('createdAt walks index → linux/amd64 manifest → config blob', async () => {
+    const seen = [];
+    const fetchImpl = async (url) => {
+      seen.push(url);
+      if (url.endsWith(d('a'))) return Response.json({ manifests: [{ digest: d('1'), platform: { os: 'linux', architecture: 'arm64' } }, { digest: d('2'), platform: { os: 'linux', architecture: 'amd64' } }] });
+      if (url.endsWith(`manifests/${d('2')}`)) return Response.json({ config: { digest: d('3') } });
+      if (url.endsWith(`blobs/${d('3')}`)) return Response.json({ created: '2026-12-01T00:00:00Z' });
+      return new Response(null, { status: 404 });
+    };
+    assert.equal(await registryClient({ fetchImpl }).createdAt(pin()), '2026-12-01T00:00:00Z');
+    assert.equal(seen.length, 3);
+  });
+});
+
+describe('a registry without push times (US2)', () => {
+  test('a digest is never treated as older than either proves', async () => {
+    const at = async (pushedAt) => (await updateRecord(null, { image: IMAGE, pins: [], current: { digest: d('b'), pushedAt }, isServed: allServed, now: NOW })).history[0];
+    assert.deepEqual([(await at(null)).version, (await at(null)).pushedAt], ['20261221030010', null], 'no push time: first-seen');
+    assert.equal((await at('2026-12-10T00:00:00Z')).version, '20261221030010', 'pushed long before it was seen: first-seen');
+    assert.equal((await at('2026-12-21T09:00:00Z')).version, '20261221090000', 'a later push time wins');
   });
 });

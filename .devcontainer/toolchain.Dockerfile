@@ -20,6 +20,7 @@
 # baked set. Inherits feature 037's base (apt deps, Claude Code CLI, non-root
 # `coder`, DinD-config dir) so the 037 verify scripts (host/engine isolation, SC-008) still pass.
 
+# renovate-matured: 20261201001919
 FROM node:26-bookworm@sha256:a267362a914c45558402f13d3060af8fabefaee587799f2bb03f688108779f4d
 
 # --- 037 base: apt deps + firewall/network tooling ---------------------------------------

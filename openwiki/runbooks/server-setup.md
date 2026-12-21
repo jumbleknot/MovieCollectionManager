@@ -3,10 +3,10 @@ type: Runbook
 title: Homelab server setup (CI/CD + production host)
 description: The phase-ordered from-scratch bring-up runbook for the single physical homelab host running two segregated rootless Docker daemons (CI and prod), Forgejo as source-of-truth forge with its own OCI and generic package registries and a registry-retention job whose weekly run only reports while deleting needs a committed apply mode plus an apply dispatch, a RustFS-backed Nx remote cache whose feature-080 store cutovers are complete and whose temporary migration tooling has since been deleted, a config-as-code nightly host backup whose post-spec-084 restore format the 2026-10-31 restore drill proved, and Komodo for CD to production — summarized phase by phase (0 through 17 plus the quick-reference appendix), with the load-bearing gotchas and the two risks the hardening phase consciously defers.
 resource: docs/runbooks/Server-Setup-Runbook.md
-resource-sha256: b3365173db2ec382aaab3d8dc0dede59ac040de92d2f7db41c0e4fc895bc9645
+resource-sha256: 3e06de74e1993021c24382bc4f209c87c0e07f143473b72b05514a3c5be5b9cb
 tags: [infrastructure, homelab, rootless-docker, forgejo, registry, komodo, rustfs, backups, runbook]
 generated: { by: "openwiki/0.7.1", at: "2026-11-07T15:45:38.591Z" }
-timestamp: 2026-12-20T18:22:57.458Z
+timestamp: 2026-12-21T03:59:36.616Z
 ---
 
 # Homelab server setup (CI/CD + production host)
@@ -80,6 +80,8 @@ stacks are deployed), so a partial rebuild cannot skip ahead. The phases, in ord
   than succeeded, which matters to `main`'s required globs. Back up by running the nightly
   `homelab-backup.service` on demand: it already leaves out the 146 GiB registry, which a hand-made
   tarball of the volume does not.
+  **Branch protection:** `renovate-digest-record`, the data branch holding feature 121's digest record,
+  accepts pushes from `mcm-renovate` alone, because its writer can choose which base-image digest is proposed.
 - **7 — Forgejo Actions runner.** `forgejo-runner` v12 as a **binary** under the `ci` user's
   systemd-user manager (a container runner would fight container↔Forgejo networking), registered with
   the UUID + secret the web UI hands out — the older registration-token flow is deprecated. The runner

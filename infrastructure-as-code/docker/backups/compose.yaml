@@ -32,6 +32,7 @@ services:
   # uid 10001, and this volume is created fresh — in CI on EVERY run — inheriting the image's /data
   # (10001, 0750). Any other uid fails at startup with `Permission denied (os error 13)`.
   mcm-bff-backup-rustfs:
+    # renovate-matured: 20261221030415
     image: rustfs/rustfs:1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c
     container_name: mcm-bff-backup-rustfs
     restart: unless-stopped
@@ -75,6 +76,7 @@ services:
   # in full and keys had to be rotated. These are test-fixture credentials rather than production
   # ones, but the sibling webdav-init below does it this way too.
   mcm-bff-backup-rustfs-init:
+    # renovate-matured: 20261221030415
     image: rustfs/rustfs:1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c
     container_name: mcm-bff-backup-rustfs-init
     depends_on:
@@ -123,6 +125,7 @@ services:
   # can see. CLAUDE.md sends every agent sharing this container to a worktree, so the bind-mount
   # form would be broken for the most common way this stack is brought up.
   mcm-bff-backup-webdav-init:
+    # renovate-matured: 20261124041639
     image: httpd:2.4@sha256:eef26a140e2817b6d9fa9b9eba883eb79b5a40032ca988503c8f7e40f90d0959
     container_name: mcm-bff-backup-webdav-init
     # Root for this ONE-SHOT only: a freshly created named volume is owned by root, so the writer
@@ -201,6 +204,7 @@ services:
         max-file: "3"
 
   mcm-bff-backup-webdav:
+    # renovate-matured: 20261124041639
     image: httpd:2.4@sha256:eef26a140e2817b6d9fa9b9eba883eb79b5a40032ca988503c8f7e40f90d0959
     container_name: mcm-bff-backup-webdav
     restart: unless-stopped

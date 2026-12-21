@@ -143,7 +143,28 @@
     "enabled": true,
     "schedule": ["* 2-4 * * 5"]
   },
+  "customDatasources": {
+    "digest-record": {
+      "format": "json"
+    }
+  },
   "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Feature 121 / item #1313 — a base image's NEWEST DIGEST THAT HAS PASSED THE COOLING-OFF. The docker datasource knows only a tag's current digest, so a tag rebuilt more often than every 3 days was never refreshed. scripts/digest-recorder.mjs writes each pinned tag's digests to the data branch renovate-digest-record, and this manager serves them as releases (research R1, R2): the version is a time stamp, kept on a `# renovate-matured:` line directly above the pin because a digest cannot be ordered and a Dockerfile instruction takes no trailing comment. No autoReplaceStringTemplate on purpose: Renovate's default replacement edits the stamp and the digest in place and keeps the rest of both lines. The URL is a registryUrlTemplate, not the datasource's own template, because only this one may read `endpoint`, and the forge host must not be written in git. VERSIONING HAS A PATCH PART ONLY: with a major part Renovate would open renovate/major-digest-pins, a branch the automerge policy does not admit. scripts/check-matured-digest-coverage.mjs fails a pin this would not extract.",
+      "managerFilePatterns": [
+        "/(^|/)(Dockerfile(\\.[^/]+)?|[^/]+\\.Dockerfile)$/",
+        "/(^|/)[^/]*compose[^/]*\\.ya?ml$/"
+      ],
+      "matchStrings": [
+        "# renovate-matured: (?<currentValue>\\d{14})\\r?\\n\\s*(?:FROM\\s+(?:--\\S+\\s+)*|COPY\\s+(?:--\\S+\\s+)*--from=|(?:-\\s+)?image:\\s*[\"']?)(?:(?<registry>[^\\s/:@\"'=]+\\.[^\\s/@\"'=]+)/)?(?:(?<namespace>[^\\s:@\"'=]+)/)?(?<repository>[^\\s/:@\"'=]+):(?<tag>\\w[\\w.-]*)@(?<currentDigest>sha256:[0-9a-f]{64})"
+      ],
+      "depNameTemplate": "{{#if registry}}{{{registry}}}/{{/if}}{{#if namespace}}{{{namespace}}}/{{/if}}{{{repository}}}:{{{tag}}}",
+      "packageNameTemplate": "{{#if registry}}{{{registry}}}/{{/if}}{{#if namespace}}{{{namespace}}}/{{/if}}{{{repository}}}:{{{tag}}}",
+      "datasourceTemplate": "custom.digest-record",
+      "versioningTemplate": "regex:^(?<patch>\\d{14})$",
+      "registryUrlTemplate": "{{{endpoint}}}api/v1/repos/jumbleknot/mcm/raw/records/{{#if registry}}{{{registry}}}{{else}}docker.io{{/if}}/{{#if namespace}}{{{namespace}}}/{{else}}{{#unless registry}}library/{{/unless}}{{/if}}{{{repository}}}/{{{tag}}}.json?ref=renovate-digest-record"
+    },
     {
       "customType": "regex",
       "description": [
@@ -687,6 +708,22 @@
       "groupName": "digest pins",
       "prPriority": 2,
       "automerge": false
+    },
+    {
+      "description": "Feature 121 / item #1313 — a record-served digest refresh IS a `digest pins` refresh (FR-005): same group, same priority, same required scans, same automerge policy. It sits among the group rules, so a hold below still wins. Aged 3 days from the recorded stamp, and `strict` so Renovate falls back to the newest digest that HAS matured instead of waiting on a younger one. Every entry has a timestamp, so nothing here is timestamp-optional (FR-009). prBodyDefinitions shows the digests rather than the stamps: that is what changes, and the automerge policy then reads the row as the same-tag digest refresh it is.",
+      "matchDatasources": [
+        "custom.digest-record"
+      ],
+      "groupName": "digest pins",
+      "prPriority": 2,
+      "automerge": false,
+      "minimumReleaseAge": "3 days",
+      "internalChecksFilter": "strict",
+      "commitMessageExtra": "",
+      "prBodyDefinitions": {
+        "Update": "digest",
+        "Change": "`{{{currentDigestShort}}}` → `{{{newDigestShort}}}`"
+      }
     },
     {
       "description": [
@@ -1608,6 +1645,38 @@
       "matchDatasources": ["docker"],
       "matchUpdateTypes": ["pinDigest", "digest"],
       "minimumReleaseAgeBehaviour": "timestamp-optional"
+    },
+    {
+      "description": "Feature 121 — the docker managers no longer refresh a digest under an unchanged tag: the record does (above), and two managers must not both move one pin. Their tag updates and first pins stay. It also narrows the item #412 rule (FR-009): `timestamp-optional` no longer reaches a pin the record serves. It comes after that rule because the last match wins. An image in .forgejo/matured-digest-exclusions.json needs a rule below this one that turns its digest updates back on; scripts/check-matured-digest-coverage.mjs fails without it.",
+      "matchManagers": [
+        "dockerfile",
+        "docker-compose"
+      ],
+      "matchUpdateTypes": [
+        "digest"
+      ],
+      "enabled": false,
+      "minimumReleaseAgeBehaviour": "timestamp-required"
+    },
+    {
+      "description": "Feature 121 (research R9) — when a docker manager moves an image to a new tag or pins it for the first time, the stamp above it still names the old digest, or is missing, and the coverage gate would fail the PR. Renovate runs `node scripts/digest-recorder.mjs restamp --write` once per branch and commits only Dockerfiles and compose files. Allowed by RENOVATE_ALLOWED_COMMANDS in renovate.yml.",
+      "matchManagers": [
+        "dockerfile",
+        "docker-compose"
+      ],
+      "postUpgradeTasks": {
+        "commands": [
+          "node scripts/digest-recorder.mjs restamp --write"
+        ],
+        "fileFilters": [
+          "**/Dockerfile",
+          "**/Dockerfile.*",
+          "**/*.Dockerfile",
+          "**/*compose*.yaml",
+          "**/*compose*.yml"
+        ],
+        "executionMode": "branch"
+      }
     }
   ],
   "logLevelRemap": [
