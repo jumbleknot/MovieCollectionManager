@@ -1017,8 +1017,9 @@ Renovate manager would not read the pin, or when `renovate.json` loses a rule th
 image. The gate requires both.
 
 **"Could not determine new digest for update (custom.digest-record …)"** on the Dependency Dashboard, or "Some dependencies
-could not be looked up" in a PR, means that pin's current digest is not in the record: it was pinned before recording
-began, or by hand. It blocks nothing and stops when the pin next moves. Any other lookup failure listed there is real.
+could not be looked up" in a PR, means that pin's current digest is not among its record's `releases`. Either it is new,
+and the next recorder run adds it from the pin's stamp, or the registry no longer serves it, and the warning lasts until the
+pin moves. It blocks nothing. Any other lookup failure listed there is real.
 
 **Testing a change to these rules.** A dispatched run cannot do it: Renovate reads `renovate.json` from `main`, whatever
 branch the workflow runs on. Run Renovate locally against the branch, writing nothing:
