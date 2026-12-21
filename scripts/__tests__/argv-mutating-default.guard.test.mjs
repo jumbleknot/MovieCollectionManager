@@ -183,6 +183,7 @@ test('(#500) every argv-dispatching script that can mutate has a RECORDED verdic
     'sast-scan.mjs': 'rejects-already',                 // parseArgs throws `Unknown argument`, exit 2; default is a read-only scan, its only rmSync removes the private pip-audit cache dir it mkdtemp'd (platformdirs 4.14.8)
     'coverage-run.mjs': 'rejects-already',              // parseArgs strict: an unknown flag exits 2 before the command runs; its rmSync clears only its own coverage/<project>/<tier>/{lcov.info,manifest.json} (114)
     'devcontainer-digest-pr.mjs': 'rejects-already',    // partitionArgs (argv-contract.mjs) rejects any argument, exit 2, before the registry, git or forge is touched; it force-pushes the pin branch and opens/updates one PR (#1311)
+    'check-matured-digest-coverage.mjs': 'rejects-already', // partitionArgs rejects, exit 2; a read-only gate whose only rmSync clears --selftest's temp fixture (121)
     'digest-recorder.mjs': 'rejects-already',           // resolveCommand: partitionArgs (argv-contract.mjs) rejects, exit 2, and so does a bare invocation; `record` pushes to the data branch renovate-digest-record (121)
 
     // FIXED in item #504, and the deferral's premise turned out to be wrong. FR-009's exit-0 rule

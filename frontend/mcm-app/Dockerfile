@@ -2,6 +2,7 @@
 # Installs all deps and runs expo export to produce the server bundle.
 # Build context must be the monorepo root:
 #   docker build -t mcm-bff:latest -f frontend/mcm-app/Dockerfile .
+# renovate-matured: 20261221030415
 FROM node:26.14.0-alpine3.23@sha256:b8c56f4bf34a261b6f580d6b0bc56cee3bd0271208a8457935d47d5778b411cc AS builder
 
 # glibc compatibility — required by some native Node modules (ioredis, etc.)
@@ -91,6 +92,7 @@ RUN node /build-scripts/prune-bff-runtime-modules.mjs --check-bundle dist/server
 # It also keeps this layer keyed on the manifests and lockfile alone, so editing
 # app source does not re-run the 1.2 GB deploy — which matters because the build
 # cache competes for the same constrained disk as the images (item #246).
+# renovate-matured: 20261221030415
 FROM node:26.14.0-alpine3.23@sha256:b8c56f4bf34a261b6f580d6b0bc56cee3bd0271208a8457935d47d5778b411cc AS deps
 
 # glibc compatibility — required by some native Node modules (ioredis, etc.)
@@ -136,6 +138,7 @@ RUN pnpm install --frozen-lockfile && \
 # ── Stage 3: Production runtime ───────────────────────────────────────────────
 # Receives artifacts only. No package manager runs here and none is needed —
 # the runtime is `node server.js`.
+# renovate-matured: 20261221030415
 FROM node:26.14.0-alpine3.23@sha256:b8c56f4bf34a261b6f580d6b0bc56cee3bd0271208a8457935d47d5778b411cc AS runner
 
 # Three things in one layer, all of which must precede the COPYs below:

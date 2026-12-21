@@ -139,6 +139,10 @@ jobs:
         run: |
           bash scripts/ci-log-step.sh naming-ci-digest-coverage-gate node scripts/check-ci-digest-coverage.mjs --selftest
           bash scripts/ci-log-step.sh naming-ci-digest-coverage-gate node scripts/check-ci-digest-coverage.mjs
+      - name: Matured-digest coverage gate (selftest + scan — every image pin is served from the digest record, feature 121)
+        run: |
+          bash scripts/ci-log-step.sh naming-matured-digest-coverage-gate node scripts/check-matured-digest-coverage.mjs --selftest
+          bash scripts/ci-log-step.sh naming-matured-digest-coverage-gate node scripts/check-matured-digest-coverage.mjs
       - name: Toolchain-consistency gate (selftest + scan — every Node/pnpm/nx/Playwright pin agrees)
         # Catches, in ~1 s, the class that cost two CI cycles on the pnpm 11 bump: a Node pin below
         # the package manager's `engines` floor, and a pnpm version pinned in more than one place.

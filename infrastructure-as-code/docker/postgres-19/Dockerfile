@@ -18,6 +18,7 @@
 #
 # su-exec is fetched from dl-cdn with --repositories-file, leaving the image's /etc/apk/repositories
 # untouched. The base is digest-pinned; Renovate's dockerfile manager keeps it current.
+# renovate-matured: 20261208012114
 FROM postgres:19.0-alpine3.25@sha256:5ff02674c0b20dbb699e58729e56619dec69c9f3f691f303b629c0326f552c89
 RUN set -eux; \
     printf 'https://dl-cdn.alpinelinux.org/alpine/v%s/main\n' "$(cut -d. -f1,2 /etc/alpine-release)" > /tmp/repositories; \

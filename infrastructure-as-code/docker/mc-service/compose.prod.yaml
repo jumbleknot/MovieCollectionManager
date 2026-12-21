@@ -22,6 +22,7 @@
 name: prod-mc-service
 services:
   mc-service-store-mongo:
+    # renovate-matured: 20261208200230
     image: mongodb/mongodb-community-server:9.0-ubi9@sha256:13d091562e9a19ac696af8a8f8c6bc22a73ea86268f344935e557f9c07d0b127
     container_name: mc-service-store-mongo
     restart: always

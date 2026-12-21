@@ -6,7 +6,7 @@ Each step names what it proves. Run from the repository root of a worktree.
 
 ```bash
 node --test scripts/__tests__/digest-recorder.test.mjs scripts/__tests__/check-matured-digest-coverage.test.mjs \
-  scripts/__tests__/renovate-workflow.guard.test.mjs
+  scripts/__tests__/matured-digest-config.guard.test.mjs scripts/__tests__/renovate-workflow.guard.test.mjs
 ```
 
 Expected: 0 failures, 0 skipped. Covers append-only, `max(push, first-seen)`, foreign-commit refusal, restamp from
@@ -37,10 +37,13 @@ Run: `RENOVATE_PLATFORM=local RENOVATE_DRY_RUN=full LOG_FORMAT=json LOG_LEVEL=de
 
 ## V4 — Forge dry run before delivery (FR-011, research R1 residual, R3 confirmations)
 
-After the branch protection exists and the recorder has run once on a test record: dispatch `renovate.yml` with
-`dryRun: full` (its default when forced). Expected in the log: the custom datasource fetched the raw URL with HTTP 200
-(the bot's token works on the private raw endpoint; no `internalHostAccess` warning), and for a fixture tag with a
-matured digest a `DRY-RUN: Would commit` naming the stamp and digest lines.
+Renovate reads `renovate.json` from the default branch, so a dispatch on the PR branch exercises the workflow's environment but
+not the new rules (research R12). Both halves are therefore run:
+
+1. Dispatch `renovate.yml` on the branch with `dryRun: true`. Expected: the run succeeds, including its log verdict.
+2. From a checkout, run Renovate against the real forge with a read-only token, `RENOVATE_DRY_RUN=full` and
+   `RENOVATE_FORCE='{"baseBranchPatterns":["<branch>"],"useBaseBranchConfig":"merge","schedule":null}'`. Expected in the log: every
+   record fetched with HTTP 200, no `internalHostAccess` warning, no lookup failure for `custom.digest-record`.
 
 ## V5 — Live (after delivery)
 

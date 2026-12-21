@@ -84,6 +84,7 @@ services:
   # Gives the prod container a real HTTPS edge so Secure cookies (NODE_ENV=production)
   # flow without weakening, and adds HSTS + enforces TLS 1.3. Profile: bff-prod.
   mcm-bff-tls-proxy:
+    # renovate-matured: 20261221030415
     image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
     container_name: mcm-bff-tls-proxy
     profiles: [bff-secure]   # feature 039 Workstream B: profile lives here, not re-declared in the stack
@@ -109,6 +110,7 @@ services:
       start_period: 10s
 
   mcm-bff-cache-redis:
+    # renovate-matured: 20261221030415
     image: redis:8.12.2-alpine3.23@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
     container_name: mcm-bff-cache-redis
     restart: unless-stopped
@@ -137,6 +139,7 @@ services:
   # set nor `directConnection` (unlike mc-service-store-mongo, whose replica set exists for mc-service's
   # cascade delete). Host port 27018 to avoid clashing with mc-service-store-mongo's 27017.
   mcm-bff-store-mongo:
+    # renovate-matured: 20261208200230
     image: mongodb/mongodb-community-server:9.0-ubi9@sha256:13d091562e9a19ac696af8a8f8c6bc22a73ea86268f344935e557f9c07d0b127
     container_name: mcm-bff-store-mongo
     restart: unless-stopped

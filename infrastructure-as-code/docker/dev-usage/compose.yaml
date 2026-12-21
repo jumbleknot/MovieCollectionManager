@@ -16,6 +16,7 @@ name: dev-usage-it
 
 services:
   dev-usage-keycloak:
+    # renovate-matured: 20261221030415
     image: quay.io/keycloak/keycloak:26.8.3@sha256:d4b6ba7b426d96b94d4b47d631d6eaa435c86a4857785491522aec92c51bc222
     command: [start-dev, --import-realm]
     environment:
@@ -132,6 +133,7 @@ services:
       start_period: 5s
 
   dev-usage-postgrest:
+    # renovate-matured: 20261221030415
     image: postgrest/postgrest:v16.8@sha256:ffef8afee67c1496cf617f21720073295ea5cf8809e8b9b9c1adbb58853f68fe
     depends_on:
       dev-usage-schema-init: { condition: service_healthy }

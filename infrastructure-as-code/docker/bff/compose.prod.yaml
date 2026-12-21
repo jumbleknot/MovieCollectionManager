@@ -115,6 +115,7 @@ services:
       start_period: 15s
 
   mcm-bff-cache-redis:
+    # renovate-matured: 20261221030415
     image: redis:8.12.2-alpine3.23@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
     container_name: mcm-bff-cache-redis
     restart: always
@@ -135,6 +136,7 @@ services:
       retries: 3
 
   mcm-bff-store-mongo:
+    # renovate-matured: 20261208200230
     image: mongodb/mongodb-community-server:9.0-ubi9@sha256:13d091562e9a19ac696af8a8f8c6bc22a73ea86268f344935e557f9c07d0b127
     container_name: mcm-bff-store-mongo
     restart: always

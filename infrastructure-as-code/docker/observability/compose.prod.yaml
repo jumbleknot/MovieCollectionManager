@@ -25,6 +25,7 @@ name: prod-observability
 services:
   # ── LangFuse v3 ───────────────────────────────────────────────────────────────────────────
   langfuse-web:
+    # renovate-matured: 20261221030415
     image: langfuse/langfuse:4.95.0@sha256:13e20ea705bd54449f8c43535618495a1ff6ad41dab0056ebda89485cbd7e32a
     container_name: langfuse-web
     restart: always
@@ -91,6 +92,7 @@ services:
         max-file: "3"
 
   langfuse-worker:
+    # renovate-matured: 20261221030415
     image: langfuse/langfuse-worker:4.95.0@sha256:9ef1e278d51ba2d348fea78965cb8bd7d13c078bff63026a2fe4a2644acd2dc1
     container_name: langfuse-worker
     restart: always
@@ -134,6 +136,7 @@ services:
     logging: *obs-logging
 
   langfuse-clickhouse:
+    # renovate-matured: 20261026000136
     image: clickhouse/clickhouse-server:26.10@sha256:739e099abd1157390960a59e4532d21781d8fde57e6e4151cb920ea02c30b1ce
     container_name: langfuse-clickhouse
     restart: always
@@ -170,6 +173,7 @@ services:
     logging: *obs-logging
 
   langfuse-redis:
+    # renovate-matured: 20261221030415
     image: redis:8-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
     container_name: langfuse-redis
     restart: always
@@ -188,6 +192,7 @@ services:
   # #560). No `user:` key: the image runs as its own uid 10001 (contracts/object-store-service.md
   # S2), and a fresh volume inherits /data owned by it — any other uid fails at startup.
   langfuse-rustfs:
+    # renovate-matured: 20261221030415
     image: rustfs/rustfs:1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c
     container_name: langfuse-rustfs
     restart: always
@@ -218,6 +223,7 @@ services:
   # PUT of an existing bucket answers 200. The secret is referenced as `$$S3_SECRET_KEY` from the
   # container's environment and fed to curl on stdin — never interpolated into argv.
   langfuse-rustfs-init:
+    # renovate-matured: 20261221030415
     image: rustfs/rustfs:1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c
     container_name: langfuse-rustfs-init
     restart: always
@@ -249,6 +255,7 @@ services:
 
   # ── OpenTelemetry backend (Tempo + Prometheus + Loki + Grafana, single container) ──────────
   otel-lgtm:
+    # renovate-matured: 20261221030415
     image: grafana/otel-lgtm:0.43.0@sha256:6e5adca86c16a083ab3b0b64a2b023e0edf2ab4aafd2135482fabc2e0e443de2
     container_name: otel-lgtm
     restart: always
@@ -290,6 +297,7 @@ services:
   opa-service:
     # #PROD `-debug` variant: distroless `opa` has no shell; -debug adds busybox so the /health
     # healthcheck (and Komodo status) works. Policies already `import rego.v1` (OPA 1.x compatible).
+    # renovate-matured: 20261221030415
     image: openpolicyagent/opa:1.23.2-debug@sha256:fb3597a14d4241cd135d482d018663e93c853364e4486ad40526bca4dae41a6b
     container_name: opa-service
     restart: always
@@ -318,6 +326,7 @@ services:
 
   # ── Unleash — agent feature flags / kill-switch ─────────────────────────────────────────────
   unleash-service:
+    # renovate-matured: 20261221030415
     image: unleashorg/unleash-server:8.4.0@sha256:f618b247ef7d85ba7fc3ea93ae0dd34ef44bf6cb574c7e3e7e58c6c975781b5e
     container_name: unleash-service
     restart: always
@@ -364,6 +373,7 @@ services:
   # Seed 3 default-off flags, then STAY ALIVE idling (nothing depends on it) so Komodo's stack-health
   # doesn't count an exited container as unhealthy (same pattern as langfuse-rustfs-init / agent-audit-init).
   unleash-seed:
+    # renovate-matured: 20261221030415
     image: curlimages/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c
     container_name: unleash-seed
     restart: always

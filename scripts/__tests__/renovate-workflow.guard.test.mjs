@@ -3134,7 +3134,9 @@ const composeDep = (depName, updateType = 'patch') => ({
 test('registries that never carry a release timestamp run timestamp-optional (item #349)', () => {
   const keycloak = composeDep('quay.io/keycloak/keycloak');
   const uvImage = { ...composeDep('ghcr.io/astral-sh/uv'), manager: 'dockerfile', packageFile: 'agents/movie-assistant/Dockerfile' };
-  for (const dep of [keycloak, { ...keycloak, updateType: 'pinDigest' }, { ...keycloak, updateType: 'digest' }, uvImage]) {
+  // `digest` left this list with feature 121 (FR-009): the digest record gives such a pin a first-seen time, so its
+  // refresh waits the 3 days like any other. matured-digest-config.guard.test.mjs holds that half.
+  for (const dep of [keycloak, { ...keycloak, updateType: 'pinDigest' }, uvImage]) {
     assert.equal(
       resolvedRuleValue(dep, 'minimumReleaseAgeBehaviour'),
       'timestamp-optional',
@@ -3180,10 +3182,13 @@ test('a digest-class docker update is NOT stalled on a timestamp it cannot have 
   // Docker Hub is the interesting case and the reason this is asserted separately from the ghcr.io /
   // quay.io rule: those registries never time-stamp ANYTHING, whereas Docker Hub time-stamps version
   // releases and not these.
+  // NARROWED AT THE CAUSE — feature 121. A Dockerfile's or compose file's digest REFRESH no longer comes from the docker
+  // managers at all: it is served from the digest record, where every digest has a time. The exemption stays for
+  // the two cases the record does not cover: a first pin (pinDigest), and a digest outside those files.
   for (const depName of ['clickhouse/clickhouse-server', 'mongodb/mongodb-community-server', 'rust', 'node']) {
-    for (const updateType of ['pinDigest', 'digest']) {
+    for (const [updateType, manager] of [['pinDigest', 'docker-compose'], ['pinDigest', 'dockerfile'], ['digest', 'github-actions']]) {
       assert.equal(
-        resolvedRuleValue(composeDep(depName, updateType), 'minimumReleaseAgeBehaviour'),
+        resolvedRuleValue({ ...composeDep(depName, updateType), manager }, 'minimumReleaseAgeBehaviour'),
         'timestamp-optional',
         `${depName} (${updateType}) does not resolve to timestamp-optional, so a digest update with no ` +
           'obtainable timestamp is pendingChecks for ever and is proposed NEVER, reporting nothing',
@@ -4144,6 +4149,8 @@ const patternMatches = (pattern, file) =>
 function installerPinDeps() {
   const deps = new Map();
   for (const m of config.customManagers ?? []) {
+    // Feature 121: the digest-record manager reads the toolchain image's FROM line, which carries no checksum.
+    if (m.datasourceTemplate === 'custom.digest-record') continue;
     const files = INSTALLER_PIN_FILES.filter((f) => (m.managerFilePatterns ?? []).some((p) => patternMatches(p, f)));
     if (!files.length) continue;
     if (m.depNameTemplate) deps.set(m.depNameTemplate, m.datasourceTemplate);
@@ -4187,14 +4194,17 @@ test('(117 US1) postUpgradeTasks: every custom-regex installer pin runs the chec
   }
 });
 
-test('(117 US1) allowed commands: the Run Renovate step allows exactly the refresh command, by one anchored regex', () => {
+test('(117 US1) allowed commands: the Run Renovate step allows the refresh command by one anchored regex, beside one other command', () => {
   const run = steps.find((s) => s?.name === 'Run Renovate');
   assert.ok(run, 'no Run Renovate step');
   const raw = run.env?.RENOVATE_ALLOWED_COMMANDS;
   assert.ok(raw, 'RENOVATE_ALLOWED_COMMANDS not set on the Run Renovate step');
   const list = JSON.parse(raw);
-  assert.ok(Array.isArray(list) && list.length === 1, `RENOVATE_ALLOWED_COMMANDS must hold ONE regex, got ${raw}`);
-  const [pattern] = list;
+  // Two since feature 121: the second is the digest stamp's, asserted in matured-digest-config.guard.test.mjs.
+  assert.ok(Array.isArray(list) && list.length === 2, `RENOVATE_ALLOWED_COMMANDS must hold exactly TWO regexes, got ${raw}`);
+  const matching = list.filter((p) => new RegExp(p).test(REFRESH_COMMAND));
+  assert.equal(matching.length, 1, `exactly one regex must allow '${REFRESH_COMMAND}', got ${raw}`);
+  const [pattern] = matching;
   assert.match(pattern, /^\^.*\$$/, `the allowed-command regex must be anchored at both ends: ${pattern}`);
   const re = new RegExp(pattern);
   assert.ok(re.test(REFRESH_COMMAND), `${pattern} does not allow '${REFRESH_COMMAND}'`);

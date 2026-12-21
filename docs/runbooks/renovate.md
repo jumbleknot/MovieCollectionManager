@@ -31,7 +31,7 @@ Routine work arrives as at most **five** PRs a week (spec 117 SC-005): four grou
 | --- | --- |
 | `ci tooling` → `renovate/ci-tooling` | Forgejo Actions patch/minor; every checksum-pinned installer under `scripts/ci-install-*.sh`; the semgrep and pip-audit pins; `.forgejo/renovate-version`; uv (binary pins **and** the `ghcr.io/astral-sh/uv` image, together); the rust toolchain (both halves); the pnpm pin |
 | `docker images` → `renovate/docker-images` | every docker patch/minor tag update, the python interpreter pin and images together (the `<3.15` hold still caps them); **not Langfuse, Keycloak or Unleash**, whose minors migrate a prod database (ADR-0002 for Langfuse) and keep reviewed `langfuse`, `keycloak` and `unleash` groups outside the five |
-| `digest pins` → `renovate/digest-pins` | every `digest` / `pinDigest` refresh, across datasources |
+| `digest pins` → `renovate/digest-pins` | every `digest` / `pinDigest` refresh, across datasources. For an image in a Dockerfile or compose file the refresh comes from the digest record (`custom.digest-record`, [below](#matured-digests-serving-the-record-feature-121)), aged 3 days |
 | `patch and minor` → `renovate/patch-and-minor` | npm, cargo and Python patch/minor, including the lockstep sets (nx + `@nx/*` + nx.json, `@playwright/test` + its image tag, Tamagui, the openwiki generator's tree) |
 | lock file maintenance → `renovate/lock-file-maintenance` | one branch, merged after the others |
 
@@ -543,9 +543,9 @@ version-tagged, so a proposal is a discrete release event and the cooldown is sa
 observation protocol in `specs/063-infra-image-version-pins/quickstart.md` (T014) confirms or
 refutes this on the next `docker base images` PR — if `stability-days` is observed settling
 unaided, criterion 1 should essentially never hold again and the whole rule collapses to **wait**.
-(One residual: `docker:pinDigests` digest-only refreshes of a rebuilt tag can still reset the
-clock; if that is observed keeping the group perpetually pending, record it on item #298's
-successor rather than merging past silently.)
+(The one residual, a rebuilt tag's digest-only refresh resetting the clock, is closed since feature 121: such a
+refresh now takes the newest digest that has already aged 3 days, from the
+[digest record](#matured-digests-serving-the-record-feature-121).)
 
 **Autoclose is normal and is not a failure.** When a bump is already satisfied on `main`, Renovate
 closes the PR itself and deletes the branch — the title gains `- autoclosed`. Measured on PR #262
@@ -924,6 +924,10 @@ and the alternative on offer is not "wait 3 days" but "never". Docker Hub **vers
 `timestamp-required`, where the timestamp is real; `renovate-workflow.guard.test.mjs` asserts both
 halves so neither can drift into the other.
 
+> **Narrowed by feature 121.** For an image in a Dockerfile or compose file, `digest` refreshes no longer come from the
+> docker managers: the digest record serves them, every recorded digest has a time, and the 3-day wait applies on every
+> registry. `timestamp-optional` still covers a first pin (`pinDigest`) and a digest outside those files.
+
 Diagnose it with the local lookup, and read the RESOLVED BEHAVIOUR, not the message:
 
 ```bash
@@ -948,8 +952,7 @@ tag's past digests, so they have to be written down as they appear.
 `scripts/digest-recorder.mjs record` before Renovate on every live run. It reads every image pinned by tag and digest
 in a Dockerfile or compose file (`scripts/lib/digest-pins.mjs`; `docs/` and test fixtures are not read), asks the
 registry for the tag's current index digest, and appends an unseen one to that tag's record. Images listed in
-`.forgejo/matured-digest-exclusions.json` are skipped. **Nothing reads the record yet**: this step changes no Renovate
-behaviour until the serving half of feature 121 lands.
+`.forgejo/matured-digest-exclusions.json` are skipped.
 
 **Where.** The data branch `renovate-digest-record`, one file per tag at `records/<registry>/<repository>/<tag>.json`.
 Its history is its own, not a branch of `main`; never merge it. The recorder creates it on its first live run.
@@ -978,6 +981,45 @@ a `::warning::digest-recorder:` line per failure:
 
 Check it from a checkout at any time, writing nothing: `node scripts/digest-recorder.mjs record --dry-run` (without
 `RENOVATE_TOKEN` it compares with an empty record, so every image prints `recorded`).
+
+### Matured digests: serving the record (feature 121)
+
+A regex manager in `renovate.json` reads each pinned tag's record as a list of releases, and Renovate's own 3-day
+`minimumReleaseAge` picks the newest one that has aged. Its refreshes join `digest pins`: same branch, same required
+scans, same automerge policy. The docker managers still move tags; they no longer refresh a digest under an unchanged tag.
+
+**The stamp.** A digest cannot be ordered, so each pin carries its digest's time on the line **directly above** it:
+
+```dockerfile
+# renovate-matured: 20261219173903
+FROM node:26-bookworm@sha256:46b147…
+```
+
+It equals that digest's `version` in the record, or the image's build time while the digest is not recorded yet.
+Renovate moves the stamp and the digest together.
+
+**Changing an image pin by hand, or adding one:** edit the `image:tag@sha256:…` line, then
+
+```bash
+node scripts/digest-recorder.mjs restamp --write   # only changes `# renovate-matured:` lines; needs origin and the registry
+```
+
+When Renovate moves an image to a new tag it runs the same command itself (`postUpgradeTasks`), so that PR arrives with
+the right stamp. If the command fails there, Renovate posts an artifact error on the PR: run it on the branch.
+
+**The gate.** `scripts/check-matured-digest-coverage.mjs` (guardrails, `naming`) fails on a pin without a stamp, because
+nothing would ever refresh it, and names the file and line. It also fails when one digest carries two stamps, when the
+Renovate manager would not read the pin, or when `renovate.json` loses a rule the mechanism needs.
+
+**An image the recorder cannot read** (a registry without anonymous access) goes into
+`.forgejo/matured-digest-exclusions.json` as `{ "image": "registry/repository:tag", "reason": "…" }`. It also needs a
+`renovate.json` packageRule, after the one that turns docker `digest` updates off, that turns them back on for that
+image. The gate requires both.
+
+**Testing a change to these rules.** A dispatched run cannot do it: Renovate reads `renovate.json` from `main`, whatever
+branch the workflow runs on. Run Renovate locally against the branch, writing nothing:
+`RENOVATE_DRY_RUN=full RENOVATE_FORCE='{"baseBranchPatterns":["<branch>"],"useBaseBranchConfig":"merge"}'`, with a
+read-only forge token and the step's other settings from `renovate.yml`.
 
 ### A manager that matches no FILES is indistinguishable from one with no work (item #412)
 
@@ -1284,7 +1326,8 @@ Compose, Maestro, PowerShell and cargo-llvm-cov. Their managers move the version
 `packageRules` entry (matching `custom.regex` and every installer-pin depName) gives them a
 `postUpgradeTasks` step: `node scripts/refresh-pinned-sha256.mjs --write`, run once per branch
 (`executionMode: branch`), committing only `scripts/ci-install-*.sh`. The workflow's
-`RENOVATE_ALLOWED_COMMANDS` allows exactly that command line. The script writes a hash only when the
+`RENOVATE_ALLOWED_COMMANDS` allows exactly two command lines: that one, and feature 121's
+`node scripts/digest-recorder.mjs restamp --write`. The script writes a hash only when the
 download equals the publisher's stated checksum. When it cannot, it writes nothing and exits 1;
 Renovate posts an artifact error on the PR, and the stale `*_SHA256_FOR` keeps the guard red, so an
 incomplete update is visible, never merged. `--check` in guardrails also fails on any `scripts/`

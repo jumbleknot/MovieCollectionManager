@@ -174,3 +174,20 @@ first proposals arrive ≥ 3 days later (spec edge case). The forge dry run (qui
   are held by the same policy. Out of scope.
 - Item #1187 (lock-file cooldown bypass): unrelated mechanism, out of scope.
 - BELAY: findings R1–R3 are posted back to BELAY's spec 026 work so both repositories share the spike.
+
+## R12. What implementation changed in R1–R9 (2026-12-21, Renovate 45.39.0, live runs against Forgejo 15.0.14)
+
+- **Versioning has a patch part only**, not major + minor (R2). With a major part a stamp change is a `major`, and
+  `separateMajorMinor` would branch to `renovate/major-digest-pins`, which the automerge policy does not admit.
+- **The PR table shows digests, not stamps** (`prBodyDefinitions`), so the unchanged automerge policy reads each row as the
+  same-tag digest refresh it is (FR-005).
+- **No `autoReplaceStringTemplate`** (R1, R2). It can read only Renovate's own fields, not the regex groups, so it could not
+  rebuild the line. The default replacement edits both values in place and keeps everything else.
+- **The URL is a `registryUrlTemplate`** (R3). `endpoint` is not available in a datasource's own URL template. Renovate holds
+  it without `/api/v1`.
+- **The record read needs its own host rule** (R3 said the platform's would do). Renovate applies the platform token to its own
+  host types only; the custom datasource's is `custom`. `allowInternal` is not needed: the platform's own origin is always allowed.
+- **`restamp` reads the record with git** (R9). Post-upgrade commands get no token, but Renovate's clone can fetch.
+- **The build-time cap is "now"**, not the pin commit's date (R5). An image cannot be pinned before it is built, so the cap only
+  meets a false `created`, and "now" needs no history.
+- **A dispatched dry run does not test a branch's `renovate.json`** (V4): Renovate reads it from the default branch.

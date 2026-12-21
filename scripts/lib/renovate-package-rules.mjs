@@ -45,6 +45,10 @@ export function ruleMatches(rule, dep) {
     // Feature 117 US1. The checksum refresh Renovate runs on installer-pin branches. Like rangeStrategy it
     // changes what Renovate does to a branch, never which rule matches.
     'postUpgradeTasks',
+    // Feature 121. How a release's age is judged and how its PR reads; neither decides which rule matches.
+    'internalChecksFilter',
+    'prBodyDefinitions',
+    'commitMessageExtra',
   ]);
   for (const key of Object.keys(rule)) {
     if (!known.has(key)) {

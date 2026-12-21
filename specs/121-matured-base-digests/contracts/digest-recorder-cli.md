@@ -6,7 +6,7 @@ Node built-ins only. Rejects unknown arguments (exit 2) through `scripts/lib/arg
 |---|---|---|
 | `record` (a bare invocation exits 2) | For every served pin: resolve the tag's current digest and push time; append new entries to `history` (and a `config-created` entry for a pin digest not yet recorded); rebuild `releases` from the `history` entries the registry still serves; write changed record files and `_runs.json` in one commit to `renovate-digest-record`. Needs `RENOVATE_TOKEN`, `GITHUB_SERVER_URL`, `GITHUB_REPOSITORY`. | 0 recorded or nothing new; 1 partial or failed (the workflow step is `continue-on-error`) |
 | `record --dry-run` | Same resolution, prints what it would append; writes nothing. | 0 / 1 |
-| `restamp [--write] [--all \| <file>…]` | Rewrite each served pin's `renovate-matured` stamp from its digest (record entry if present, else config `created`, R5). Without `--write`, prints the diff and exits 1 if anything would change. | 0 / 1 |
+| `restamp [--write] [<file>…]` | Rewrite each served pin's `renovate-matured` stamp from its digest (record entry if present, read with git from origin, else config `created`, R5), in every inventory file or only the named ones. Without `--write`, prints the changes and exits 1 if there are any. If the record cannot be fetched it changes nothing and exits 1. | 0 / 1 |
 | `--help` | Usage. | 0 |
 
 Output: one line per image, `recorded|unchanged|error <image> <digest-short> <stamp>`; `::warning::` lines for errors.

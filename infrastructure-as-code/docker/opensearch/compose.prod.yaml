@@ -22,6 +22,7 @@
 name: prod-audit
 services:
   agent-audit-opensearch:
+    # renovate-matured: 20261221030415
     image: opensearchproject/opensearch:3@sha256:e4376b22e50c281676aba06a35eefcb28c6481d956ac751c71f2a4551eb4a108
     container_name: agent-audit-opensearch
     restart: always
@@ -74,6 +75,7 @@ services:
   agent-audit-init:
     # #PROD reuse the opensearch image (ships BOTH bash + curl) — init-audit-user.sh is #!/usr/bin/env
     # bash, so the bash-less curlimages/curl (Alpine) can NOT run it.
+    # renovate-matured: 20261221030415
     image: opensearchproject/opensearch:3@sha256:e4376b22e50c281676aba06a35eefcb28c6481d956ac751c71f2a4551eb4a108
     container_name: agent-audit-init
     restart: always

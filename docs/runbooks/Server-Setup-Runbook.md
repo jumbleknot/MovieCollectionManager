@@ -552,6 +552,12 @@ Current inventory (rotated + split to least-privilege 2026-07-01; `actions-cd-pu
    for CI polling) — one per consumer.
 5. **Nothing Komodo does needs write** — it only reads the repo (`komodo-git-read`), pulls images
    (`komodo-registry-read`), and receives the signed webhook (HMAC, not a token).
+6. **`renovate-digest-record` is protected for `mcm-renovate` alone** (feature 121). This data branch holds the digest
+   record Renovate reads, so whoever can write it can choose which base-image digest is proposed. Repository Settings →
+   Branches → Add new rule, as the owner: pattern `renovate-digest-record`; push restricted to the allowlist, with
+   `mcm-renovate` as its only user and no deploy keys; everything else at its default. A protected branch refuses
+   force pushes and deletion. The rule can be made before the branch exists. What the branch is:
+   [renovate.md](renovate.md) §5, "Matured digests".
 
 ### 6.6 Token remediation — split the registry token + revoke the dispatch token
 

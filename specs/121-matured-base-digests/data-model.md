@@ -40,7 +40,7 @@ Read by the weekly digest (FR-007, FR-010).
 ```
 
 State: **served** (stamp line directly above; once the record holds the pin's digest, the stamp equals that entry's
-`version`, research R2 — before the first recorder run the gate checks the stamp's format only) or
+`version`, research R2; `restamp` checks that, and the offline gate checks presence, format and agreement between pins) or
 **excluded** (listed in `.forgejo/matured-digest-exclusions.json` with a reason). Anything else fails the gate (FR-008).
 
 Transitions: Renovate's record-served update rewrites digest + stamp together; a docker-manager tag change triggers
