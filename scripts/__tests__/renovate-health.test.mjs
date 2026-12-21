@@ -693,6 +693,50 @@ test('(1283) failed passes are counted with the longest run of failures, and the
   assert.match(md, /❌ \*\*Automerge controller passes\*\*: 4 of 6 FAILED/);
 });
 
+test('(1321) one failed pass that a later pass recovered from is a warning naming the run, and the digest stays healthy', () => {
+  const runs = halfHourly(10);
+  runs[4] = { ...runs[4], status: 'failure' };
+  const r = controllerPassesSection(runs, WEEK_END);
+  assert.equal(r.state, 'warning');
+  assert.match(r.lines[0], /^⚠️ .*1 of 10 failed this week.*recovered.*newest pass: run 1000, success.*Failed: run 996/);
+  const md = buildDigest({ ...CLEAN, controller: r });
+  assert.match(md, /✅ \*\*Healthy/);
+  assert.match(md, /1 of 10 failed this week/, 'a warning is still shown, weekly section or not');
+  assert.equal(md.split('1 of 10 failed this week').length, 2, 'and shown once');
+});
+
+test('(1321) two failures in a row, or a failed newest pass, are still failing', () => {
+  const row = halfHourly(10);
+  for (const i of [4, 5]) row[i] = { ...row[i], status: 'failure' };
+  const newest = halfHourly(10);
+  newest[0] = { ...newest[0], status: 'failure' };
+  for (const runs of [row, newest]) {
+    const r = controllerPassesSection(runs, WEEK_END);
+    assert.equal(r.state, 'failing');
+    assert.match(r.lines[0], /^❌ /);
+    assert.doesNotMatch(buildDigest({ ...CLEAN, controller: r }), /✅ \*\*Healthy/);
+  }
+});
+
+test('(1321) a recovered failure does not soften a schedule gap', () => {
+  const runs = [...halfHourly(3), ctrlPass(2, '2026-12-17T20:00:00Z', 'failure'), ctrlPass(1, '2026-12-17T19:30:00Z')];
+  const r = controllerPassesSection(runs, WEEK_END);
+  assert.equal(r.state, 'failing');
+  assert.match(r.lines.join('\n'), /hours without a pass after run 2/);
+});
+
+test('(1321) a pass killed at the job limit is said to have no failure digest; any other failure points to its digest', () => {
+  const failedAfter = (seconds) => {
+    const runs = halfHourly(10);
+    runs[4] = { ...runs[4], status: 'failure', stopped: new Date(Date.parse(runs[4].started) + seconds * 1000).toISOString() };
+    return controllerPassesSection(runs, WEEK_END).lines[0];
+  };
+  assert.match(failedAfter(901), /run 996 \(killed at the 15-minute job limit, so it has no failure digest\)/); // run 10715, 2026-12-19
+  assert.doesNotMatch(failedAfter(901), /failure digest names why/);
+  assert.match(failedAfter(330), /failure digest names why/);
+  assert.doesNotMatch(failedAfter(330), /job limit/);
+});
+
 test('(1283) a scheduler gap longer than the threshold is reported; a run off main, or older than a week, is not counted', () => {
   const runs = [
     ctrlPass(3, '2026-12-18T11:30:00Z'),

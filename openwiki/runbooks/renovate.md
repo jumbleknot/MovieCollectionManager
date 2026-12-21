@@ -3,10 +3,10 @@ type: Runbook
 title: Renovate dependency bot
 description: Operating the Renovate dependency bot — the security, lockfile-refresh, docker-base-image, docker-digest-pin and routine channels with their Friday-window versus 12-hourly security-cron cadences and the prPriority ranking (5/3/2/0, and -1 for the OpenWiki generator's lock refresh) that allocates the six in-window PR slots, the CVE sweep's Friday-and-Tuesday slots ordered strictly ahead of the window, the one-runner Friday cron ladder, the PR budget that binds before the schedule and blocks branch creation too, the dispatch-and-verify procedure with the renovate/mode status, the Dependency Dashboard tick reference, the version holds and approval gates (including the item 912 upload-artifact ceiling and the item 913 java-jdk regex hold), the pinned toolchains and the answered python re-lock question, the floating-tag cooldown treadmill, the uv lockfile cooldown (cargo an accepted residual), the silent failure modes (pinDigest collisions, timestamp-pending registries, unmatched files, rules with no extractor), the accepted residuals, and the two-place config validator that is deliberately not path-gated, and the version-pin guard that fails any pin no manager captures and no reasoned exclusion excuses, and the feature 117 automerge controller with its policy, ledger, pause and stop, and the weekly triage of the #311 digest's feature 117 sections.
 resource: docs/runbooks/renovate.md
-resource-sha256: a51f0616e26b3a283c35e04b3be8457e094d17fa42456e1ffc21ad5fcb58498f
+resource-sha256: 50c601cca95c396a4c23171da4f711de9d26c2caa15e6cc2435b8471c2fbb7d9
 tags: [renovate, ci, dependencies, runbook]
 generated: { by: "openwiki/0.7.1", at: "2026-11-07T19:55:04.696Z" }
-timestamp: 2026-12-21T04:13:05.101Z
+timestamp: 2026-12-21T11:40:42.321Z
 ---
 
 # Renovate dependency bot
@@ -778,7 +778,8 @@ Since feature 118 two lines are always present: **Ignored for who posted them th
 digests from the wrong account; anything but `none` means someone wrote in the controller's voice) and **Bot
 pull requests carrying non-bot work** (nothing rebuilds them, so a conflict there needs a person).
 Since item #1283 it also counts the week's **automerge controller passes** (failed passes, the longest run of
-failures, and any gap of more than 3 hours between passes); the controller posts no commit status and records a
+failures, and any gap of more than 3 hours between passes). Failures that each recovered on the next pass are only a
+warning (item #1321); two in a row, or a failed newest pass, make the week unhealthy. The controller posts no commit status and records a
 repeated state once, so this is the only place a controller failing every pass shows up.
 
 ## Accepted residuals — decided, not overlooked

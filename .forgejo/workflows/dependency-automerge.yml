@@ -51,7 +51,7 @@ concurrency:
 jobs:
   pass:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 15 # = CONTROLLER_JOB_LIMIT_MINUTES in scripts/renovate-health.mjs (guarded)
     steps:
       # Node built-ins only: no pnpm install (research R6). The checkout is the default branch's.
       - name: Checkout
@@ -64,6 +64,9 @@ jobs:
           DEP_AUTOMERGE_TOKEN: ${{ secrets.DEP_AUTOMERGE_TOKEN }}
           # The branch-protection read only (admin-only endpoint; see the header).
           CI_DIGEST_TOKEN: ${{ secrets.CI_DIGEST_TOKEN }}
+          # A pass takes about 20 s (at most 33 s in the week to 2026-12-21). ci-log-step.sh stops a hung one here, below
+          # the job limit, so the digest step still runs. Run 10715 hit the job limit and left no trace (item #1321).
+          CI_STEP_TIMEOUT_SECONDS: '300'
           # Empty on a schedule, so a scheduled pass is always live.
           DRY_RUN: ${{ inputs.dry_run }}
         run: bash scripts/ci-log-step.sh dependency-automerge node scripts/dependency-automerge.mjs pass $([ "$DRY_RUN" = true ] && echo --dry-run)

@@ -7,7 +7,8 @@
   judges it.
 - `concurrency: { group: dependency-automerge, cancel-in-progress: false }`.
 - One job with Node built-ins only and no `pnpm install`. Secret: `DEP_AUTOMERGE_TOKEN`.
-- The final step is `ci-failure-digest.mjs`, as in every workflow.
+- The final step is `ci-failure-digest.mjs`, as in every workflow. The pass step is stopped after 300 s, below the
+  15-minute job limit, so a hung pass still reaches it (item #1321).
 
 ## Invocation
 
