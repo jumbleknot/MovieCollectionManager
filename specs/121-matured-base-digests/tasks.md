@@ -312,9 +312,11 @@ One module reads pins and stamps for the recorder, the restamp command, the gate
   is fixed or justified here.
   - **Result** 2026-12-21: the T034 and T036 passages now say what is served and which two commands are allowed. The rest are dated
     accounts of items #308, #349, #350 and #412, and rows about `digest pins` that still hold. T001's two "no change" verdicts stand.
-- [ ] T040 **Open the PR** (each of PR-A, PR-B, PR-C) from a real branch (`git push origin HEAD:<branch>`, then
+- [X] T040 **Open the PR** (each of PR-A, PR-B, PR-C) from a real branch (`git push origin HEAD:<branch>`, then
   `node scripts/forge-pr.mjs open`). Tick this task in the last PR's last commit and quote the branch, PR numbers and
   that commit's sha. CI evidence goes in the PR's closing comment and item #1313's, never in this file.
+  - PR-A #1317 (`121-matured-base-digests`), PR-B #1318 (`121-matured-digest-serving`, merged as `b31c2e3e`), PR-C #1319
+    (`121-matured-digest-report`, feature commit `9ba2428f`; a commit cannot quote its own sha).
 - [ ] T041 (after merge) Quickstart V5: in the first window ≥ 3 days after the seed run, confirm SC-001 (a `digest pins`
   PR moves a served pin to the newest matured digest, diff = stamp + digest lines only); after one failed recorder run,
   SC-004 in the weekly digest; two weeks after the seed run, SC-005 (no served pin older than 10 days while the record
