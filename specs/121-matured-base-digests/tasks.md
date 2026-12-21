@@ -57,7 +57,8 @@ One module reads pins and stamps for the recorder, the restamp command, the gate
   or compose file (`image:`), each with `{ path, line, registry, repository, tag, digest, stamp|null }` where `stamp` is
   the 14-digit value of a `# renovate-matured:` line **directly above** (data-model.md `Served pin`; research R2);
   `normaliseImage()` makes Docker Hub explicit (`node` → `docker.io/library/node`) and maps `image:tag` to the record
-  path `records/<registry>/<repository>/<tag>.json` (data-model.md `Digest record file`); a stamp line not directly
+  path `records/<registry>/<repository>/<tag>.json` and to the record's `image` value (data-model.md
+  `Digest record file.image`); a stamp line not directly
   above, or not 14 digits, yields `stamp: null`; `listPinFiles(root)` returns the inventory paths (all `Dockerfile`s and
   `infrastructure-as-code/docker/**/compose*.yaml`), excluding `scripts/__tests__/` fixtures.
   - **Scenarios covered**: foundation for FR-001, FR-008
@@ -79,12 +80,17 @@ One module reads pins and stamps for the recorder, the restamp command, the gate
 ### Tests for User Story 1 — the recorder (PR-A)
 
 - [ ] T005 [P] [US1] Write `scripts/__tests__/digest-recorder.test.mjs` — the record model, with injected registry and
-  forge clients: a new digest is appended with `version`/`releaseTimestamp` = `max(pushedAt, firstSeenAt)` (R5;
-  data-model.md `Digest record file.releases[].version`, `.releaseTimestamp`, `.pushedAt`, `.firstSeenAt`); an existing
-  digest is never changed or duplicated, including a rollback re-push (`releases[].digest` unique, FR-001); the written
-  file validates against `contracts/digest-record.schema.json` (checked with a hand-rolled validator — no new
-  dependency); a registry error for one image records the others and reports the failed one.
-  - **Scenarios covered**: FR-001, FR-002; edge cases "same digest re-pushed", "tag removed upstream"
+  forge clients: the file's `image` is the normalised pin image (data-model.md `Digest record file.image`); a new digest
+  is appended to `history` with `version`/`releaseTimestamp` = `max(pushedAt, firstSeenAt)` (R5; data-model.md
+  `Digest record file.releases[].version`, `.releaseTimestamp`, `.pushedAt`, `.firstSeenAt`); an existing `history`
+  entry is never changed, removed or duplicated, including a rollback re-push (`releases[].digest` unique, FR-001); a
+  served pin whose digest is not recorded gets one `config-created` entry carrying its stamp
+  (`Digest record file.releases[].source`); `releases` is rebuilt as the `history` entries whose digest the registry
+  still serves, so a digest answering 404 is absent from `releases` but kept in `history` (FR-004); the written file
+  validates against `contracts/digest-record.schema.json` (hand-rolled validator — no new dependency); a registry
+  error for one image records the others and reports the failed one.
+  - **Scenarios covered**: FR-001, FR-002, FR-004 (withdrawn digest), Story 1 scenario 5; edge cases "same digest
+    re-pushed", "tag removed upstream"
   - **Verify RED**: `node --test scripts/__tests__/digest-recorder.test.mjs` → expected: fails — `Cannot find module '../digest-recorder.mjs'`
 - [ ] T006 [P] [US1] In the same file, a `describe('trust')` block: the recorder refuses to write when any commit on
   `renovate-digest-record` since its last run is not authored by `accounts.dependencyBot` from
@@ -171,7 +177,9 @@ One module reads pins and stamps for the recorder, the restamp command, the gate
   - **Done when**: `node scripts/check-ci-digest-coverage.mjs` exits 0 and the guardrails naming job runs the gate on the PR.
 - [ ] T021 [US1] Quickstart V3: local Renovate dry run of the delivered `renovate.json` rules against a fixture record
   served over local HTTP, the four scenarios of quickstart V3's table.
-  - **Done when**: each scenario's `packageFiles with updates` output matches the table; outputs quoted here.
+  - **Done when**: each scenario's `packageFiles with updates` output matches the table, and every update's
+    `branchName` is `renovate/digest-pins` (one proposal that later runs update, Story 1 AC2 — the stamp versioning
+    alone would give each stamp its own branch, as the spike showed); outputs quoted here.
 
 **Checkpoint**: US1 is complete when V3 passes locally and V4 (T037, after the operator step T038) passes on the forge.
 
@@ -252,7 +260,8 @@ One module reads pins and stamps for the recorder, the restamp command, the gate
   - **Done when**: `--stale` exits 0.
 - [ ] T037 (PR-B, before merge) Quickstart V4: forge dry run of `renovate.yml` on the PR-B branch (dispatch, `dryRun: full`).
   - **Done when**: the log shows the raw-URL fetch with HTTP 200, no `internalHostAccess` warning, and for a matured
-    fixture tag a `DRY-RUN: Would commit` naming the stamp and digest lines; quoted here.
+    fixture tag a `DRY-RUN: Would commit` naming the stamp and digest lines; the recorder step took < 60 s (plan
+    Performance Goals); quoted here.
 - [ ] T038 (after merge of PR-A) Operator: create the `renovate-digest-record` branch protection (T035's step), then
   confirm the next recorder run wrote its first commit as `mcm-renovate`.
 - [ ] T039 **Close-out re-search**: re-run T001's searches; every remaining hit in a doc that states current procedure
@@ -262,7 +271,9 @@ One module reads pins and stamps for the recorder, the restamp command, the gate
   that commit's sha. CI evidence goes in the PR's closing comment and item #1313's, never in this file.
 - [ ] T041 (after merge) Quickstart V5: in the first window ≥ 3 days after the seed run, confirm SC-001 (a `digest pins`
   PR moves a served pin to the newest matured digest, diff = stamp + digest lines only); after one failed recorder run,
-  SC-004 in the weekly digest. Record on item #1313, then close it if every acceptance criterion holds.
+  SC-004 in the weekly digest; two weeks after the seed run, SC-005 (no served pin older than 10 days while the record
+  holds a matured newer digest, held stateful images aside) from the weekly digest's Matured digests section. Record
+  on item #1313, then close it if every acceptance criterion holds.
 
 ---
 

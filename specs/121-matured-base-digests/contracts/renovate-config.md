@@ -18,7 +18,8 @@ Pinned by `scripts/__tests__/renovate-workflow.guard.test.mjs` additions (resear
 - `digest-record.defaultRegistryUrlTemplate`:
   `{{endpoint}}/{owner}/{repo}/raw/branch/renovate-digest-record/records/{{registry}}/{{repository}}/{{tag}}.json`
   (path built from `packageName`; exact Handlebars fixed in implementation)
-- format `json` (default): the file IS `{ releases: [...] }`; extra top-level `image` is ignored by Renovate
+- format `json` (default): Renovate reads `releases`; the extra top-level `image` and `history` are dropped by its
+  non-strict schema
 
 ## packageRules
 

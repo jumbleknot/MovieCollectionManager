@@ -31,8 +31,9 @@
 
 ## Notes
 
-- The feature is about the dependency bot itself, so the bot, its cooling-off, registries and the weekly digest are
-  named: they are the subject, not an implementation choice. The mechanism (recorder + custom datasource) appears only
-  in Context and Assumptions, as the operator's adopted BELAY decision.
+- The feature is about the dependency bot itself, so the bot, its cooling-off and the weekly digest are named: they are
+  the subject, not an implementation choice. Registry names, file formats, configuration keys, accounts and the
+  record's storage were moved out of the spec into plan artifacts after `/speckit-analyze` (2026-12-21, finding D1);
+  the Input line keeps the operator's words as written.
 - The record's home is deliberately left to planning (FR-012, operator 2026-12-21: "pick the record home after the
   spike"); it is a planning decision, not an open clarification.
