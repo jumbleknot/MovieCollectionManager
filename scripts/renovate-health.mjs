@@ -48,6 +48,9 @@ import { parseWindow, inWindow } from './lib/renovate-window.mjs';
 import { parseCheckboxes } from './lib/renovate-dashboard.mjs';
 import * as ledger from './lib/automerge-ledger.mjs';
 import { sharedFailures } from './lib/automerge-recovery.mjs';
+// Feature 121: the digest record, read with git from the checkout's own origin.
+import { RUNS_PATH, gitBranchReader, gitRecordReader, isoOf } from './digest-recorder.mjs';
+import { readExclusions, readPins, recordPath } from './lib/digest-pins.mjs';
 import { readPolicyFile } from './lib/automerge-policy.mjs';
 import { parseDigest } from './lib/failure-cause.mjs';
 
@@ -569,6 +572,113 @@ export function routineCount(prs) {
   return { count, cap: ROUTINE_CAP, exceeded, reason };
 }
 
+// ── Feature 121 (US3): the digest record ─────────────────────────────────────────────────────────
+
+/** The recorder runs every 12 h: one missed run leaves a 24 h hole, and a slow runner stays well under this. */
+export const RECORDER_GAP_HOURS = 18;
+/** Renovate's `minimumReleaseAge` for the record (renovate.json), and SC-005's limit for a pin left behind. */
+const MATURE_DAYS = 3;
+const PIN_BEHIND_DAYS = 10;
+
+/** What the recorder did this week, as warning lines; empty = it ran on time and read every image. */
+function recorderFindings(runs, now) {
+  const week = now.getTime() - 7 * 864e5;
+  const ordered = runs.filter((r) => !Number.isNaN(Date.parse(r?.at))).sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  if (!ordered.length) return ['the run log is empty: no run recorded'];
+  const findings = [];
+  const hours = (from, to) => (to - Date.parse(from)) / 36e5;
+  const since = hours(ordered[0].at, now.getTime());
+  if (since > RECORDER_GAP_HOURS) findings.push(`no run for ${Math.round(since)} h, since \`${ordered[0].at}\``);
+  ordered.forEach((r, i) => {
+    if (Date.parse(r.at) < week) return;
+    if (r.outcome !== 'ok') {
+      findings.push(`\`${r.at}\` ${r.outcome}: ${(r.errors ?? []).map((e) => `\`${e.image}\` (${e.reason})`).join('; ') || 'no reason logged'}`);
+    }
+    const before = ordered[i + 1];
+    const gap = before ? hours(before.at, Date.parse(r.at)) : 0;
+    if (gap > RECORDER_GAP_HOURS) findings.push(`no run for ${Math.round(gap)} h before \`${r.at}\``);
+  });
+  return findings;
+}
+
+/**
+ * Whether the digest recorder worked this week, and per pinned image the pin's age, the newest recorded digest and
+ * the newest one old enough to be proposed (FR-010). A silent recorder would otherwise read as "nothing to update".
+ *
+ * @param {object} input
+ * @param {{image: string, digest: string, stamp: string|null}[]} input.pins
+ * @param {Map<string, {releases: object[]}|Error|null>} input.records by image; null = none yet, Error = unreadable
+ * @param {object[]|null} input.runs the run log, null when the data branch could not be read
+ * @param {Map<string, string>} input.excluded image → reason
+ */
+export function maturedDigestsSection({ pins, records, runs, excluded, now = new Date() }) {
+  const lines = ['**Matured digests (feature 121)**', ''];
+  if (!runs) {
+    return { state: 'unknown', lines: [...lines, '- ⚠️ The digest record could not be read, so whether the recorder ran is unknown.'] };
+  }
+  const findings = recorderFindings(runs, now);
+  lines.push(...(findings.length ? findings.map((f) => `- ⚠️ Recorder: ${f}.`) : [`- Recorder: ${runs.filter((r) => Date.parse(r.at) >= now.getTime() - 7 * 864e5).length} runs this week, on time, every image read.`]));
+
+  const days = (stamp) => (now.getTime() - Date.parse(isoOf(stamp))) / 864e5;
+  const cell = (r) => (r ? `\`${r.digest.slice(7, 14)}\` ${Math.floor(days(r.version))} d` : 'none');
+  const rows = [];
+  let unreadable = 0;
+  let left = 0;
+  const unique = [...new Map(pins.map((p) => [`${p.image}@${p.digest}`, p])).values()].sort((a, b) => (a.image < b.image ? -1 : a.image > b.image ? 1 : 0));
+  for (const p of unique) {
+    const name = `\`${p.image.replace(/^docker\.io\/(library\/)?/, '')}\``;
+    const own = p.stamp ? cell({ digest: p.digest, version: p.stamp }) : `\`${p.digest.slice(7, 14)}\` no stamp`;
+    const rec = records.get(p.image);
+    if (excluded.has(p.image)) {
+      rows.push(`| ${name} | ${own} | excluded: ${excluded.get(p.image)} | |`);
+    } else if (rec instanceof Error) {
+      unreadable++;
+      rows.push(`| ⚠️ ${name} | ${own} | record unreadable: ${rec.message} | |`);
+    } else if (!rec) {
+      rows.push(`| ${name} | ${own} | no record yet | |`);
+    } else {
+      const newestFirst = [...rec.releases].sort((a, b) => (a.version < b.version ? 1 : -1));
+      const ready = newestFirst.find((r) => days(r.version) >= MATURE_DAYS);
+      const behind = ready && p.stamp && ready.version > p.stamp && days(p.stamp) > PIN_BEHIND_DAYS;
+      if (behind) left++;
+      rows.push(`| ${behind ? '⚠️ ' : ''}${name} | ${own} | ${cell(newestFirst[0])} | ${cell(ready)} |`);
+    }
+  }
+  if (rows.length) {
+    if (left) {
+      lines.push(`- ⚠️ ${left} pin(s) over ${PIN_BEHIND_DAYS} days old although a newer digest has aged ${MATURE_DAYS} days, marked below. Expected for an image held on purpose.`);
+    }
+    lines.push(
+      '',
+      'Ages in days (d), counted from when a digest was pushed or first recorded, whichever is later.',
+      '',
+      `| Image | Pinned | Newest recorded | Newest aged ${MATURE_DAYS} days |`,
+      '|---|---|---|---|',
+      ...rows,
+    );
+  }
+  return { state: findings.length || unreadable ? 'failing' : 'ok', lines };
+}
+
+/** The section's inputs, read from this checkout and the data branch. An unreadable branch gives `runs: null`. */
+async function readMaturedDigests(root) {
+  const read = gitBranchReader(root);
+  const pins = readPins(root);
+  const records = new Map();
+  let runs = null;
+  try {
+    const text = await read(RUNS_PATH);
+    runs = text === null ? [] : JSON.parse(text).runs;
+    if (!Array.isArray(runs)) throw new Error(`${RUNS_PATH} is not a run log`);
+    const readRecord = gitRecordReader(root, read);
+    for (const p of pins) if (!records.has(p.image)) records.set(p.image, await readRecord(recordPath(p)).catch((err) => err));
+  } catch (err) {
+    console.error(`[renovate-health] could not read the digest record: ${err.message}`);
+    runs = null;
+  }
+  return { pins, records, runs, excluded: readExclusions(root) };
+}
+
 export const MOBILE_STALE_DAYS = 14;
 const MOBILE_RESULTS_SOURCE = 'logs/step:maestro-agent-results';
 const MOBILE_MODEL_LINE = /^model-decision \(non-blocking\): passed=\d+ failed=\d+/m;
@@ -590,7 +700,7 @@ export function mobileFreshness(newest, now = new Date()) {
     : { state: 'fresh', text: `the newest mobile model-decision results are from ${where}` };
 }
 
-export function buildDigest({ problems, branches, budgetInfo, rows, blocked = [], sweep = null, requiredGlobs = null, windowRun = null, sharedFailure = [], weekly = null, ignored = [], nonBotWork = null, controller = null }) {
+export function buildDigest({ problems, branches, budgetInfo, rows, blocked = [], sweep = null, requiredGlobs = null, windowRun = null, sharedFailure = [], weekly = null, ignored = [], nonBotWork = null, controller = null, matured = null }) {
   // Item #485. `✅ Healthy` used to be decided by four branch/dashboard counters alone, so it could
   // be — and on 2026-09-18 was — printed while `main` was five hours into failing a required gate
   // and a listed PR was unmergeable on it. Every signal the line claims to cover must now be in
@@ -599,9 +709,11 @@ export function buildDigest({ problems, branches, budgetInfo, rows, blocked = []
   const sweepBad = sweep && sweep.state !== 'success';
   const windowBad = windowRun && windowRun.state !== 'success';
   const controllerBad = controller && controller.state !== 'ok';
+  const maturedBad = matured && matured.state !== 'ok';
   const anomalies =
     (windowBad ? 1 : 0) +
     (controllerBad ? 1 : 0) +
+    (maturedBad ? 1 : 0) +
     problems.length +
     branches.emptyPr.length +
     branches.stale.length +
@@ -626,6 +738,8 @@ export function buildDigest({ problems, branches, budgetInfo, rows, blocked = []
     if (sweep?.run) lines.push('', `  Read from ${sweep.text}.`);
     if (windowRun?.run) lines.push('', `  Renovate's window run: ${windowRun.text}.`);
   }
+
+  if (maturedBad) lines.push(`⚠️ **The digest recorder needs a look** (${matured.state}): see "Matured digests" below.`, '');
 
   // Item #1283: a controller that is down is named next to the window run it would have merged after.
   if (controllerBad) lines.push(...controller.lines, '');
@@ -728,6 +842,8 @@ export function buildDigest({ problems, branches, budgetInfo, rows, blocked = []
   // Feature 118: always present, so an empty week says so rather than vanishing (AS 2.8).
   lines.push('', ...ignoredSection(ignored));
   lines.push('', ...(nonBotWork ?? nonBotWorkSection([], {})));
+
+  lines.push('', ...(matured?.lines ?? ['**Matured digests (feature 121)**', '', '- The digest record was not read.']));
 
   lines.push('', '_`scripts/renovate-health.mjs` — close item #311 to stop this digest._');
   if (weekly?.trailer) lines.push('', weekly.trailer);
@@ -983,7 +1099,11 @@ async function main(command = 'post') {
     trailer: healthTrailer({ waiting, routine: routine.count }),
   };
 
+  // Feature 121: never fails the job; an unreadable record is a line in the digest.
+  const matured = maturedDigestsSection(await readMaturedDigests(REPO_ROOT));
+
   const body = buildDigest({
+    matured,
     sharedFailure,
     weekly,
     problems,
@@ -999,7 +1119,7 @@ async function main(command = 'post') {
     controller,
   });
 
-  console.log(`[renovate-health] problems=${problems.length} emptyPr=${branches.emptyPr.length} stale=${branches.stale.length} unknown=${branches.unknown.length} openPrs=${openPrs.length} blocked=${blocked.length} sweep=${sweep.state} required=${requiredGlobs?.length ?? 'unreadable'} windowRun=${windowRun.state} shared=${sharedFailure.length ? 'yes' : 'no'} waiting=${waiting} advisory=${advisory.state} routine=${routine.count} mobile=${mobile.state} controller=${controller.state}`);
+  console.log(`[renovate-health] problems=${problems.length} emptyPr=${branches.emptyPr.length} stale=${branches.stale.length} unknown=${branches.unknown.length} openPrs=${openPrs.length} blocked=${blocked.length} sweep=${sweep.state} required=${requiredGlobs?.length ?? 'unreadable'} windowRun=${windowRun.state} shared=${sharedFailure.length ? 'yes' : 'no'} waiting=${waiting} advisory=${advisory.state} routine=${routine.count} mobile=${mobile.state} controller=${controller.state} digestRecord=${matured.state}`);
   const code = windowRun.state === 'absent' ? 1 : 0;
   if (code) console.error(`[renovate-health] ${windowRun.text} — exiting 1 after the digest.`);
   if (command === 'dry-run') {

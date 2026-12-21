@@ -979,6 +979,13 @@ a `::warning::digest-recorder:` line per failure:
 | `recent commits are not all mcm-renovate's` | somebody else wrote to the data branch. The recorder writes nothing until those commits are gone. Read them, then remove them (this needs the branch protection lifted) |
 | `writing … → 409` or `→ 422` | something changed the branch during the run; the next run starts from the new state |
 
+**In the weekly health digest.** Each run also logs itself in `records/_runs.json` on the data branch (outcome, failed
+images; the last 30 runs). The digest's **Matured digests** section reads it and lists this week's failed or partial runs
+and every hole over 18 hours, which is one missed run. A run that could not write to the branch at all shows as such a
+hole. Below that, one row per pinned image: the pin's digest, the newest recorded one, and the newest one that has aged
+3 days, with their ages. A row marked ⚠️ has a pin over 10 days old although a newer digest is ready: look at the open
+`digest pins` PR, or at the rule that holds the image.
+
 Check it from a checkout at any time, writing nothing: `node scripts/digest-recorder.mjs record --dry-run` (without
 `RENOVATE_TOKEN` it compares with an empty record, so every image prints `recorded`).
 
@@ -1793,7 +1800,8 @@ problem; this section says what to do with it (spec 117 US8).
   state of every open Renovate PR, the weekly CVE sweep's verdict on `main`, and (item #1124) whether
   this week's window run happened, and (feature 117) a shared failure first, the waiting count and its change, the
   pre-window advisory check, routine PRs against the cap of 5, mobile model-decision freshness and the week's
-  automatic merges, ending in a `renovate-health: waiting=… routine=…` trailer the next digest compares with (§12).
+  automatic merges, and (feature 121) the digest recorder's runs and each pinned image's digest ages (§5, "Matured
+  digests"), ending in a `renovate-health: waiting=… routine=…` trailer the next digest compares with (§12).
   A finding is a comment; the job exits 1 only when it cannot produce
   the digest (item #1123) or the window run is absent. Close item #311 to stop it. **A bare run POSTS
   the digest** as a public comment, on any host (Windows included since PR #1029), so run it locally

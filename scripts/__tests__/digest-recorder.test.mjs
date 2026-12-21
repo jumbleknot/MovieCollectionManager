@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  ACCEPTED_FLAGS, RECORD_BRANCH, USAGE, forgeClient, record, registryClient, resolveCommand, restamp, restampText, updateRecord, validateRecord,
+  ACCEPTED_FLAGS, RECORD_BRANCH, USAGE, forgeClient, record, registryClient, resolveCommand, restamp, restampText, updateRecord, validateRecord, RUNS_PATH,
 } from '../digest-recorder.mjs';
 import { usageNamesEveryFlag } from '../lib/argv-contract.mjs';
 
@@ -135,17 +135,17 @@ describe('a run', () => {
     const forge = fakeForge();
     const { code, lines } = await run({ pins: [pin(), uv], forge, registry: fakeRegistry({ [IMAGE]: { digest: d('b'), pushedAt: null } }) });
     assert.equal(code, 1);
-    assert.deepEqual(forge.calls.commits[0].files.map((f) => f.path), [PATH]);
+    assert.deepEqual(forge.calls.commits[0].files.map((f) => f.path), [RUNS_PATH, PATH]);
     assert.ok(lines.some((l) => /^error ghcr\.io\/astral-sh\/uv:0\.14\.0/.test(l)));
     assert.ok(lines.some((l) => l.startsWith('::warning::') && l.includes('astral-sh/uv')));
   });
 
-  test('nothing new: exit 0 and no commit', async () => {
+  test('nothing new: exit 0, and the commit holds the run log alone', async () => {
     const rec = { image: IMAGE, history: [entry('b', '20261210000000')], releases: [entry('b', '20261210000000')] };
     const forge = fakeForge({ files: { [PATH]: `${JSON.stringify(rec, null, 2)}\n` } });
     const { code, lines } = await run({ pins: [pin()], forge, registry: fakeRegistry({ [IMAGE]: { digest: d('b'), pushedAt: null } }) });
     assert.equal(code, 0);
-    assert.equal(forge.calls.commits.length, 0);
+    assert.deepEqual(forge.calls.commits.map((c) => c.files.map((f) => f.path)), [[RUNS_PATH]]);
     assert.ok(lines.some((l) => l.startsWith(`unchanged ${IMAGE}`)));
   });
 
@@ -168,7 +168,57 @@ describe('a run', () => {
     const forge = fakeForge({ files: { [PATH]: '{"image":"x"}' } });
     const { code } = await run({ pins: [pin()], forge, registry: fakeRegistry({ [IMAGE]: { digest: d('b'), pushedAt: null } }) });
     assert.equal(code, 1);
-    assert.equal(forge.calls.commits.length, 0);
+    assert.deepEqual(forge.calls.commits.map((c) => c.files.map((f) => f.path)), [[RUNS_PATH]], 'only the run log, which reports it');
+  });
+});
+
+describe('the run log, records/_runs.json', () => {
+  const uv = pin({ registry: 'ghcr.io', repository: 'astral-sh/uv', tag: '0.14.0', image: 'ghcr.io/astral-sh/uv:0.14.0' });
+  const good = { [IMAGE]: { digest: d('b'), pushedAt: null } };
+  const logged = (forge) => {
+    const file = forge.calls.commits[0]?.files.find((f) => f.path === RUNS_PATH);
+    assert.ok(file, 'no run log written');
+    return { ...JSON.parse(file.text), sha: file.sha };
+  };
+
+  test('_runs: an ok, a partial and a failed run are each logged, in the record files\' own commit', async () => {
+    for (const [pins, tags, outcome, recorded, bad] of [
+      [[pin()], good, 'ok', 1, []],
+      [[pin(), uv], good, 'partial', 1, [uv.image]],
+      [[uv], good, 'failed', 0, [uv.image]],
+    ]) {
+      const forge = fakeForge();
+      await run({ pins, forge, registry: fakeRegistry(tags) });
+      assert.equal(forge.calls.commits.length, 1);
+      const [first] = logged(forge).runs;
+      assert.deepEqual([first.at, first.outcome, first.recorded, first.errors.map((e) => e.image)], ['2026-12-21T03:00:10Z', outcome, recorded, bad]);
+      for (const e of first.errors) assert.match(e.reason, /503/);
+    }
+  });
+
+  test('_runs: newest first and at most 30, updated from the blob it was read from', async () => {
+    const runs = Array.from({ length: 30 }, (_, i) => ({ at: `2026-12-0${(i % 9) + 1}T03:00:00Z`, outcome: 'ok', recorded: i, errors: [] }));
+    const forge = fakeForge({ files: { [RUNS_PATH]: JSON.stringify({ runs }) } });
+    await run({ pins: [pin()], forge, registry: fakeRegistry(good) });
+    const log = logged(forge);
+    assert.equal(log.runs.length, 30);
+    assert.equal(log.runs[0].at, '2026-12-21T03:00:10Z');
+    assert.deepEqual(log.runs.slice(1), runs.slice(0, 29));
+    assert.equal(log.sha, `blob-${RUNS_PATH}`);
+  });
+
+  test('_runs: a log that cannot be parsed starts again; one that cannot be read costs the log, not the record', async () => {
+    const broken = fakeForge({ files: { [RUNS_PATH]: 'not json' } });
+    assert.equal((await run({ pins: [pin()], forge: broken, registry: fakeRegistry(good) })).code, 0);
+    assert.equal(logged(broken).runs.length, 1);
+
+    const forge = fakeForge();
+    const { readFile } = forge;
+    forge.readFile = async (path) => { if (path === RUNS_PATH) throw new Error('forge GET → 500'); return readFile(path); };
+    const { code, lines } = await run({ pins: [pin()], forge, registry: fakeRegistry(good) });
+    assert.equal(code, 1);
+    assert.deepEqual(forge.calls.commits[0].files.map((f) => f.path), [PATH]);
+    assert.ok(lines.some((l) => l.startsWith('::warning::') && l.includes(RUNS_PATH)));
   });
 });
 
@@ -192,7 +242,7 @@ describe('trust', () => {
     const { code } = await run({ pins: [pin(), uv], forge, registry });
     assert.equal(code, 0);
     assert.equal(forge.calls.commits.length, 1);
-    const [a, b] = forge.calls.commits[0].files;
+    const [, a, b] = forge.calls.commits[0].files;
     assert.deepEqual([a.path, a.sha], [PATH, `blob-${PATH}`]);
     assert.deepEqual([b.path, b.sha], ['records/ghcr.io/astral-sh/uv/0.14.0.json', null]);
   });

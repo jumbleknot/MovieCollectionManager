@@ -3,10 +3,10 @@ type: Runbook
 title: Renovate dependency bot
 description: Operating the Renovate dependency bot — the security, lockfile-refresh, docker-base-image, docker-digest-pin and routine channels with their Friday-window versus 12-hourly security-cron cadences and the prPriority ranking (5/3/2/0, and -1 for the OpenWiki generator's lock refresh) that allocates the six in-window PR slots, the CVE sweep's Friday-and-Tuesday slots ordered strictly ahead of the window, the one-runner Friday cron ladder, the PR budget that binds before the schedule and blocks branch creation too, the dispatch-and-verify procedure with the renovate/mode status, the Dependency Dashboard tick reference, the version holds and approval gates (including the item 912 upload-artifact ceiling and the item 913 java-jdk regex hold), the pinned toolchains and the answered python re-lock question, the floating-tag cooldown treadmill, the uv lockfile cooldown (cargo an accepted residual), the silent failure modes (pinDigest collisions, timestamp-pending registries, unmatched files, rules with no extractor), the accepted residuals, and the two-place config validator that is deliberately not path-gated, and the version-pin guard that fails any pin no manager captures and no reasoned exclusion excuses, and the feature 117 automerge controller with its policy, ledger, pause and stop, and the weekly triage of the #311 digest's feature 117 sections.
 resource: docs/runbooks/renovate.md
-resource-sha256: c53e4aa80b51ce9166c6c423772ccfde93866e6cf57ceee10054688685d816ad
+resource-sha256: a51f0616e26b3a283c35e04b3be8457e094d17fa42456e1ffc21ad5fcb58498f
 tags: [renovate, ci, dependencies, runbook]
 generated: { by: "openwiki/0.7.1", at: "2026-11-07T19:55:04.696Z" }
-timestamp: 2026-12-21T04:09:00.932Z
+timestamp: 2026-12-21T04:13:05.101Z
 ---
 
 # Renovate dependency bot
@@ -627,8 +627,8 @@ None of these produce a red build or a searchable error. They produce absence, a
   Renovate (`scripts/digest-recorder.mjs record`) now writes each pinned tag's digests to the bot-only data
   branch `renovate-digest-record`: an append-only `history`, and a `releases` list of the ones still served, each
   aged from the later of its push time and the moment it was first seen. The step is `continue-on-error`, so a
-  failure shows only in its log, and it writes nothing at all once somebody other than the bot has committed to
-  that branch. A regex manager serves the record as releases, so Renovate proposes the newest digest that has
+  failure shows in its log and in the weekly health digest's "Matured digests" section, which also reports missed
+  runs and each pin's age. It writes nothing at all once somebody other than the bot has committed to that branch. A regex manager serves the record as releases, so Renovate proposes the newest digest that has
   aged 3 days, on the `digest pins` branch; the docker managers move tags only. Each pin carries its digest's
   time on a `# renovate-matured:` line directly above it: after changing a pin by hand, run
   `node scripts/digest-recorder.mjs restamp --write`. A pin without a stamp fails

@@ -246,23 +246,30 @@ One module reads pins and stamps for the recorder, the restamp command, the gate
 
 **Independent Test**: a failed recorder run appears in the next digest; the bot run is unaffected.
 
-- [ ] T026 [P] [US3] Extend `scripts/__tests__/digest-recorder.test.mjs`: every `record` run appends to
+- [X] T026 [P] [US3] Extend `scripts/__tests__/digest-recorder.test.mjs`: every `record` run appends to
   `records/_runs.json` (newest first, ≤ 30; data-model.md `Run log`), including failed and partial runs, in the same
   commit as the record files.
   - **Scenarios covered**: US3-AC1, FR-007
   - **Verify RED**: `node --test --test-name-pattern _runs scripts/__tests__/digest-recorder.test.mjs` → expected: 1+ failing — `no run log written`
-- [ ] T027 [US3] Implement the run log in `scripts/digest-recorder.mjs` (prerequisite: T026 RED).
+- [X] T027 [US3] Implement the run log in `scripts/digest-recorder.mjs` (prerequisite: T026 RED).
   - **Verify GREEN**: `node --test scripts/__tests__/digest-recorder.test.mjs` → expected: 0 failures
-- [ ] T028 [P] [US3] Extend `scripts/__tests__/renovate-health.test.mjs`: a "Matured digests" section lists recorder
+  - **GREEN**: 34 pass, 0 fail.
+- [X] T028 [P] [US3] Extend `scripts/__tests__/renovate-health.test.mjs`: a "Matured digests" section lists recorder
   failures and gaps (no run in > 26 h, given the 12-hourly cron) in the last 7 days, and per served pin the pin's age,
   the newest recorded digest and the newest digest ≥ 3 days old; an unreadable data branch is reported, never hidden.
   - **Scenarios covered**: US3-AC2, US3-AC3, FR-010, SC-004
   - **Verify RED**: `node --test --test-name-pattern "Matured digests" scripts/__tests__/renovate-health.test.mjs` → expected: failing — `no Matured digests section`
-- [ ] T029 [US3] Implement the section in `scripts/renovate-health.mjs` (reads the data branch through the API with its
+  - **As built**: a hole over **18 h** is reported, not 26 h. One missed run of a 12-hourly schedule leaves 24 h, which 26 h would have
+    hidden (SC-004: "in every case"). It is also how a run that could not write its own log shows.
+- [X] T029 [US3] Implement the section in `scripts/renovate-health.mjs` (reads the data branch through the API with its
   existing token) (prerequisite: T028 RED).
   - **Verify GREEN**: `node --test scripts/__tests__/renovate-health.test.mjs` → expected: 0 failures
-- [ ] T030 [US3] Run `node scripts/renovate-health.mjs --dry-run` locally against the live data branch.
+  - **GREEN**: 66 pass, 0 fail. **As built**: the branch is read with git from the checkout's origin (the job has full history), the reader `restamp` uses.
+- [X] T030 [US3] Run `node scripts/renovate-health.mjs --dry-run` locally against the live data branch.
   - **Done when**: the printed digest contains the section with real pins; quoted here.
+  - **Result** 2026-12-21, exit 0, nothing posted: `⚠️ Recorder: the run log is empty: no run recorded.` (the log starts with this PR), then 27
+    rows, for example `` | `node:26-bookworm` | `a267362` 20 d | `46b1474` 0 d | none | `` and
+    `` | `clickhouse/clickhouse-server:26.10` | `739e099` 56 d | `4b7a0dc` 0 d | none | ``.
 
 ---
 
@@ -270,11 +277,13 @@ One module reads pins and stamps for the recorder, the restamp command, the gate
 
 - [x] T031 [P] (PR-A) Add a "Matured digests: the recorder" subsection to `docs/runbooks/renovate.md`: what it records,
   where (`renovate-digest-record`), why a step failure does not stop Renovate, and how to read a failure.
-- [ ] T032 Run the CI targets this diff touches before each push: `node --test scripts/__tests__/*.test.mjs` (count the
+- [X] T032 Run the CI targets this diff touches before each push: `node --test scripts/__tests__/*.test.mjs` (count the
   SKIPs), `node scripts/check-ci-digest-coverage.mjs`, `node scripts/check-no-argv-secrets.mjs`,
   `node scripts/check-toolchain-consistency.mjs`, `node scripts/secret-scan.mjs`, okf and governance.
   - **Done when**: all exit 0 (environment-only failures named with evidence they fail on `main` too).
   - **PR-A** 2026-12-21: 3265 pass, 0 fail, 0 skipped; every gate exits 0.
+  - **PR-B** 2026-12-21: 3288 pass, 0 fail, 0 skipped; every gate exits 0 except `check-dependency-downgrade`, which needs a SAST report and runs in CI.
+  - **PR-C** 2026-12-21: 3299 pass, 0 fail, 0 skipped; the same gates exit 0.
 - [X] T033 [P] (PR-B) Update `docs/runbooks/renovate.md` "Routine groups" table: `digest pins` members now include
   record-served refreshes (`custom.digest-record`).
 - [X] T034 (PR-B) Update `docs/runbooks/renovate.md` per T001: the line-546 residual (now fixed by this feature); the
@@ -283,7 +292,7 @@ One module reads pins and stamps for the recorder, the restamp command, the gate
   the gate, exclusions, how a human edits a pin).
 - [X] T035 [P] (PR-B) Add the operator step to `docs/runbooks/Server-Setup-Runbook.md` §6.5 beside the `main`
   protection: protect `renovate-digest-record` with push allowlist `mcm-renovate`, no force push, no deletion (R6).
-- [ ] T036 (each PR) Refresh the openwiki pages whose `resource` changed (`node scripts/wiki-refresh.mjs --stale`, then
+- [X] T036 (each PR) Refresh the openwiki pages whose `resource` changed (`node scripts/wiki-refresh.mjs --stale`, then
   `--diff`, edit, `--record`); expected `openwiki/runbooks/renovate.md` and `openwiki/runbooks/server-setup.md`.
   - **Done when**: `--stale` exits 0.
 - [X] T037 (PR-B, before merge) Quickstart V4: forge dry run of `renovate.yml` on the PR-B branch (dispatch, `dryRun: full`).
@@ -299,11 +308,15 @@ One module reads pins and stamps for the recorder, the restamp command, the gate
 - [X] T038 (after merge of PR-A) Operator: create the `renovate-digest-record` branch protection (T035's step), then
   confirm the next recorder run wrote its first commit as `mcm-renovate`.
   - **Done** 2026-12-21. The scheduled run at 03:03 UTC created the branch: `d3bbad31` (seed) and `372eadb5` (27 records), author and committer `mcm-renovate`. The rule, made at 03:43 UTC, allows pushes by `mcm-renovate` only.
-- [ ] T039 **Close-out re-search**: re-run T001's searches; every remaining hit in a doc that states current procedure
+- [X] T039 **Close-out re-search**: re-run T001's searches; every remaining hit in a doc that states current procedure
   is fixed or justified here.
-- [ ] T040 **Open the PR** (each of PR-A, PR-B, PR-C) from a real branch (`git push origin HEAD:<branch>`, then
+  - **Result** 2026-12-21: the T034 and T036 passages now say what is served and which two commands are allowed. The rest are dated
+    accounts of items #308, #349, #350 and #412, and rows about `digest pins` that still hold. T001's two "no change" verdicts stand.
+- [X] T040 **Open the PR** (each of PR-A, PR-B, PR-C) from a real branch (`git push origin HEAD:<branch>`, then
   `node scripts/forge-pr.mjs open`). Tick this task in the last PR's last commit and quote the branch, PR numbers and
   that commit's sha. CI evidence goes in the PR's closing comment and item #1313's, never in this file.
+  - PR-A #1317 (`121-matured-base-digests`), PR-B #1318 (`121-matured-digest-serving`, merged as `b31c2e3e`), PR-C #1319
+    (`121-matured-digest-report`, feature commit `9ba2428f`; a commit cannot quote its own sha).
 - [ ] T041 (after merge) Quickstart V5: in the first window ≥ 3 days after the seed run, confirm SC-001 (a `digest pins`
   PR moves a served pin to the newest matured digest, diff = stamp + digest lines only); after one failed recorder run,
   SC-004 in the weekly digest; two weeks after the seed run, SC-005 (no served pin older than 10 days while the record
