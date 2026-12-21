@@ -71,6 +71,8 @@ const CONTROLLER_WORKFLOW = 'dependency-automerge.yml';
 // Six missed half-hourly passes. The digest cannot tell why: MCM's 12.2-hour gap on 2026-12-17 was a planned forge
 // upgrade, while BELAY's on the same day was its scheduler skipping runs. So the line names both causes.
 export const CONTROLLER_GAP_HOURS = 3;
+/** Item #1321: the workflow's `timeout-minutes`. A pass that ran this long was killed by the job limit, digest step included. */
+export const CONTROLLER_JOB_LIMIT_MINUTES = 15;
 
 // ── Pure logic (unit-tested in __tests__/renovate-health.test.mjs) ───────────
 
@@ -462,8 +464,11 @@ export function automergeSection({ issue, comments, now = new Date(), author, op
  * both are passes. A gap between consecutive passes longer than CONTROLLER_GAP_HOURS is reported too, since a
  * gap (the forge down, or its scheduler skipping runs) is a pass that silently did not happen.
  *
+ * Item #1321: failures that each recovered on the next pass are a `warning`: shown, but not counted against a healthy
+ * week (one hung pass on 2026-12-19 read as "failing" for 7 days). Two in a row, or a failed newest pass, are `failing`.
+ *
  * @param {object[]|null} runs workflow_runs for dependency-automerge.yml (any order); null when they could not be read
- * @returns {{state: 'ok'|'failing'|'absent'|'unknown', lines: string[]}}
+ * @returns {{state: 'ok'|'warning'|'failing'|'absent'|'unknown', lines: string[]}}
  */
 export function controllerPassesSection(runs, now = new Date()) {
   if (!Array.isArray(runs)) return { state: 'unknown', lines: ['⚠️ **Automerge controller passes**: its runs could not be read — UNKNOWN.'] };
@@ -486,17 +491,28 @@ export function controllerPassesSection(runs, now = new Date()) {
     if (hours > gap.hours) gap = { hours, after: week[i - 1] };
   }
   const newest = week.at(-1);
+  const down = longest > 1 || newest === failed.at(-1);
+  // The job limit kills the digest step too, so such a pass has no digest to read.
+  const killed = failed.filter((r) => Date.parse(r.stopped) - Date.parse(r.started) >= CONTROLLER_JOB_LIMIT_MINUTES * 6e4);
+  const killedNote = `killed at the ${CONTROLLER_JOB_LIMIT_MINUTES}-minute job limit, so it has no failure digest`;
+  const why = failed.length > killed.length
+    ? ' Its failure digest names why; a `skipped` record on the ledger with outcome `protection-unreadable` means it could not read branch protection.'
+    : '';
   const lines = [];
-  if (failed.length) {
-    lines.push(`❌ **Automerge controller passes**: ${failed.length} of ${week.length} FAILED this week (longest run of failures: ${longest}; newest pass: run ${newest.id}, ${String(newest.status).toLowerCase()}). Its failure digest names why; a \`skipped\` record on the ledger with outcome \`protection-unreadable\` means it could not read branch protection.`);
+  if (down) {
+    const killedText = killed.length ? ` Run ${killed.at(-1).id} was ${killedNote}.` : '';
+    lines.push(`❌ **Automerge controller passes**: ${failed.length} of ${week.length} FAILED this week (longest run of failures: ${longest}; newest pass: run ${newest.id}, ${String(newest.status).toLowerCase()}).${killedText}${why}`);
+  } else if (failed.length) {
+    const named = failed.map((r) => `run ${r.id}${killed.includes(r) ? ` (${killedNote})` : ''}`).join(', ');
+    lines.push(`⚠️ **Automerge controller passes**: ${failed.length} of ${week.length} failed this week, and each recovered on the next pass (newest pass: run ${newest.id}, success). Failed: ${named}.${why}`);
   } else {
     lines.push(`**Automerge controller passes**: ${week.length} this week, none failed.`);
   }
   if (gap.hours > CONTROLLER_GAP_HOURS) {
     lines.push(`⚠️ **Automerge controller schedule gap**: ${gap.hours.toFixed(1)} hours without a pass after run ${gap.after.id} (${gap.after.started}) — the forge was down or its scheduler skipped runs. If that was not planned maintenance, dispatch a pass by hand.`);
   }
-  const bad = failed.length > 0 || gap.hours > CONTROLLER_GAP_HOURS;
-  return { state: bad ? 'failing' : 'ok', lines };
+  const state = down || gap.hours > CONTROLLER_GAP_HOURS ? 'failing' : failed.length ? 'warning' : 'ok';
+  return { state, lines };
 }
 
 const inWeek = (at, now) => {
@@ -708,7 +724,8 @@ export function buildDigest({ problems, branches, budgetInfo, rows, blocked = []
   const requiredUnreadable = !Array.isArray(requiredGlobs) || requiredGlobs.length === 0;
   const sweepBad = sweep && sweep.state !== 'success';
   const windowBad = windowRun && windowRun.state !== 'success';
-  const controllerBad = controller && controller.state !== 'ok';
+  const controllerShown = controller && controller.state !== 'ok';
+  const controllerBad = controllerShown && controller.state !== 'warning'; // item #1321
   const maturedBad = matured && matured.state !== 'ok';
   const anomalies =
     (windowBad ? 1 : 0) +
@@ -742,7 +759,8 @@ export function buildDigest({ problems, branches, budgetInfo, rows, blocked = []
   if (maturedBad) lines.push(`⚠️ **The digest recorder needs a look** (${matured.state}): see "Matured digests" below.`, '');
 
   // Item #1283: a controller that is down is named next to the window run it would have merged after.
-  if (controllerBad) lines.push(...controller.lines, '');
+  // A warning is shown here too, though it does not make the week unhealthy.
+  if (controllerShown) lines.push(...controller.lines, '');
 
   if (windowBad) {
     lines.push(
@@ -837,7 +855,7 @@ export function buildDigest({ problems, branches, budgetInfo, rows, blocked = []
     lines.push(`- **Routine PRs**: ${weekly.routine.count} of the cap of ${weekly.routine.cap}${weekly.routine.exceeded ? ` — ⚠️ ${weekly.routine.reason}` : ''}.`);
     lines.push(`- **Mobile model-decision flows**: ${weekly.mobile.state === 'fresh' ? '' : '⚠️ '}${weekly.mobile.text}.`);
     lines.push('', ...weekly.automerge);
-    if (controller && !controllerBad) lines.push(...controller.lines);
+    if (controller && !controllerShown) lines.push(...controller.lines);
   }
   // Feature 118: always present, so an empty week says so rather than vanishing (AS 2.8).
   lines.push('', ...ignoredSection(ignored));

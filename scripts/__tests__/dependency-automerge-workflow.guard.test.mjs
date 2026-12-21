@@ -8,6 +8,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import YAML from 'yaml';
+import { CONTROLLER_JOB_LIMIT_MINUTES } from '../renovate-health.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const WF_DIR = resolve(ROOT, '.forgejo/workflows');
@@ -60,6 +61,22 @@ test('the last step publishes the failure digest', () => {
   const last = steps.at(-1);
   assert.match(last.run ?? '', /node scripts\/ci-failure-digest\.mjs/);
   assert.equal(last.if, 'always()');
+});
+
+// Item #1321: run 10715 hung until the job limit killed it, so the always() digest step never ran and nothing says why.
+test('the pass step is bounded well below the job limit, so a hang still publishes a failure digest', () => {
+  const job = Object.values(wf.jobs)[0];
+  const pass = job.steps.find((s) => /dependency-automerge\.mjs pass/.test(s.run ?? ''));
+  assert.match(pass.run, /ci-log-step\.sh dependency-automerge /, 'the wrapper is what enforces the bound');
+  const seconds = Number(pass.env?.CI_STEP_TIMEOUT_SECONDS);
+  assert.ok(Number.isInteger(seconds) && seconds > 0, `CI_STEP_TIMEOUT_SECONDS must be a positive integer, got: ${pass.env?.CI_STEP_TIMEOUT_SECONDS}`);
+  assert.ok(seconds <= (job['timeout-minutes'] - 5) * 60, `step limit ${seconds}s vs job limit ${job['timeout-minutes']} min`);
+  const ceilings = readFileSync(resolve(ROOT, 'scripts/ci-step-ceilings.tsv'), 'utf8');
+  assert.ok(!ceilings.split('\n').some((l) => l.split('\t')[0] === 'dependency-automerge'), 'a row there would override the limit this test checks');
+});
+
+test('the weekly digest knows the real job limit', () => {
+  assert.equal(Object.values(wf.jobs)[0]['timeout-minutes'], CONTROLLER_JOB_LIMIT_MINUTES);
 });
 
 test('no pull_request-triggered workflow references DEP_AUTOMERGE_TOKEN', () => {

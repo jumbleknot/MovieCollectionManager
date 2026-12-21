@@ -1764,7 +1764,10 @@ problem; this section says what to do with it (spec 117 US8).
    - one member of a group causes it → hold that member back (§1, "Hold one member back").
 3. **Automerge controller passes failed**, or a **schedule gap** (item #1283). The controller posts no commit
    status and records a repeated state once, so this line is the only place a controller failing every pass shows
-   up. Read the newest failed run's failure digest. A `skipped` record on #1253 with outcome
+   up. ❌ means two or more failures in a row, or a failed newest pass; ⚠️ means each failed pass recovered on the
+   next one, needs nothing, and does not make the week unhealthy (item #1321). Read the newest failed run's failure
+   digest. The step is stopped after 5 minutes so that a hung script publishes one too. A pass killed at the 15-minute
+   job limit has none: the hang was then in the checkout, the Node setup or the runner. A `skipped` record on #1253 with outcome
    `protection-unreadable` means it could not read branch protection: check the `CI_DIGEST_TOKEN` secret (§11). A
    gap of more than 3 hours between passes means no pass ran: the forge was down (a planned upgrade explains it;
    nothing to do) or its scheduler skipped runs (dispatch a pass by hand).
