@@ -24,6 +24,14 @@
       "pushedAt": "2026-12-21T13:51:44.530762Z",
       "firstSeenAt": "2026-12-21T15:03:53Z",
       "source": "registry"
+    },
+    {
+      "version": "20261222150413",
+      "digest": "sha256:b1c946a64404ae97d7c92830a960d62d7e00b503f78a806be41c561deea105e9",
+      "releaseTimestamp": "2026-12-22T15:04:13Z",
+      "pushedAt": "2026-12-22T14:42:39.377514Z",
+      "firstSeenAt": "2026-12-22T15:04:13Z",
+      "source": "registry"
     }
   ],
   "releases": [
@@ -49,6 +57,14 @@
       "releaseTimestamp": "2026-12-21T15:03:53Z",
       "pushedAt": "2026-12-21T13:51:44.530762Z",
       "firstSeenAt": "2026-12-21T15:03:53Z",
+      "source": "registry"
+    },
+    {
+      "version": "20261222150413",
+      "digest": "sha256:b1c946a64404ae97d7c92830a960d62d7e00b503f78a806be41c561deea105e9",
+      "releaseTimestamp": "2026-12-22T15:04:13Z",
+      "pushedAt": "2026-12-22T14:42:39.377514Z",
+      "firstSeenAt": "2026-12-22T15:04:13Z",
       "source": "registry"
     }
   ]
