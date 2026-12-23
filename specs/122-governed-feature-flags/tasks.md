@@ -365,7 +365,7 @@ only warn. Daily housekeeping files cleanup items, decision issues and removal i
 
 ### Tests for User Story 3 ⚠️
 
-- [ ] T038 [P] [US3] Write the `overdue` rule tests in `scripts/__tests__/check-feature-flags.test.mjs`
+- [x] T038 [P] [US3] Write the `overdue` rule tests in `scripts/__tests__/check-feature-flags.test.mjs`
   ([contract § warn-only](contracts/feature-flags-gate-cli.md#warn-only-contexts-for-overdue); data-model.md
   `FlagRecord.removal` lifecycle). Cases:
   - 3 days overdue: WARN, exit 0;
@@ -406,7 +406,7 @@ only warn. Daily housekeeping files cleanup items, decision issues and removal i
 
 ### Implementation for User Story 3
 
-- [ ] T042 [US3] Add the `overdue` rule and its warn-only contexts to `scripts/check-feature-flags.mjs`. Read the bot
+- [x] T042 [US3] Add the `overdue` rule and its warn-only contexts to `scripts/check-feature-flags.mjs`. Read the bot
   login from `.forgejo/dependency-automerge-policy.json` `accounts.dependencyBot`, never hard-coded. Look up the
   backlog link read-only and best-effort.
   - **Verify GREEN**: the T038 command → expected: 0 failures, 0 skipped.

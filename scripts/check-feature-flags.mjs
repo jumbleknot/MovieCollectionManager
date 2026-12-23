@@ -15,7 +15,7 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { parse as parseYaml } from 'yaml';
 
-import { loadRecords, addDays, daysBetween, isCalendarDate, utcToday, TEMPORARY_KINDS, REMOVAL_LIMIT_DAYS, EXTENSION_LIMIT_DAYS, ABSOLUTE_LIMIT_DAYS, RECORDS_DIR, FIXTURE_RECORDS_DIR } from './lib/feature-flags/records.mjs';
+import { loadRecords, addDays, daysBetween, isCalendarDate, utcToday, overdueStatus, TEMPORARY_KINDS, REMOVAL_LIMIT_DAYS, EXTENSION_LIMIT_DAYS, ABSOLUTE_LIMIT_DAYS, RECORDS_DIR, FIXTURE_RECORDS_DIR } from './lib/feature-flags/records.mjs';
 import { generate, constantName } from './generate-feature-flags.mjs';
 import { scanUnits, matchesIn, constantsIn, FLAG_NAME_LITERAL, MARKER } from './lib/feature-flags/usage-scan.mjs';
 
@@ -280,6 +280,76 @@ function checkFlagDecision({ root, git, mb, fail }) {
   }
 }
 
+// ── overdue (FR-028, FR-034, FR-035) ───────────────────────────────────────────────────────────────────
+const AUTOMERGE_POLICY = '.forgejo/dependency-automerge-policy.json';
+
+/** The dependency bot's login, from the automerge policy: never hard-coded here (T042). */
+function dependencyBot(root) {
+  try {
+    return JSON.parse(readFileSync(join(root, AUTOMERGE_POLICY), 'utf8')).accounts?.dependencyBot ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** Why an overdue flag only warns in this run, or null when it may fail. */
+export function warnOnlyContext(root, env) {
+  if (env.FLAG_GATE_EVENT === 'push') return 'push to main: warn-only';
+  const bot = dependencyBot(root);
+  if (bot && env.FLAG_GATE_PR_AUTHOR === bot && /^renovate\//.test(env.FLAG_GATE_PR_HEAD ?? '')) return 'dependency update: warn-only';
+  return null;
+}
+
+function checkOverdue({ root, records, today, env, fail, warn }) {
+  const context = warnOnlyContext(root, env);
+  for (const { record: r } of records) {
+    if (!TEMPORARY_KINDS.has(r.kind) || !isCalendarDate(r.removal)) continue;
+    const st = overdueStatus(r, today);
+    if (st.state === 'none') continue;
+    const days = `${st.daysOverdue} day${st.daysOverdue === 1 ? '' : 's'}`;
+    const clear = r.extension
+      ? 'clear it: merge the cleanup PR (removes the flag) or a removal PR; it is already extended, so no extension is left'
+      : 'clear it: merge the cleanup PR (removes the flag), or extend once with a reason (not yet extended); for an urgent fix, extend first, then merge the fix';
+    const what = st.state === 'grace'
+      ? `removal date ${r.removal} passed ${days} ago — blocking from ${st.blockingFrom}`
+      : `${days} past removal date ${r.removal} — merges are BLOCKED`;
+    if (st.state === 'blocking' && !context) fail('overdue', r.name, `${what}. ${clear}`);
+    else warn('overdue', r.name, `${context && st.state === 'blocking' ? `(${context}) ` : ''}${what}. ${clear}`);
+  }
+}
+
+/**
+ * Best effort and read-only: add the open backlog item for each overdue flag to its message. `search(name)` returns
+ * open issues ({ number, title }) and may throw; the message then just has no link. Titles are matched locally on the
+ * `[flag:<name>]` marker, never by a label filter (an unknown label name filters nothing on this forge).
+ */
+export async function linkBacklogItems(findings, search) {
+  for (const f of findings.filter((x) => x.rule === 'overdue')) {
+    try {
+      const items = (await search(f.file)).filter((i) => String(i.title ?? '').startsWith(`[flag:${f.file}]`));
+      if (!items.length) continue;
+      const label = (t) => (/Decide:/.test(t) ? 'decision issue' : /Remove released flag/.test(t) ? 'cleanup item' : 'item');
+      f.message += ` · ${items.map((i) => `${label(i.title)} #${i.number}`).join(', ')}`;
+    } catch {
+      // no link: the gate's verdict never depends on the forge
+    }
+  }
+}
+
+/** The forge search used by the CLI, only when a forge token is already in the environment. */
+async function forgeSearch(env) {
+  if (!(env.MCM_FORGE_ISSUE_TOKEN || env.MCM_FORGE_TOKEN)) return null;
+  const { forgeRequest, buildIssueQuery, selectToken } = await import('./backlog.mjs');
+  const { forgeEndpoint } = await import('./ci-status.mjs');
+  const { base, owner, repo } = forgeEndpoint();
+  const { token, name } = selectToken(env);
+  return async (flag) => {
+    const q = buildIssueQuery({ state: 'open', q: `[flag:${flag}]`, limit: 50 });
+    const { data } = await forgeRequest(`/repos/${owner}/${repo}/issues?${q}`, { base, token, tokenName: name, timeoutMs: 5000 });
+    return data ?? [];
+  };
+}
+
 // ── the gate ────────────────────────────────────────────────────────────────────────────────────────────
 /** Run every rule. Returns { failures, warnings, counts }; each finding is { rule, file, message }. */
 export function runGate({ root = REPO, base = 'origin/main', today = utcToday(), env = process.env } = {}) {
@@ -299,7 +369,7 @@ export function runGate({ root = REPO, base = 'origin/main', today = utcToday(),
   checkGenerated({ root, fail });
   checkUsage({ root, records, fixtures, fail, warn });
   checkFlagDecision({ root, git, mb, fail });
-  void env;
+  checkOverdue({ root, records, today, env, fail, warn });
 
   const counts = { records: records.length, 'kill-switch': 0, release: 0, experiment: 0 };
   for (const { record } of records) if (record.kind in counts) counts[record.kind] += 1;
@@ -326,7 +396,7 @@ function parseArgs(argv) {
   return opts;
 }
 
-function main(argv) {
+async function main(argv) {
   let opts;
   try {
     opts = parseArgs(argv);
@@ -335,6 +405,13 @@ function main(argv) {
       if (!isCalendarDate(opts.today)) throw new UsageError(`--today ${opts.today} is not a YYYY-MM-DD date`);
     }
     const result = runGate({ root: opts.root ?? REPO, base: opts.base ?? 'origin/main', today: opts.today ?? utcToday(), env: process.env });
+    if ([...result.failures, ...result.warnings].some((f) => f.rule === 'overdue')) {
+      const search = await forgeSearch(process.env).catch(() => null);
+      if (search) {
+        await linkBacklogItems(result.failures, search);
+        await linkBacklogItems(result.warnings, search);
+      }
+    }
     const lines = formatReport(result);
     console.log(lines.join('\n'));
     if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `\`\`\`text\n${lines.join('\n')}\n\`\`\`\n`);
@@ -349,4 +426,4 @@ function main(argv) {
   }
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) process.exit(main(process.argv.slice(2)));
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) process.exit(await main(process.argv.slice(2)));

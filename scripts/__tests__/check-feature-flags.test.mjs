@@ -13,7 +13,7 @@ import { join, dirname } from 'node:path';
 import { spawnSync, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-import { runGate } from '../check-feature-flags.mjs';
+import { runGate, linkBacklogItems } from '../check-feature-flags.mjs';
 import { generate } from '../generate-feature-flags.mjs';
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -75,6 +75,8 @@ function makeRepo({ base = {}, head = {}, baseDate = '2027-01-01T12:00:00Z', hea
   git(root, ['config', 'commit.gpgsign', 'false']);
   mkdirSync(join(root, 'feature-flags'), { recursive: true });
   copyFileSync(join(REPO, 'feature-flags', 'schema.json'), join(root, 'feature-flags', 'schema.json'));
+  mkdirSync(join(root, '.forgejo'), { recursive: true });
+  copyFileSync(join(REPO, '.forgejo', 'dependency-automerge-policy.json'), join(root, '.forgejo', 'dependency-automerge-policy.json'));
   writeFiles(root, base);
   regenerate(root);
   git(root, ['add', '-A']);
@@ -459,4 +461,125 @@ test('CLI: the report also goes to GITHUB_STEP_SUMMARY when set', () => {
   const r = cli(root, ['--base', 'base', '--today', '2027-01-02'], { GITHUB_STEP_SUMMARY: summary });
   assert.equal(r.status, 0, r.stderr);
   assert.match(readFileSync(summary, 'utf8'), /feature-flags: 1 records/);
+});
+
+// ── T038: overdue ─────────────────────────────────────────────────────────────────────────────────────
+// A release created 2027-01-01 with removal 2027-01-31: overdue from 2027-02-01, blocking from 2027-02-08.
+const due = () => rec(release('mcm.catalog.fast-search'));
+const RENOVATE = { FLAG_GATE_EVENT: 'pull_request', FLAG_GATE_PR_AUTHOR: 'mcm-renovate', FLAG_GATE_PR_HEAD: 'renovate/digest-pins' };
+
+test('overdue: 3 days past removal warns (exit 0) and says when it blocks', () => {
+  const res = gate(makeRepo({ head: due() }), { today: '2027-02-03' });
+  assert.deepEqual(res.failures, [], show(res));
+  const w = find(res.warnings, 'overdue');
+  assert.equal(w.length, 1, show(res));
+  assert.match(w[0].message, /3 days ago/);
+  assert.match(w[0].message, /blocking from 2027-02-08/);
+});
+
+test('overdue: 8 days past removal fails', () => {
+  const res = gate(makeRepo({ head: due() }), { today: '2027-02-08' });
+  const f = find(res.failures, 'overdue');
+  assert.equal(f.length, 1, show(res));
+  assert.match(f[0].message, /BLOCKED/);
+});
+
+test('overdue: the message says how to clear it, including "extend first" for an urgent fix', () => {
+  const res = gate(makeRepo({ head: due() }), { today: '2027-02-08' });
+  const m = find(res.failures, 'overdue')[0].message;
+  assert.match(m, /cleanup PR/);
+  assert.match(m, /extend once/);
+  assert.match(m, /urgent fix, extend first/);
+});
+
+test('overdue: once already extended, the message offers no second extension', () => {
+  const r = release('mcm.catalog.fast-search');
+  const ext = { ...r, removal: '2027-03-02', extension: { from: '2027-01-31', reason: 'Waiting on the import fix.' } };
+  const res = gate(makeRepo({ base: rec(r), head: rec(ext) }), { today: '2027-03-12' });
+  const m = find(res.failures, 'overdue')[0]?.message ?? '';
+  assert.match(m, /already extended/, show(res));
+  assert.doesNotMatch(m, /extend once/);
+});
+
+test('overdue: a deleted record, or a valid extension in the same tree, clears it', () => {
+  const r = release('mcm.catalog.fast-search');
+  const deleted = gate(makeRepo({ base: rec(r), head: { 'feature-flags/mcm.catalog.fast-search.yaml': null } }), { today: '2027-02-10' });
+  assert.deepEqual([...deleted.failures, ...find(deleted.warnings, 'overdue')], [], show(deleted));
+  const ext = { ...r, removal: '2027-03-02', extension: { from: '2027-01-31', reason: 'Waiting on the import fix.' } };
+  const extended = gate(makeRepo({ base: rec(r), head: rec(ext) }), { today: '2027-02-10' });
+  assert.deepEqual([...extended.failures, ...find(extended.warnings, 'overdue')], [], show(extended));
+});
+
+test('overdue: a kill switch is never overdue, even 400 days old', () => {
+  const res = gate(makeRepo({ head: rec(killSwitch('mcm.agent.off-switch', { created: '2027-01-02' })) }), { today: '2028-02-06' });
+  assert.deepEqual([...res.failures, ...find(res.warnings, 'overdue')], [], show(res));
+});
+
+test('overdue: a Renovate PR (dependency bot AND renovate/ head) only warns at 8 days', () => {
+  const res = gate(makeRepo({ head: due() }), { today: '2027-02-08', env: RENOVATE });
+  assert.deepEqual(res.failures, [], show(res));
+  const w = find(res.warnings, 'overdue');
+  assert.equal(w.length, 1, show(res));
+  assert.match(w[0].message, /dependency update: warn-only/);
+});
+
+test('overdue: a renovate/ branch by another author still fails; so does the bot on another branch', () => {
+  const human = gate(makeRepo({ head: due() }), { today: '2027-02-08', env: { ...RENOVATE, FLAG_GATE_PR_AUTHOR: 'someone' } });
+  assert.equal(find(human.failures, 'overdue').length, 1, show(human));
+  const branch = gate(makeRepo({ head: due() }), { today: '2027-02-08', env: { ...RENOVATE, FLAG_GATE_PR_HEAD: 'feature/x' } });
+  assert.equal(find(branch.failures, 'overdue').length, 1, show(branch));
+});
+
+test('overdue: a push to main only warns', () => {
+  const res = gate(makeRepo({ head: due() }), { today: '2027-02-08', env: { FLAG_GATE_EVENT: 'push' } });
+  assert.deepEqual(res.failures, [], show(res));
+  assert.match(find(res.warnings, 'overdue')[0].message, /push to main: warn-only/);
+});
+
+test('overdue: every other rule still fails on a Renovate PR', () => {
+  const res = gate(makeRepo({ head: rec(release('mcm.catalog.fast-search', { removal: '2027-03-01' })) }), { today: '2027-01-10', env: RENOVATE });
+  assert.equal(find(res.failures, 'removal-limit').length, 1, show(res));
+});
+
+test('overdue: the rule needs no network (FR-035)', () => {
+  const root = makeRepo({ head: due() });
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = () => {
+    throw new Error('the gate made a network call');
+  };
+  try {
+    const res = gate(root, { today: '2027-02-08' });
+    assert.equal(typeof res.then, 'undefined', 'runGate must be synchronous');
+    assert.equal(find(res.failures, 'overdue').length, 1, show(res));
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test('overdue: the dependency bot login comes from the automerge policy, not the code', () => {
+  const root = makeRepo({
+    head: { ...due(), '.forgejo/dependency-automerge-policy.json': JSON.stringify({ accounts: { dependencyBot: 'other-bot' } }) },
+  });
+  const renovate = gate(root, { today: '2027-02-08', env: RENOVATE });
+  assert.equal(find(renovate.failures, 'overdue').length, 1, show(renovate));
+  const other = gate(root, { today: '2027-02-08', env: { ...RENOVATE, FLAG_GATE_PR_AUTHOR: 'other-bot' } });
+  assert.deepEqual(other.failures, [], show(other));
+});
+
+test('overdue: the backlog link is best effort — added when found, omitted when the search fails', async () => {
+  const findings = [
+    { rule: 'overdue', file: 'mcm.catalog.fast-search', message: 'x' },
+    { rule: 'overdue', file: 'mcm.catalog.other', message: 'y' },
+    { rule: 'removal-limit', file: 'feature-flags/z.yaml', message: 'z' },
+  ];
+  await linkBacklogItems(findings, async (name) => {
+    if (name === 'mcm.catalog.other') throw new Error('forge down');
+    return [
+      { number: 1402, title: `[flag:${name}] Remove released flag` },
+      { number: 7, title: '[flag:mcm.catalog.fast-search-v2] Remove released flag' },
+    ];
+  });
+  assert.equal(findings[0].message, 'x · cleanup item #1402');
+  assert.equal(findings[1].message, 'y');
+  assert.equal(findings[2].message, 'z');
 });
