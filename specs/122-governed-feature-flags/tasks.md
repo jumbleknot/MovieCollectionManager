@@ -165,7 +165,7 @@ to defaults when Unleash is unreachable, and returns the feature-unavailable pro
 
 ### Tests for User Story 1 ⚠️
 
-- [ ] T014 [P] [US1] Write the BFF SDK adapter integration test in
+- [x] T014 [P] [US1] Write the BFF SDK adapter integration test in
   `frontend/mcm-app/tests/integration/feature-flags.integration.test.ts`, against the **real** local `unleash-service`
   with no mocking.
   - Setup creates `mcm.test.bff-release` through the admin API; teardown deletes it.
@@ -220,7 +220,7 @@ to defaults when Unleash is unreachable, and returns the feature-unavailable pro
   [contracts/bff-feature-flags-api.md](contracts/bff-feature-flags-api.md). Add the `feature-unavailable` 503
   `ProblemDetail` component to `api-specs/mc-service-api.yaml`.
   - **Done when**: both files lint with the repository's existing OpenAPI check and cite feature 122.
-- [ ] T021 [US1] Add `unleash-client` 6.x to `frontend/mcm-app/package.json` via pnpm. Implement
+- [x] T021 [US1] Add `unleash-client` 6.x to `frontend/mcm-app/package.json` via pnpm. Implement
   `frontend/mcm-app/src/bff-server/feature-flags.ts`:
   - a singleton started with the server, `refreshInterval` 15 s, never awaited on the request path;
   - context `userId` = the session `sub`, never an email;
