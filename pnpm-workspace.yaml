@@ -127,6 +127,20 @@ overrides:
   # floor. @modelcontextprotocol/sdk declares `^1.19.9 || ^2.0.5`; @copilotkit/runtime declares
   # ^1.13.5 but never imports the package (its dist only lists it in package.json, measured on 1.92.0).
   '@hono/node-server@<2.1.6': '>=2.1.6 <3'
+  # ADDED 2026-12-23 (items #1323, #1327): CROSS-MAJOR overrides, operator-approved (runbook sast-scanning
+  # "third case", option a). No consumer's latest release admits a fixed version, so a within-major floor
+  # is impossible:
+  # - plist GHSA-rwwr-mcmf-whxp (uncontrolled recursion in the binary parser), fixed only in 5.0.1.
+  #   Path @expo/config-plugins -> xcode 4.0.0 -> simple-plist 1.3.1, which declares plist ^3. iOS
+  #   project editing at prebuild, not on any app request path. 5.x is ESM-only; simple-plist's
+  #   `require("plist").default.parse/build` was checked against it under Node 26 before this landed.
+  # - domutils GHSA-42h4-gpjh-8xhf (removeSubsets CPU) and GHSA-67qx-9g9r-35qr (getFeed), fixed only in
+  #   4.1.0. Path react-native-svg -> css-select 5.2.2, which declares domutils ^3. domutils 4 drops the
+  #   `isTag` re-export that css-select's DEFAULT adapter calls, but react-native-svg always passes its
+  #   own adapter (lib/*/css/css.js), and nothing here imports react-native-svg/css.
+  # Delete each once its consumer chain declares the fixed major.
+  plist@<5.0.1: '>=5.0.1 <6'
+  domutils@>=1.3.0 <4.1.0: '>=4.1.0 <5'
   # ADDED 2026-12-13: three css-what advisories (GHSA-4x64-245j-54h4, GHSA-2xp8-p559-r942,
   # GHSA-9j36-46c5-8qff), all fixed in 8.1.0 with no 6.x/7.x fix. The only consumer is css-select 5
   # (react-native-svg's CSS support), which declares ^6.1.0 and loads css-what with require(); 8.x is
