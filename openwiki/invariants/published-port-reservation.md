@@ -1,12 +1,12 @@
 ---
 type: Convention
 title: Published-port reservation convention
-description: The prod-reserved 19000-19099 host-port range that keeps the four production publishes (Keycloak admin 19099, LangFuse 19030, Grafana/otel-lgtm 19002, and the Claude Code usage store's PostgREST 19040) disjoint from the CI runner's ports on the same shared host, plus the neighbouring range a second project holds there, the gate that enforces it, the self-referencing URL vars a port move must update, the outage that motivates it, and why a grep for the retired bind-prefix variables finds gate selftest fixtures instead of live config.
+description: The prod-reserved 19000-19099 host-port range that keeps the five production publishes (Keycloak admin 19099, LangFuse 19030, Grafana/otel-lgtm 19002, the Claude Code usage store's PostgREST 19040, and the Unleash feature-flag UI 19050) disjoint from the CI runner's ports on the same shared host, plus the neighbouring range a second project holds there, the gate that enforces it, the self-referencing URL vars a port move must update, the outage that motivates it, and why a grep for the retired bind-prefix variables finds gate selftest fixtures instead of live config.
 resource: docs/runbooks/prod-reboot-resilience.md
-resource-sha256: 28d57498b0d60cd4b03ab6c228ee32565a1b92ec9db956bc85fb657f7a0f4390
+resource-sha256: 791fc2fda4b60ae0ad95d27e70cff85a8fef7b00e3316fad917affad06e889ca
 tags: [ports, ci, production, collision, komodo, homelab]
 generated: { by: "openwiki/0.9.0", at: "2026-12-12T13:50:01.028Z" }
-timestamp: 2026-12-12T14:00:17.469Z
+timestamp: 2026-12-23T11:59:56.478Z
 ---
 
 # Published-port reservation convention
@@ -18,7 +18,8 @@ manifests as a crash-loop on the *losing* side, not a clean bind error most engi
 
 The convention: **every prod published port lives in the reserved range `19000–19099`** — the
 admin/UI consoles (Keycloak admin `19099`, LangFuse `19030`, Grafana/otel-lgtm `19002`) and, since
-feature 105, the Claude Code usage store's token-authenticated PostgREST (`19040`) — all `0.0.0.0`,
+feature 105, the Claude Code usage store's token-authenticated PostgREST (`19040`) and, since feature 122,
+the Unleash feature-flag UI (`19050`) — all `0.0.0.0`,
 tailnet-only via firewall rules. CI/dev keeps its own separate, lower port numbers — the dev/CI Keycloak still
 publishes `127.0.0.1:8099`, the very number the prod admin console used until feature 029. The range
 also sits below the Linux ephemeral port range (`32768+`), so a reserved prod port can never be
@@ -35,14 +36,14 @@ flowchart TD
 
 Two rootless daemons publishing into one host port space — the reason a reserved range exists.
 
-Those four ports are the **only** published ports in production: every other service in the eight
+Those five ports are the **only** published ports in production: every other service in the eight
 `compose.prod.yaml` files is internal-only, reached by Docker DNS on a shared network
 (`backend-network`, `edge-network`, `mcm-bff-network`, `agent-audit-network`, plus the intra-stack
 `mc-service-network` and `movie-assistant-mcp-network` links; the intra-stack Keycloak↔Postgres
 `keycloak-network` and the usage store's Postgres↔PostgREST `dev-usage-network` are compose-managed). A
 **new** prod published port is assigned inside the same range, echoing the port it replaces
 (`8099 → 19099`, `3030 → 19030`, `3002 → 19002`), or, for a port with no predecessor, a free number
-in the range (`19040`, feature 105); the gate's failure message says exactly that.
+in the range (`19040`, feature 105; `19050`, feature 122); the gate's failure message says exactly that.
 
 **The range has a neighbour, because a second project shares the host.** A separate rootless daemon
 does **not** separate ports — each user's `rootlesskit` binds on the host, so every daemon on the box

@@ -99,3 +99,8 @@ mcp-integration-web-api	300	n=40 max=4s x3=12s -> floor 300s; runs 3503..3103
 # app-e2e-sweep-playwright	-	new in item #935; NO observations yet. A few docker calls; the backstop bounds it.
 # app-e2e-remove-playwright	-	new in item #935; NO observations yet. A few docker calls; the backstop bounds it.
 # app-e2e-publish-evidence	-	new in item #531; NO observations yet. Up to 25 MB of uploads; the backstop bounds it.
+# mc-service-it-bring-up-unleash	-	new in feature 122; NO observations yet. Builds mcm-postgres:19 (cached
+#   from the auth stack's build), starts unleash-postgres + unleash-service and waits for both healthchecks.
+#   Regenerate once ~10 runs have published a duration; until then the backstop bounds it.
+# app-e2e-bring-up-unleash	-	new in feature 122; NO observations yet. The same two services as
+#   mc-service-it-bring-up-unleash. Regenerate once ~10 runs have published a duration.

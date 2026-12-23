@@ -3,7 +3,7 @@
 
 #![allow(dead_code)]
 
-use mc_service::adapters::feature_flags::registry::{FlagDefinition, FlagKind};
+use mc_service::application::feature_flags::{FlagDefinition, FlagKind};
 
 pub const FLAG_TEST_LAYOUT: FlagDefinition = FlagDefinition {
     name: "mcm.test.layout",

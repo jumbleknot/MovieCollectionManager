@@ -414,6 +414,7 @@ back to allow / TS authorizer) and **Unleash** (feature flags `mcm.agent.kill-sw
 `mcm.agent.frontier-escalation`, `mcm.agent.degrade`, all default-off; SDK URL =
 `UNLEASH_URL` + `/api`, token `UNLEASH_API_TOKEN`; unset or unreachable = every flag takes the
 declared default in its record under [`feature-flags/`](../../feature-flags/README.md), feature 122;
+switching one in production: [feature-flags.md](feature-flags.md);
 there are no env-var flags) also run under `--profile observability` (:8181 and :4242
 respectively). All gateway instrumentation is **env-gated → no-op by default** (SC-005
 additive): `LANGFUSE_*`, `OTEL_EXPORTER_OTLP_ENDPOINT`, `VAULT_ADDR/TOKEN`, `OPA_URL`,

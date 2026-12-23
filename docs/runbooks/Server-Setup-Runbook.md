@@ -878,7 +878,7 @@ published-port convention in [prod-reboot-resilience.md](prod-reboot-resilience.
 
 | Owner | Host ports | Enforced by |
 |---|---|---|
-| MCM prod | 19000–19099 (today 19002, 19030, 19040, 19099) | `check-prod-ci-port-collision.mjs` |
+| MCM prod | 19000–19099 (today 19002, 19030, 19040, 19050, 19099) | `check-prod-ci-port-collision.mjs` |
 | MCM CI/dev | the fixed ports in the tracked non-prod compose files: 1025, 3001, 3002, 3030, 4242, 4317, 4318, 5432, 6379, 8025, 8081, 8082, 8099, 8123, 8181, 8200, 8443, 9100, 9102, 9200, 27017, 27018 | the same gate; `node scripts/check-prod-ci-port-collision.mjs` lists them |
 | BELAY | **none published today** (no `-p`/`--publish` in its workflows, no compose file). Reserved for it: **19100–19199** | BELAY's own review; MCM's gate cannot see BELAY's repository |
 

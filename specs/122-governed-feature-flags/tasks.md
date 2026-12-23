@@ -55,7 +55,7 @@ description: "Task list for feature 122 — governed feature flags"
   4 authorisation, 5 transport), record the counts and the exit code here, say so, and continue.
   - **Recorded 2026-12-23**: 7091 test declarations at `7806215` (nodeTest 3085, jest 2172, playwright 214, pytest 1214,
     rust 348, maestro 47, rego 9, shell 2). Posted on proposal #1325, exit 0.
-- [ ] T003 **Spike: confirm the research facts marked Verify** and write each result into
+- [x] T003 **Spike: confirm the research facts marked Verify** and write each result into
   `specs/122-governed-feature-flags/research.md` under the decision it affects (R2, R5, R14):
   - (a) Does unleashclient 7 `initialize_client()` block against an unreachable URL, and for how long?
   - (b) Does `unleash-api-client` 0.18 compile in mc-service with `reqwest` 0.12 `default-features = false` and under
@@ -126,18 +126,18 @@ description: "Task list for feature 122 — governed feature flags"
   `scripts/__tests__/coverage-policy.guard.test.mjs` green.
   - Prerequisite: T006 is verified RED.
   - **Verify GREEN**: `node --test scripts/__tests__/generate-feature-flags.test.mjs scripts/__tests__/coverage-policy.guard.test.mjs` → expected: 0 failures, 0 skipped.
-- [ ] T008 [P] Write the TS provider seam tests in `frontend/mcm-app/src/bff-server/feature-flag-provider.test.ts`:
+- [x] T008 [P] Write the TS provider seam tests in `frontend/mcm-app/src/bff-server/feature-flag-provider.test.ts`:
   - `isOn` and `variant` return the generated default when the provider has no answer;
   - `withFlag(FLAG, 'on' | 'off' | { variant })` overrides exactly one flag, and throws on a second override in the same test.
   - **Scenarios covered**: FR-010, FR-022, FR-023.
   - **Verify RED**: `pnpm nx test mcm-app --output-style=static -- src/bff-server/feature-flag-provider.test.ts` → expected: failing — `Cannot find module './feature-flag-provider'`
-- [ ] T009 Implement the provider interface and in-memory seam in `frontend/mcm-app/src/bff-server/feature-flag-provider.ts`
+- [x] T009 Implement the provider interface and in-memory seam in `frontend/mcm-app/src/bff-server/feature-flag-provider.ts`
   (no SDK yet).
   - **Verify GREEN**: the T008 command → expected: 0 failures.
-- [ ] T010 [P] Write the Rust port tests in a `#[cfg(test)]` block of `backend/mc-service/src/application/feature_flags.rs`.
+- [x] T010 [P] Write the Rust port tests in a `#[cfg(test)]` block of `backend/mc-service/src/application/feature_flags.rs`.
   They mirror T008: the `FeatureFlags` trait, a fixed provider, and the refusal of a second override.
   - **Verify RED**: `pnpm nx run mc-service:test:unit --output-style=static -- feature_flags` → expected: compile error — `unresolved import`/`cannot find trait FeatureFlags`
-- [ ] T011 Implement the `FeatureFlags` trait and fixed test provider in
+- [x] T011 Implement the `FeatureFlags` trait and fixed test provider in
   `backend/mc-service/src/application/feature_flags.rs`, and wire the module. Also wire the generated registry:
   `pub mod feature_flags;` in `src/adapters/mod.rs` and `adapters/feature_flags/mod.rs` declaring `registry`, with
   the Unleash adapter's code in that `mod.rs`. PR 1 leaves the registry unwired, because the coverage gate fails a
@@ -165,7 +165,7 @@ to defaults when Unleash is unreachable, and returns the feature-unavailable pro
 
 ### Tests for User Story 1 ⚠️
 
-- [ ] T014 [P] [US1] Write the BFF SDK adapter integration test in
+- [x] T014 [P] [US1] Write the BFF SDK adapter integration test in
   `frontend/mcm-app/tests/integration/feature-flags.integration.test.ts`, against the **real** local `unleash-service`
   with no mocking.
   - Setup creates `mcm.test.bff-release` through the admin API; teardown deletes it.
@@ -200,10 +200,13 @@ to defaults when Unleash is unreachable, and returns the feature-unavailable pro
   - generated defaults when the request fails (FR-011);
   - `isOn` and `variant` accessors.
   - **Verify RED**: `pnpm nx test mcm-app --output-style=static -- src/hooks/use-feature-flags.test.tsx` → expected: failing — `Cannot find module './use-feature-flags'`
-- [ ] T018 [P] [US1] Write the mc-service integration test in `backend/mc-service/tests/integration/feature_flags.rs`,
+- [x] T018 [P] [US1] Write the mc-service integration test in `backend/mc-service/tests/integration/feature_flags.rs`,
   against the real local Unleash. It covers the T014 scenarios, including the flag Unleash does not know, plus a guarded test-only route returning the 503
   `feature-unavailable` problem when off (US1-AC4, AC7, AC8).
-  - **Verify RED**: `MCM_REQUIRE_LIVE_STACK=1 pnpm nx run mc-service:test:integration --output-style=static -- --test feature_flags` → expected: compile error — `could not find adapters::feature_flags::unleash`
+  - **Verify RED**: `MCM_REQUIRE_LIVE_STACK=1 cargo test --manifest-path backend/mc-service/Cargo.toml --test feature_flags` → expected: compile error — `could not find feature_flags in adapters` (the adapter lives in `adapters/feature_flags/mod.rs`, per T011)
+  - Not `pnpm nx run mc-service:test:integration -- --test feature_flags`: the integration guard forwards those
+    words to libtest as a NAME FILTER, which matches no test, so every binary reports `0 passed … filtered out` and
+    the run exits 0 (measured 2026-12-23).
 - [x] T019 [P] [US1] Write the assistant singleton integration test in
   `agents/movie-assistant/tests/integration/test_unleash_flags.py` (extend the existing file). It asserts:
   - one client per process (repeated checks create no new client or thread);
@@ -213,11 +216,14 @@ to defaults when Unleash is unreachable, and returns the feature-unavailable pro
 
 ### Implementation for User Story 1
 
-- [ ] T020 [US1] **Before T021 to T025** (constitution: API Specification-First), write `api-specs/bff-feature-flags-api.yaml` (OpenAPI 3.0.3) from
+- [x] T020 [US1] **Before T021 to T025** (constitution: API Specification-First), write `api-specs/bff-feature-flags-api.yaml` (OpenAPI 3.0.3) from
   [contracts/bff-feature-flags-api.md](contracts/bff-feature-flags-api.md). Add the `feature-unavailable` 503
   `ProblemDetail` component to `api-specs/mc-service-api.yaml`.
   - **Done when**: both files lint with the repository's existing OpenAPI check and cite feature 122.
-- [ ] T021 [US1] Add `unleash-client` 6.x to `frontend/mcm-app/package.json` via pnpm. Implement
+  - **Done 2026-12-23**: the repository has no OpenAPI lint check (no Redocly, Spectral or swagger-parser, in CI or the
+    workspace). Both files parse as OpenAPI 3.0.3 and every `$ref` resolves (a local YAML walk). The BFF problem base
+    is `https://mcm-bff.example/errors/`, mirroring mc-service's reserved `.example` namespace; T023 uses it.
+- [x] T021 [US1] Add `unleash-client` 6.x to `frontend/mcm-app/package.json` via pnpm. Implement
   `frontend/mcm-app/src/bff-server/feature-flags.ts`:
   - a singleton started with the server, `refreshInterval` 15 s, never awaited on the request path;
   - context `userId` = the session `sub`, never an email;
@@ -234,7 +240,7 @@ to defaults when Unleash is unreachable, and returns the feature-unavailable pro
 - [ ] T024 [US1] Implement `frontend/mcm-app/src/hooks/use-feature-flags.tsx`, with its provider mounted in the root
   layout.
   - **Verify GREEN**: the T017 command → expected: 0 failures.
-- [ ] T025 [US1] Add `unleash-api-client` (or the T003-b fallback) to `backend/mc-service/Cargo.toml`. Implement:
+- [x] T025 [US1] Add `unleash-api-client` (or the T003-b fallback) to `backend/mc-service/Cargo.toml`. Implement:
   - `backend/mc-service/src/adapters/feature_flags/mod.rs`: a poll task spawned at startup, refreshing every 15 s, and
     in-process evaluation with the `userId` from the validated JWT `sub`;
   - `backend/mc-service/src/api/feature_unavailable.rs`: the RFC 9457 response, using the existing
@@ -253,7 +259,7 @@ to defaults when Unleash is unreachable, and returns the feature-unavailable pro
   - the `UnleashClient` stdlib logger bridged to the gateway's structured logger, with levels mapped and no token
     logged (constitution: Third-Party Log Integration).
   - **Verify GREEN**: the T019 command → expected: 0 failures, 0 skipped. Then the T012 suite still passes.
-- [ ] T027 [US1] Infrastructure:
+- [x] T027 [US1] Infrastructure:
   - publish `unleash-service` as `19050:4242` in `infrastructure-as-code/docker/observability/compose.prod.yaml`,
     with a reserved-range comment;
   - add `UNLEASH_URL` and `UNLEASH_API_TOKEN` (optional `${VAR}`, never `${VAR:?}`) to
@@ -264,7 +270,7 @@ to defaults when Unleash is unreachable, and returns the feature-unavailable pro
     the local Unleash URL and client token.
   - **Done when**: `node scripts/check-prod-ci-port-collision.mjs` and `pnpm nx check-no-inline-secrets infrastructure-as-code` pass, and the T014 and T018 suites pass in a fresh
     local stack.
-- [ ] T028 [US1] Write `docs/runbooks/feature-flags.md`, the operator half:
+- [x] T028 [US1] Write `docs/runbooks/feature-flags.md`, the operator half:
   - signing in at `http://<prod-host>:19050` with a personal account;
   - release flow: off → on for my `userId` → on for everyone → off;
   - reading the event log (FR-009);
@@ -562,12 +568,12 @@ flag tests run on and off; the report lists all three.
   (lines 134, 159, 167; also drop the nonexistent `AGENT_DEGRADE`) and `docs/runbooks/agent-layer.md` (413-419):
   flags come from Unleash, and with no Unleash every flag takes its declared default. Link `docs/runbooks/feature-flags.md`.
   - **Done when**: the T058 re-search shows no current-procedure hit.
-- [ ] T054 [P] Write the port-list fixes in `docs/runbooks/prod-reboot-resilience.md` (line 86 "four (and only)" → five,
+- [x] T054 [P] Write the port-list fixes in `docs/runbooks/prod-reboot-resilience.md` (line 86 "four (and only)" → five,
   and a table row for `unleash-service` `19050:4242`) and `docs/runbooks/Server-Setup-Runbook.md:881` (add 19050).
   Refresh `openwiki/invariants/published-port-reservation.md` (its `resource` is prod-reboot-resilience.md) and its
   line in `openwiki/invariants/index.md` with `node scripts/wiki-refresh.mjs --diff` / `--record`.
   - **Done when**: `node scripts/wiki-refresh.mjs --stale` reports nothing.
-- [ ] T055 [P] Update `docs/runbooks/prod-control-tower.md`: Unleash's client token now also reaches `prod-mcm-bff`
+- [x] T055 [P] Update `docs/runbooks/prod-control-tower.md`: Unleash's client token now also reaches `prod-mcm-bff`
   and `prod-mc-service`, the UI is at 19050, and personal accounts are used. Refresh
   `openwiki/runbooks/prod-control-tower.md` (line 61) and `openwiki/projects/infrastructure-stacks.md` (line 278) for
   the compose and stack changes of T027.

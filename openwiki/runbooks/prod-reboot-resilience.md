@@ -3,10 +3,10 @@ type: Runbook
 title: Prod reboot resilience
 description: Why a rootless-Docker production homelab did not come back clean after a host reboot, the two rounds of fixes — bind address, keyfile idempotency, reserved-range ports, restart policy and periphery root — that made recovery hands-off, why prod's one-shot inits idle on `sleep infinity` behind a readiness marker, plus the validation reboot on record and the host-operation rules that keep it that way.
 resource: docs/runbooks/prod-reboot-resilience.md
-resource-sha256: 28d57498b0d60cd4b03ab6c228ee32565a1b92ec9db956bc85fb657f7a0f4390
+resource-sha256: 791fc2fda4b60ae0ad95d27e70cff85a8fef7b00e3316fad917affad06e889ca
 tags: [production, reboot, resilience, rootless-docker, komodo, runbook]
 generated: { by: "openwiki/0.7.1", at: "2026-11-07T15:45:38.591Z" }
-timestamp: 2026-11-21T17:37:25.916Z
+timestamp: 2026-12-23T12:00:03.008Z
 ---
 
 # Prod reboot resilience
@@ -60,8 +60,8 @@ Three repo/deploy-side fixes, all committed so a ResourceSync deploy reproduces 
   `Up` with an empty Ports column and nothing listening. Only a `0.0.0.0` bind or a full rootless-daemon
   restart *after* the tailnet interface exists recovers it — a plain container restart does not. Tailnet-only
   exposure is preserved by the host firewall's default-deny-inbound posture, which is now load-bearing:
-  the four published ports are Keycloak admin, LangFuse web, Grafana/otel-lgtm and, since feature 105,
-  the Claude Code usage store's PostgREST (`19040`), all in the
+  the five published ports are Keycloak admin, LangFuse web, Grafana/otel-lgtm, since feature 105
+  the Claude Code usage store's PostgREST (`19040`) and, since feature 122, the Unleash UI (`19050`), all in the
   [prod-reserved range](../invariants/published-port-reservation.md) (see the runbook's §2a, and the
   `#PROD` port comments in
   [`keycloak/compose.prod.yaml`](../../infrastructure-as-code/docker/keycloak/compose.prod.yaml) and

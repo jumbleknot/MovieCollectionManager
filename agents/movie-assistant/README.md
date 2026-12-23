@@ -168,7 +168,8 @@ process-wide client, refreshed every 15 s and never awaited by a request. When i
 Unleash cannot answer, every flag takes the declared default in its record (all three are `off`);
 there are no env-var flags. Flags are governed records in
 [`feature-flags/`](../../feature-flags/README.md) (feature 122): code uses the generated constants
-in `src/flag_registry.py`, and tests fix one flag at a time with the `fixed_flag` fixture. The dev client token is
+in `src/flag_registry.py`, and tests fix one flag at a time with the `fixed_flag` fixture. Switching a flag in
+production: [the operator runbook](../../docs/runbooks/feature-flags.md). The dev client token is
 generated per-machine into `stacks/observability.env` as `UNLEASH_CLIENT_TOKEN` (feature 021;
 `node scripts/gen-dev-secrets.mjs`). SDK URL = base + `/api` (e.g. `http://localhost:4242/api`).
 

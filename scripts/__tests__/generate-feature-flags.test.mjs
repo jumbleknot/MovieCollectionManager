@@ -121,6 +121,9 @@ test('each part sees only the flags whose parts list it (app and bff share the T
 
   assert.match(rs, /FLAG_CATALOG_FAST_SEARCH/);
   assert.doesNotMatch(rs, /FLAG_APP_NEW_FILTERS|FLAG_BFF_BATCH_IMPORT|FLAG_ASSISTANT_ENABLED/);
+  // The types belong to the application layer's port; the adapter-side registry only re-exports them.
+  assert.match(rs, /^pub use crate::application::feature_flags::\{FlagDefinition, FlagKind\};$/m);
+  assert.doesNotMatch(rs, /pub enum FlagKind|pub struct FlagDefinition/);
 
   assert.match(py, /FLAG_ASSISTANT_ENABLED/);
   assert.doesNotMatch(py, /FLAG_APP_NEW_FILTERS|FLAG_BFF_BATCH_IMPORT|FLAG_CATALOG_FAST_SEARCH/);

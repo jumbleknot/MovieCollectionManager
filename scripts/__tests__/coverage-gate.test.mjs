@@ -267,6 +267,41 @@ test('changed lines: a changed in-scope file absent from every coverage result f
   );
 });
 
+// Feature 122 (PR #1331): cargo-llvm-cov emits only files holding a region (a function body), so a
+// changed Rust file of declarations only is absent by construction. Real checkout files, since the
+// gate reads the changed file to tell the two apart (tests run at the repository root).
+const RS_MEASURED = 'backend/mc-service/src/config.rs';
+function mcService(root) {
+  result(root, 'coverage-affected', { project: 'mc-service', tier: 'unit', files: { [RS_MEASURED]: hits(10, [1, 2]) } });
+  result(root, 'coverage-app-e2e', { project: 'mc-service', tier: 'integration', files: { [RS_MEASURED]: hits(10, [1]) } });
+}
+
+test('changed lines: an absent Rust file of declarations only (pub mod, a struct) is not a broken pipeline', () => {
+  const root = tmp();
+  mcService(root);
+  const r = gate(root, { 'backend/mc-service/src/api/mod.rs': [1], 'backend/mc-service/src/api/state.rs': [2] });
+  assert.doesNotMatch(r.stdout, /is not in any coverage result/);
+  assert.match(r.stdout, /PASS mc-service changed lines/);
+});
+
+test('changed lines: an absent Rust file with a function still fails "not measured"', () => {
+  const root = tmp();
+  mcService(root);
+  const r = gate(root, { 'backend/mc-service/src/application/feature_flags.rs': [1] });
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /FAIL mc-service: changed file backend\/mc-service\/src\/application\/feature_flags\.rs is not in any coverage result/);
+});
+
+test('rustHasNoRegions: a fn, a derive or a macro call can hold a region; one in a comment or string cannot', async () => {
+  const { rustHasNoRegions } = await import('../lib/coverage/classify.mjs');
+  assert.equal(rustHasNoRegions('pub mod a;\npub mod b;\n'), true);
+  assert.equal(rustHasNoRegions('pub struct S {\n    pub x: u32,\n}\n'), true);
+  assert.equal(rustHasNoRegions('// fn not_code() {}\n/* fn x() */\nconst S: &str = "fn y()";\npub mod a;\n'), true);
+  assert.equal(rustHasNoRegions('pub fn f() {}\n'), false);
+  assert.equal(rustHasNoRegions('#[derive(Debug)]\npub struct S;\n'), false);
+  assert.equal(rustHasNoRegions('thread_local! { static X: u8 = 0; }\n'), false);
+});
+
 // ── US2: floors (T043) and policy changes (T044) ─────────────────────────────────────────────────
 //
 // A per-test policy derived from the real one, with the floors each case needs. No diff touches the

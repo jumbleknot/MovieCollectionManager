@@ -162,6 +162,18 @@ module.exports = async function preflight() {
     );
   }
 
+  // Feature 122 — the real local Unleash, for the feature-flag adapter suite. Its own flag, like the backup
+  // targets above: the observability profile is not part of the default stack, so only the jobs that start
+  // Unleash set it, and for them an Unleash that is down is a hard failure rather than a skip.
+  if (process.env.MCM_REQUIRE_UNLEASH === '1') {
+    const unleashUrl = (process.env.UNLEASH_TEST_URL || 'http://localhost:4242').replace(/\/$/, '');
+    checks.push([
+      'Unleash',
+      `${unleashUrl}/health`,
+      httpProbe(`${unleashUrl}/health`, { expectStatus: 200 }),
+    ]);
+  }
+
   const results = await Promise.all(checks.map(([, , p]) => p));
   const down = checks
     .map(([name, target], i) => ({ name, target, error: results[i] }))

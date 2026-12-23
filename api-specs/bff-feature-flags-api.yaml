@@ -1,0 +1,97 @@
+openapi: 3.0.3
+info:
+  title: MCM BFF Feature Flags API
+  version: 1.0.0
+  description: >
+    The app's flags, evaluated by the BFF (feature 122, research R3). The app never contacts
+    Unleash: this route evaluates every flag whose record lists `app` among its parts, for the
+    session's user or an anonymous context, and the app fetches it on app load and after sign-in,
+    never polling (FR-003). Contract source of truth:
+    specs/122-governed-feature-flags/contracts/bff-feature-flags-api.md. Flag-guarded BFF routes
+    answer the `FeatureUnavailable` problem below while their flag is off (FR-005,
+    contracts/feature-unavailable-problem.md).
+servers:
+  - url: /bff-api
+paths:
+  /feature-flags:
+    get:
+      summary: The app's flags for this caller
+      description: >
+        Auth is optional: with a valid session cookie the user's Keycloak `sub` is the Unleash
+        `userId`; without one the context is anonymous, and the route never returns 401. Only
+        flags whose record lists `app` are returned; server-only flags are never disclosed. The
+        route never fails because of Unleash: each flag is its last fetched answer or its declared
+        default (FR-011).
+      security:
+        - {}
+        - sessionCookie: []
+      responses:
+        '200':
+          description: One entry for every app flag, even when the answer is the declared default.
+          headers:
+            Cache-Control:
+              description: Always `no-store`.
+              schema:
+                type: string
+                enum: [no-store]
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FeatureFlags'
+              example:
+                flags:
+                  mcm.app.new-shelf: { on: true }
+                  mcm.app.shelf-layout: { on: true, variant: grid }
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: mcm_session_id
+  responses:
+    FeatureUnavailable:
+      description: >
+        The guarding flag is off for this caller. No flag name, user id or internal detail is in
+        the body; the BFF passes an mc-service feature-unavailable problem through unchanged.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+          example:
+            type: https://mcm-bff.example/errors/feature-unavailable
+            title: Temporarily unavailable
+            status: 503
+            detail: This feature is temporarily unavailable.
+  schemas:
+    FeatureFlags:
+      type: object
+      required: [flags]
+      properties:
+        flags:
+          type: object
+          description: Keyed by flag name.
+          additionalProperties:
+            $ref: '#/components/schemas/FlagValue'
+    FlagValue:
+      type: object
+      required: [on]
+      properties:
+        on:
+          type: boolean
+        variant:
+          type: string
+          description: Experiment flags only; one of the record's variants.
+    ProblemDetail:
+      type: object
+      description: RFC 9457 Problem Details
+      properties:
+        type:
+          type: string
+          format: uri
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+      required: [type, title, status]

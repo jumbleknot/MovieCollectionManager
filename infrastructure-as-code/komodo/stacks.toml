@@ -58,7 +58,9 @@ environment = """
 REGISTRY_HOST=[[REGISTRY_HOST]]
 MONGO_MC_APP_PASSWORD=[[MONGO_MC_APP_PASSWORD]]
 MONGO_MC_KEYFILE=[[MONGO_MC_KEYFILE]]
+UNLEASH_API_TOKEN=[[UNLEASH_CLIENT_TOKEN]]
 """
+# ↑ feature 122: the Unleash CLIENT token (read-only flag state, not admin) for in-process flag evaluation.
 # ↑ feature 026 (Workstream A): MONGO_MC_APP_PASSWORD is embedded in MC_DB_URL (least-privilege app
 #   user); MONGO_MC_KEYFILE is the replica-set keyfile content, materialized in-container by
 #   mongo-entrypoint.sh (env-only — no host file-secret, per feature 022). Root password + cutover are
@@ -91,7 +93,10 @@ BACKUP_CONSENT_CLIENT_SECRET=[[mcm_backup_consent_client_secret]]
 BACKUP_CREDENTIAL_ENC_KEY=[[mcm_backup_credential_enc_key]]
 BACKUP_TICK_SECRET=[[mcm_backup_tick_secret]]
 BACKUP_ALLOWED_DESTINATION_HOSTS=[[mcm_backup_allowed_destination_hosts]]
+UNLEASH_API_TOKEN=[[UNLEASH_CLIENT_TOKEN]]
 """
+# ↑ feature 122: the Unleash CLIENT token (read-only flag state, not admin) for the BFF's flags and the
+#   app's `GET /bff-api/feature-flags`. It supersedes "Unleash secrets are gateway-only" below.
 # ↑ feature 073 production enablement (item #843 follow-up, 2026-10-25): without these three, backups
 #   were OFF in prod — every private destination refused, no secret could be stored, no tick ran.
 #   All three are Komodo Variables that must exist BEFORE this syncs: the two keys masked (32 random

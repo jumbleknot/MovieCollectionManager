@@ -66,6 +66,32 @@ Propagation is at most the refresh interval plus one request (well under FR-004'
 The fallback if it does not compile cleanly is `unleash-yggdrasil` (the official evaluation engine), fed by a small
 `reqwest` poller of `/api/client/features`.
 
+- **Measured 2026-12-23 (T003-b)**: `unleash-api-client = { version = "0.18", default-features = false,
+  features = ["reqwest"] }` compiles in mc-service with no lock change to `reqwest`: the `reqwest` feature reuses the
+  `reqwest` 0.12.28 already in `Cargo.lock` and names no TLS feature (`reqwest-client` would add `default-tls`, and
+  `reqwest-client-rustls` `rustls-tls`; neither is needed, for the reason in `backend/mc-service/Cargo.toml`). The
+  lock gains the crate, `unleash-types`, `unleash-yggdrasil` (the official evaluation engine, so the evaluation is the
+  one the fallback would have used) and their pure-Rust dependencies (`pest`, `murmur3`, `ipnetwork`, `dashmap`, …),
+  plus `psm`/`stacker` (through `pest_stack_guard`), which the build log shows are not compiled. Under musl, the dependency layer of `backend/mc-service/Dockerfile` (the
+  pinned `rust:alpine3.21` image, `musl-dev perl make`, vendored OpenSSL) built every dependency in release mode:
+  `Finished release in 10m 54s`, exit 0. The `unleash-yggdrasil` + `reqwest` poller fallback is not needed. Decision
+  unchanged.
+- **Measured 2026-12-23 (T003-e)**: `unleash-client` 6.12.2 (released 2026-09-28; no install script; Node `>=20`)
+  against a refused port (`http://127.0.0.1:9/api`):
+  - `new Unleash({...})` returns in about 10 ms and starts fetching by itself (`disableAutoStart` defaults to false).
+    Nothing needs awaiting: `start()` is the promise form, for callers who want to wait.
+  - The first `isEnabled(name, context, fallback)` answered in under 1 ms (0.4 ms warm, 8.7 ms cold), with
+    `isSynchronized()` false.
+  - A flag the client does not know returns the fallback, both the function form
+    (`isEnabled(name, ctx, () => x)`) and the value form. `getVariant(name, ctx, fallbackVariant)` returns the
+    fallback variant (`feature_enabled: false`). So the declared default goes in as the fallback, with no other
+    "unknown flag" check needed.
+  - The fetch failure arrives as an `error` event about 3.2 s after construction. With no listener the SDK prints it to
+    stderr and the process keeps running (measured: exit 0). So the adapter attaches `error` and `warn` listeners,
+    which are its bridge to `@/bff-server/logger` (constitution: Third-Party Log Integration).
+  - `bootstrap: { data | url }` and `bootstrapOverride` exist, but they are not needed: until the first fetch the
+    declared default answers, which is FR-010's rule anyway. Decision unchanged.
+
 **Alternatives**: the BFF evaluates every flag and forwards decisions to mc-service in a header. mc-service is also
 called by `movie-mcp` on the assistant's behalf, so that header would be missing or spoofable on one path, and it
 couples the services. Unleash Edge as a sidecar: one more service for no gain at this scale.
@@ -300,6 +326,23 @@ Cleanup, removal and decision items are filed through `scripts/backlog.mjs`'s li
 title marker `[flag:<name>]` plus a `feature-flag` label. They are **not** `bot-managed`, so `backlog.mjs ready` lists
 them for engineers. Writes use the Forgejo per-run token, falling back to `CI_DIGEST_TOKEN` on 401 or 403, the pattern
 `feature-merged.yml` uses. No model and no paid API.
+
+**Measured 2026-12-23 (T003-c)**, against the local Unleash OSS 8.4.0 (`/api/admin/ui-config` reports
+`oss: 8.4.0`), with a throwaway local Viewer user (root role 3) and a personal access token it minted through
+`POST /api/admin/user/tokens` after signing in, then deleted:
+
+| Path | Admin token | Viewer PAT |
+|------|-------------|------------|
+| `GET /api/admin/projects/default/features` (each flag, with `environments[].enabled`) | 200 | 200 |
+| `GET /api/admin/projects/default/features/<name>` (per-environment `strategies`) | 200 | 200 |
+| `GET /api/admin/projects/default/features/<name>/environments/production/strategies` | 200 | 200 |
+| `GET /api/admin/search/events?limit=N` (`events[]`: `type`, `createdBy`, `createdAt`, `featureName`) | 200 | 200 |
+| `GET /api/admin/search/features?project=IS:default` | 200 | 200 |
+| `POST /api/admin/projects/default/features/<name>/environments/development/on` | 200 | **403** |
+
+So a Viewer PAT reads everything housekeeping needs and cannot change a flag; housekeeping's token is a Viewer PAT.
+The deprecated `GET /api/admin/events` still answers 200; use `search/events`. The local environments are
+`development` and `production`. Decision unchanged.
 
 If Unleash is unreachable, the run still files nothing wrong. It marks the production state "unknown", writes the
 report with that state, and exits 1 so the failure is visible on the workflow. It never decides "cleanup" without

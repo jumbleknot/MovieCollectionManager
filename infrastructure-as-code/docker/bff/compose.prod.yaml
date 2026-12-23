@@ -78,8 +78,8 @@ services:
       AGENT_SUBJECT_TOKEN_CLIENT_ID: agent-subject-token
       AGENT_SUBJECT_TOKEN_AUDIENCE: agent-gateway
       # ── Control Tower consumers (feature 025) — OPTIONAL: unset ⇒ no-op ⇒ SC-008 unchanged ─────────
-      # The BFF consumes the append-only audit sink (audit-sink.ts) + OPA (opa-client.ts); the
-      # LangFuse/OTel/Unleash integrations are gateway-only, so they are NOT wired here (least privilege).
+      # The BFF consumes the append-only audit sink (audit-sink.ts), OPA (opa-client.ts) and, since
+      # feature 122, Unleash (feature-flags.ts, the CLIENT token only); LangFuse/OTel stay gateway-only.
       # Fixed internal-DNS values are literals; secrets are plain ${VAR}, NEVER ${VAR:?} (a missing
       # observability var must not abort the app). Komodo seeds the secret into .env.prod.
       OPENSEARCH_URL: https://agent-audit-opensearch:9200
@@ -92,6 +92,10 @@ services:
       # OPA fail-closed when set (opa-client.ts): a deny (or any error) blocks the action (SC-004).
       # opa-service is deployed by prod-observability (this phase) before this ref goes live.
       OPA_URL: http://opa-service:8181
+      # Feature 122: runtime feature flags. Unset or unreachable ⇒ every flag takes its declared default,
+      # so the token is plain ${VAR}, never ${VAR:?}; Komodo seeds it from the UNLEASH_CLIENT_TOKEN Variable.
+      UNLEASH_URL: http://unleash-service:4242/api
+      UNLEASH_API_TOKEN: "${UNLEASH_API_TOKEN}"
     networks:
       - mcm-bff-network
       - backend-network

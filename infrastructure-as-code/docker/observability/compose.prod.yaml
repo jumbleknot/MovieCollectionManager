@@ -338,6 +338,13 @@ services:
       DATABASE_SSL: "false"
       INIT_ADMIN_API_TOKENS: "${UNLEASH_ADMIN_TOKEN:?set in .env.prod}"
       INIT_CLIENT_API_TOKENS: "${UNLEASH_CLIENT_TOKEN:?set in .env.prod}"
+    ports:
+      # #PROD tailnet-only operator UI (feature 122, research R5): the Product Owner switches flags here
+      # under a personal account. Bound to 0.0.0.0 (not the tailnet IP, which fails the
+      # rootless-before-tailscaled boot race); tailnet-only via host ufw default-deny, like LangFuse 19030.
+      # Host port in the PROD-RESERVED range 19000–19099 (feature 029). Guarded by
+      # check-prod-ci-port-collision.mjs. The app parts reach it by name, unleash-service:4242.
+      - "19050:4242"
     networks:
       - backend-network
     healthcheck:
