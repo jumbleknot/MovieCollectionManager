@@ -61,6 +61,19 @@ export const INVENTORY = 'docs/runbooks/spec-kit.md';
 const RUNBOOK = `${INVENTORY}#upgrading-spec-kit`;
 
 /**
+ * Feature 122: forks of the spec and plan templates that add the "## Feature Flag Decision" section
+ * (specs/122-governed-feature-flags/contracts/flag-decision-section.md). Each is checked like the tasks
+ * fork: present, a fork point naming its own core template, the core unchanged since, and the section kept.
+ * Both resolve through Resolve-TemplateContent (create-new-feature.ps1, setup-plan.ps1, resolve-template.ps1),
+ * which checks overrides/ first.
+ */
+export const FLAG_DECISION_MARKER = '## Feature Flag Decision';
+export const FLAG_DECISION_OVERRIDES = [
+  { core: '.specify/templates/spec-template.md', override: '.specify/templates/overrides/spec-template.md' },
+  { core: '.specify/templates/plan-template.md', override: '.specify/templates/overrides/plan-template.md' },
+];
+
+/**
  * Deliberate edits to files Spec Kit owns. Every entry must also appear in the inventory runbook.
  * `marker` is a string the local version carries and upstream does not: a file that lost it, or
  * that matches its manifest hash again, has been reverted by an upgrade. Add an entry in the same
@@ -86,6 +99,16 @@ export const LOCAL_EDITS = [
     file: '.claude/skills/speckit-specify/SKILL.md',
     marker: '**Proposal pick-up: the Input line names the proposal only',
     why: 'a proposal pick-up puts only `Proposal #<n>: <title>` on the spec\'s Input line, so the body is not copied into the spec, as Claude Desktop\'s pdlc 0.2.8 does (feature 109)',
+  },
+  {
+    file: '.claude/skills/speckit-specify/SKILL.md',
+    marker: '**Feature Flag Decision (feature 122)**',
+    why: 'asks "Does this feature need a flag, and why?" with the four allowed reasons and refuses to finish while it is unanswered; Claude Desktop\'s proposal-intake reads this skill too (feature 122, research R15)',
+  },
+  {
+    file: '.claude/skills/speckit-plan/SKILL.md',
+    marker: '**Feature Flag Decision (feature 122)**',
+    why: 'asks the flag question again for the plan, which may add a risk flag that names what it guards against (feature 122)',
   },
   {
     file: '.github/agents/speckit.specify.agent.md',
@@ -207,12 +230,12 @@ const USAGE = `usage: node scripts/check-speckit-overrides.mjs [--record | --sel
 
 const FORK_POINT = /^<!-- forked-from: (\S+) sha256=([0-9a-f]{64}) spec-kit=(\S+) -->$/;
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
-const forkPointLine = (hash, specKit) => `<!-- forked-from: ${CORE_TEMPLATE} sha256=${hash} spec-kit=${specKit} -->`;
+const forkPointLine = (hash, specKit, core = CORE_TEMPLATE) => `<!-- forked-from: ${core} sha256=${hash} spec-kit=${specKit} -->`;
 
 /** @returns {{corePath: string, sha256: string, specKit: string} | null} */
-export function parseForkPoint(line) {
+export function parseForkPoint(line, core = CORE_TEMPLATE) {
   const m = FORK_POINT.exec(String(line ?? '').trimEnd());
-  if (!m || m[1] !== CORE_TEMPLATE) return null;
+  if (!m || m[1] !== core) return null;
   return { corePath: m[1], sha256: m[2], specKit: m[3] };
 }
 
@@ -251,26 +274,30 @@ function localEditFailures(root, localEdits) {
   const manifest = readManifests(root);
   if (manifest === null) return [];
   const failures = [];
-  const registered = new Map(localEdits.map((e) => [e.file, e]));
+  // A file may carry several registered edits (feature 122 added a second to speckit-specify); each keeps its marker.
+  const registered = new Map();
+  for (const e of localEdits) registered.set(e.file, [...(registered.get(e.file) ?? []), e]);
   for (const [file, want] of manifest) {
     const path = join(root, file);
     if (!existsSync(path)) continue;
     const text = readFileSync(path, 'utf8');
     const pristine = matchesManifest(text, want);
-    const edit = registered.get(file);
-    if (edit && (pristine || !text.includes(edit.marker))) {
+    const edits = registered.get(file);
+    const lost = edits ? edits.filter((e) => pristine || !text.includes(e.marker)) : [];
+    for (const edit of lost.slice(0, pristine ? 1 : lost.length)) {
       failures.push({
         code: 'local-edit-reverted',
         message: `${file} has lost its local edit (${edit.why}): ${pristine ? 'it matches the upstream manifest hash again' : `it no longer contains "${edit.marker}"`} — re-apply the edit from git history`,
       });
-    } else if (!edit && !pristine) {
+    }
+    if (!edits && !pristine) {
       failures.push({
         code: 'unregistered-edit',
         message: `${file} differs from its Spec Kit manifest hash but is not a registered local edit — the next \`specify integration upgrade --force\` will silently overwrite it. Register it in LOCAL_EDITS (scripts/check-speckit-overrides.mjs) and in ${INVENTORY}, or restore the upstream file`,
       });
     }
   }
-  for (const { file } of localEdits) {
+  for (const file of registered.keys()) {
     if (!manifest.has(file)) {
       failures.push({
         code: 'registry-stale',
@@ -459,12 +486,13 @@ function extensionEditFailures(root, extensionEdits) {
 }
 
 /** The inventory runbook must name every customisation this gate guards. */
-function inventoryFailure(root, localEdits, projectOwned, extensionHooks = [], extensionEdits = []) {
+function inventoryFailure(root, localEdits, projectOwned, extensionHooks = [], extensionEdits = [], flagOverrides = []) {
   const path = join(root, INVENTORY);
   const required = [
     OVERRIDE_TEMPLATE,
+    ...flagOverrides.map((o) => o.override),
     TDD_TEMPLATE,
-    ...localEdits.map((e) => e.file),
+    ...new Set(localEdits.map((e) => e.file)),
     ...projectOwned.map((e) => e.file),
     ...(extensionHooks.length ? [EXTENSIONS_YML] : []),
     ...new Set(extensionHooks.filter((h) => h.local).map((h) => h.command)),
@@ -552,6 +580,7 @@ export function checkSpeckitOverrides({
   extensions = EXTENSIONS,
   extensionHooks = EXTENSION_HOOKS,
   extensionEdits = EXTENSION_EDITS,
+  flagOverrides = FLAG_DECISION_OVERRIDES,
 } = {}) {
   const read = (rel, enc = 'utf8') => (existsSync(join(root, rel)) ? readFileSync(join(root, rel), enc) : null);
   const failures = [];
@@ -583,6 +612,23 @@ export function checkSpeckitOverrides({
       fail('core-changed', `${CORE_TEMPLATE} no longer matches the fork point recorded in ${OVERRIDE_TEMPLATE} (Spec Kit changed it; recorded ${fork.sha256.slice(0, 12)}, now ${sha256(core).slice(0, 12)}).\n${detail}`);
     }
   }
+  for (const { core: corePath, override: overridePath } of flagOverrides) {
+    const text = read(overridePath);
+    if (text === null) {
+      fail('override-missing', `${overridePath} is missing — new specs and plans would come from Spec Kit's core template, which has no "${FLAG_DECISION_MARKER}" section (feature 122)`);
+      continue;
+    }
+    const fork = parseForkPoint(text.split('\n')[0], corePath);
+    if (!fork) fail('header-invalid', `${overridePath} line 1 is not a fork point (expected "${forkPointLine('<sha256>', '<version>', corePath)}")`);
+    if (!text.split('\n').some((l) => l.trimEnd() === FLAG_DECISION_MARKER)) {
+      fail('flag-decision-missing', `${overridePath} has lost its "${FLAG_DECISION_MARKER}" section — every new spec and plan must answer the flag question (feature 122)`);
+    }
+    const coreText = read(corePath, null);
+    if (fork && coreText === null) fail('core-changed', `${corePath} is missing — Spec Kit moved or removed this core template`);
+    else if (fork && sha256(coreText) !== fork.sha256) {
+      fail('core-changed', `${corePath} no longer matches the fork point recorded in ${overridePath} (recorded ${fork.sha256.slice(0, 12)}, now ${sha256(coreText).slice(0, 12)}) — merge the change into the override, then --record`);
+    }
+  }
   const resolution = resolutionProblems(read(COMMON_PS1), read(SETUP_TASKS_PS1));
   if (resolution.length) {
     fail('resolution-broken', `${resolution.join('; ')} — the override would be silently ignored`);
@@ -591,7 +637,7 @@ export function checkSpeckitOverrides({
   failures.push(...projectOwnedFailures(root, projectOwned));
   failures.push(...extensionFailures(root, extensions, extensionHooks));
   failures.push(...extensionEditFailures(root, extensionEdits));
-  const inventory = inventoryFailure(root, localEdits, projectOwned, extensionHooks, extensionEdits);
+  const inventory = inventoryFailure(root, localEdits, projectOwned, extensionHooks, extensionEdits, flagOverrides);
   if (inventory) failures.push(inventory);
   return { ok: failures.length === 0, failures };
 }
@@ -615,12 +661,28 @@ export function recordForkPoint({ root = REPO_ROOT } = {}) {
   } catch {
     // init-options.json is informational here; the hash is what the gate compares.
   }
-  const lines = text.split('\n');
-  const firstIsHeader = /^<!-- forked-from: /.test(lines[0]);
-  const previous = firstIsHeader ? (/sha256=(\S+)/.exec(lines[0])?.[1] ?? null) : null;
-  const body = firstIsHeader ? lines.slice(1).join('\n') : text;
-  writeFileSync(overridePath, `${forkPointLine(current, specKit)}\n${body}`);
-  return { previous, current };
+  const rewrite = (path, text, hash, core) => {
+    const lines = text.split('\n');
+    const firstIsHeader = /^<!-- forked-from: /.test(lines[0]);
+    const previous = firstIsHeader ? (/sha256=(\S+)/.exec(lines[0])?.[1] ?? null) : null;
+    const body = firstIsHeader ? lines.slice(1).join('\n') : text;
+    writeFileSync(path, `${forkPointLine(hash, specKit, core)}\n${body}`);
+    return previous;
+  };
+  const previous = rewrite(overridePath, text, current, CORE_TEMPLATE);
+  // Feature 122: the spec and plan forks, each from its own core template.
+  const others = [];
+  for (const { core, override } of FLAG_DECISION_OVERRIDES) {
+    const path = join(root, override);
+    if (!existsSync(path) || !existsSync(join(root, core))) continue;
+    const otherText = readFileSync(path, 'utf8');
+    if (!otherText.split('\n').some((l) => l.trimEnd() === FLAG_DECISION_MARKER)) {
+      throw new Error(`refusing to record: ${override} has lost its "${FLAG_DECISION_MARKER}" section — restore it first`);
+    }
+    const hash = sha256(readFileSync(join(root, core)));
+    others.push({ override, previous: rewrite(path, otherText, hash, core), current: hash });
+  }
+  return { previous, current, others };
 }
 
 const REMEDIATION = `Fix: each line above names its own fix. For core-changed, merge the core change into the override, then run node scripts/check-speckit-overrides.mjs --record (never hand-type the hash). Procedure and every failure code: ${RUNBOOK}`;
@@ -656,15 +718,19 @@ function selftest() {
   const clean = {
     [CORE_TEMPLATE]: coreBody,
     [OVERRIDE_TEMPLATE]: `${forkPointLine(sha256(coreBody), '0.11.2')}\n${overrideBody}`,
+    ...Object.fromEntries(FLAG_DECISION_OVERRIDES.flatMap(({ core, override }) => [
+      [core, coreBody],
+      [override, `${forkPointLine(sha256(coreBody), '0.11.2', core)}\n${coreBody}${FLAG_DECISION_MARKER}\n`],
+    ])),
     [INVENTORY]: [
-      OVERRIDE_TEMPLATE, TDD_TEMPLATE, ...LOCAL_EDITS.map((e) => e.file), ...PROJECT_OWNED.map((e) => e.file),
+      OVERRIDE_TEMPLATE, ...FLAG_DECISION_OVERRIDES.map((o) => o.override), TDD_TEMPLATE, ...LOCAL_EDITS.map((e) => e.file), ...PROJECT_OWNED.map((e) => e.file),
       EXTENSIONS_YML, ...new Set(EXTENSION_HOOKS.filter((h) => h.local).map((h) => h.command)),
       ...EXTENSION_EDITS.map((e) => e.file),
     ].join('\n'),
     ...extensionFixtureFiles(),
     ...Object.fromEntries(EXTENSION_EDITS.map((e) => [e.file, `# extension script\n${e.marker}\n`])),
     [`${INTEGRATIONS_DIR}/claude.manifest.json`]: managed(registered),
-    ...Object.fromEntries(LOCAL_EDITS.map((e) => [e.file, `# local skill\n${e.marker}\n`])),
+    ...Object.fromEntries(LOCAL_EDITS.map((e) => [e.file, `# local skill\n${LOCAL_EDITS.filter((x) => x.file === e.file).map((x) => x.marker).join('\n')}\n`])),
     ...Object.fromEntries(PROJECT_OWNED.map((e) => [e.file, `# project skill\n${e.marker}\n`])),
     [COMMON_PS1]: ['Resolve-Template', 'Resolve-TemplateContent']
       .map((n) => `function ${n} {\n  if ($bad) { return $null }\n  $o = Join-Path $b "overrides/$TemplateName.md"\n  if (Test-Path $o) { return $o }\n  $p = Join-Path $r ".specify/presets"\n}\n`)
@@ -697,6 +763,7 @@ function selftest() {
     ['extension-lost', { [EXTENSIONS_YML]: null }, ['extension-lost']],
     ['extension-unregistered', { [EXTENSIONS_REGISTRY]: registryWith((e) => { e['selftest-extra'] = { ...e[ext.id] }; }) }, ['extension-unregistered']],
     ['extension-changed', { [EXTENSIONS_REGISTRY]: registryWith((e) => { e[ext.id].version = '0.0.0-selftest'; }) }, ['extension-changed']],
+    ['flag-decision-missing', { [FLAG_DECISION_OVERRIDES[1].override]: `${forkPointLine(sha256(coreBody), '0.11.2', FLAG_DECISION_OVERRIDES[1].core)}\n${coreBody}` }, ['flag-decision-missing']],
     ['extension-edit-lost', { [EXTENSION_EDITS[0].file]: '# upstream script\n' }, ['extension-edit-lost']],
   ];
   let broken = 0;
@@ -718,7 +785,7 @@ function selftest() {
     }
   }
   if (broken) return 1;
-  console.log('✓ speckit-overrides gate --selftest passed (clean tree passes; override-missing, header-invalid, sweep-missing, tdd-format-missing, core-changed, every resolution-broken shape, local-edit-reverted, unregistered-edit, registry-stale, project-file-lost, project-file-managed, hook-lost (missing, disabled, optional flipped), hook-unregistered, extension-lost, extension-unregistered, extension-changed, extension-edit-lost and inventory-stale are each detected)');
+  console.log('✓ speckit-overrides gate --selftest passed (clean tree passes; override-missing, header-invalid, sweep-missing, tdd-format-missing, core-changed, flag-decision-missing, every resolution-broken shape, local-edit-reverted, unregistered-edit, registry-stale, project-file-lost, project-file-managed, hook-lost (missing, disabled, optional flipped), hook-unregistered, extension-lost, extension-unregistered, extension-changed, extension-edit-lost and inventory-stale are each detected)');
   return 0;
 }
 
@@ -741,8 +808,9 @@ export function main(argv, { root = REPO_ROOT } = {}) {
   if (flags.has('--selftest')) return selftest();
   if (flags.has('--record')) {
     try {
-      const { previous, current } = recordForkPoint({ root });
+      const { previous, current, others } = recordForkPoint({ root });
       console.log(`recorded fork point: ${previous ? previous.slice(0, 12) : '(none)'} → ${current.slice(0, 12)} in ${OVERRIDE_TEMPLATE}`);
+      for (const o of others) console.log(`recorded fork point: ${o.previous ? o.previous.slice(0, 12) : '(none)'} → ${o.current.slice(0, 12)} in ${o.override}`);
       return 0;
     } catch (err) {
       console.error(`[speckit-overrides] ✗ ${err.message}`);

@@ -123,8 +123,8 @@
 
 <!-- SPECKIT START -->
 For additional context about technologies to be used, project structure,
-shell commands, and other important information, read the current plan:
-`specs/101-doc-drift-prevention/plan.md`
+shell commands, and other important information, read the current plan
+at specs/122-governed-feature-flags/plan.md
 <!-- SPECKIT END -->
 
 <!-- OPENWIKI:START -->

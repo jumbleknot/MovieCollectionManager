@@ -14,6 +14,8 @@ import {
   EXTENSIONS_YML,
   EXTENSION_EDITS,
   EXTENSION_HOOKS,
+  FLAG_DECISION_MARKER,
+  FLAG_DECISION_OVERRIDES,
   LOCAL_EDITS,
   PROJECT_OWNED,
   checkSpeckitOverrides,
@@ -51,6 +53,8 @@ const inventoryFor = (files) => `# Spec Kit\n\n${files.map((f) => `- \`${f}\``).
 // Feature 108: also .specify/extensions.yml and every hand-added hook's command (EXTENSION_HOOKS `local: true`).
 const INVENTORY_OK = inventoryFor([
   '.specify/templates/overrides/tasks-template.md',
+  '.specify/templates/overrides/spec-template.md',
+  '.specify/templates/overrides/plan-template.md',
   TDD_TEMPLATE,
   ...new Set([SKILL, ...LOCAL_EDITS.map((e) => e.file), ...PROJECT_OWNED.map((e) => e.file)]),
   '.specify/extensions.yml',
@@ -113,6 +117,12 @@ function fixture({
   for (const [rel, body] of Object.entries(extensionFixtureFiles({ extensions: EXTENSIONS, hooks: EXTENSION_HOOKS }))) put(rel, body);
   // Feature 108: the registered edits to extension files, in place (a test removes the marker via `files`).
   for (const { file, marker } of EXTENSION_EDITS) put(file, `# extension script\n${marker}\n`);
+  // Feature 122: the spec and plan forks carrying the Feature Flag Decision section (a test patches one via `files`).
+  for (const { core: c, override: o } of FLAG_DECISION_OVERRIDES) {
+    const body = `# ${c}\n`;
+    put(c, body);
+    put(o, `<!-- forked-from: ${c} sha256=${sha(body)} spec-kit=0.11.2 -->\n${body}\n${FLAG_DECISION_MARKER}\n`);
+  }
   // Project-owned files are present by default, as in the real tree; a test removes one via `files`.
   for (const { file, marker } of PROJECT_OWNED) put(file, `# project skill
 ${marker}
@@ -666,12 +676,14 @@ test('proposal pick-up: both specify entry points carry the rule under its headi
 
 // FR-005, FR-006, SC-003
 test('proposal pick-up: LOCAL_EDITS registers both specify entry points by the heading', () => {
-  const byFile = Object.fromEntries(LOCAL_EDITS.map((e) => [e.file, e.marker]));
-  for (const file of SPECIFY_ENTRY_POINTS) assert.equal(byFile[file], PICKUP_MARKER, `${file} is not registered by the heading`);
+  // A file may carry several registered edits (feature 122 added the flag question): the pick-up one must be among them.
+  for (const file of SPECIFY_ENTRY_POINTS) {
+    assert.ok(LOCAL_EDITS.some((e) => e.file === file && e.marker === PICKUP_MARKER), `${file} is not registered by the heading`);
+  }
   const [skill] = SPECIFY_ENTRY_POINTS;
   const upstream = '## Outline\n\nGiven that feature description, do this:\n';
   const root = fixture({ manifest: { [skill]: sha(upstream) }, files: { [skill]: '## Outline\n\nrewritten without the rule\n' } });
-  const r = checkSpeckitOverrides({ root, localEdits: LOCAL_EDITS.filter((e) => e.file === skill), projectOwned: [] });
+  const r = checkSpeckitOverrides({ root, localEdits: LOCAL_EDITS.filter((e) => e.file === skill && e.marker === PICKUP_MARKER), projectOwned: [] });
   assert.deepEqual(codes(r), ['local-edit-reverted']);
   assert.match(r.failures[0].message, /speckit-specify/);
 });
@@ -689,3 +701,66 @@ test('proposal pick-up: the paragraph names no template placeholder', () => {
     assert.ok(!paragraph.includes('$ARGUMENTS'), `${file}: the pick-up paragraph contains $ARGUMENTS`);
   }
 });
+
+// ── Feature 122 (T032): the Feature Flag Decision forks and skill markers ──────────────────────────────
+const SPEC_CORE = '.specify/templates/spec-template.md';
+const SPEC_OVERRIDE = '.specify/templates/overrides/spec-template.md';
+const PLAN_CORE = '.specify/templates/plan-template.md';
+const PLAN_OVERRIDE = '.specify/templates/overrides/plan-template.md';
+
+test('feature 122: the spec and plan overrides are registered with the Feature Flag Decision marker', () => {
+  assert.equal(FLAG_DECISION_MARKER, '## Feature Flag Decision');
+  assert.deepEqual(
+    FLAG_DECISION_OVERRIDES.map((o) => [o.core, o.override]),
+    [[SPEC_CORE, SPEC_OVERRIDE], [PLAN_CORE, PLAN_OVERRIDE]],
+  );
+});
+
+test('feature 122: a missing spec-template override fails override-missing', () => {
+  assert.deepEqual(codes(checkSpeckitOverrides({ root: fixture({ files: { [SPEC_OVERRIDE]: null } }) })), ['override-missing']);
+});
+
+test('feature 122: a plan-template override without the section fails flag-decision-missing', () => {
+  const body = `# ${PLAN_CORE}\n`;
+  const override = `<!-- forked-from: ${PLAN_CORE} sha256=${sha(body)} spec-kit=0.11.2 -->\n${body}`;
+  assert.deepEqual(codes(checkSpeckitOverrides({ root: fixture({ files: { [PLAN_OVERRIDE]: override } }) })), ['flag-decision-missing']);
+});
+
+test('feature 122: a fork header naming another core fails header-invalid', () => {
+  const body = `# ${SPEC_CORE}\n`;
+  const override = `<!-- forked-from: ${PLAN_CORE} sha256=${sha(body)} spec-kit=0.11.2 -->\n${body}\n## Feature Flag Decision\n`;
+  assert.deepEqual(codes(checkSpeckitOverrides({ root: fixture({ files: { [SPEC_OVERRIDE]: override } }) })), ['header-invalid']);
+});
+
+test('feature 122: an upstream change to the core spec template fails core-changed', () => {
+  assert.deepEqual(codes(checkSpeckitOverrides({ root: fixture({ files: { [SPEC_CORE]: '# upstream changed\n' } }) })), ['core-changed']);
+});
+
+test('feature 122: --record rewrites every fork point, the spec and plan forks included', () => {
+  const root = fixture({ files: { [SPEC_CORE]: '# upstream changed\n' } });
+  recordForkPoint({ root });
+  assert.deepEqual(checkSpeckitOverrides({ root }), { ok: true, failures: [] });
+  assert.match(readFileSync(join(root, SPEC_OVERRIDE), 'utf8').split('\n')[0], new RegExp(sha('# upstream changed\n')));
+});
+
+test('feature 122: the inventory must name the spec and plan overrides', () => {
+  const inventory = INVENTORY_OK.replace(`- \`${PLAN_OVERRIDE}\`\n`, '');
+  assert.deepEqual(codes(checkSpeckitOverrides({ root: fixture({ inventory }) })), ['inventory-stale']);
+});
+
+for (const skill of ['.claude/skills/speckit-specify/SKILL.md', '.claude/skills/speckit-plan/SKILL.md']) {
+  test(`feature 122: ${skill} is a registered local edit carrying the flag question`, () => {
+    const edit = LOCAL_EDITS.find((e) => e.file === skill && /Feature Flag Decision/.test(e.marker));
+    assert.ok(edit, `${skill} has no Feature Flag Decision entry in LOCAL_EDITS`);
+  });
+
+  test(`feature 122: ${skill} losing its flag-question marker fails local-edit-reverted`, () => {
+    const markers = LOCAL_EDITS.filter((e) => e.file === skill).map((e) => e.marker);
+    const flag = markers.find((m) => /Feature Flag Decision/.test(m));
+    const others = markers.filter((m) => m !== flag);
+    const registry = LOCAL_EDITS.filter((e) => e.file === skill);
+    const files = { [skill]: `# skill\n${others.join('\n')}\n` };
+    const r = checkSpeckitOverrides({ root: fixture({ manifest: { [skill]: sha('# upstream\n') }, files }), localEdits: registry });
+    assert.deepEqual(codes(r), ['local-edit-reverted']);
+  });
+}

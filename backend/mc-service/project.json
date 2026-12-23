@@ -28,7 +28,7 @@
       "outputs": ["{workspaceRoot}/coverage/{projectName}/unit"],
       "configurations": {
         "coverage": {
-          "command": "node scripts/coverage-run.mjs --project mc-service --tier unit --tool cargo-llvm-cov -- cargo llvm-cov --manifest-path backend/mc-service/Cargo.toml -p mc-service --lib --lcov --output-path {coverageDir}/lcov.info --ignore-filename-regex /tests/"
+          "command": "node scripts/coverage-run.mjs --project mc-service --tier unit --tool cargo-llvm-cov -- cargo llvm-cov --manifest-path backend/mc-service/Cargo.toml -p mc-service --lib --lcov --output-path {coverageDir}/lcov.info --ignore-filename-regex '(/tests/|/adapters/feature_flags/registry[.]rs$)'"
         }
       }
     },

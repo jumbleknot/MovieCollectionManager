@@ -62,6 +62,8 @@ The text the user typed after `/speckit-specify` in the triggering message **is*
 
 **Proposal pick-up: the Input line names the proposal only.** When the description's first line is `Proposal #<n>: <title>` (a backlog proposal picked up with its body after it), fill the spec template's **Input** line (the quoted text after `User description:`) with that first line alone, and use the rest of the description as the feature description everywhere else. The proposal's body stays on the proposal and never goes into the spec file. Any other description fills the Input line as written. (MCM local edit, feature 109; matches Claude Desktop's pdlc 0.2.8.)
 
+**Feature Flag Decision (feature 122)**: every spec answers "Does this feature need a flag, and why?" in its `## Feature Flag Decision` section, keeping exactly one of the template's two answer lines. A flag is allowed only for a new user-visible feature (a `release` flag), a risky change to existing behaviour (a `release` flag), an experiment (an `experiment` flag) or an operational kill switch; a bug fix, refactor, dependency update or minor tweak is always "No". Answer `No — <reason>` or `Yes — <release | experiment>: <why, in product terms>`, with a reason of at least three words. When the description does not settle it, ask the user this question (it counts toward the clarification limit), and do not report the spec complete while the section is unanswered: the feature-flag gate (`scripts/check-feature-flags.mjs`, rule `flag-decision`) fails a spec added without an answer. (MCM local edit, feature 122; Claude Desktop's proposal-intake reads this same skill.)
+
 Given that feature description, do this:
 
 1. **Generate a concise short name** (2-4 words) for the feature:

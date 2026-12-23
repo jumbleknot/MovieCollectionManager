@@ -41,6 +41,7 @@ module.exports = {
     '!src/**/*.test.{ts,tsx}',
     '!src/**/*.spec.{ts,tsx}',
     '!src/**/unit-tests/**',
+    '!src/utils/feature-flags.generated.ts',
   ],
   testTimeout: 30000,
   // Integration tests share real external state (Redis db 1, the running BFF,

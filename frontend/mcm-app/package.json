@@ -117,7 +117,8 @@
       "!src/**/__mocks__/**",
       "!src/**/*.test.{ts,tsx}",
       "!src/**/*.spec.{ts,tsx}",
-      "!src/**/unit-tests/**"
+      "!src/**/unit-tests/**",
+      "!src/utils/feature-flags.generated.ts"
     ]
   },
   "private": true

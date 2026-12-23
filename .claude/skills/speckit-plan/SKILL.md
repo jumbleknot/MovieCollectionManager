@@ -70,6 +70,8 @@ You **MUST** consider the user input before proceeding (if not empty).
    - Phase 1: Generate data-model.md, contracts/, quickstart.md
    - Re-evaluate Constitution Check post-design
 
+   **Feature Flag Decision (feature 122)**: fill the plan's `## Feature Flag Decision` section. Restate the spec's answer to "Does this feature need a flag?" (`Yes` or `No`, a dash, and a reason of at least three words). On the `Added for risk (not asked for in the spec)` line, write `None`, or add a risk flag the spec did not ask for: `mcm.<area>.<slug>` (release, risky-change) followed by `guards against:` and the specific failure it guards against. A flag is allowed only for a new user-visible feature, a risky change, an experiment or an operational kill switch. Do not report the plan complete while the section is unanswered: the feature-flag gate (rule `flag-decision`) fails a plan added without it. (MCM local edit, feature 122.)
+
 ## Mandatory Post-Execution Hooks
 
 **You MUST complete this section before reporting completion to the user.**

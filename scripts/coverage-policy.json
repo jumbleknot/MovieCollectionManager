@@ -20,7 +20,8 @@
         "src/**/__mocks__/**",
         "src/**/*.test.{ts,tsx}",
         "src/**/*.spec.{ts,tsx}",
-        "src/**/unit-tests/**"
+        "src/**/unit-tests/**",
+        "src/utils/feature-flags.generated.ts"
       ],
       "shell": ["src/app/**/*.tsx", "src/assistant-polyfills*.ts"],
       "tiers": { "unit": "gated", "integration": "gated", "e2e-web-gate": "informational" },
@@ -37,7 +38,7 @@
     "mc-service": {
       "root": "backend/mc-service",
       "measured": ["src/**/*.rs"],
-      "exclude": [],
+      "exclude": ["src/adapters/feature_flags/registry.rs"],
       "shell": ["src/main.rs"],
       "touchedBy": ["Cargo.lock", "**/Cargo.toml", "rust-toolchain.toml"],
       "tiers": { "unit": "gated", "integration": "gated" },
@@ -46,7 +47,7 @@
     "movie-assistant": {
       "root": "agents/movie-assistant",
       "measured": ["src/**/*.py"],
-      "exclude": [],
+      "exclude": ["src/flag_registry.py"],
       "shell": [],
       "tiers": { "unit": "gated", "golden": "gated", "integration-live": "informational" },
       "floor": 92
