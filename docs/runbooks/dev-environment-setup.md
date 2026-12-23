@@ -54,6 +54,10 @@ Install [git](https://git-scm.com/downloads).
 
    [Spec Kit install details](https://github.com/github/spec-kit/blob/main/README.md#1-install-specify-cli).
 
+3. Make PyYAML importable by the system `python3` (`python3 -m pip install --user pyyaml`, or the OS package
+   `python3-yaml`). Spec Kit's agent-context hook reads its config with it, and without it the hook skips with
+   exit 0 and leaves the plan pointer in `AGENTS.md` stale (item #1326). Check with `python3 -c "import yaml"`.
+
 ### 4. Docker Desktop
 
 Install [Docker Desktop](https://docs.docker.com/get-started/get-docker/) and make sure it is running.

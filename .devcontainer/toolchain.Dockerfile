@@ -27,6 +27,8 @@ FROM node:26-bookworm@sha256:a267362a914c45558402f13d3060af8fabefaee587799f2bb03
 # iptables/ipset/dnsutils/iproute2 are consumed by init-firewall.sh; jq by the verify scripts
 # and firewall allowlist parsing. build-essential + pkg-config + libssl-dev let Rust crates with
 # native/C build scripts compile (the cargo-utility set below pulls some).
+# python3-yaml (item #1326): Spec Kit's agent-context hook parses its YAML config with the system
+# python3 and SKIPS WITH EXIT 0 when PyYAML is missing, so AGENTS.md's plan pointer went stale unseen.
 RUN apt-get update && export DEBIAN_FRONTEND=noninteractive \
     && apt-get install -y --no-install-recommends \
         git \
@@ -42,6 +44,7 @@ RUN apt-get update && export DEBIAN_FRONTEND=noninteractive \
         dnsutils \
         iproute2 \
         jq \
+        python3-yaml \
     && rm -rf /var/lib/apt/lists/*
 
 # --- 037 base: watchman — REMOVED (spec 097, item #963) ----------------------------------

@@ -3,10 +3,10 @@ type: Runbook
 title: Developer environment setup (host toolchain)
 description: How to provision a host development machine for MovieCollectionManager — the toolchain versions the repository pins (Node 26 and its floor, pnpm at the `packageManager` version, Rust, Python/uv, Android SDK) and the companion tools (RTK output compressor, OpenWiki) — as an alternative to the devcontainer, including how the OpenWiki generator's version is held in step across the toolchain image, CI and a host install.
 resource: docs/runbooks/dev-environment-setup.md
-resource-sha256: 678f4973761bd91173d14a13a5a19fb30684dee321d072481447c31ccc90153a
+resource-sha256: 1f5e26b8d33a1573b04da52c1ac8aaa4812f87fc0b8c1334a491e894a6914eb3
 tags: [setup, toolchain, host, runbook, openwiki]
 generated: { by: "openwiki/0.7.1", at: "2026-11-03T01:23:06.490Z" }
-timestamp: 2026-12-09T03:48:33.636Z
+timestamp: 2026-12-23T01:01:27.870Z
 ---
 
 # Developer environment setup (host toolchain)
@@ -15,7 +15,8 @@ Covers provisioning a **host** machine with the toolchain MovieCollectionManager
 workflow expects: Node.js 26 (LTS — the major every image and CI `setup-node` pins; floor `>=22.13` set
 by root `package.json` `engines.node`), pnpm (installed with npm at exactly the version root
 `package.json` `packageManager` names, via `scripts/install-pnpm.sh` — Node 26 bundles no Corepack), Nx (workspace, via `pnpm nx`), Rust (stable channel, the exact release pinned by root
-`rust-toolchain.toml`), Python 3.13 + `uv`, Docker Desktop
+`rust-toolchain.toml`), Python 3.13 + `uv` (plus PyYAML for the system `python3`: without it Spec Kit's agent-context
+hook skips with exit 0 and `AGENTS.md`'s plan pointer goes stale), Docker Desktop
 24+, OpenJDK 17, and the Android SDK (Platform 36 as the `compileSdk` the pinned React Native's
 Gradle version catalog sets, with Build Tools and an Emulator API 34 system image) for mobile
 builds. Everything here is pre-provisioned in the
