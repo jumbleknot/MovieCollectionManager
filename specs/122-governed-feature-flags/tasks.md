@@ -143,10 +143,10 @@ description: "Task list for feature 122 — governed feature flags"
   the Unleash adapter's code in that `mod.rs`. PR 1 leaves the registry unwired, because the coverage gate fails a
   changed file that no coverage result lists, and a file of only `mod` lines is never listed.
   - **Verify GREEN**: the T010 command → expected: 0 failures.
-- [ ] T012 [P] Write the Python seam tests in `agents/movie-assistant/tests/unit/test_flag_provider_seam.py`. They
+- [x] T012 [P] Write the Python seam tests in `agents/movie-assistant/tests/unit/test_flag_provider_seam.py`. They
   mirror T008, using a `fixed_flag` pytest fixture in `agents/movie-assistant/tests/conftest.py`.
   - **Verify RED**: `pnpm nx test movie-assistant --output-style=static -- tests/unit/test_flag_provider_seam.py` → expected: failing — `fixture 'fixed_flag' not found`
-- [ ] T013 Implement the `fixed_flag` fixture and a `FlagProvider` protocol with `is_on` and `variant` in
+- [x] T013 Implement the `fixed_flag` fixture and a `FlagProvider` protocol with `is_on` and `variant` in
   `agents/movie-assistant/src/flags.py`, alongside the current API (it is replaced in T070).
   - **Verify GREEN**: the T012 command → expected: 0 failures.
 
@@ -204,7 +204,7 @@ to defaults when Unleash is unreachable, and returns the feature-unavailable pro
   against the real local Unleash. It covers the T014 scenarios, including the flag Unleash does not know, plus a guarded test-only route returning the 503
   `feature-unavailable` problem when off (US1-AC4, AC7, AC8).
   - **Verify RED**: `MCM_REQUIRE_LIVE_STACK=1 pnpm nx run mc-service:test:integration --output-style=static -- --test feature_flags` → expected: compile error — `could not find adapters::feature_flags::unleash`
-- [ ] T019 [P] [US1] Write the assistant singleton integration test in
+- [x] T019 [P] [US1] Write the assistant singleton integration test in
   `agents/movie-assistant/tests/integration/test_unleash_flags.py` (extend the existing file). It asserts:
   - one client per process (repeated checks create no new client or thread);
   - no wait against an unreachable URL;
@@ -245,7 +245,7 @@ to defaults when Unleash is unreachable, and returns the feature-unavailable pro
   Integration). Prerequisite: T018 is verified RED.
   - **Verify GREEN**: the T018 command → expected: 0 failures. Then `pnpm nx lint mc-service --output-style=static`
     shows 0 clippy warnings.
-- [ ] T026 [US1] Make `agents/movie-assistant/src/flags.py` a module-level singleton created once at gateway start:
+- [x] T026 [US1] Make `agents/movie-assistant/src/flags.py` a module-level singleton created once at gateway start:
   - non-blocking initialisation (per T003-a);
   - `is_on` and `variant` with the generated default as fallback;
   - a `userId` context from the subject token;
@@ -529,7 +529,7 @@ flag tests run on and off; the report lists all three.
 
 ### Tests for User Story 6 ⚠️
 
-- [ ] T051 [P] [US6] Rename and extend the assistant flag unit tests:
+- [x] T051 [P] [US6] Rename and extend the assistant flag unit tests:
   - in `agents/movie-assistant/tests/unit/test_flags.py`, `test_graceful_degradation.py` and `test_circuit_breaker.py`,
     each flag gets one `[flag:<name>=on]` and one `[flag:<name>=off]` test, through the `fixed_flag` seam, and none
     sets two flags;
@@ -540,7 +540,7 @@ flag tests run on and off; the report lists all three.
 
 ### Implementation for User Story 6
 
-- [ ] T052 [US6] Add `feature-flags/mcm.agent.kill-switch.yaml`, `mcm.agent.degrade.yaml` and
+- [x] T052 [US6] Add `feature-flags/mcm.agent.kill-switch.yaml`, `mcm.agent.degrade.yaml` and
   `mcm.agent.frontier-escalation.yaml`:
   - kind `kill-switch`, category `operational-kill-switch`, default `off`, parts `[assistant]`, `spec: specs/012-multi-agent-mvp`;
   - `created` set to the date of the commit adding them, which is the migration date and within the gate's 2-day window of
@@ -558,7 +558,7 @@ flag tests run on and off; the report lists all three.
 
 ## Phase 9: Polish & cross-cutting
 
-- [ ] T053 [P] Write the doc fixes for the `AGENT_KILL_SWITCH` / env-fallback hits in `agents/movie-assistant/README.md`
+- [x] T053 [P] Write the doc fixes for the `AGENT_KILL_SWITCH` / env-fallback hits in `agents/movie-assistant/README.md`
   (lines 134, 159, 167; also drop the nonexistent `AGENT_DEGRADE`) and `docs/runbooks/agent-layer.md` (413-419):
   flags come from Unleash, and with no Unleash every flag takes its declared default. Link `docs/runbooks/feature-flags.md`.
   - **Done when**: the T058 re-search shows no current-procedure hit.

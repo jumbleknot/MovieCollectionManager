@@ -23,15 +23,6 @@ const REPO = join(dirname(fileURLToPath(import.meta.url)), '..');
 const CREATED_WINDOW_DAYS = 2;
 const FLAG_DECISION_AFTER = 122;
 
-/**
- * Literal flag names that predate the registry, allowed only until their flag has a record. Feature 122 PR 2
- * (tasks T051-T053) gives them records and moves src/flags.py onto the generated constants; from the moment a
- * record exists, its literal here fails the gate, so the exemption cannot outlive the migration.
- */
-export const LEGACY_LITERALS = {
-  'agents/movie-assistant/src/flags.py': ['mcm.agent.kill-switch', 'mcm.agent.frontier-escalation', 'mcm.agent.degrade'],
-};
-
 const CATEGORY_OF_KIND = {
   'kill-switch': ['operational-kill-switch'],
   experiment: ['experiment'],
@@ -178,14 +169,8 @@ function checkUsage({ root, records, fixtures, fail, warn }) {
         continue;
       }
       if (u.test) continue;
-      if (LEGACY_LITERALS[u.file]?.includes(name) && !recordNames.has(name)) continue;
       const how = recordNames.has(name) ? `use its generated constant ${constantName(name)}` : 'add a record, then use its generated constant';
       fail('literal-flag-name', u.file, `line ${line}: the flag-name literal '${name}': ${how}`);
-    }
-  }
-  for (const [file, names] of Object.entries(LEGACY_LITERALS)) {
-    for (const n of names.filter((x) => recordNames.has(x))) {
-      warn('literal-flag-name', file, `${n} now has a record: drop it from LEGACY_LITERALS in scripts/check-feature-flags.mjs`);
     }
   }
 

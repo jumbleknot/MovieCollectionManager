@@ -131,7 +131,7 @@ Dev/test iterate on **Ollama** (`qwen2.5` / `qwen2.5:32b`); the golden-pair gate
 run on **Anthropic Claude** (`MODEL_PROVIDER=anthropic`: supervisor→haiku, specialists→sonnet,
 escalation→opus). Switch is env-only (`src/models.py`). Config: `.env.local` (gitignored) — see
 `.env.local.example` for `MODEL_PROVIDER`, `OLLAMA_BASE_URL`, model ids, `KEYCLOAK_*`,
-`AGENT_GATEWAY_CLIENT_*`, `AGENT_KILL_SWITCH`, etc.
+`AGENT_GATEWAY_CLIENT_*`, `UNLEASH_URL`, etc.
 
 ## Commands (Nx — run from repo root)
 
@@ -163,8 +163,12 @@ of the default dev stack.
 evaluate against Rego policies in `infrastructure-as-code/opa/policies/` (`agent_token_exchange.rego`,
 `agent_ui_action.rego`). When unset, those paths fall back to allow / the TypeScript authorizer.
 
-**Unleash** — when `UNLEASH_URL` is set, the gateway reads flags from the Unleash server. When unset,
-it falls back to the env flags (`AGENT_KILL_SWITCH`, `AGENT_DEGRADE`, etc.). The dev client token is
+**Unleash** — when `UNLEASH_URL` is set, the gateway reads flags from the Unleash server through one
+process-wide client, refreshed every 15 s and never awaited by a request. When it is unset or
+Unleash cannot answer, every flag takes the declared default in its record (all three are `off`);
+there are no env-var flags. Flags are governed records in
+[`feature-flags/`](../../feature-flags/README.md) (feature 122): code uses the generated constants
+in `src/flag_registry.py`, and tests fix one flag at a time with the `fixed_flag` fixture. The dev client token is
 generated per-machine into `stacks/observability.env` as `UNLEASH_CLIENT_TOKEN` (feature 021;
 `node scripts/gen-dev-secrets.mjs`). SDK URL = base + `/api` (e.g. `http://localhost:4242/api`).
 

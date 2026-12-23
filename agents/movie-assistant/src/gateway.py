@@ -127,6 +127,7 @@ def create_app() -> Any:
     import logging
     import os
 
+    from src import flags
     from src.observability import configure_metrics, configure_otel, register_checkpoint_gauge
     from src.runtime_nodes import build_runtime_graph, production_nodes_enabled
 
@@ -150,6 +151,10 @@ def create_app() -> Any:
     # OpenTelemetry infra export (T030b) — no-op unless OTEL_EXPORTER_OTLP_ENDPOINT is set.
     configure_otel(os.environ)
     configure_metrics(os.environ)
+    # Feature 122: the ONE Unleash client of this process, created here (after basicConfig, so its
+    # bridged log lines show) and never awaited — a request before the first fetch gets the
+    # declared defaults. No-op without UNLEASH_URL.
+    flags.start(os.environ)
     enabled = production_nodes_enabled(os.environ)
     logging.getLogger(__name__).info(
         "gateway graph: %s nodes", "MCP-backed (production)" if enabled else "tool-free (default)"

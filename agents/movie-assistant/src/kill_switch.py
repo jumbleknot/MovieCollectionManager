@@ -6,9 +6,8 @@ run: when the switch is on, the supervisor short-circuits to a graceful "unavail
 with ZERO side effects (no classify, no tool call, no write) — and because the assistant is an
 additive overlay (the dock; SC-005), disabling it leaves every existing app flow untouched.
 
-The switch is backed by the flag provider (T075b): Unleash when UNLEASH_URL is set, else the
-env flag AGENT_KILL_SWITCH (truthy = disabled). When UNLEASH_URL is unset the behavior is
-byte-for-byte identical to the original env-only implementation.
+The switch is the governed flag `KILL_SWITCH` (feature 122): Unleash when UNLEASH_URL is
+set, through the process's one client; with no answer, its declared default (off).
 """
 
 from __future__ import annotations
@@ -19,5 +18,5 @@ from src.flags import KILL_SWITCH, get_flag_provider
 
 
 def assistant_disabled(env: Mapping[str, str]) -> bool:
-    """Kill switch engaged? Unleash when UNLEASH_URL is set, else the AGENT_KILL_SWITCH env flag."""
+    """Kill switch engaged? Unleash's answer, else the flag's declared default (off)."""
     return get_flag_provider(env).enabled(KILL_SWITCH)

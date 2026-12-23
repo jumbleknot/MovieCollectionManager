@@ -3,10 +3,10 @@ type: Service
 title: Agent Gateway (LangGraph)
 description: The Python LangGraph supervisor graph that powers the MCM conversational assistant, served over AG-UI by a FastAPI app, reachable only from the BFF, orchestrating tool calls to three scoped MCP servers through one code-driven chokepoint, owning no domain data, authenticating no end user, and turning any escaping exception into a sanitised terminal RUN_ERROR event rather than an aborted stream.
 resource: docs/runbooks/agent-layer.md
-resource-sha256: 804ed3b926ebf63d7a070147600021368f1552ec19ad08a57df8116ab9d2d60a
+resource-sha256: 9a29b895b768d488065b1d5f52d771c013a10875c0061dab61da20715e7d11a8
 tags: [langgraph, python, mcp, agent, ai, ag-ui]
 generated: { by: "openwiki/0.7.1", at: "2026-10-10T02:25:55.688Z" }
-timestamp: 2026-12-20T17:21:45.960Z
+timestamp: 2026-12-23T06:20:03.022Z
 ---
 
 # Agent Gateway (LangGraph)

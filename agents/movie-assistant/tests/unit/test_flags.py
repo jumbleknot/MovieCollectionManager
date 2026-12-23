@@ -1,180 +1,228 @@
-"""Feature-flag provider (T075b, research R16).
+"""The assistant's three governed flags and the process Unleash client (feature 122; was T075b/c).
 
-EnvFlags: pure env-var reads, default-off.
-UnleashFlags: wraps UnleashClient; env-fallback when Unleash can't answer.
-get_flag_provider: returns EnvFlags when UNLEASH_URL is unset, UnleashFlags otherwise.
+Each flag (records in feature-flags/) is tested on and off through the `fixed_flag` seam, one flag
+per test: the `[flag:<name>=<state>]` docstring markers are what the feature-flag gate's
+both-states rule counts (FR-022, FR-023). With no flag service every flag takes its declared
+default (FR-010); the retired AGENT_KILL_SWITCH env var no longer engages anything (R11).
 
-Tests are fully network-free: UnleashFlags construction is monkeypatched so the SDK
-never connects to a server.
-
-T075c additions: frontier_escalation_enabled predicate on models.py.
+Network-free: the UnleashClient is either a mock or the real class with its network call patched.
 """
 
 from __future__ import annotations
 
+import logging
 from unittest.mock import MagicMock, patch
 
-from src.flags import FRONTIER_ESCALATION, KILL_SWITCH, EnvFlags, get_flag_provider
+from src import flags
+from src.circuit_breaker import _degrade_via_flag
+from src.flags import DEGRADE, FRONTIER_ESCALATION, KILL_SWITCH, UnleashAnswers, get_flag_provider
+from src.kill_switch import assistant_disabled
 from src.models import frontier_escalation_enabled
 
-
-def test_unset_url_returns_envflags() -> None:
-    assert isinstance(get_flag_provider({}), EnvFlags)
+_URL = "http://unleash.example/api"
 
 
-def test_envflags_reads_env_truthy() -> None:
-    assert EnvFlags({"AGENT_KILL_SWITCH": "true"}).enabled(KILL_SWITCH) is True
-    assert EnvFlags({"AGENT_KILL_SWITCH": "1"}).enabled(KILL_SWITCH) is True
-    assert EnvFlags({"AGENT_KILL_SWITCH": "disabled"}).enabled(KILL_SWITCH) is True
-    assert EnvFlags({}).enabled(KILL_SWITCH) is False
-    assert EnvFlags({"AGENT_KILL_SWITCH": "false"}).enabled(KILL_SWITCH) is False
+# ── declared defaults (FR-010, R11) ───────────────────────────────────────────────────────────
 
 
-def test_default_off_for_unmapped_flag() -> None:
-    # FRONTIER_ESCALATION had no pre-existing env flag — must default off.
-    assert EnvFlags({}).enabled(FRONTIER_ESCALATION) is False
-    assert EnvFlags({"AGENT_KILL_SWITCH": "true"}).enabled(FRONTIER_ESCALATION) is False
+def test_every_agent_flag_declares_default_off() -> None:
+    assert [f.default for f in (KILL_SWITCH, DEGRADE, FRONTIER_ESCALATION)] == ["off"] * 3
+    assert {f.kind for f in (KILL_SWITCH, DEGRADE, FRONTIER_ESCALATION)} == {"kill-switch"}
 
 
-def test_envflags_case_insensitive() -> None:
-    assert EnvFlags({"AGENT_KILL_SWITCH": "TRUE"}).enabled(KILL_SWITCH) is True
-    assert EnvFlags({"AGENT_KILL_SWITCH": "  True  "}).enabled(KILL_SWITCH) is True
+def test_agent_kill_switch_env_var_yields_the_declared_default() -> None:
+    # The pre-registry env path is gone: with no Unleash the record's default answers.
+    engaged = assistant_disabled({"AGENT_KILL_SWITCH": "1"})
+    assert engaged is False, (
+        "kill switch engaged by AGENT_KILL_SWITCH; expected declared default off"
+    )
 
 
-def test_set_url_returns_unleashflags() -> None:
-    # Patch UnleashFlags.__init__ to a no-op so no real SDK connection is made.
-    with patch("src.flags.UnleashFlags.__init__", return_value=None):
-        provider = get_flag_provider({"UNLEASH_URL": "http://unleash.example/api"})
-    assert provider.__class__.__name__ == "UnleashFlags"
+def test_no_unleash_url_starts_no_client() -> None:
+    with patch("UnleashClient.UnleashClient") as mock_client:
+        assert get_flag_provider({}).enabled(KILL_SWITCH) is False
+    mock_client.assert_not_called()
+    assert flags.current_provider() is None
 
 
-def test_unleashflags_pins_writable_cache_directory() -> None:
+# ── one flag per test, on and off (FR-022, FR-023) ────────────────────────────────────────────
+
+
+def test_kill_switch_on(fixed_flag) -> None:
+    """[flag:mcm.agent.kill-switch=on]"""
+    fixed_flag(KILL_SWITCH, "on")
+    assert assistant_disabled({}) is True
+
+
+def test_kill_switch_off(fixed_flag) -> None:
+    """[flag:mcm.agent.kill-switch=off]"""
+    fixed_flag(KILL_SWITCH, "off")
+    assert assistant_disabled({}) is False
+
+
+def test_frontier_escalation_on(fixed_flag) -> None:
+    """[flag:mcm.agent.frontier-escalation=on]"""
+    fixed_flag(FRONTIER_ESCALATION, "on")
+    assert frontier_escalation_enabled({}) is True
+
+
+def test_frontier_escalation_off(fixed_flag) -> None:
+    """[flag:mcm.agent.frontier-escalation=off]"""
+    fixed_flag(FRONTIER_ESCALATION, "off")
+    assert frontier_escalation_enabled({}) is False
+
+
+def test_degrade_on(fixed_flag) -> None:
+    """[flag:mcm.agent.degrade=on]"""
+    fixed_flag(DEGRADE, "on")
+    assert _degrade_via_flag({}) is True
+
+
+def test_degrade_off(fixed_flag) -> None:
+    """[flag:mcm.agent.degrade=off]"""
+    fixed_flag(DEGRADE, "off")
+    assert _degrade_via_flag({}) is False
+
+
+def test_a_fixed_flag_leaves_the_others_at_their_default(fixed_flag) -> None:
+    """[flag:mcm.agent.kill-switch=on]"""
+    fixed_flag(KILL_SWITCH, "on")
+    assert frontier_escalation_enabled({}) is False
+    assert _degrade_via_flag({}) is False
+
+
+# ── the Unleash client: construction (regressions kept from features 034 and 115) ─────────────
+
+
+def test_unleash_client_pins_writable_cache_directory() -> None:
     # Regression (prod agent down 2026-07-08): the gateway runs non-root with no writable
     # HOME (feature 034), so Unleash's FileCache default (~/.cache → /home/app) crashes with
-    # PermissionError on every request. UnleashFlags MUST pass an explicit, writable
-    # cache_directory so fcache never touches HOME.
+    # PermissionError on every request. The client MUST get an explicit, writable cache_directory.
     import os
     import tempfile
 
     with patch("UnleashClient.UnleashClient") as mock_client:
-        from src.flags import UnleashFlags
-
-        UnleashFlags("http://unleash.example/api", {})
+        UnleashAnswers(_URL, {})
 
     _, kwargs = mock_client.call_args
     cache_dir = kwargs.get("cache_directory")
     assert cache_dir, "UnleashClient must be constructed with an explicit cache_directory"
-    # Default lives under the system temp dir — a writable, ephemeral location.
     assert cache_dir.startswith(tempfile.gettempdir())
     assert os.path.dirname(cache_dir), "cache_directory must be an absolute path"
 
 
-def test_unleashflags_passes_token_as_api_key() -> None:
+def test_unleash_client_cache_directory_env_override() -> None:
+    with patch("UnleashClient.UnleashClient") as mock_client:
+        UnleashAnswers(_URL, {"UNLEASH_CACHE_DIR": "/var/cache/unleash"})
+
+    _, kwargs = mock_client.call_args
+    assert kwargs.get("cache_directory") == "/var/cache/unleash"
+
+
+def test_unleash_client_passes_token_as_api_key() -> None:
     # unleashclient 7 (feature 115, item #1244) removed `custom_headers`; the token goes in
     # `api_key`, which the SDK sends as the Authorization header itself.
     with patch("UnleashClient.UnleashClient") as mock_client:
-        from src.flags import UnleashFlags
-
-        UnleashFlags("http://unleash.example/api", {"UNLEASH_API_TOKEN": "client-token"})
+        UnleashAnswers(_URL, {"UNLEASH_API_TOKEN": "client-token"})
 
     _, kwargs = mock_client.call_args
     assert kwargs.get("api_key") == "client-token"
     assert "custom_headers" not in kwargs
 
 
-def test_unleashflags_builds_real_v7_client() -> None:
-    # The REAL SDK class, not a mock (feature 115 FR-003): a class mock accepts any keyword, so
-    # the v6-style `custom_headers=` call stayed green in the unit tests while it would raise
-    # TypeError in production. Only the network call (`initialize_client`) is replaced.
-    from UnleashClient import UnleashClient
+def test_unleash_client_builds_real_v7_client_with_15s_refresh() -> None:
+    # The REAL SDK class, not a mock (feature 115 FR-003): a class mock accepts any keyword.
+    # Construction makes no network call; only start() does, and it is not called here.
+    with_token = UnleashAnswers(_URL, {"UNLEASH_API_TOKEN": "tok"})
+    no_token = UnleashAnswers(_URL, {})
+    blank_token = UnleashAnswers(_URL, {"UNLEASH_API_TOKEN": "  "})
 
-    from src.flags import UnleashFlags
-
-    with patch.object(UnleashClient, "initialize_client", return_value=None):
-        with_token = UnleashFlags("http://unleash.example/api", {"UNLEASH_API_TOKEN": "tok"})
-        no_token = UnleashFlags("http://unleash.example/api", {})
-        blank_token = UnleashFlags("http://unleash.example/api", {"UNLEASH_API_TOKEN": "  "})
-
-    # `_config.api_key` is what the SDK's header builder turns into the Authorization header.
     assert with_token._client._config.api_key == "tok"  # noqa: SLF001
     assert no_token._client._config.api_key is None  # noqa: SLF001
     assert blank_token._client._config.api_key is None  # noqa: SLF001
+    assert with_token._client._config.mode.interval == flags.REFRESH_INTERVAL_S  # noqa: SLF001
 
 
-def test_unleashflags_cache_directory_env_override() -> None:
-    # Operators can relocate the cache via UNLEASH_CACHE_DIR.
+def test_start_is_one_client_and_never_initialises_on_the_caller() -> None:
     with patch("UnleashClient.UnleashClient") as mock_client:
-        from src.flags import UnleashFlags
-
-        UnleashFlags("http://unleash.example/api", {"UNLEASH_CACHE_DIR": "/var/cache/unleash"})
-
-    _, kwargs = mock_client.call_args
-    assert kwargs.get("cache_directory") == "/var/cache/unleash"
-
-
-def test_unleashflags_delegates_to_client() -> None:
-    # Verify that UnleashFlags.enabled delegates to the UnleashClient and returns its value.
-    fake_client = MagicMock()
-    fake_client.is_enabled.return_value = True
-
-    with patch("src.flags.UnleashFlags.__init__", return_value=None):
-        from src.flags import UnleashFlags
-
-        flags = UnleashFlags.__new__(UnleashFlags)
-        flags._client = fake_client  # noqa: SLF001
-        flags._fallback = EnvFlags({})  # noqa: SLF001
-
-    assert flags.enabled(KILL_SWITCH) is True
-    fake_client.is_enabled.assert_called_once()
+        try:
+            for _ in range(3):
+                get_flag_provider({"UNLEASH_URL": _URL})
+            assert mock_client.call_count == 1
+        finally:
+            flags.shutdown()
+    mock_client.return_value.destroy.assert_called_once()
 
 
-def test_unleashflags_env_fallback_on_false() -> None:
-    # When Unleash returns False AND the env var says True, the fallback (env) is consulted
-    # via the fallback_function — but is_enabled's own return value is authoritative.
-    # Here we just verify the fallback_function kwarg is plumbed correctly: call it and check.
-    fake_client = MagicMock()
-
-    # Capture the fallback_function passed to is_enabled.
-    captured: dict[str, object] = {}
-
-    def _capture_call(flag: str, fallback_function: object = None) -> bool:
-        captured["fallback_function"] = fallback_function
-        return False  # Unleash says disabled
-
-    fake_client.is_enabled.side_effect = _capture_call
-
-    with patch("src.flags.UnleashFlags.__init__", return_value=None):
-        from src.flags import UnleashFlags
-
-        flags = UnleashFlags.__new__(UnleashFlags)
-        flags._client = fake_client  # noqa: SLF001
-        flags._fallback = EnvFlags({"AGENT_KILL_SWITCH": "true"})  # noqa: SLF001
-
-    result = flags.enabled(KILL_SWITCH)
-    assert result is False  # Unleash is authoritative
-    # The fallback_function was passed and, if called, would return True from env.
-    fb = captured.get("fallback_function")
-    assert callable(fb) and fb(KILL_SWITCH, None) is True
+# ── the Unleash client: answers ───────────────────────────────────────────────────────────────
 
 
-# ── T075c: frontier_escalation_enabled predicate (models.py) ─────────────────────────────────
+def _answers(client: MagicMock) -> UnleashAnswers:
+    answers = UnleashAnswers.__new__(UnleashAnswers)
+    answers._client = client  # noqa: SLF001
+    return answers
 
 
-def test_frontier_escalation_disabled_by_default() -> None:
-    # No UNLEASH_URL and no env flag → default-off.
-    assert frontier_escalation_enabled({}) is False
+def test_an_unleash_answer_is_returned_with_the_user_id_context() -> None:
+    client = MagicMock()
+    client.is_enabled.return_value = True
+    assert _answers(client).answer(KILL_SWITCH.name, "user-1") is True
+    args = client.is_enabled.call_args.args
+    assert args[:2] == (KILL_SWITCH.name, {"userId": "user-1"})
 
 
-def test_frontier_escalation_unaffected_by_kill_switch_env() -> None:
-    # AGENT_KILL_SWITCH=true is the KILL_SWITCH flag, not FRONTIER_ESCALATION — must stay False.
-    assert frontier_escalation_enabled({"AGENT_KILL_SWITCH": "true"}) is False
+def test_a_flag_unleash_does_not_know_is_no_answer() -> None:
+    client = MagicMock()
+
+    def unknown(name, context, fallback_function):
+        return fallback_function(name, context)
+
+    client.is_enabled.side_effect = unknown
+    assert _answers(client).answer(KILL_SWITCH.name, None) is None
 
 
-def test_frontier_escalation_enabled_via_stub_provider() -> None:
-    # When the provider returns True for FRONTIER_ESCALATION the predicate returns True.
-    # The function uses a lazy `from src.flags import get_flag_provider` — patch at the source.
-    fake = MagicMock()
-    fake.enabled.return_value = True
-    with patch("src.flags.get_flag_provider", return_value=fake):
-        assert frontier_escalation_enabled({}) is True
-    fake.enabled.assert_called_once_with(FRONTIER_ESCALATION)
+def test_a_failing_client_falls_back_to_the_declared_default() -> None:
+    client = MagicMock()
+    client.is_enabled.side_effect = RuntimeError("boom")
+    flags.set_provider(_answers(client))
+    try:
+        assert assistant_disabled({}) is False
+    finally:
+        flags.set_provider(None)
+
+
+def test_the_user_id_comes_from_the_subject_token() -> None:
+    import base64
+    import json
+
+    from src.runtime_context import _subject_token
+
+    seen: list[str | None] = []
+
+    class Recording:
+        def answer(self, name: str, user_id: str | None) -> bool | str | None:
+            seen.append(user_id)
+            return None
+
+    claims = base64.urlsafe_b64encode(json.dumps({"sub": "kc-123"}).encode()).decode().rstrip("=")
+    flags.set_provider(Recording())
+    reset = _subject_token.set(f"h.{claims}.s")
+    try:
+        flags.is_on(KILL_SWITCH)
+    finally:
+        _subject_token.reset(reset)
+        flags.set_provider(None)
+    assert seen == ["kc-123"]
+
+
+# ── SDK log bridge (constitution: Third-Party Log Integration) ────────────────────────────────
+
+
+def test_sdk_errors_are_warnings_and_never_carry_the_token(caplog) -> None:
+    with patch("UnleashClient.UnleashClient"):
+        UnleashAnswers(_URL, {"UNLEASH_API_TOKEN": "secret-token"})
+    with caplog.at_level(logging.DEBUG, logger=flags.SDK_LOGGER):
+        logging.getLogger(flags.SDK_LOGGER).error("fetch failed with %s", "secret-token")
+    record = caplog.records[-1]
+    assert record.levelno == logging.WARNING
+    assert "secret-token" not in record.getMessage()
