@@ -110,30 +110,14 @@ function renderRust(records, { testSupport }) {
     '//! Do not edit: change the record and run `node scripts/generate-feature-flags.mjs`.',
     '',
   ];
+  // The types belong to the application layer's FeatureFlags port, so the dependency points inward: this
+  // adapter-side registry re-exports them and adds only the constants.
   if (testSupport) {
     // FlagKind is imported only when a fixture flag uses it, so an empty module has no unused import.
     const names = records.length ? '{FlagDefinition, FlagKind}' : 'FlagDefinition';
-    out.push('#![allow(dead_code)]', '', `use mc_service::adapters::feature_flags::registry::${names};`, '');
+    out.push('#![allow(dead_code)]', '', `use mc_service::application::feature_flags::${names};`, '');
   } else {
-    out.push(
-      '/// What a flag is for; a kill switch is permanent, the others have a removal date.',
-      '#[derive(Debug, Clone, Copy, PartialEq, Eq)]',
-      'pub enum FlagKind {',
-      '    Release,',
-      '    Experiment,',
-      '    KillSwitch,',
-      '}',
-      '',
-      '/// One flag this part may use, with the value it falls back to when the flag service cannot answer.',
-      '#[derive(Debug, Clone, Copy, PartialEq, Eq)]',
-      'pub struct FlagDefinition {',
-      '    pub name: &\'static str,',
-      '    pub kind: FlagKind,',
-      '    pub default: &\'static str,',
-      '    pub variants: &\'static [&\'static str],',
-      '}',
-      '',
-    );
+    out.push('pub use crate::application::feature_flags::{FlagDefinition, FlagKind};', '');
   }
   for (const r of records) {
     out.push(

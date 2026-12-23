@@ -51,6 +51,7 @@ dotenvy = "0.15"
 base64 = "0.23"
 chrono = { version = "0.4", features = ["serde"] }
 async-trait = "0.1"
+unleash-api-client = { version = "0.18", default-features = false, features = ["reqwest"] }
 anyhow = "1.0.102"
 futures = "0.3.32"
 

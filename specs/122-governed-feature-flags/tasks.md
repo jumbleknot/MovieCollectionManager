@@ -55,7 +55,7 @@ description: "Task list for feature 122 — governed feature flags"
   4 authorisation, 5 transport), record the counts and the exit code here, say so, and continue.
   - **Recorded 2026-12-23**: 7091 test declarations at `7806215` (nodeTest 3085, jest 2172, playwright 214, pytest 1214,
     rust 348, maestro 47, rego 9, shell 2). Posted on proposal #1325, exit 0.
-- [ ] T003 **Spike: confirm the research facts marked Verify** and write each result into
+- [x] T003 **Spike: confirm the research facts marked Verify** and write each result into
   `specs/122-governed-feature-flags/research.md` under the decision it affects (R2, R5, R14):
   - (a) Does unleashclient 7 `initialize_client()` block against an unreachable URL, and for how long?
   - (b) Does `unleash-api-client` 0.18 compile in mc-service with `reqwest` 0.12 `default-features = false` and under
@@ -126,15 +126,15 @@ description: "Task list for feature 122 — governed feature flags"
   `scripts/__tests__/coverage-policy.guard.test.mjs` green.
   - Prerequisite: T006 is verified RED.
   - **Verify GREEN**: `node --test scripts/__tests__/generate-feature-flags.test.mjs scripts/__tests__/coverage-policy.guard.test.mjs` → expected: 0 failures, 0 skipped.
-- [ ] T008 [P] Write the TS provider seam tests in `frontend/mcm-app/src/bff-server/feature-flag-provider.test.ts`:
+- [x] T008 [P] Write the TS provider seam tests in `frontend/mcm-app/src/bff-server/feature-flag-provider.test.ts`:
   - `isOn` and `variant` return the generated default when the provider has no answer;
   - `withFlag(FLAG, 'on' | 'off' | { variant })` overrides exactly one flag, and throws on a second override in the same test.
   - **Scenarios covered**: FR-010, FR-022, FR-023.
   - **Verify RED**: `pnpm nx test mcm-app --output-style=static -- src/bff-server/feature-flag-provider.test.ts` → expected: failing — `Cannot find module './feature-flag-provider'`
-- [ ] T009 Implement the provider interface and in-memory seam in `frontend/mcm-app/src/bff-server/feature-flag-provider.ts`
+- [x] T009 Implement the provider interface and in-memory seam in `frontend/mcm-app/src/bff-server/feature-flag-provider.ts`
   (no SDK yet).
   - **Verify GREEN**: the T008 command → expected: 0 failures.
-- [ ] T010 [P] Write the Rust port tests in a `#[cfg(test)]` block of `backend/mc-service/src/application/feature_flags.rs`.
+- [x] T010 [P] Write the Rust port tests in a `#[cfg(test)]` block of `backend/mc-service/src/application/feature_flags.rs`.
   They mirror T008: the `FeatureFlags` trait, a fixed provider, and the refusal of a second override.
   - **Verify RED**: `pnpm nx run mc-service:test:unit --output-style=static -- feature_flags` → expected: compile error — `unresolved import`/`cannot find trait FeatureFlags`
 - [ ] T011 Implement the `FeatureFlags` trait and fixed test provider in
