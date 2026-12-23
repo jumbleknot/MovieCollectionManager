@@ -21,7 +21,8 @@ guardrails job, enforces several rules:
 - code refers to flags only through the generated constants;
 - each flag has an on-state test and an off-state test, and no test combines two flags;
 - new specs and plans answer the flag question;
-- the **overdue-flag check** warns about an overdue flag for 7 days, then fails.
+- the **overdue-flag check** warns about an overdue flag for 7 days, then fails. Dependency-bot PRs and pushes to `main`
+  only ever warn.
 
 A deterministic daily workflow joins the records with production state, read through a read-only Unleash token. It files
 cleanup items and decision issues in the Forgejo backlog and rewrites a pinned weekly flag report. It runs no model and
@@ -212,4 +213,4 @@ one flag may guard a feature that spans the app and the BFF, and one record serv
 |-----------|------------|-------------------------------------|
 | A declared default for each flag is committed in the codebase, although the backend stack says feature flags live in the environment | FR-010 needs a known value when the flag service is unreachable, identical across every part and reviewable in the PR that adds the flag | An env var per flag per part scatters the default across four stacks and Komodo Variables, so a missing or mistyped env var silently changes the safety value. Flag **state** still lives outside the code, in Unleash. |
 | The audit trail for flag changes is Unleash's own event log, not the MCM audit stream | FR-009 needs who and when. Unleash records both for every change, under the PO's personal account | Forwarding Unleash events into the audit sink needs a webhook receiver or a poller, a new component, for one operator. The daily housekeeping job reports the event-log tail, so a gap would be visible. Revisit when there is more than one operator. |
-| PR checks block on an overdue flag unrelated to the PR | This is the user's chosen forcing function. It replaces automatic drafting (spec amendment, FR-034) | A purely advisory warning is how flags go stale; this enforcement is the reason the spec was amended. |
+| PR checks block on an overdue flag unrelated to the PR (except dependency-bot PRs and `main` pushes, which only warn) | This is the user's chosen forcing function. It replaces automatic drafting (spec amendment, FR-034). An urgent fix is unblocked by extending the flag first | A purely advisory warning is how flags go stale; this enforcement is the reason the spec was amended. Exempting dependency updates keeps security and digest updates flowing (research R12). |

@@ -30,6 +30,9 @@ Among others:
 - a flag tested only `=on`, which fails; a test name with two markers, which fails;
 - a release flag 3 days overdue, which **warns** with exit 0; 8 days overdue, which **fails** with exit 1; and the
   same tree with the record deleted or validly extended, which passes;
+- the same 8-days-overdue tree with `FLAG_GATE_PR_AUTHOR=mcm-renovate` and `FLAG_GATE_PR_HEAD=renovate/digest-pins`,
+  which **warns** with exit 0; with only the branch name and another author, which **fails**; with
+  `FLAG_GATE_EVENT=push`, which **warns** with exit 0;
 - a kill switch 400 days old, which reports nothing;
 - a new `specs/123-x/spec.md` without the decision section, which fails.
 

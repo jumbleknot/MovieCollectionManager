@@ -216,8 +216,20 @@ not whether it is overdue.
 **Rationale**: being a required context is what makes it block. A separate advisory context would turn PRs red during
 the grace period anyway (AGENTS.md "mergeable is not green"), so the warning is a passing check with a visible message.
 
-**Note**: a blocked `main` also blocks Renovate automerge and any urgent fix. That is the intended pressure (the spec's
-edge case). Clearing it is a one-file PR when the flag is extendable, or the cleanup PR otherwise.
+**When it may only warn, never fail**:
+
+- **Dependency-update PRs.** A PR whose author is the dependency bot (`accounts.dependencyBot` in
+  `.forgejo/dependency-automerge-policy.json`, `mcm-renovate`) **and** whose head branch matches `renovate/*` only
+  warns, whether it merges automatically or by hand. The author is the trusted half: anyone can name a branch
+  `renovate/…`, but only the bot's account authors as the bot. Both values come from the `pull_request` event
+  (`github.event.pull_request.user.login`, `github.head_ref`) as the env vars `FLAG_GATE_PR_AUTHOR` and
+  `FLAG_GATE_PR_HEAD`, and the bot login is read from the policy file, never hard-coded.
+- **Pushes to `main`.** Blocking happens at the PR. A dependency update merged during the blocking period must not
+  turn `main` red or hold up `cd-deploy`, so on a `push` event the rule warns only.
+
+**Urgent fixes**: the path is to extend the overdue flag in a one-file PR, then merge the fix. A flag that has already
+been extended cannot be extended again (FR-018), so for it the path is the cleanup or removal PR. The failure message
+says which path applies.
 
 ## R13 — Testing the mechanism before any real flag exists
 

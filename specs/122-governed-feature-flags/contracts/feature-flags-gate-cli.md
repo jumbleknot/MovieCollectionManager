@@ -34,11 +34,22 @@ An unknown argument exits 2 before any check runs. A silently ignored flag is an
 | `combination` | a test name carries two flag markers | FR-023 |
 | `one-flag-per-behaviour` | two records list the same `spec` and the same `reason.summary`; a heuristic that is reported for review, see the note | FR-021 |
 | `flag-decision` | an added `specs/NNN-*/spec.md` or `plan.md` with NNN > 122 has no `## Feature Flag Decision` section, or it is unanswered | FR-014, FR-015 |
-| `overdue` | **WARN** (exit 0) while `removal` < today ≤ `removal` + 7; **FAIL** after. Release and experiment only | FR-028, FR-034, FR-035 |
+| `overdue` | **WARN** (exit 0) while `removal` < today ≤ `removal` + 7; **FAIL** after. Release and experiment only. **Always WARN, never FAIL**, for a dependency-bot PR or a push to `main` (see below) | FR-028, FR-034, FR-035 |
 
 Note on FR-021: whether two flags guard "the same behaviour" cannot be proven statically. The enforceable part is
 FR-023, the `combination` rule plus the one-override test seam. `one-flag-per-behaviour` is printed as a warning for
 reviewers, never a failure.
+
+## Warn-only contexts for `overdue`
+
+| Env var (set by `guardrails.yml`) | Source | Effect |
+|---|---|---|
+| `FLAG_GATE_EVENT` | `github.event_name` | `push`: `overdue` warns only |
+| `FLAG_GATE_PR_AUTHOR` | `github.event.pull_request.user.login` | together with the head branch below: when it equals `accounts.dependencyBot` in `.forgejo/dependency-automerge-policy.json` **and** the head branch matches `renovate/*`, `overdue` warns only |
+| `FLAG_GATE_PR_HEAD` | `github.head_ref` | as above |
+
+Every other rule still fails on these contexts. A Renovate PR that broke a record would still fail. The warn-only
+reason is printed: `WARN overdue (dependency update: warn-only)`.
 
 ## Output
 
@@ -46,7 +57,8 @@ reviewers, never a failure.
 feature-flags: 3 records (3 kill-switch, 0 release, 0 experiment) · 0 failures · 0 warnings
 FAIL extension      feature-flags/mcm.app.new-shelf.yaml: removal 2027-03-01 is more than 60 days after created 2026-12-28
 WARN overdue        mcm.app.new-shelf: removal date 2027-01-27 passed 3 days ago — blocking from 2027-02-04 · cleanup item #1402
-                    clear it: merge the cleanup PR (removes the flag), or extend once with a reason (not yet extended)
+                    clear it: merge the cleanup PR (removes the flag), or extend once with a reason (not yet extended);
+                    for an urgent fix, extend first, then merge the fix
 FAIL overdue        mcm.app.new-shelf: 9 days past removal date 2027-01-27 — merges are BLOCKED · decision issue #1403
 ```
 

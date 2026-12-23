@@ -37,6 +37,7 @@ This feature separates deployment from release in every part of MCM, and puts fl
 ### Session 2026-12-22 (planning amendment)
 
 - Q: Who writes the change that removes an overdue flag, given that drafting it unattended would spend money on every due flag? → A: An Engineer's coding session writes it, not an unattended job. The daily check files a cleanup item in the backlog instead of drafting a PR. To keep cleanup from drifting, every PR's checks warn about an overdue flag for a grace period of 7 days after its removal date, then fail until the flag is removed or validly extended.
+- Q: Should an overdue flag block dependency updates and urgent fixes? → A: Never dependency updates: the dependency bot's PRs, whether merged automatically or by hand, only get the warning. An urgent fix is unblocked by first extending the overdue flag; the overdue check never blocks the main branch itself, only PRs into it.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -89,7 +90,7 @@ When a release or experiment flag passes its removal date, is still in the code,
 
 When the overdue flag is not on for everyone, the feature has not been fully released, so removing the switch would be a product decision. In that case no cleanup item is filed. An issue asks the Product Owner to decide.
 
-Cleanup is not left to goodwill. From the day a flag falls due, every PR's checks warn that it is overdue. Once a grace period has passed, they fail, and no PR can merge until the flag is removed or its removal date is validly extended.
+Cleanup is not left to goodwill. From the day a flag falls due, every PR's checks warn that it is overdue. Once a grace period has passed, they fail, and no PR can merge until the flag is removed or its removal date is validly extended. Dependency updates are exempt: they only ever get the warning.
 
 **Why this priority**: it bounds the cost of Stories 1 and 2 over time. It cannot be exercised until a flag exists and ages.
 
@@ -108,8 +109,10 @@ Cleanup is not left to goodwill. From the day a flag falls due, every PR's check
 9. **Given** that issue, **When** the Product Owner turns the flag on for everyone, **Then** the next cleanup check files the normal cleanup item.
 10. **Given** that issue and a flag already extended once, **When** the Product Owner is offered the choices, **Then** setting a new date is not among them.
 11. **Given** a release or experiment flag past its removal date but within the grace period, **When** any PR's checks run, **Then** they warn that the flag is overdue, name it and its backlog item, and do not block the merge.
-12. **Given** a release or experiment flag past its removal date by more than the grace period, **When** any PR's checks run, **Then** they fail, name the flag, and say how to clear it: remove the flag, or extend its date if it has not been extended.
+12. **Given** a release or experiment flag past its removal date by more than the grace period, **When** the checks run for any PR other than a dependency update, **Then** they fail, name the flag, and say how to clear it: remove the flag, or extend its date if it has not been extended.
 13. **Given** checks failing because of an overdue flag, **When** a PR removes that flag or validly extends its removal date, **Then** that PR's checks pass on that account.
+14. **Given** a release or experiment flag past its removal date by more than the grace period, **When** the checks run for a dependency update PR, whether it will merge automatically or by hand, **Then** they warn and do not block the merge.
+15. **Given** checks failing because of an overdue flag that has not been extended, **When** an urgent fix must merge, **Then** a PR extending that flag merges first, and the fix's checks then pass on that account.
 
 ---
 
@@ -172,7 +175,9 @@ The assistant already has a kill switch and flags that predate these rules. They
 - **Two flags guarding the same behaviour**: not allowed. A behaviour is guarded by at most one flag, so no combination needs testing.
 - **A feature spanning several parts of MCM** (for example the app and the BFF): one flag, with one record, guards it in every part.
 - **A cleanup PR that an Engineer rejects**: the flag stays overdue in the report, and PR checks keep warning or failing, until a cleanup PR merges.
-- **An urgent fix while checks are failing for an overdue flag**: the fix cannot merge until the flag is cleared. Clearing it is a PR of its own (remove the flag, or extend it if it has not been extended), and the fix rebases onto it.
+- **An urgent fix while checks are failing for an overdue flag**: extend the flag in a small PR of its own, then merge the fix. If the flag has already been extended once, extending is not possible, and the flag must be removed (or, if not yet released, the feature removed) before the fix can merge.
+- **A dependency update while checks are failing for an overdue flag**: it is never blocked. Its checks show the warning only, so dependency updates keep flowing whatever the state of the flags.
+- **The main branch with an overdue flag**: checks on the main branch itself only warn. Blocking happens at the PR, so a dependency update merged during the blocking period does not turn the main branch red.
 - **The flag service unreachable when PR checks run**: the overdue check does not need it. Whether a flag is overdue depends only on its record and today's date.
 
 ## Requirements *(mandatory)*
@@ -223,7 +228,7 @@ The assistant already has a kill switch and flags that predate these rules. They
 - **FR-028**: No cleanup item may be filed for a kill switch, and the overdue check (FR-034) MUST NOT warn or fail about one.
 - **FR-029**: When a release or experiment flag passes its removal date and is not on for everyone in production, no cleanup item may be filed. An issue MUST be opened asking the Product Owner to choose: release it, remove the feature, or set a new date. Setting a new date MUST be offered only when the flag has not already been extended. At most one such issue may be open per flag.
 - **FR-030**: When the Product Owner chooses to remove an unreleased feature, a backlog item to remove the flag together with that feature's code and tests MUST be filed for an Engineer.
-- **FR-034**: Every PR's checks MUST include an overdue-flag check. For each release or experiment flag past its removal date, it MUST warn without blocking the merge during a grace period of 7 days after that date, and MUST fail after it. The warning and the failure MUST name the flag, its backlog item or decision issue, and how to clear it.
+- **FR-034**: Every PR's checks MUST include an overdue-flag check. For each release or experiment flag past its removal date, it MUST warn without blocking the merge during a grace period of 7 days after that date, and MUST fail after it. A PR from the dependency-update bot MUST only ever get the warning, however long the flag is overdue, whether the PR merges automatically or by hand. Checks on the main branch itself MUST only warn. The warning and the failure MUST name the flag, its backlog item or decision issue, and how to clear it.
 - **FR-035**: The overdue-flag check MUST judge a flag by the flag records in the PR being checked, so a PR that removes the flag or validly extends its removal date clears the check for that flag. It MUST NOT depend on the flag service being reachable.
 
 **Reporting**
@@ -266,7 +271,7 @@ The assistant already has a kill switch and flags that predate these rules. They
 - **SC-014**: One real feature has been released behind a flag and had that flag removed through a cleanup PR written from its cleanup item.
 - **SC-015**: Every overdue flag that is not on for everyone has a decision issue within one day of falling due, and zero such flags have a cleanup item.
 - **SC-016**: Zero release or experiment flags in the code are more than 60 days old without an open cleanup item or decision issue.
-- **SC-018**: For every release or experiment flag past its removal date, 100% of PR checks warn about it during the grace period and fail after it, and the first PR that removes or validly extends the flag passes that check.
+- **SC-018**: For every release or experiment flag past its removal date, 100% of PR checks warn about it during the grace period and fail after it (dependency-update PRs and the main branch only ever warn), and the first PR that removes or validly extends the flag passes that check.
 - **SC-017**: A user acting on a feature switched off since their screen loaded sees the "temporarily unavailable" message in 100% of cases.
 
 ## Assumptions
@@ -277,7 +282,7 @@ The assistant already has a kill switch and flags that predate these rules. They
 - Which flag service the rest of MCM uses, including whether it is the one the assistant already reads from, and how that service is kept available in production and in local development, is decided in the plan.
 - The report is weekly. Where it appears is decided in the plan.
 - The cleanup check runs at least daily.
-- The grace period is 7 days. Once it ends, a single overdue flag blocks every PR, which is the intended pressure. Clearing it takes one small PR.
+- The grace period is 7 days. Once it ends, a single overdue flag blocks every PR except dependency updates, which is the intended pressure. Clearing it takes one small PR.
 - Cleanup removals are written in an Engineer's Claude Code session on the existing subscription, not by an unattended job, so they add no usage-based cost.
 - A flag's age is counted from the creation date in its record.
 - "Fully released" means on for everyone in production. A flag that is off, or on only for named users or a percentage, is treated as not yet released when it falls due.
