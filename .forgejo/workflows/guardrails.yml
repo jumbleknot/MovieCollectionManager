@@ -101,6 +101,10 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        # Full history (feature 122): the feature-flag gate compares records with the merge base of --base and HEAD,
+        # and dates a new record by the commit that adds it. A shallow clone has neither.
+        with:
+          fetch-depth: 0
       # Pin Node (item #992): without this the job runs the runner's implicit Node, not the repo's —
       # check-toolchain-consistency.mjs rule 4 fails a Node-running job that has no setup-node.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
@@ -178,6 +182,17 @@ jobs:
         run: |
           bash scripts/ci-log-step.sh naming-speckit-override-gate node scripts/check-speckit-overrides.mjs --selftest
           bash scripts/ci-log-step.sh naming-speckit-override-gate node scripts/check-speckit-overrides.mjs
+      - name: Feature-flag gate (records, registries, code and tests, flag decisions, overdue flags — feature 122)
+        # specs/122-governed-feature-flags/contracts/feature-flags-gate-cli.md. --base is the PR's base branch, or on a
+        # push the commit before it (all zeros when the push creates the branch: the gate then says it had no base).
+        # The three FLAG_GATE_* values make an overdue flag warn only on a push to main or a dependency-bot PR, so it
+        # never blocks a Renovate update; every other rule still fails there.
+        env:
+          FLAG_GATE_EVENT: ${{ github.event_name }}
+          FLAG_GATE_PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          FLAG_GATE_PR_HEAD: ${{ github.head_ref }}
+          FLAG_GATE_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}
+        run: bash scripts/ci-log-step.sh naming-feature-flag-gate node scripts/check-feature-flags.mjs --base "$FLAG_GATE_BASE"
       - name: Server-import gate (selftest + scan — no client-side import of src/bff-server, feature 077)
         run: |
           bash scripts/ci-log-step.sh naming-server-import-gate-selftest node scripts/check-no-server-imports.mjs --selftest

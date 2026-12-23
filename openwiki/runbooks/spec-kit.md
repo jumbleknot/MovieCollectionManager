@@ -1,11 +1,11 @@
 ---
 type: Runbook
 title: "Spec Kit: this repository's customisations, and upgrading it"
-description: The one inventory of every way the repository changes or adds to GitHub Spec Kit — the tasks-template override carrying the doc-impact sweep, the required tests and the Verify RED / Verify GREEN checkpoint format it shows, the three registered local edits (the /speckit-tasks skill's and the Copilot tasks agent's "tests are required" rule, and /speckit-converge appending its tasks in that format), the project-owned /speckit-taskstoissues skill that sends tasks to the Forgejo backlog, the constitution, the git and agent-context extension hooks and MCM's three mcm hooks with their two project-owned skills (feature 108), the feature-numbering fix in the git extension's branch scripts, and the three CLI version pins — plus who owns which file, the order of preference for a new customisation, the guard that fails when any of them is lost or a Spec Kit-owned file is edited without being registered, its eighteen failure codes, the upgrade procedure, and the known gaps (/speckit-constitution, the frozen Copilot files).
+description: The one inventory of every way the repository changes or adds to GitHub Spec Kit — the tasks-template override carrying the doc-impact sweep, the required tests and the Verify RED / Verify GREEN checkpoint format it shows, the three registered local edits (the /speckit-tasks skill's and the Copilot tasks agent's "tests are required" rule, and /speckit-converge appending its tasks in that format), the project-owned /speckit-taskstoissues skill that sends tasks to the Forgejo backlog, the constitution, the git and agent-context extension hooks and MCM's three mcm hooks with their two project-owned skills (feature 108), the feature-numbering fix in the git extension's branch scripts, the spec- and plan-template overrides that add the Feature Flag Decision section and the matching flag question in /speckit-specify and /speckit-plan (feature 122), and the three CLI version pins — plus who owns which file, the order of preference for a new customisation, the guard that fails when any of them is lost or a Spec Kit-owned file is edited without being registered, its nineteen failure codes, the upgrade procedure, and the known gaps (/speckit-constitution, the frozen Copilot files).
 resource: docs/runbooks/spec-kit.md
-resource-sha256: e697cb4384faa23315812fb3dcc5c802cdf6da6f2c0db89f1d35af0caf74cb0f
+resource-sha256: 688b1a1d9ac76629b82bd9aef6cb994e87613dbace281002b5aee0200a7be380
 tags: [spec-kit, sdd, templates, guardrails, upgrade, runbook]
-timestamp: 2026-12-01T00:04:41.020Z
+timestamp: 2026-12-23T03:46:56.718Z
 ---
 
 # Spec Kit: this repository's customisations, and upgrading it
@@ -80,13 +80,22 @@ a core template.
    the spec's **Input** line gets that line alone. The body is used to write the spec but stays on the proposal,
    matching Claude Desktop's pdlc 0.2.8. The paragraph names the template's Input line rather than writing its
    placeholder, because Claude Code substitutes that placeholder when it loads the skill (feature 110).
+8. **The flag question** (feature 122): forks of the spec and plan templates
+   (`.specify/templates/overrides/spec-template.md`, `plan-template.md`), each with its own fork point, add a
+   `## Feature Flag Decision` section, and `/speckit-specify` and `/speckit-plan` carry a registered local edit that
+   asks "Does this feature need a flag, and why?" with the four allowed reasons (new user-visible feature, risky
+   change, experiment, operational kill switch) and will not finish while it is unanswered. The plan may add a risk
+   flag that names what it guards against. `speckit-specify` now carries two registered edits, each checked by its own
+   marker. Claude Desktop's proposal-intake reads the same skill. The feature-flag gate's `flag-decision` rule fails a
+   spec or plan added after feature 122 without an answer.
 
 ## The guard
 
 `scripts/check-speckit-overrides.mjs` runs in guardrails. Its failure codes:
 
 - **Fork:** `core-changed` (the failure prints the upstream diff since the fork base),
-  `override-missing`, `header-invalid`, `sweep-missing`, `tdd-format-missing`, and
+  `override-missing`, `header-invalid`, `sweep-missing`, `tdd-format-missing`, `flag-decision-missing` (the spec or
+  plan fork lost its section; the other fork codes apply to those forks too), and
   `resolution-broken`, which means Spec Kit changed how templates resolve. Update the guard at the
   cause; never delete it.
 - **Managed files:** every managed file is compared against its manifest hash, LF or CRLF. An
@@ -101,12 +110,12 @@ a core template.
   disabled or re-flagged hook fails `hook-lost`; an unlisted one `hook-unregistered`; a missing registry, file or
   extension `extension-lost`; a changed version or manifest `extension-changed`; an unknown extension
   `extension-unregistered`; and an `EXTENSION_EDITS` file missing its marker `extension-edit-lost`.
-- **Inventory:** `inventory-stale` fails if the runbook does not name the override, the TDD
+- **Inventory:** `inventory-stale` fails if the runbook does not name the three overrides, the TDD
   template, every registered edit and every project-owned file, `extensions.yml`, each hand-added hook's command
   and each extension edit, so the list cannot fall behind the guard.
 
-The fork point on the override's line 1 is written only by `--record`, which refuses an override
-that lost the sweep or the TDD sample.
+The fork point on each override's line 1 is written only by `--record`, which rewrites all three and refuses
+an override that lost the sweep, the TDD sample or the Feature Flag Decision section.
 
 **Upgrade procedure**, in one PR from a worktree: install the new CLI, run
 `specify integration upgrade claude --force` (which also deletes files that dropped out of the

@@ -283,7 +283,7 @@ combinations, and specs or plans without the flag question.
 
 ### Tests for User Story 2 ⚠️
 
-- [ ] T029 [P] [US2] Write the gate's record tests in `scripts/__tests__/check-feature-flags.test.mjs` (the
+- [x] T029 [P] [US2] Write the gate's record tests in `scripts/__tests__/check-feature-flags.test.mjs` (the
   `record-schema`, `record-consistency`, `removal-limit`, `extension` and `created-immutable` rules of
   [the gate contract](contracts/feature-flags-gate-cli.md)). Fixtures use temporary git repos with a base and a head
   commit, so the base-branch comparisons are real. Each failure must name the rule, the file and the missing field.
@@ -295,7 +295,7 @@ combinations, and specs or plans without the flag question.
   - The tests call the library functions with an explicit date, or spawn the CLI with `CI` removed from its
     environment, because `--today` is refused under `CI=true` and this suite runs in CI's script-unit-tests step.
   - **Verify RED**: `node --test --test-name-pattern="record|removal|extension|created" scripts/__tests__/check-feature-flags.test.mjs` → expected: all failing — `Cannot find module '…/scripts/check-feature-flags.mjs'` (node's flags go before the path)
-- [ ] T030 [P] [US2] Write the gate's code-and-test tests in the same file. Each uses a fixture tree containing TS,
+- [x] T030 [P] [US2] Write the gate's code-and-test tests in the same file. Each uses a fixture tree containing TS,
   Rust and Python files, and covers one rule:
   - `generated-drift`;
   - `literal-flag-name`, including `mcm.test.*` outside tests;
@@ -306,7 +306,7 @@ combinations, and specs or plans without the flag question.
   - `one-flag-per-behaviour`, which warns only.
   - **Scenarios covered**: US2-AC5; FR-016, FR-021 (warning), FR-022, FR-023.
   - **Verify RED**: `node --test --test-name-pattern="drift|literal|constant|both-states|combination|behaviour" scripts/__tests__/check-feature-flags.test.mjs` → expected: all failing — `Cannot find module`
-- [ ] T031 [P] [US2] Write the `flag-decision` rule tests in the same file
+- [x] T031 [P] [US2] Write the `flag-decision` rule tests in the same file
   ([contract](contracts/flag-decision-section.md)). It covers:
   - an added `specs/123-x/spec.md` missing the section, which fails;
   - an unanswered section, which fails;
@@ -315,20 +315,20 @@ combinations, and specs or plans without the flag question.
   - spec 122 and older, which are exempt.
   - **Scenarios covered**: US2-AC1, AC2, AC7; FR-014, FR-015; SC-006.
   - **Verify RED**: `node --test --test-name-pattern="flag-decision" scripts/__tests__/check-feature-flags.test.mjs` → expected: all failing — `Cannot find module`
-- [ ] T032 [P] [US2] Extend `scripts/__tests__/check-speckit-overrides.test.mjs`: the gate must fail when
+- [x] T032 [P] [US2] Extend `scripts/__tests__/check-speckit-overrides.test.mjs`: the gate must fail when
   `.specify/templates/overrides/spec-template.md` or `plan-template.md` lacks the `## Feature Flag Decision` section,
   or when the `speckit-specify` or `speckit-plan` skill loses its flag-question marker.
   - **Verify RED**: `node --test scripts/__tests__/check-speckit-overrides.test.mjs` → expected: the new cases fail — `override-missing`/`marker missing`
 
 ### Implementation for User Story 2
 
-- [ ] T033 [US2] Implement `scripts/check-feature-flags.mjs` and `scripts/lib/feature-flags/usage-scan.mjs`, covering
+- [x] T033 [US2] Implement `scripts/check-feature-flags.mjs` and `scripts/lib/feature-flags/usage-scan.mjs`, covering
   every rule but `overdue`, with the CLI, exit codes and refused `--today` under `CI=true` as in
   [the gate contract](contracts/feature-flags-gate-cli.md).
   - Prerequisite: T029 to T031 are verified RED.
   - **Verify GREEN**: `node --test scripts/__tests__/check-feature-flags.test.mjs` → expected: 0 failures, 0 skipped.
     Then `node scripts/check-feature-flags.mjs` on the real tree exits 0.
-- [ ] T034 [US2] Add a `Feature-flag gate (selftest + scan — feature 122)` step running
+- [x] T034 [US2] Add a `Feature-flag gate (selftest + scan — feature 122)` step running
   `node scripts/check-feature-flags.mjs` to the required **`guardrails / naming`** job in
   `.forgejo/workflows/guardrails.yml`, beside the Spec Kit override gate.
   - Pass `FLAG_GATE_EVENT`, `FLAG_GATE_PR_AUTHOR` and `FLAG_GATE_PR_HEAD` (used by T042).
@@ -336,17 +336,17 @@ combinations, and specs or plans without the flag question.
     the checkout enough history for both.
   - **Done when**: a dispatch-free check, the branch's PR run, shows the step and its summary line. The guardrails
     guard tests (`scripts/__tests__/*guardrails*.test.mjs`, if present) pass.
-- [ ] T035 [P] [US2] Create `.specify/templates/overrides/spec-template.md` and `.specify/templates/overrides/plan-template.md`
+- [x] T035 [P] [US2] Create `.specify/templates/overrides/spec-template.md` and `.specify/templates/overrides/plan-template.md`
   as forks, with `forked-from` headers, adding the `## Feature Flag Decision` section of
   [contracts/flag-decision-section.md](contracts/flag-decision-section.md).
   - **Done when**: `pwsh -NoProfile -File .specify/scripts/powershell/setup-plan.ps1 -Json` on a scratch branch copies
     the override.
-- [ ] T036 [P] [US2] Edit `.claude/skills/speckit-specify/SKILL.md` and `.claude/skills/speckit-plan/SKILL.md` (local
+- [x] T036 [P] [US2] Edit `.claude/skills/speckit-specify/SKILL.md` and `.claude/skills/speckit-plan/SKILL.md` (local
   edits) to ask "Does this feature need a flag, and why?" with the four allowed reasons, and to refuse to finish while
   it is unanswered. The plan may add a risk flag with `guards against`.
   - **Done when**: both carry their markers, and Claude Desktop's path is covered, because `proposal-intake` reads this
     same skill (research R15).
-- [ ] T037 [US2] Register T035 and T036 in `scripts/check-speckit-overrides.mjs` (the overrides list and `LOCAL_EDITS`
+- [x] T037 [US2] Register T035 and T036 in `scripts/check-speckit-overrides.mjs` (the overrides list and `LOCAL_EDITS`
   with markers), and record hashes with `node scripts/check-speckit-overrides.mjs --record`. Add their rows to the
   customisation table in `docs/runbooks/spec-kit.md`, which the gate checks names every override and local edit, and
   refresh `openwiki/runbooks/spec-kit.md` with `wiki-refresh` (`--diff`, then `--record`).
