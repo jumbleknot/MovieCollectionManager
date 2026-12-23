@@ -161,3 +161,22 @@ def test_degrade_check_false_does_not_change_existing_window_behavior() -> None:
     for ok in (True, True, False, True):  # 1/4 = 0.25 < 0.5 → closed
         b.record(ok)
     assert b.opened() is False
+
+
+# ── feature 122: the DEGRADE flag through from_env, one state per test ───────────────────────
+
+
+def test_degrade_flag_on_opens_a_breaker_from_env(fixed_flag) -> None:
+    """[flag:mcm.agent.degrade=on]"""
+    from src.flags import DEGRADE
+
+    fixed_flag(DEGRADE, "on")
+    assert ErrorRateBreaker.from_env({}).opened() is True
+
+
+def test_degrade_flag_off_leaves_a_breaker_from_env_closed(fixed_flag) -> None:
+    """[flag:mcm.agent.degrade=off]"""
+    from src.flags import DEGRADE
+
+    fixed_flag(DEGRADE, "off")
+    assert ErrorRateBreaker.from_env({}).opened() is False

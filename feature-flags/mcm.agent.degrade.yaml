@@ -1,0 +1,10 @@
+# Migrated by feature 122 (T052) from the assistant's pre-registry flags (feature 012, research R16).
+name: mcm.agent.degrade
+kind: kill-switch
+reason:
+  category: operational-kill-switch
+  summary: "Forces the error-rate circuit breaker open, so every run gets the graceful degradation reply without calling a provider."
+parts: [assistant]
+default: "off"
+created: 2026-12-23
+spec: specs/012-multi-agent-mvp

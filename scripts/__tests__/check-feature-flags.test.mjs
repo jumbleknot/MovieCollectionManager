@@ -253,14 +253,15 @@ test('literal-flag-name: mcm.test.* outside test code fails', () => {
   assert.ok(find(res.failures, 'literal-flag-name').some((x) => x.file === TS_APP && /mcm\.test/.test(x.message)), show(res));
 });
 
-test('literal-flag-name: the pre-registry literals in src/flags.py pass only until their flag has a record', () => {
-  const legacy = 'agents/movie-assistant/src/flags.py';
-  const before = gate(makeRepo({ head: { [legacy]: 'KILL_SWITCH = "mcm.agent.kill-switch"\n' } }));
-  assert.deepEqual(before.failures, [], show(before));
+test('literal-flag-name: src/flags.py has no exemption, before or after its flag has a record', () => {
+  // The pre-registry literals were exempt until feature 122 PR 2 gave them records (T052); the exemption is gone.
+  const file = 'agents/movie-assistant/src/flags.py';
+  const before = gate(makeRepo({ head: { [file]: 'KILL_SWITCH = "mcm.agent.kill-switch"\n' } }));
+  assert.ok(find(before.failures, 'literal-flag-name').some((x) => x.file === file && /add a record/.test(x.message)), show(before));
   const after = gate(
-    makeRepo({ head: { ...rec(killSwitch('mcm.agent.kill-switch')), [legacy]: 'KILL_SWITCH = "mcm.agent.kill-switch"\n' } }),
+    makeRepo({ head: { ...rec(killSwitch('mcm.agent.kill-switch')), [file]: 'KILL_SWITCH = "mcm.agent.kill-switch"\n' } }),
   );
-  assert.ok(find(after.failures, 'literal-flag-name').some((x) => x.file === legacy && /FLAG_AGENT_KILL_SWITCH/.test(x.message)), show(after));
+  assert.ok(find(after.failures, 'literal-flag-name').some((x) => x.file === file && /FLAG_AGENT_KILL_SWITCH/.test(x.message)), show(after));
 });
 
 test('unknown-constant: a constant for a part the record does not list fails (FR-016)', () => {

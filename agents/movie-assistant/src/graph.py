@@ -565,8 +565,8 @@ def build_graph(
     """Compile the supervisor graph. Unset nodes default to tool-free responders (pre-US1).
 
     `kill_switch` is checked at the supervisor entry per run (T061); the default reads the
-    `AGENT_KILL_SWITCH` env flag (Unleash-backed in production — T030). When it returns True the
-    supervisor short-circuits to the `disabled` node with zero side effects.
+    kill-switch flag (Unleash; its declared default, off, without it — feature 122). When it
+    returns True the supervisor short-circuits to the `disabled` node with zero side effects.
 
     `circuit` (an `ErrorRateBreaker`, optional) is the error-rate breaker (T030): when open the
     supervisor short-circuits to `degrade`; each turn's provider outcome is recorded into it.

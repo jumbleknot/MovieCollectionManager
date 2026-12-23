@@ -36,16 +36,25 @@ def _cfg(thread: str) -> dict[str, Any]:
 # ── kill-switch predicate ─────────────────────────────────────────────────────────────────────
 
 
-@pytest.mark.parametrize("value", ["1", "true", "True", "yes", "on", "disabled", "DISABLED"])
-def test_assistant_disabled_truthy_values(value: str) -> None:
-    assert assistant_disabled({"AGENT_KILL_SWITCH": value}) is True
+def test_assistant_disabled_when_kill_switch_on(fixed_flag) -> None:
+    """[flag:mcm.agent.kill-switch=on]"""
+    from src.flags import KILL_SWITCH
+
+    fixed_flag(KILL_SWITCH, "on")
+    assert assistant_disabled({}) is True
 
 
-@pytest.mark.parametrize(
-    "env",
-    [{}, {"AGENT_KILL_SWITCH": ""}, {"AGENT_KILL_SWITCH": "false"}, {"AGENT_KILL_SWITCH": "0"}],
-)
+def test_assistant_enabled_when_kill_switch_off(fixed_flag) -> None:
+    """[flag:mcm.agent.kill-switch=off]"""
+    from src.flags import KILL_SWITCH
+
+    fixed_flag(KILL_SWITCH, "off")
+    assert assistant_disabled({}) is False
+
+
+@pytest.mark.parametrize("env", [{}, {"AGENT_KILL_SWITCH": "1"}, {"AGENT_KILL_SWITCH": "true"}])
 def test_assistant_enabled_by_default(env: dict[str, str]) -> None:
+    # No flag service: the declared default (off). The retired env var engages nothing (R11).
     assert assistant_disabled(env) is False
 
 

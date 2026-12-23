@@ -1,15 +1,14 @@
-"""T075d — Unleash flags integration: live toggle round-trip.
+"""Unleash flags integration: the process-wide client (feature 122 T019, was T075d).
 
-Proves that `assistant_disabled` (and the underlying `UnleashFlags` provider) reflects a REAL
-toggle on the Unleash v8 server in under 30 seconds.  The test:
+Proves the gateway's flag client is ONE client per process (US1-AC7), that starting it against an
+unreachable server never waits (US1-AC5), and that a REAL toggle on the Unleash v8 server reaches
+`assistant_disabled` within 60 s at the production refresh interval (US1-AC4, FR-004):
 
-  1. Builds a flag provider with a 1-second SDK refresh interval.
-  2. Asserts the kill-switch starts disabled.
-  3. Enables the `development` environment via the Unleash admin API.
-  4. Polls until `assistant_disabled` flips to True (bounded, no fixed sleep).
-  5. Disables the environment again.
-  6. Polls until `assistant_disabled` flips back to False.
-  7. Teardown (finally): ensures the flag is left OFF even on assertion failure.
+  1. Asserts the kill-switch starts disabled.
+  2. Enables the `development` environment via the Unleash admin API.
+  3. Polls until `assistant_disabled` flips to True (bounded, no fixed sleep).
+  4. Disables the environment again, and polls until it flips back to False.
+  5. Teardown (finally): ensures the flag is left OFF even on assertion failure.
 
 Admin API shape (v8 verified):
   POST /api/admin/projects/default/features/<flag>/environments/development/on
@@ -22,6 +21,8 @@ Enabling the development environment the first time auto-creates a flexibleRollo
 Requires: Unleash v8 at http://localhost:4242 (the --profile observability stack).
 Skip cleanly otherwise — never fails on a credential-less checkout.
 
+The unreachable-server test needs no server and always runs.
+
 Run:
   docker compose --profile observability up -d
   pnpm nx test:integration movie-assistant -- -k unleash
@@ -30,8 +31,9 @@ Run:
 from __future__ import annotations
 
 import os
+import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 
 import httpx
 import pytest
@@ -49,8 +51,7 @@ _KILL_SWITCH = "mcm.agent.kill-switch"
 _PROJECT = "default"
 _ENV = "development"
 
-_SDK_REFRESH_INTERVAL_S = 1  # short poll so propagation is fast
-_POLL_TIMEOUT_S = 30  # generous ceiling for CI/loaded machines
+_POLL_TIMEOUT_S = 60  # FR-004: a change reaches every part within one minute
 _POLL_SLEEP_S = 1
 
 
@@ -132,69 +133,85 @@ def _poll_until(
     )
 
 
-# ── test ──────────────────────────────────────────────────────────────────────
+# ── fixtures ──────────────────────────────────────────────────────────────────
+
+
+@pytest.fixture
+def client_count(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[object]]:
+    """Every UnleashClient built while the test runs, with the process client reset around it."""
+    import UnleashClient as sdk
+
+    from src import flags
+
+    flags.shutdown()
+    built: list[object] = []
+    real = sdk.UnleashClient
+
+    class Counting(real):  # type: ignore[misc, valid-type]
+        def __init__(self, *args: object, **kwargs: object) -> None:
+            built.append(self)
+            super().__init__(*args, **kwargs)
+
+    monkeypatch.setattr(sdk, "UnleashClient", Counting)
+    try:
+        yield built
+    finally:
+        flags.shutdown()
+
+
+# ── tests ─────────────────────────────────────────────────────────────────────
 
 
 @_requires_unleash
-def test_kill_switch_reflects_real_toggle() -> None:
-    """Kill-switch flag propagates from Unleash admin → SDK → assistant_disabled() (T075d)."""
-    from UnleashClient import UnleashClient
-    from UnleashClient.config import MetricsOptions, PollingOptions
+def test_singleton_one_client_per_process(client_count: list[object]) -> None:
+    """Repeated flag checks reuse one client and start no further threads (US1-AC7)."""
+    from src.circuit_breaker import _degrade_via_flag
+    from src.kill_switch import assistant_disabled
+    from src.models import frontier_escalation_enabled
 
-    from src.flags import KILL_SWITCH
+    env = {"UNLEASH_URL": _UNLEASH_API_URL, "UNLEASH_API_TOKEN": _CLIENT_TOKEN}
+    assistant_disabled(env)
+    threads = threading.active_count()
+    for _ in range(5):
+        assistant_disabled(env)
+        frontier_escalation_enabled(env)
+        _degrade_via_flag(env)
+    assert len(client_count) == 1, f"expected 1 UnleashClient instance, got {len(client_count)}"
+    assert threading.active_count() == threads, "a repeated flag check started a new thread"
+
+
+def test_singleton_unreachable_server_never_waits(client_count: list[object]) -> None:
+    """Against a refused port the first check answers the declared default at once (US1-AC5)."""
     from src.kill_switch import assistant_disabled
 
-    env: dict[str, str] = {
-        "UNLEASH_URL": _UNLEASH_API_URL,
-        "UNLEASH_API_TOKEN": _CLIENT_TOKEN,
-    }
+    env = {"UNLEASH_URL": "http://127.0.0.1:9/api", "UNLEASH_API_TOKEN": "unused"}
+    started = time.monotonic()
+    disabled = assistant_disabled(env)
+    elapsed = time.monotonic() - started
+    assert disabled is False, "with no answer the kill switch takes its declared default (off)"
+    assert elapsed < 0.5, f"the first flag check waited {elapsed:.2f}s for an unreachable server"
+    assert len(client_count) == 1, f"expected 1 UnleashClient instance, got {len(client_count)}"
+
+
+@_requires_unleash
+def test_singleton_reflects_real_toggle_within_60s(client_count: list[object]) -> None:
+    """A toggle in Unleash reaches assistant_disabled() within 60 s (US1-AC4, FR-004)."""
+    from src.kill_switch import assistant_disabled
+
+    env = {"UNLEASH_URL": _UNLEASH_API_URL, "UNLEASH_API_TOKEN": _CLIENT_TOKEN}
     _ensure_flag(_KILL_SWITCH)
-
-    # Build a UnleashFlags-like provider backed by a client with a 1-second refresh so
-    # toggling propagates quickly.  We construct the UnleashClient directly here (the
-    # UnleashFlags constructor doesn't expose refresh_interval) and wire it the same way
-    # UnleashFlags does, then wrap it in a thin object that matches the provider interface.
-    # unleashclient 7 (feature 115): the token is `api_key`, the refresh interval lives in
-    # PollingOptions and metrics in MetricsOptions — `refresh_interval`, `custom_headers` and
-    # `disable_metrics` are no longer constructor arguments.
-    client = UnleashClient(
-        url=_UNLEASH_API_URL,
-        app_name="movie-assistant-test",
-        api_key=_CLIENT_TOKEN,
-        mode=PollingOptions(interval=_SDK_REFRESH_INTERVAL_S),
-        metrics=MetricsOptions(disabled=True),
-    )
-    client.initialize_client()
-
-    # Convenience predicate: does the SDK say the kill-switch is on?
-    def sdk_enabled() -> bool:
-        return bool(client.is_enabled(KILL_SWITCH, fallback_function=lambda _f, _c: False))
-
     try:
-        # ── ensure we start from a known-off state ────────────────────────────
         _toggle_flag(_KILL_SWITCH, on=False)
+        _poll_until(lambda: assistant_disabled(env), False, label="kill-switch starts disabled")
 
-        # Give the SDK one cycle to pick up the current state before asserting.
-        _poll_until(sdk_enabled, False, label="kill-switch starts disabled")
-        # assistant_disabled also goes through get_flag_provider — cross-check via env path too.
-        assert not assistant_disabled(env), "assistant_disabled() should be False while flag is OFF"
-
-        # ── toggle ON ─────────────────────────────────────────────────────────
         _toggle_flag(_KILL_SWITCH, on=True)
-        _poll_until(sdk_enabled, True, label="kill-switch flips to enabled")
-        # assistant_disabled uses get_flag_provider(env) which creates its own UnleashClient;
-        # it independently confirms the server-side state.
-        assert assistant_disabled(env), "assistant_disabled() should be True while flag is ON"
+        _poll_until(lambda: assistant_disabled(env), True, label="kill-switch flips to enabled")
 
-        # ── toggle OFF again ──────────────────────────────────────────────────
         _toggle_flag(_KILL_SWITCH, on=False)
-        _poll_until(sdk_enabled, False, label="kill-switch flips back to disabled")
-        assert not assistant_disabled(env), "assistant_disabled() should be False after flag OFF"
-
+        _poll_until(lambda: assistant_disabled(env), False, label="kill-switch flips back")
+        assert len(client_count) == 1, f"expected 1 UnleashClient instance, got {len(client_count)}"
     finally:
-        # ── teardown: leave the server in default-off state ───────────────────
         try:
             _toggle_flag(_KILL_SWITCH, on=False)
         except Exception:  # noqa: BLE001
             pass  # best-effort; the server outlives this test
-        client.destroy()

@@ -22,4 +22,26 @@ class FlagDefinition:
     variants: tuple[str, ...] = ()
 
 
-FLAGS: tuple[FlagDefinition, ...] = ()
+FLAG_AGENT_DEGRADE = FlagDefinition(
+    name="mcm.agent.degrade",
+    kind="kill-switch",
+    default="off",
+)
+
+FLAG_AGENT_FRONTIER_ESCALATION = FlagDefinition(
+    name="mcm.agent.frontier-escalation",
+    kind="kill-switch",
+    default="off",
+)
+
+FLAG_AGENT_KILL_SWITCH = FlagDefinition(
+    name="mcm.agent.kill-switch",
+    kind="kill-switch",
+    default="off",
+)
+
+FLAGS: tuple[FlagDefinition, ...] = (
+    FLAG_AGENT_DEGRADE,
+    FLAG_AGENT_FRONTIER_ESCALATION,
+    FLAG_AGENT_KILL_SWITCH,
+)

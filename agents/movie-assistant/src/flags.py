@@ -1,53 +1,82 @@
-"""Feature-flag provider (research R16). Config-gated: UNLEASH_URL set -> Unleash, else env flags.
+"""The assistant's feature flags (feature 122; was research R16).
 
-Every flag is DEFAULT-OFF so an unconfigured / unreachable provider matches today's behavior.
+Code asks with a generated constant from `src/flag_registry.py`, never a flag-name literal. One
+Unleash client serves the whole process: `start(env)` creates it at gateway start (and lazily on
+the first check), never waits for the flag service (research T003-a), and evaluates in process.
+With no answer (no `UNLEASH_URL`, the service unreachable, or a flag it does not know) every flag
+takes the DECLARED DEFAULT in its record under `feature-flags/` (FR-010).
 
-Usage (call sites wired in the next task — T075c):
-    provider = get_flag_provider(os.environ)
-    if provider.enabled(KILL_SWITCH):
+Usage (call sites unchanged since T075c):
+    if get_flag_provider(os.environ).enabled(KILL_SWITCH):
         ...
 """
 
 from __future__ import annotations
 
+import logging
 import os
 import tempfile
+import threading
 from collections.abc import Mapping
-from typing import Protocol
+from typing import Any, Protocol
 
-from src.flag_registry import FlagDefinition
+from src.flag_registry import (
+    FLAG_AGENT_DEGRADE,
+    FLAG_AGENT_FRONTIER_ESCALATION,
+    FLAG_AGENT_KILL_SWITCH,
+    FLAGS,
+    FlagDefinition,
+)
 
-KILL_SWITCH = "mcm.agent.kill-switch"
-FRONTIER_ESCALATION = "mcm.agent.frontier-escalation"
-DEGRADE = "mcm.agent.degrade"
+KILL_SWITCH = FLAG_AGENT_KILL_SWITCH
+FRONTIER_ESCALATION = FLAG_AGENT_FRONTIER_ESCALATION
+DEGRADE = FLAG_AGENT_DEGRADE
 
-# Only the kill-switch had a pre-existing env flag; escalation/degrade default off.
-_ENV_BY_FLAG: dict[str, str] = {KILL_SWITCH: "AGENT_KILL_SWITCH"}
-_TRUTHY: frozenset[str] = frozenset({"1", "true", "yes", "on", "disabled"})
+# research R3: every part refreshes every 15 s, so a change lands well inside FR-004's minute.
+REFRESH_INTERVAL_S = 15
+SDK_LOGGER = "UnleashClient"
+
+logger = logging.getLogger(__name__)
+_BY_NAME: dict[str, FlagDefinition] = {f.name: f for f in FLAGS}
 
 
 class FlagProvider(Protocol):
-    def enabled(self, flag: str) -> bool: ...
+    def enabled(self, flag: FlagDefinition) -> bool: ...
 
 
-class EnvFlags:
-    """Pure env-var flag provider — no network, no SDK dependency."""
+class _SdkLogBridge(logging.Filter):
+    """Route the SDK's stdlib records through the gateway's logging (constitution: Third-Party
+    Log Integration): ERROR becomes WARNING, because an unreachable flag service degrades to the
+    declared defaults rather than failing anything, and the client token never reaches a record."""
 
-    def __init__(self, env: Mapping[str, str]) -> None:
-        self._env = env
+    def __init__(self, token: str | None) -> None:
+        super().__init__()
+        self._token = token
 
-    def enabled(self, flag: str) -> bool:
-        var = _ENV_BY_FLAG.get(flag)
-        if var is None:
-            return False  # default-off (escalation/degrade had no env flag historically)
-        return (self._env.get(var) or "").strip().lower() in _TRUTHY
+    def filter(self, record: logging.LogRecord) -> bool:
+        if record.levelno >= logging.ERROR:
+            record.levelno, record.levelname = logging.WARNING, "WARNING"
+        if self._token:
+            message = record.getMessage()
+            if self._token in message:
+                record.msg, record.args = message.replace(self._token, "[redacted]"), None
+        return True
 
 
-class UnleashFlags:
-    """Unleash-backed flag provider; falls back to EnvFlags when Unleash can't answer."""
+def _bridge_sdk_logger(token: str | None) -> None:
+    sdk = logging.getLogger(SDK_LOGGER)
+    for old in [f for f in sdk.filters if isinstance(f, _SdkLogBridge)]:
+        sdk.removeFilter(old)
+    sdk.addFilter(_SdkLogBridge(token))
+    sdk.propagate = True
+
+
+class UnleashAnswers:
+    """The process's Unleash client, answering in process from its last fetched state."""
 
     def __init__(self, url: str, env: Mapping[str, str]) -> None:
         from UnleashClient import UnleashClient
+        from UnleashClient.config import PollingOptions
 
         # The gateway runs non-root with no writable HOME (feature 034). Unleash's FileCache
         # defaults to ~/.cache/... → /home/app, which the app user can't create → PermissionError
@@ -58,31 +87,49 @@ class UnleashFlags:
         )
         # unleashclient 7 (feature 115) takes the token as `api_key` and sends it as the
         # Authorization header itself; `custom_headers` no longer exists, and an Authorization
-        # header handed to a transport raises ValueError. Unset/blank → no key (env fallback).
+        # header handed to a transport raises ValueError. Unset/blank → no key.
         token = (env.get("UNLEASH_API_TOKEN") or "").strip() or None
+        _bridge_sdk_logger(token)
         self._client = UnleashClient(
             url=url,
             app_name="movie-assistant",
             api_key=token,
             cache_directory=cache_dir,
+            mode=PollingOptions(interval=REFRESH_INTERVAL_S),
         )
-        self._client.initialize_client()
-        self._fallback = EnvFlags(env)
 
-    def enabled(self, flag: str) -> bool:
-        # Unleash is authoritative; env fallback is called only when Unleash has no answer.
-        return bool(
-            self._client.is_enabled(
-                flag, fallback_function=lambda f, _ctx: self._fallback.enabled(f)
+    def start(self) -> None:
+        """Initialise in a daemon thread: `initialize_client()` blocks ~2.3 s on an unreachable
+        server (measured, research T003-a), and no request may wait for it."""
+        threading.Thread(target=self._initialise, name="unleash-init", daemon=True).start()
+
+    def _initialise(self) -> None:
+        try:
+            self._client.initialize_client()
+        except Exception as exc:  # noqa: BLE001 — never fatal: the declared defaults apply
+            logger.warning(
+                "flag service unavailable, declared defaults apply: %s", type(exc).__name__
             )
-        )
 
+    def answer(self, name: str, user_id: str | None) -> bool | str | None:
+        context: dict[str, Any] = {"userId": user_id} if user_id else {}
+        definition = _BY_NAME.get(name)
+        if definition is not None and definition.kind == "experiment":
+            chosen = self._client.get_variant(name, context)
+            if not chosen.get("enabled") or chosen.get("name") in (None, "disabled"):
+                return None
+            return str(chosen["name"])
+        unknown: list[bool] = []
 
-# ── Feature 122: the governed flag seam ──────────────────────────────────────────────────────────
-# Code asks with a generated constant (src/flag_registry.py), never a name literal. With no answer
-# from the flag service the record's declared default applies (FR-010). The pre-registry API above
-# stays until T051-T053 move its three flags onto records and T026 makes the Unleash client a
-# process singleton.
+        def no_answer(_name: str, _context: object) -> bool:
+            unknown.append(True)
+            return False
+
+        on = self._client.is_enabled(name, context, fallback_function=no_answer)
+        return None if unknown else bool(on)
+
+    def stop(self) -> None:
+        self._client.destroy()
 
 
 class FlagAnswers(Protocol):
@@ -93,6 +140,44 @@ class FlagAnswers(Protocol):
 
 _provider: FlagAnswers | None = None
 _override: tuple[str, bool | str] | None = None
+_lock = threading.Lock()
+
+
+def start(env: Mapping[str, str]) -> None:
+    """Create the process's flag client once; a no-op without UNLEASH_URL or when one exists."""
+    global _provider
+    if _provider is not None:
+        return
+    url = (env.get("UNLEASH_URL") or "").strip()
+    if not url:
+        return
+    with _lock:
+        if _provider is None:
+            client = UnleashAnswers(url, env)
+            client.start()
+            _provider = client
+
+
+def shutdown() -> None:
+    """Stop and drop the process's flag client (tests, and a clean gateway exit)."""
+    global _provider
+    with _lock:
+        stop = getattr(_provider, "stop", None)
+        _provider = None
+    if callable(stop):
+        stop()
+
+
+def _current_user_id() -> str | None:
+    """The run's subject (`sub`), the Unleash `userId` for gradual rollouts; never an email."""
+    from src.runtime_context import get_subject_token
+
+    token = get_subject_token()
+    if not token:
+        return None
+    from src.agui_identity import subject_user_id
+
+    return subject_user_id(token) or None
 
 
 def current_provider() -> FlagAnswers | None:
@@ -108,10 +193,11 @@ def set_provider(provider: FlagAnswers | None) -> None:
 def _answer(flag: FlagDefinition, user_id: str | None) -> bool | str | None:
     if _override is not None and _override[0] == flag.name:
         return _override[1]
-    if _provider is None:
+    provider = _provider
+    if provider is None:
         return None
     try:
-        return _provider.answer(flag.name, user_id)
+        return provider.answer(flag.name, user_id if user_id is not None else _current_user_id())
     except Exception:  # noqa: BLE001 — a failing flag service never fails the request (FR-010)
         return None
 
@@ -153,7 +239,17 @@ def _clear_fix() -> None:
     _override = None
 
 
+class _Seam:
+    """The `FlagProvider` the pre-registry call sites hold: each check goes through `is_on`."""
+
+    def enabled(self, flag: FlagDefinition) -> bool:
+        return is_on(flag)
+
+
+_SEAM = _Seam()
+
+
 def get_flag_provider(env: Mapping[str, str]) -> FlagProvider:
-    """Return the appropriate flag provider based on the environment configuration."""
-    url = (env.get("UNLEASH_URL") or "").strip()
-    return UnleashFlags(url, env) if url else EnvFlags(env)
+    """The process's flag answers, starting the one Unleash client on first use (US1-AC7)."""
+    start(env)
+    return _SEAM
