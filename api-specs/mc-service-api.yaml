@@ -413,6 +413,21 @@ components:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/ProblemDetail'
+    FeatureUnavailable:
+      description: >
+        Feature 122 (FR-005, specs/122-governed-feature-flags/contracts/feature-unavailable-problem.md):
+        the operation's guarding flag is off for the caller. The `type` ends in
+        `/errors/feature-unavailable`; no flag name, user id or internal detail is in the body.
+        Referenced from every flag-guarded operation (none exist until the first real flag).
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+          example:
+            type: https://mc-service.example/errors/feature-unavailable
+            title: Temporarily unavailable
+            status: 503
+            detail: This feature is temporarily unavailable.
 
   schemas:
     ProblemDetail:

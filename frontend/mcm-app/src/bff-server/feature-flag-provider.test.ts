@@ -14,7 +14,10 @@ import {
   withFlag,
   type FlagAnswers,
 } from '@/bff-server/feature-flag-provider';
-import { FLAG_TEST_LAYOUT, FLAG_TEST_SAMPLE } from '@/utils/unit-tests/feature-flags.test-support.generated';
+import {
+  FLAG_TEST_LAYOUT,
+  FLAG_TEST_SAMPLE,
+} from '@/utils/unit-tests/feature-flags.test-support.generated';
 
 const answers = (map: Record<string, boolean | string>): FlagAnswers => ({
   answer: (name) => map[name],

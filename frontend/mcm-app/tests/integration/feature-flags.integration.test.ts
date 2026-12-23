@@ -21,11 +21,7 @@ import {
   setFlagProvider,
   variant as seamVariant,
 } from '@/bff-server/feature-flag-provider';
-import {
-  REFRESH_INTERVAL_MS,
-  startUnleash,
-  type UnleashAnswers,
-} from '@/bff-server/feature-flags';
+import { REFRESH_INTERVAL_MS, startUnleash, type UnleashAnswers } from '@/bff-server/feature-flags';
 import type { FlagDefinition } from '@/utils/feature-flags.generated';
 import {
   FLAG_TEST_LAYOUT,

@@ -3,10 +3,10 @@ type: Architecture
 title: Infrastructure-as-code stacks (local Compose + production Komodo)
 description: How the four named local Docker Compose stacks (auth, mcm, audit, observability) and the eight production Komodo ResourceSync stacks are defined as config-as-code, the side artifacts that ship with them, and the deploy ordering, interpolation/env_file contract, published-port carve-out and topology rules that keep them from colliding or drifting.
 resource: infrastructure-as-code/komodo/stacks.toml
-resource-sha256: d3dd880535a99765e9a508d2d252584bcd6e1e17325deb9b28ade2f086f2b7f2
+resource-sha256: 81be3b4b37958509df07d0cf744fbfb94bd777b4656abc8076ae31efe530480d
 tags: [infrastructure, docker-compose, komodo, deployment, nx]
 generated: { by: "openwiki/0.7.1", at: "2026-11-07T15:45:38.591Z" }
-timestamp: 2026-12-18T11:58:01.257Z
+timestamp: 2026-12-23T12:00:37.956Z
 ---
 
 # Infrastructure-as-code stacks (local Compose + production Komodo)
@@ -267,12 +267,13 @@ are declared:
 - **`prod-auth`** (`docker/keycloak`) — `BASE_DOMAIN`, `KC_HOSTNAME_ADMIN`,
   `KC_BOOTSTRAP_ADMIN_PASSWORD`, `KC_DB_PASSWORD`, `PROD_REALM_FILE`. No `additional_env_files`.
 - **`prod-mc-service`** (`docker/mc-service`) — `REGISTRY_HOST`, `MONGO_MC_APP_PASSWORD`,
-  `MONGO_MC_KEYFILE`; plus `.env.deploy`.
+  `MONGO_MC_KEYFILE`, and since feature 122 `UNLEASH_API_TOKEN` (the Unleash client token); plus `.env.deploy`.
 - **`prod-mcm-bff`** (`docker/bff`) — `BASE_DOMAIN`, `REGISTRY_HOST`, `KEYCLOAK_CLIENT_SECRET`,
   `KEYCLOAK_SERVICE_CLIENT_SECRET`, `COOKIE_SECRET`, `AGENT_CONFIG_ENC_KEY`,
   `AGENT_SUBJECT_TOKEN_CLIENT_SECRET`, `OPENSEARCH_PASSWORD`, `MONGO_BFF_APP_PASSWORD`,
   `BACKUP_CONSENT_CLIENT_ID`, `BACKUP_CONSENT_CLIENT_SECRET`, `BACKUP_CREDENTIAL_ENC_KEY`,
-  `BACKUP_TICK_SECRET`, `BACKUP_ALLOWED_DESTINATION_HOSTS`; plus `.env.deploy`.
+  `BACKUP_TICK_SECRET`, `BACKUP_ALLOWED_DESTINATION_HOSTS`, and since feature 122 `UNLEASH_API_TOKEN`;
+  plus `.env.deploy`.
 - **`prod-movie-assistant`** (`docker/agents`) — `REGISTRY_HOST`, `AGENT_DB_PASSWORD`,
   `AGENT_GATEWAY_CLIENT_SECRET`, `OPENSEARCH_PASSWORD`, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`,
   `UNLEASH_API_TOKEN`; plus `.env.deploy`.

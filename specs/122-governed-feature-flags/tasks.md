@@ -216,10 +216,13 @@ to defaults when Unleash is unreachable, and returns the feature-unavailable pro
 
 ### Implementation for User Story 1
 
-- [ ] T020 [US1] **Before T021 to T025** (constitution: API Specification-First), write `api-specs/bff-feature-flags-api.yaml` (OpenAPI 3.0.3) from
+- [x] T020 [US1] **Before T021 to T025** (constitution: API Specification-First), write `api-specs/bff-feature-flags-api.yaml` (OpenAPI 3.0.3) from
   [contracts/bff-feature-flags-api.md](contracts/bff-feature-flags-api.md). Add the `feature-unavailable` 503
   `ProblemDetail` component to `api-specs/mc-service-api.yaml`.
   - **Done when**: both files lint with the repository's existing OpenAPI check and cite feature 122.
+  - **Done 2026-12-23**: the repository has no OpenAPI lint check (no Redocly, Spectral or swagger-parser, in CI or the
+    workspace). Both files parse as OpenAPI 3.0.3 and every `$ref` resolves (a local YAML walk). The BFF problem base
+    is `https://mcm-bff.example/errors/`, mirroring mc-service's reserved `.example` namespace; T023 uses it.
 - [x] T021 [US1] Add `unleash-client` 6.x to `frontend/mcm-app/package.json` via pnpm. Implement
   `frontend/mcm-app/src/bff-server/feature-flags.ts`:
   - a singleton started with the server, `refreshInterval` 15 s, never awaited on the request path;
@@ -256,7 +259,7 @@ to defaults when Unleash is unreachable, and returns the feature-unavailable pro
   - the `UnleashClient` stdlib logger bridged to the gateway's structured logger, with levels mapped and no token
     logged (constitution: Third-Party Log Integration).
   - **Verify GREEN**: the T019 command → expected: 0 failures, 0 skipped. Then the T012 suite still passes.
-- [ ] T027 [US1] Infrastructure:
+- [x] T027 [US1] Infrastructure:
   - publish `unleash-service` as `19050:4242` in `infrastructure-as-code/docker/observability/compose.prod.yaml`,
     with a reserved-range comment;
   - add `UNLEASH_URL` and `UNLEASH_API_TOKEN` (optional `${VAR}`, never `${VAR:?}`) to
@@ -267,7 +270,7 @@ to defaults when Unleash is unreachable, and returns the feature-unavailable pro
     the local Unleash URL and client token.
   - **Done when**: `node scripts/check-prod-ci-port-collision.mjs` and `pnpm nx check-no-inline-secrets infrastructure-as-code` pass, and the T014 and T018 suites pass in a fresh
     local stack.
-- [ ] T028 [US1] Write `docs/runbooks/feature-flags.md`, the operator half:
+- [x] T028 [US1] Write `docs/runbooks/feature-flags.md`, the operator half:
   - signing in at `http://<prod-host>:19050` with a personal account;
   - release flow: off → on for my `userId` → on for everyone → off;
   - reading the event log (FR-009);
@@ -565,12 +568,12 @@ flag tests run on and off; the report lists all three.
   (lines 134, 159, 167; also drop the nonexistent `AGENT_DEGRADE`) and `docs/runbooks/agent-layer.md` (413-419):
   flags come from Unleash, and with no Unleash every flag takes its declared default. Link `docs/runbooks/feature-flags.md`.
   - **Done when**: the T058 re-search shows no current-procedure hit.
-- [ ] T054 [P] Write the port-list fixes in `docs/runbooks/prod-reboot-resilience.md` (line 86 "four (and only)" → five,
+- [x] T054 [P] Write the port-list fixes in `docs/runbooks/prod-reboot-resilience.md` (line 86 "four (and only)" → five,
   and a table row for `unleash-service` `19050:4242`) and `docs/runbooks/Server-Setup-Runbook.md:881` (add 19050).
   Refresh `openwiki/invariants/published-port-reservation.md` (its `resource` is prod-reboot-resilience.md) and its
   line in `openwiki/invariants/index.md` with `node scripts/wiki-refresh.mjs --diff` / `--record`.
   - **Done when**: `node scripts/wiki-refresh.mjs --stale` reports nothing.
-- [ ] T055 [P] Update `docs/runbooks/prod-control-tower.md`: Unleash's client token now also reaches `prod-mcm-bff`
+- [x] T055 [P] Update `docs/runbooks/prod-control-tower.md`: Unleash's client token now also reaches `prod-mcm-bff`
   and `prod-mc-service`, the UI is at 19050, and personal accounts are used. Refresh
   `openwiki/runbooks/prod-control-tower.md` (line 61) and `openwiki/projects/infrastructure-stacks.md` (line 278) for
   the compose and stack changes of T027.

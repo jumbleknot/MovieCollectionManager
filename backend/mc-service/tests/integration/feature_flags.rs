@@ -11,7 +11,8 @@
 //!   - a flag-guarded route answers the RFC 9457 `feature-unavailable` 503 while off (US1-AC8, FR-005).
 //!
 //! Needs Unleash 8 at http://localhost:4242 (`--profile observability`) and UNLEASH_ADMIN_TOKEN +
-//! UNLEASH_CLIENT_TOKEN from `infrastructure-as-code/docker/stacks/observability.env`. A missing
+//! UNLEASH_CLIENT_TOKEN, from backend/mc-service/.env.local (`node scripts/gen-dev-env.mjs`) or the
+//! environment (sourced from `infrastructure-as-code/docker/stacks/observability.env`). A missing
 //! token or server FAILS the run (the Rust convention: never a silent skip).
 
 #[path = "../support/feature_flags_registry.rs"]
@@ -45,8 +46,15 @@ const DEFAULT_ON: FlagDefinition = FlagDefinition {
 };
 
 fn token(var: &str) -> String {
-    std::env::var(var).unwrap_or_else(|_| {
-        panic!("{var} is not set: source infrastructure-as-code/docker/stacks/observability.env")
+    // Locally `node scripts/gen-dev-env.mjs` syncs both tokens into .env.local (cargo runs this
+    // from the crate directory, Nx from the repository root); CI passes them in the environment.
+    let _ = dotenvy::from_filename(".env.local");
+    let _ = dotenvy::from_filename("backend/mc-service/.env.local");
+    std::env::var(var).ok().filter(|v| !v.is_empty()).unwrap_or_else(|| {
+        panic!(
+            "{var} is not set: run `node scripts/gen-dev-env.mjs` (writes backend/mc-service/.env.local) \
+             or source infrastructure-as-code/docker/stacks/observability.env"
+        )
     })
 }
 

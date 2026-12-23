@@ -43,15 +43,15 @@ export interface UnleashSettings {
 }
 
 /** The settings in the environment, or `null` without `UNLEASH_URL` (declared defaults only). */
-export function settingsFromEnv(env: NodeJS.ProcessEnv = process.env): UnleashSettings | null {
+/** The two variables this module reads; `process.env` satisfies it. */
+export type FlagEnv = Readonly<Record<string, string | undefined>>;
+
+export function settingsFromEnv(env: FlagEnv = process.env): UnleashSettings | null {
   const url = (env['UNLEASH_URL'] ?? '').trim();
   if (!url) return null;
   const apiToken = (env['UNLEASH_API_TOKEN'] ?? '').trim() || undefined;
   return { url, apiToken, appName: 'mcm-bff', refreshIntervalMs: REFRESH_INTERVAL_MS };
 }
-
-/** A sentinel only an unknown flag can produce: the SDK calls the fallback for nothing else. */
-const UNKNOWN = Symbol('unknown flag');
 
 export class UnleashAnswers implements FlagAnswers {
   constructor(private readonly client: Unleash) {}
@@ -98,7 +98,7 @@ export function startUnleash(settings: UnleashSettings): UnleashAnswers {
 let started = false;
 
 /** Start the process's one client, once, if UNLEASH_URL is set and no provider is installed. */
-export function ensureFeatureFlags(env: NodeJS.ProcessEnv = process.env): void {
+export function ensureFeatureFlags(env: FlagEnv = process.env): void {
   if (started || currentFlagProvider()) return;
   started = true;
   const settings = settingsFromEnv(env);

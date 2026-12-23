@@ -50,7 +50,10 @@ import {
   variant,
 } from '@/bff-server/feature-flags';
 import { logger } from '@/bff-server/logger';
-import { FLAG_TEST_LAYOUT, FLAG_TEST_SAMPLE } from '@/utils/unit-tests/feature-flags.test-support.generated';
+import {
+  FLAG_TEST_LAYOUT,
+  FLAG_TEST_SAMPLE,
+} from '@/utils/unit-tests/feature-flags.test-support.generated';
 
 const URL = 'http://unleash.example/api';
 
@@ -91,13 +94,20 @@ describe('startUnleash', () => {
   });
 
   it('routes SDK errors and warnings to the logger at WARN, without the token', () => {
-    startUnleash({ url: URL, apiToken: 'secret-tok', appName: 'mcm-bff', refreshIntervalMs: 15_000 });
+    startUnleash({
+      url: URL,
+      apiToken: 'secret-tok',
+      appName: 'mcm-bff',
+      refreshIntervalMs: 15_000,
+    });
     mockClients[0].listeners['error'](new Error('fetch failed'));
     mockClients[0].listeners['warn']('slow');
     expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('Unleash error'), {
       error: 'fetch failed',
     });
-    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('Unleash warning'), { msg: 'slow' });
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('Unleash warning'), {
+      msg: 'slow',
+    });
     expect(JSON.stringify((logger.warn as jest.Mock).mock.calls)).not.toContain('secret-tok');
   });
 });

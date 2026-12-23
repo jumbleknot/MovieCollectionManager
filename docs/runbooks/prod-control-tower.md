@@ -3,6 +3,7 @@
 Feature **025**. Promotes the env-gated Control-Tower services to production as **three Komodo
 ResourceSync stacks** — `prod-audit` (P1/MVP), `prod-observability` (P2), `prod-vault` (P3, dormant) —
 then wires `prod-mcm-bff` + `prod-movie-assistant` to consume them via **env only** (no app code change).
+Since feature 122, `prod-mcm-bff` and `prod-mc-service` also read Unleash (feature flags) with the client token.
 Upstream images ⇒ no CI build/scan/digest; deploy = merge to `main` → ResourceSync, exactly like `prod-auth`.
 
 Full acceptance runbook + SC checks: [specs/025-observability-audit-vault-prod/quickstart.md](../../specs/025-observability-audit-vault-prod/quickstart.md).
@@ -23,7 +24,7 @@ here now bind `0.0.0.0` (rootless-before-tailscaled boot race) and the post-rebo
 | prod-audit | `infrastructure-as-code/docker/opensearch/compose.prod.yaml` (+ reused `init-audit-user.sh`) | `prod-audit` |
 | prod-observability | `infrastructure-as-code/docker/observability/compose.prod.yaml` | `prod-observability` |
 | prod-vault | `infrastructure-as-code/docker/vault/compose.prod.yaml` + `vault/config/vault.hcl` | `prod-vault` |
-| consumers | `bff/compose.prod.yaml`, `agents/compose.prod.yaml` (env + `agent-audit-network`) | extended `prod-mcm-bff` / `prod-movie-assistant` `environment` |
+| consumers | `bff/compose.prod.yaml`, `agents/compose.prod.yaml` (env + `agent-audit-network`); since feature 122 also `mc-service/compose.prod.yaml` (`UNLEASH_URL` + `UNLEASH_API_TOKEN`) | extended `prod-mcm-bff` / `prod-movie-assistant` / `prod-mc-service` `environment` |
 
 ## One-time host prerequisites (prod host)
 
@@ -56,7 +57,10 @@ fail-fast). **15 new Variables** (13 observability + 2 audit); Vault dormant nee
 - **reused (NOT new):** `TAILNET_HOST` (already seeded for prod-auth) — LangFuse's tailnet `NEXTAUTH_URL`. The R10 operator-UI binds are `0.0.0.0` since feature 028, so they need no IP Variable.
 
 The `LANGFUSE_INIT_PROJECT_PUBLIC_KEY` / `_SECRET_KEY` are the **same** values the gateway consumes (the
-deterministic bootstrap keeps its pinned keys valid). `UNLEASH_CLIENT_TOKEN` is the **client** token the app uses.
+deterministic bootstrap keeps its pinned keys valid). `UNLEASH_CLIENT_TOKEN` is the **client** token the app uses: Komodo passes it as `UNLEASH_API_TOKEN` to
+`prod-mcm-bff` and `prod-mc-service` (feature 122) as well as to the assistant. `UNLEASH_ADMIN_TOKEN` stays in this
+stack only. The break-glass password of Unleash's built-in `admin` user is kept in the Variable
+`UNLEASH_ADMIN_PASSWORD`, which no stack reads ([feature-flags.md](feature-flags.md#rotate-the-admin-password)).
 
 ## Deploy order & verify (per phase)
 
@@ -71,8 +75,9 @@ deterministic bootstrap keeps its pinned keys valid). `UNLEASH_CLIENT_TOKEN` is 
    `docker restart vault-service` → still uninit/sealed, `vault-store-data` persisted; `git grep` → no token.
    **Do NOT run `vault operator init`** (out of scope).
 
-Operator UIs (R10): only `langfuse-web` (`:19030`) + Grafana (`:19002`) — reach them over the tailnet
-(`http://<TAILNET_HOST>:19030` / `:19002`). No public port anywhere. **(feature 029)** These bind
+Operator UIs (R10): `langfuse-web` (`:19030`), Grafana (`:19002`) and, since feature 122, Unleash (`:19050`) — reach
+them over the tailnet (`http://<TAILNET_HOST>:19030` / `:19002` / `:19050`). Operate Unleash only under a **personal**
+account, so its event log names who changed each flag ([feature-flags.md](feature-flags.md)). No public port anywhere. **(feature 029)** These bind
 `0.0.0.0` (tailnet-only via ufw), NOT `${TS_ADMIN_IP}`, and use the **prod-reserved `19000–19099`** ports
 so they can't collide with the CI runner's LangFuse/Grafana on the shared host (the old `:3030`/`:3002`
 overlapped CI — see [prod-reboot-resilience.md](prod-reboot-resilience.md) + `check-prod-ci-port-collision.mjs`).

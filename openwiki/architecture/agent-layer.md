@@ -3,9 +3,9 @@ type: Architecture
 title: AI Agents layer architecture (features 012/014/018/040/047/059/085)
 description: The end-to-end call chain, token-custody model, and per-user config design for MCM's additive conversational assistant — how identity flows from mcm-app through the BFF and Agent Gateway to mc-service without the agent ever holding the member's session token, plus the flow-continuation and generative-UI gotchas that have cost real sessions.
 resource: docs/runbooks/agent-layer.md
-resource-sha256: 9a29b895b768d488065b1d5f52d771c013a10875c0061dab61da20715e7d11a8
+resource-sha256: 477c16ba7d2fa5ee6dc581bb7378696167d939b042fe96cbed30dd92105c4c71
 tags: [architecture, agents, langgraph, ag-ui, token-exchange]
-timestamp: 2026-12-23T06:20:02.911Z
+timestamp: 2026-12-23T12:01:00.963Z
 ---
 
 # AI Agents layer architecture (features 012/014/018/040/047/059/085)

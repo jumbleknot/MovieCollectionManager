@@ -107,6 +107,10 @@ services:
       - KEYCLOAK_CLIENT_ID=movie-collection-manager
       - MC_SERVICE_PORT=3001
       - RUST_LOG=info
+      # Feature 122: runtime feature flags over backend-network. Unset or unreachable ⇒ every flag takes its
+      # declared default, so the token is plain ${VAR}, never ${VAR:?} (Komodo: the UNLEASH_CLIENT_TOKEN Variable).
+      - UNLEASH_URL=http://unleash-service:4242/api
+      - UNLEASH_API_TOKEN=${UNLEASH_API_TOKEN}
     # #PROD no published port — only the BFF reaches mc-service:3001 over backend-network (dev published 3001).
     depends_on:
       mc-service-store-mongo:

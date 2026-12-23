@@ -25,7 +25,7 @@
  * Usage (CI step): KEYCLOAK_CLIENT_SECRET=… COOKIE_SECRET=… … node scripts/gen-ci-env.mjs
  */
 import { randomBytes } from 'node:crypto';
-import { writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 
@@ -71,6 +71,20 @@ const BACKUP_ALLOWED_DESTINATION_HOSTS = 'localhost,127.0.0.1,mcm-bff-backup-rus
 // It looks like the route does not exist, and the scheduled-run E2E fails with a 404 that says
 // nothing about why. Generated per run; nothing outside the stack needs to know it.
 const BACKUP_TICK_SECRET = process.env.BACKUP_TICK_SECRET || randomBytes(32).toString('hex');
+
+// ── Feature 122 — feature flags ───────────────────────────────────────────────────────────────
+//
+// The BFF asks the local Unleash (observability stack, on backend-network) with the CLIENT token
+// gen-dev-secrets minted into stacks/observability.env, which runs before this script in every job.
+// OPTIONAL: a job that does not bring Unleash up still gets a working BFF, because an unset token
+// only means each flag answers its declared default. So no reqSecret here, and no fallback literal.
+const OBSERVABILITY_ENV = resolve(REPO_ROOT, 'infrastructure-as-code/docker/stacks/observability.env');
+function readEnvKey(path, key) {
+  if (!existsSync(path)) return '';
+  const m = new RegExp(`^${key}=(.*)$`, 'm').exec(readFileSync(path, 'utf8'));
+  return m ? m[1].trim() : '';
+}
+const UNLEASH_API_TOKEN = process.env.UNLEASH_CLIENT_TOKEN || readEnvKey(OBSERVABILITY_ENV, 'UNLEASH_CLIENT_TOKEN');
 
 // 1 — BFF .env.docker. Non-secret values are Docker-internal service DNS (matches the committed
 //     .env.docker.example + compose); E2E raises the per-user cost/rate ceilings so a shared test
@@ -130,6 +144,10 @@ BACKUP_TICK_SECRET=${BACKUP_TICK_SECRET}
 # Production never sets this; the tick route refuses a supplied ?now= without it.
 BACKUP_TICK_ALLOW_TIME_OVERRIDE=1
 BACKUP_ALLOWED_DESTINATION_HOSTS=${BACKUP_ALLOWED_DESTINATION_HOSTS}
+
+# Feature 122 — feature flags (Unleash, observability stack). Empty token = declared defaults.
+UNLEASH_URL=http://unleash-service:4242/api
+UNLEASH_API_TOKEN=${UNLEASH_API_TOKEN}
 `;
 writeFileSync(resolve(REPO_ROOT, 'frontend/mcm-app/.env.docker'), envDocker, 'utf8');
 

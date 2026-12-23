@@ -625,6 +625,22 @@ jobs:
           docker compose -p mcm -f infrastructure-as-code/docker/stacks/mcm.compose.yaml \
             up -d --wait mc-service-store-mongo mc-service-store-mongo-rs-init
           CI_LOG_STEP
+      # Feature 122: Unleash for tests/integration/feature_flags.rs. Two services only; the rest
+      # of the observability stack stays down. The tokens are gen-dev-secrets' per-run values in
+      # stacks/observability.env (the include's env_file), masked and handed on through $GITHUB_ENV.
+      - name: Bring up Unleash (observability stack, unleash-postgres + unleash-service only)
+        run: |
+          bash scripts/ci-log-step.sh mc-service-it-bring-up-unleash bash -e /dev/stdin <<'CI_LOG_STEP'
+          docker compose -p observability \
+            -f infrastructure-as-code/docker/stacks/observability.compose.yaml \
+            --profile observability up -d --wait unleash-postgres unleash-service
+          for key in UNLEASH_ADMIN_TOKEN UNLEASH_CLIENT_TOKEN; do
+            value="$(grep -E "^$key=" infrastructure-as-code/docker/stacks/observability.env | cut -d= -f2-)"
+            test -n "$value" || { echo "::error::$key missing from stacks/observability.env"; exit 1; }
+            echo "::add-mask::$value"
+            echo "$key=$value" >> "$GITHUB_ENV"
+          done
+          CI_LOG_STEP
       # IDENTICAL to app-e2e's step, step id included (so it inherits that row's calibrated ceiling).
       # scripts/__tests__/mc-service-lint-all-targets.guard.test.mjs asserts the two stay equal.
       - name: mc-service integration tests (rust container → live replica-set Mongo + Keycloak)
@@ -643,6 +659,8 @@ jobs:
             -e E2E_ROPC_CLIENT_SECRET \
             -e E2E_TEST_USER \
             -e E2E_TEST_PASSWORD \
+            -e UNLEASH_ADMIN_TOKEN \
+            -e UNLEASH_CLIENT_TOKEN \
             -e CARGO_TARGET_DIR=/tmp/mc-int-target \
             rust:1-bookworm \
             bash -c "set -e; trap 'chown -R \$(stat -c %u:%g /work) /work/coverage 2>/dev/null || true' EXIT; apt-get update -qq && apt-get install -y -qq --no-install-recommends nodejs >/dev/null; node --version; bash scripts/ci-install-cargo-llvm-cov.sh; node scripts/mc-service-integration-guard.mjs --coverage"
@@ -654,7 +672,7 @@ jobs:
           path: coverage/
           retention-days: 7   # a same-run hand-off to the coverage job; the verdict is published separately
           if-no-files-found: ignore
-      - name: Tear down Keycloak + Mongo (always)
+      - name: Tear down Keycloak + Mongo + Unleash (always)
         if: ${{ always() }}
         run: |
           bash scripts/ci-log-step.sh mc-service-it-tear-down bash -e /dev/stdin <<'CI_LOG_STEP'
@@ -663,6 +681,10 @@ jobs:
             -f infrastructure-as-code/docker/stacks/auth.compose.yaml down -v --remove-orphans || true
           docker compose -p mcm -f infrastructure-as-code/docker/stacks/mcm.compose.yaml \
             down -v --remove-orphans || true
+          # Feature 122: Unleash and its Postgres; -v drops the per-run flag database.
+          docker compose -p observability \
+            -f infrastructure-as-code/docker/stacks/observability.compose.yaml \
+            --profile observability down -v --remove-orphans || true
           CI_LOG_STEP
       # Feature 042 — see `mc-service-checks`' identical step.
       # Feature 108 (contracts/outcomes.md): on a push to main, post this job's test outcomes on the proposal the merge
@@ -1120,6 +1142,24 @@ jobs:
           EXPORT_SOURCE_MAPS=true pnpm nx docker-build mcm-app
           CI_LOG_STEP
 
+      # Feature 122: Unleash for the BFF container and its adapter suite, and tests/integration/feature_flags.rs.
+      # Before the app stack, so the BFF finds it at start. Two services only; the rest
+      # of the observability stack stays down. The tokens are gen-dev-secrets' per-run values in
+      # stacks/observability.env (the include's env_file), masked and handed on through $GITHUB_ENV.
+      - name: Bring up Unleash (observability stack, unleash-postgres + unleash-service only)
+        run: |
+          bash scripts/ci-log-step.sh app-e2e-bring-up-unleash bash -e /dev/stdin <<'CI_LOG_STEP'
+          docker compose -p observability \
+            -f infrastructure-as-code/docker/stacks/observability.compose.yaml \
+            --profile observability up -d --wait unleash-postgres unleash-service
+          for key in UNLEASH_ADMIN_TOKEN UNLEASH_CLIENT_TOKEN; do
+            value="$(grep -E "^$key=" infrastructure-as-code/docker/stacks/observability.env | cut -d= -f2-)"
+            test -n "$value" || { echo "::error::$key missing from stacks/observability.env"; exit 1; }
+            echo "::add-mask::$value"
+            echo "$key=$value" >> "$GITHUB_ENV"
+          done
+          CI_LOG_STEP
+
       - name: Bring up Keycloak (auth stack, ci-realm imported) + Redis + Mongo + mc-service
         env:
           # Feature 027 US5: ci-realm.json commits only ${ENV_VAR} placeholders; Keycloak resolves them
@@ -1433,6 +1473,8 @@ jobs:
             -e E2E_ROPC_CLIENT_SECRET \
             -e E2E_TEST_USER \
             -e E2E_TEST_PASSWORD \
+            -e UNLEASH_ADMIN_TOKEN \
+            -e UNLEASH_CLIENT_TOKEN \
             -e CARGO_TARGET_DIR=/tmp/mc-int-target \
             rust:1-bookworm \
             bash -c "set -e; trap 'chown -R \$(stat -c %u:%g /work) /work/coverage 2>/dev/null || true' EXIT; apt-get update -qq && apt-get install -y -qq --no-install-recommends nodejs >/dev/null; node --version; bash scripts/ci-install-cargo-llvm-cov.sh; node scripts/mc-service-integration-guard.mjs --coverage"
@@ -1455,6 +1497,8 @@ jobs:
           # suites skip when the targets are absent so a developer without them is not blocked —
           # but a skip reads as a pass, so here, where they ARE up, absence must be loud.
           MCM_REQUIRE_BACKUP_TARGETS: '1'
+          # Feature 122: a missing Unleash or token fails the flag adapter suite instead of skipping it.
+          MCM_REQUIRE_UNLEASH: '1'
           BACKUP_TEST_S3_ENDPOINT: http://localhost:9100
           BACKUP_TEST_WEBDAV_ENDPOINT: http://localhost:9102
           BACKUP_TEST_S3_INTERNAL_ENDPOINT: http://mcm-bff-backup-rustfs:9000
@@ -2089,6 +2133,10 @@ jobs:
           docker compose -p mcm \
             -f infrastructure-as-code/docker/backups/compose.yaml down -v --remove-orphans || true
           pnpm nx down-agents-prod infrastructure-as-code || true
+          # Feature 122: Unleash and its Postgres; -v drops the per-run flag database.
+          docker compose -p observability \
+            -f infrastructure-as-code/docker/stacks/observability.compose.yaml \
+            --profile observability down -v --remove-orphans || true
           CI_LOG_STEP
       # Feature 042 — publish an agent-readable failure digest. The forge API exposes no log or
       # artifact endpoint, so each job PUSHES a distilled, redacted digest into a channel the API can
