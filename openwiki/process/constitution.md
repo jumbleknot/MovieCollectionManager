@@ -1,11 +1,11 @@
 ---
 type: Decision
 title: The governing constitution
-description: The repository's ratified, versioned constitution — currently v2.13.0, ratified 2026-03-08 and last amended 2026-12-09 (the flat coverage minimum replaced by one Code Coverage Policy describing the required coverage check), after dependency pinning restated as lockfile-pinned installs (2026-11-22), the session rules of 2026-11-17 and the mandatory doc-impact sweep of 2026-11-15 (feature 101) — the core principles every spec and plan must comply with, the amendment process and its same-pull-request rule, the per-feature Constitution Check gate, and the bundle-budget gate that enforces its sole accepted exception.
+description: The repository's ratified, versioned constitution — currently v2.14.0, ratified 2026-03-08 and last amended 2026-12-23 (runtime feature flags, with state in the flag service and record and declared default in the repository), after the Code Coverage Policy (2026-12-09), dependency pinning restated as lockfile-pinned installs (2026-11-22), the session rules of 2026-11-17 and the mandatory doc-impact sweep of 2026-11-15 (feature 101) — the core principles every spec and plan must comply with, the amendment process and its same-pull-request rule, the per-feature Constitution Check gate, and the bundle-budget gate that enforces its sole accepted exception.
 resource: .specify/memory/constitution.md
-resource-sha256: 2fe3c998e0a1172d32fb72ac8fab923ba4cefb8217177ef6ef62362f8fa6846e
+resource-sha256: 9131184801fbd3609cbda05cf8649c031e69d0d9e9c323fdfbe9da69039726ff
 tags: [governance, security, tdd, constitution]
-timestamp: 2026-12-09T12:04:06.010Z
+timestamp: 2026-12-23T03:27:12.833Z
 ---
 
 # The governing constitution
@@ -18,11 +18,16 @@ of the file) and has been amended more than twenty times as the system matured, 
 ratification through incremental clarifications like the client auth model rewrite and the Tamagui
 design-system mandate.
 
-The file currently reads **v2.13.0**: its footer says `**Version**: 2.13.0 | **Ratified**: 2026-03-08
-| **Last Amended**: 2026-12-09`, and the version-history entry carrying the `[CURRENT]` marker is the
-one dated 2026-12-09. That amendment replaced the three quality standards' unmeasured "Minimum 70%"
-with a shared **Code Coverage Policy**: what the required `app-ci / coverage` check enforces, set in
-`scripts/coverage-policy.json`, with informational figures carrying no target. That marker is the authoritative "latest amendment" signal — check it rather
+The file currently reads **v2.14.0**: its footer says `**Version**: 2.14.0 | **Ratified**: 2026-03-08
+| **Last Amended**: 2026-12-23`, and the version-history entry carrying the `[CURRENT]` marker is the
+one dated 2026-12-23. That amendment (feature 122) added **Runtime Feature Flags** under Common
+Technology Stack and Standards. A flag's state lives in the flag service and changes with no deployment.
+Its governance record and declared default live in the repository under `feature-flags/`, generated into
+each part. The backend "all configuration in the environment" rule now names credentials, URLs and
+tunables, and points flags at the new rule. The amendment before it (2026-12-09) replaced the three
+quality standards' unmeasured "Minimum 70%" with a shared **Code Coverage Policy**: what the required
+`app-ci / coverage` check enforces, set in `scripts/coverage-policy.json`, with informational figures
+carrying no target. That marker is the authoritative "latest amendment" signal — check it rather
 than inferring the version from any summary, this page included.
 
 Amendments follow the file's own **Governance** section: a proposal documenting rationale, impact on

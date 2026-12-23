@@ -49,10 +49,12 @@ description: "Task list for feature 122 — governed feature flags"
     - `.specify/memory/constitution.md:276` (feature flags in the environment): no change, because the declared-default reading is recorded in plan.md Complexity Tracking. Line 501 (Unleash for agents) is still true
     - `docs/MCM-Architecture.md:128,192,213`, `docs/MCM-Learnings.md:61`: no change, because the kill-switch responders and Control Tower description still hold
     - `openwiki/gotchas/mc-service-musl-openssl.md:29`: no change, because it is about a Cargo feature, not a runtime flag
-- [ ] T002 **Record the test baseline** (feature 108, FR-027). Before the first code task, run
+- [x] T002 **Record the test baseline** (feature 108, FR-027). Before the first code task, run
   `node scripts/backlog.mjs record-tests --spec specs/122-governed-feature-flags --point baseline` and record here the
   count and the commit it prints. It comments the baseline on proposal #1325. On a non-zero exit (3 credential,
   4 authorisation, 5 transport), record the counts and the exit code here, say so, and continue.
+  - **Recorded 2026-12-23**: 7091 test declarations at `7806215` (nodeTest 3085, jest 2172, playwright 214, pytest 1214,
+    rust 348, maestro 47, rego 9, shell 2). Posted on proposal #1325, exit 0.
 - [ ] T003 **Spike: confirm the research facts marked Verify** and write each result into
   `specs/122-governed-feature-flags/research.md` under the decision it affects (R2, R5, R14):
   - (a) Does unleashclient 7 `initialize_client()` block against an unreachable URL, and for how long?
@@ -68,7 +70,7 @@ description: "Task list for feature 122 — governed feature flags"
     event), **written in the same transaction** as the change it records (synchronous), and **unreachable by MCM
     application code** (only the Unleash service writes to `unleash-postgres`). If any property fails, add a task
     under US1 to mirror Unleash events into the `prod-audit` OpenSearch sink, and record that here (analysis H1).
-- [ ] T063 **Constitution amendment: where flag state, defaults and records live** (analysis C1). Do this before
+- [x] T063 **Constitution amendment: where flag state, defaults and records live** (analysis C1). Do this before
   T004, in PR 1. The ID is out of sequence, appended by the analysis.
   - The backend stack rule ("All configuration (credentials, feature flags, etc.) must be stored in the environment …
     not in the codebase") conflicts with this plan.
@@ -81,6 +83,8 @@ description: "Task list for feature 122 — governed feature flags"
   - Then replace the plan's "⚠️ justified" Constitution Check row and the matching Complexity Tracking row with a
     citation of the amendment.
   - **Done when**: the constitution has the amendment and version bump, and `plan.md` cites it.
+  - **Done 2026-12-23**: v2.14.0 adds Common Technology Stack → **Runtime Feature Flags** and narrows the backend
+    Configuration bullet. `openwiki/process/constitution.md` was refreshed and recorded. plan.md cites it.
 
 ---
 
@@ -643,10 +647,11 @@ Task: "assistant singleton integration test in agents/movie-assistant/tests/inte
 
 ## Implementation Strategy (PR order; plan "Delivery slices")
 
-1. **PR 1, registry and gate**: T001 to T003, T063, T004 to T013, T029 to T037, T038 and T042 (the overdue rule; see the note below).
+1. **PR 1, registry and gate**: T001, T002, T063, T004 to T007, T029 to T037, T038 and T042 (the overdue rule; see the note
+   below). It is repository tooling only. The generated registries are created empty, with no product code using them.
    Title: `… [Partial Feature]`.
-2. **PR 2, assistant onto the rules**: T019, T026, T051, T052, T053.
-3. **PR 3, server parts**: T014, T018, T020, T021, T025, T027, T028, T054, T055.
+2. **PR 2, assistant onto the rules**: T003 (spike; a and d first), T012, T013, T019, T026, T051, T052, T053.
+3. **PR 3, server parts**: T003 (b, c, e, if not done in PR 2), T008 to T011, T014, T018, T020, T021, T025, T027, T028, T054, T055.
 4. **PR 4, app and variants**: T015 to T017, T022 to T024, T049, T050.
 5. **PR 5, housekeeping and report**: T039 to T041, T043 to T048, T056, then T057 to T060. After the merge: T061, T062.
 

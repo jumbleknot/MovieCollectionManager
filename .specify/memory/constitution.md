@@ -28,7 +28,8 @@ VERSION HISTORY:
 - v2.10.0: Documentation — the **doc-impact sweep** made mandatory: every feature searches the documents that state current procedure for each identifier it renames, removes or changes, when its tasks are generated and again at close-out, recording the terms and results in `tasks.md`. Carried structurally by the project's Spec Kit tasks-template override and guarded by `scripts/check-speckit-overrides.mjs`. Adds an obligation; no principle redefined. Feature 101, item #1021. (2026-11-15)
 - v2.11.0: Session Management — Session Lifetime, Token Sealing and Token Renewal rules added; Client Auth Model gains native sign-in; auth-flow diagrams corrected to server-held tokens. No principle redefined. (2026-11-17)
 - v2.12.0: Dependency Security — pinning means lockfile-pinned installs; lockstep packages exact, others MAY use `^`. Monorepo Build Tool — `scripts/` CI/ops scripts MAY run with plain `node` (sanctioned exception). (2026-11-22)
-- v2.13.0: Code Coverage — the unmeasured seventy-percent minimum in three quality standards replaced by one Code Coverage Policy, enforced by `app-ci / coverage` (feature 114). (2026-12-09) [CURRENT]
+- v2.13.0: Code Coverage — the unmeasured seventy-percent minimum in three quality standards replaced by one Code Coverage Policy, enforced by `app-ci / coverage` (feature 114). (2026-12-09)
+- v2.14.0: Runtime Feature Flags — a flag's state lives in the flag service, while its governance record and declared default live in the repository (`feature-flags/`). This narrows the backend "all configuration in the environment" rule for flags only, in every part of MCM. Credentials, URLs and tunables stay in the environment (feature 122). (2026-12-23) [CURRENT]
 -->
 
 # Constitution for Full Stack Development in this Monorepo
@@ -163,6 +164,7 @@ The one coverage rule for every project, enforced by the required `app-ci / cove
   - Create a root `.env` and `.env.local` for shared configuration, but use individual `.env` and `.env.local` files in each project (e.g., /backend/{{service-name}}/.env, /frontend/{{app-name}}/.env) for project specific configuration.
   - Each secret required at build time should be in it's own `{{secret_name}}.txt` file located in the root `secrets/` directory (e.g., /secrets/db_password.txt) that can be referenced in the monorepo docker compose file.
   - Always add `*.env` and `*.env.*` and `secrets/` to the root `.gitignore` to prevent committing sensitive secrets.
+- **Runtime Feature Flags:** In every part of MCM (app, BFF, mc-service, assistant), a runtime flag's **state** (on, off, targeting, variants) MUST live in the flag service, reached through an environment-configured URL and token, and MUST change with no deployment. Each flag's **governance record** and **declared default** (the value used when the flag service cannot answer or does not know the flag) MUST live in the repository under `feature-flags/`, be generated into each part that uses the flag, and be reviewed in the PR that adds the flag. Code MUST refer to a flag only through its generated constant. A flag MUST NOT carry credentials or any other configuration. Rationale: the declared default is a reviewed safety value, so scattering it across stacks as environment variables would let a missing or mistyped variable silently change what users get when the service is down (feature 122).
 - **Token Compression (AI-Assisted Sessions):** RTK (Rust Token Killer) must be installed and activated (`rtk init --global`) in every shell session used for AI-assisted development. It compresses command output (test runs, builds, git diffs) before it reaches the agent context, reducing token noise by ~89%. `rtk gain` must show >80% compression after any test run. RTK is a developer machine tool, not an npm or cargo dependency — it must not appear in `package.json` or `Cargo.toml`.
 
 ## Backend Services Development Principles
@@ -273,7 +275,7 @@ The following technologies MUST be used unless explicitly amended:
 - **In-memory Database:** Redis is the standard in-memory database for in-memory data store and cache (Docker image `redis:8.6.2-alpine3.23`)
 - **Relational Database:** PostgreSQL is the standard relational database for persistent storage (Docker image `postgres:18.3-alpine3.23`)
 - **Document Database:** mongodb is the standard document database for persistent storage (Docker image `mongodb/mongodb-community-server:9.0-ubi9`)
-- **Configuration:** All configuration (credentials, feature flags, etc.) must be stored in the environment (environment variables), not in the codebase
+- **Configuration:** All configuration (credentials, URLs, tunables, etc.) must be stored in the environment (environment variables), not in the codebase. Runtime feature flags follow Common Technology Stack and Standards → **Runtime Feature Flags** instead.
 - **Monitoring Stack:** Prometheus is the required metrics backend; Grafana is the required metrics dashboard. Rust services must expose a `/metrics` endpoint compatible with the Prometheus scrape format. Structured log format and correlation ID propagation are governed by Core Logging & Monitoring.
 - **Testing Standards:** All Backend Service test and lint operations must be executed through Nx targets (`pnpm nx test`, `pnpm nx test:integration`, `pnpm nx lint`). The `@monodon/rust` plugin invokes cargo under the hood. Unit tests are mandatory for all new features and bug fixes, aiming for high code coverage, and integration tests must be added to validate API contracts. Cargo arguments may be passed through using the `--` separator.
 - **Containerization**: Project specific Dockerfiles and monorepo root Docker Compose file (use new Docker Compose standard of compose.yaml)
@@ -1046,4 +1048,4 @@ All pull requests and code reviews MUST verify compliance with active principles
 
 Development guidance and implementation examples are maintained in [docs/runbooks/dev-environment-setup.md](docs/runbooks/dev-environment-setup.md) (separate from constitution).
 
-**Version**: 2.13.0 | **Ratified**: 2026-03-08 | **Last Amended**: 2026-12-09
+**Version**: 2.14.0 | **Ratified**: 2026-03-08 | **Last Amended**: 2026-12-23
