@@ -18,6 +18,13 @@ read from the tree on 2026-12-22; anything still to confirm during implementatio
   call starts a fresh client, scheduler and fetch. When Unleash is slow, the initial fetch can delay the request. That
   breaks "nothing waits for the flag service" (FR-010) and leaks a polling thread per call. **Verify** the
   blocking behaviour of `initialize_client()` in unleashclient 7 against an unreachable URL in the integration tier.
+  - **Measured 2026-12-23 (T003-a)**: with UnleashClient 7.0.1 and the constructor `src/flags.py` uses (`api_key`,
+    `cache_directory`; 7.x has no `custom_headers`/`refresh_interval` and takes `mode=PollingOptions(interval=15)`),
+    `initialize_client()` against a refused port returned after 2.35 s, and against a black-holed address after
+    2.19 s. It never raised, `is_initialized` was `True`, and the first `is_enabled(..., fallback_function=...)` then
+    answered the fallback in under 1 ms. So startup blocks about 2 s once. Today's construct-per-check therefore costs
+    about 2 s **per flag check** while Unleash is down, which confirms the singleton decision (T026) and argues for
+    creating the client at gateway start, off the request path.
 - Prod and the CI runner share one host. Prod publishes only into 19000–19099 (tailnet-only); used today are 19002,
   19030, 19040 and 19099.
 
@@ -110,6 +117,28 @@ The same `userId` everywhere means a flag spanning several parts gives one user 
 
 If any of these fails, Unleash events are mirrored into the existing append-only `prod-audit` sink instead (an added
 US1 task).
+
+**Measured 2026-12-23 (T003-d)**, read from the server code in the pinned image
+`unleashorg/unleash-server:8.4.0@sha256:f618b247…` (`/unleash/dist/lib`, not run). All four properties hold, so no
+mirror task is added:
+
+- **Append-only**: the events admin routes (`routes/admin-api/event.js`, `/events` and `/events/:featureName`) only
+  read. `EventStore.delete` and `deleteAll` exist on the store interface but are called only from tests. No
+  scheduled job deletes events: the 22 jobs in `features/scheduler/schedule-services.js` include
+  `integrationEventsService.cleanUpEvents`, which prunes the separate `integration_events` table (webhook delivery
+  logs), not `events`. One job, `eventService.setEventCreatedByUserId`, back-fills the `created_by_user_id` column
+  where it is null. That is a system-only fill of a derived column, which leaves the recorded change and actor
+  untouched.
+- **Same transaction**: every flag-changing route (create, update and patch, enable and disable, strategy create,
+  update and delete, archive and revive) runs through `transactionalFeatureToggleService.transactional(...)`, and the
+  service calls `eventService.storeEvent` inside it (`features/feature-toggle/feature-toggle-controller.js`,
+  `feature-toggle-service.js`).
+- **Not writable by MCM code**: `unleash-postgres` publishes no port, and its credentials appear only in the Unleash
+  services' environment (`unleash-service`, `unleash-seed`). No MCM part's code or configuration names it. Caveat:
+  it shares the external `backend-network` with the application containers, so the isolation rests on the
+  credentials rather than the network. A dedicated internal network for the Unleash pair would harden it, and is
+  optional.
+- **Retention ≥ 90 days**: Unleash 8.4 OSS has no event retention or cleanup job, so events are kept indefinitely.
 
 **Rationale**: no port is published today, so operating a flag now means `docker exec` and curl with the admin token,
 and changes are attributed to "admin-token". A personal login attributes each change to a person.

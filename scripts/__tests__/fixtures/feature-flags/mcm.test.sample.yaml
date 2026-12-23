@@ -1,0 +1,12 @@
+# Fixture flag (research R13): test code only. It exists so each part's flag seam and integration tiers can be
+# tested before any real flag does. The gate refuses mcm.test.* anywhere outside test code.
+name: mcm.test.sample
+kind: release
+reason:
+  category: new-user-visible-feature
+  summary: Fixture release flag for the flag seam tests in every part.
+parts: [app, bff, mc-service, assistant]
+default: "off"
+created: 2026-12-23
+removal: 2027-01-22
+spec: specs/122-governed-feature-flags

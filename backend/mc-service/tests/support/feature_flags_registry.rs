@@ -3,6 +3,20 @@
 
 #![allow(dead_code)]
 
-use mc_service::adapters::feature_flags::registry::FlagDefinition;
+use mc_service::adapters::feature_flags::registry::{FlagDefinition, FlagKind};
 
-pub const FLAGS: &[FlagDefinition] = &[];
+pub const FLAG_TEST_LAYOUT: FlagDefinition = FlagDefinition {
+    name: "mcm.test.layout",
+    kind: FlagKind::Experiment,
+    default: "control",
+    variants: &["control", "compact"],
+};
+
+pub const FLAG_TEST_SAMPLE: FlagDefinition = FlagDefinition {
+    name: "mcm.test.sample",
+    kind: FlagKind::Release,
+    default: "off",
+    variants: &[],
+};
+
+pub const FLAGS: &[FlagDefinition] = &[FLAG_TEST_LAYOUT, FLAG_TEST_SAMPLE];

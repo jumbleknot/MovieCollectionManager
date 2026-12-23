@@ -15,6 +15,8 @@ import tempfile
 from collections.abc import Mapping
 from typing import Protocol
 
+from src.flag_registry import FlagDefinition
+
 KILL_SWITCH = "mcm.agent.kill-switch"
 FRONTIER_ESCALATION = "mcm.agent.frontier-escalation"
 DEGRADE = "mcm.agent.degrade"
@@ -74,6 +76,81 @@ class UnleashFlags:
                 flag, fallback_function=lambda f, _ctx: self._fallback.enabled(f)
             )
         )
+
+
+# ── Feature 122: the governed flag seam ──────────────────────────────────────────────────────────
+# Code asks with a generated constant (src/flag_registry.py), never a name literal. With no answer
+# from the flag service the record's declared default applies (FR-010). The pre-registry API above
+# stays until T051-T053 move its three flags onto records and T026 makes the Unleash client a
+# process singleton.
+
+
+class FlagAnswers(Protocol):
+    """What answers for a flag: True/False, a variant name, or None when it has no answer."""
+
+    def answer(self, name: str, user_id: str | None) -> bool | str | None: ...
+
+
+_provider: FlagAnswers | None = None
+_override: tuple[str, bool | str] | None = None
+
+
+def current_provider() -> FlagAnswers | None:
+    return _provider
+
+
+def set_provider(provider: FlagAnswers | None) -> None:
+    """Install the process's flag provider (at gateway start); None means declared defaults only."""
+    global _provider
+    _provider = provider
+
+
+def _answer(flag: FlagDefinition, user_id: str | None) -> bool | str | None:
+    if _override is not None and _override[0] == flag.name:
+        return _override[1]
+    if _provider is None:
+        return None
+    try:
+        return _provider.answer(flag.name, user_id)
+    except Exception:  # noqa: BLE001 — a failing flag service never fails the request (FR-010)
+        return None
+
+
+def is_on(flag: FlagDefinition, *, user_id: str | None = None) -> bool:
+    """Whether a release flag or kill switch is on; the declared default with no answer."""
+    a = _answer(flag, user_id)
+    return a if isinstance(a, bool) else flag.default == "on"
+
+
+def variant(flag: FlagDefinition, *, user_id: str | None = None) -> str:
+    """An experiment's variant; the declared default when there is no answer or an unknown one."""
+    a = _answer(flag, user_id)
+    return a if isinstance(a, str) and a in flag.variants else flag.default
+
+
+def _fix(flag: FlagDefinition, state: str | dict[str, str]) -> None:
+    """Test seam behind the `fixed_flag` fixture: override exactly one flag (FR-023)."""
+    global _override
+    if _override is not None:
+        raise RuntimeError(
+            f"one flag override per test: {_override[0]} is already fixed, so {flag.name} "
+            "cannot be (test one flag at a time, FR-023)"
+        )
+    if isinstance(state, dict):
+        v = state.get("variant")
+        if v not in flag.variants:
+            known = ", ".join(flag.variants)
+            raise ValueError(f"{flag.name} has no variant {v!r} (variants: {known})")
+        _override = (flag.name, v)
+    elif state in ("on", "off"):
+        _override = (flag.name, state == "on")
+    else:
+        raise ValueError(f"a flag state is 'on', 'off' or {{'variant': name}}, not {state!r}")
+
+
+def _clear_fix() -> None:
+    global _override
+    _override = None
 
 
 def get_flag_provider(env: Mapping[str, str]) -> FlagProvider:

@@ -3,4 +3,20 @@
 
 import type { FlagDefinition } from '../feature-flags.generated';
 
-export const FLAGS: readonly FlagDefinition[] = [];
+export const FLAG_TEST_LAYOUT: FlagDefinition = {
+  name: 'mcm.test.layout',
+  kind: 'experiment',
+  parts: ['app', 'bff', 'mc-service', 'assistant'],
+  default: 'control',
+  variants: ['control', 'compact'],
+};
+
+export const FLAG_TEST_SAMPLE: FlagDefinition = {
+  name: 'mcm.test.sample',
+  kind: 'release',
+  parts: ['app', 'bff', 'mc-service', 'assistant'],
+  default: 'off',
+  variants: [],
+};
+
+export const FLAGS: readonly FlagDefinition[] = [FLAG_TEST_LAYOUT, FLAG_TEST_SAMPLE];

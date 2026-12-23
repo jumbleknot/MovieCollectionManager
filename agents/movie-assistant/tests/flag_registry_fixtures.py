@@ -6,4 +6,20 @@ Change the record and run `node scripts/generate-feature-flags.mjs`.
 
 from src.flag_registry import FlagDefinition
 
-FLAGS: tuple[FlagDefinition, ...] = ()
+FLAG_TEST_LAYOUT = FlagDefinition(
+    name="mcm.test.layout",
+    kind="experiment",
+    default="control",
+    variants=("control", "compact"),
+)
+
+FLAG_TEST_SAMPLE = FlagDefinition(
+    name="mcm.test.sample",
+    kind="release",
+    default="off",
+)
+
+FLAGS: tuple[FlagDefinition, ...] = (
+    FLAG_TEST_LAYOUT,
+    FLAG_TEST_SAMPLE,
+)

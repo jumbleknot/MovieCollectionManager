@@ -143,10 +143,10 @@ description: "Task list for feature 122 — governed feature flags"
   the Unleash adapter's code in that `mod.rs`. PR 1 leaves the registry unwired, because the coverage gate fails a
   changed file that no coverage result lists, and a file of only `mod` lines is never listed.
   - **Verify GREEN**: the T010 command → expected: 0 failures.
-- [ ] T012 [P] Write the Python seam tests in `agents/movie-assistant/tests/unit/test_flag_provider_seam.py`. They
+- [x] T012 [P] Write the Python seam tests in `agents/movie-assistant/tests/unit/test_flag_provider_seam.py`. They
   mirror T008, using a `fixed_flag` pytest fixture in `agents/movie-assistant/tests/conftest.py`.
   - **Verify RED**: `pnpm nx test movie-assistant --output-style=static -- tests/unit/test_flag_provider_seam.py` → expected: failing — `fixture 'fixed_flag' not found`
-- [ ] T013 Implement the `fixed_flag` fixture and a `FlagProvider` protocol with `is_on` and `variant` in
+- [x] T013 Implement the `fixed_flag` fixture and a `FlagProvider` protocol with `is_on` and `variant` in
   `agents/movie-assistant/src/flags.py`, alongside the current API (it is replaced in T070).
   - **Verify GREEN**: the T012 command → expected: 0 failures.
 
