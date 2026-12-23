@@ -88,6 +88,11 @@ reqwest = { version = "0.12", default-features = false, features = ["json"] }
 
 # Integration test binaries — explicit paths so Cargo picks up subdirectory tests
 [[test]]
+# Feature 122 (T018): the Unleash adapter against the real local Unleash.
+name = "feature_flags"
+path = "tests/integration/feature_flags.rs"
+
+[[test]]
 name = "health_test"
 path = "tests/integration/health_test.rs"
 

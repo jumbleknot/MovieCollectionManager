@@ -12,6 +12,11 @@ pub struct Config {
     pub keycloak_client_id: String,
     /// TCP port this service listens on
     pub port: u16,
+    /// Unleash client API base (`UNLEASH_URL`), optional: unset means every flag takes its
+    /// declared default (feature 122, FR-010).
+    pub unleash_url: Option<String>,
+    /// Unleash client token (`UNLEASH_API_TOKEN`), optional; never logged.
+    pub unleash_api_token: Option<String>,
 }
 
 impl Config {
@@ -39,8 +44,18 @@ impl Config {
             keycloak_realm,
             keycloak_client_id,
             port,
+            unleash_url: optional_env("UNLEASH_URL"),
+            unleash_api_token: optional_env("UNLEASH_API_TOKEN"),
         })
     }
+}
+
+/// An optional variable: unset or blank is `None`.
+fn optional_env(key: &str) -> Option<String> {
+    std::env::var(key)
+        .ok()
+        .map(|v| v.trim().to_string())
+        .filter(|v| !v.is_empty())
 }
 
 fn require_env(key: &str) -> Result<String, ConfigError> {

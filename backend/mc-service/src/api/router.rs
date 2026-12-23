@@ -85,6 +85,8 @@ pub async fn build_with_auth_handle(
 
     // ── Application-layer handlers ────────────────────────────────────────────────
     let state = Arc::new(AppState {
+        // Started here, never awaited: a request before the first fetch gets declared defaults.
+        feature_flags: crate::adapters::feature_flags::from_config(config),
         // Collection commands
         create_collection: CreateCollectionHandler::new(Arc::clone(&collection_repo)),
         update_collection: UpdateCollectionHandler::new(Arc::clone(&collection_repo)),

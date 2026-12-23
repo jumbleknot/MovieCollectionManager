@@ -190,7 +190,10 @@ mod tests {
 
     impl FeatureFlags for Answers {
         fn answer(&self, name: &str, _context: &FlagContext) -> Option<FlagAnswer> {
-            self.0.iter().find(|(n, _)| *n == name).map(|(_, a)| a.clone())
+            self.0
+                .iter()
+                .find(|(n, _)| *n == name)
+                .map(|(_, a)| a.clone())
         }
     }
 
@@ -216,13 +219,19 @@ mod tests {
 
     #[test]
     fn an_undeclared_variant_falls_back_to_the_default() {
-        let flags = Answers(vec![("mcm.test.layout", FlagAnswer::Variant("grid".into()))]);
+        let flags = Answers(vec![(
+            "mcm.test.layout",
+            FlagAnswer::Variant("grid".into()),
+        )]);
         assert_eq!(variant(&flags, &LAYOUT, &anon()), "control");
     }
 
     #[test]
     fn a_variant_answer_for_a_release_flag_is_no_answer() {
-        let flags = Answers(vec![("mcm.test.sample", FlagAnswer::Variant("compact".into()))]);
+        let flags = Answers(vec![(
+            "mcm.test.sample",
+            FlagAnswer::Variant("compact".into()),
+        )]);
         assert!(!is_on(&flags, &SAMPLE, &anon()));
     }
 
@@ -254,7 +263,9 @@ mod tests {
     fn a_second_override_is_refused() {
         let flags = FixedFlags::new(NoFlagService);
         flags.fix(&SAMPLE, FlagState::On).unwrap();
-        let err = flags.fix(&LAYOUT, FlagState::Variant("compact")).unwrap_err();
+        let err = flags
+            .fix(&LAYOUT, FlagState::Variant("compact"))
+            .unwrap_err();
         assert!(err.to_string().contains("one flag override"), "{err}");
     }
 
@@ -263,7 +274,9 @@ mod tests {
         let flags = FixedFlags::new(NoFlagService);
         let err = flags.fix(&LAYOUT, FlagState::Variant("grid")).unwrap_err();
         assert!(err.to_string().contains("no variant 'grid'"), "{err}");
-        let err = flags.fix(&SAMPLE, FlagState::Variant("compact")).unwrap_err();
+        let err = flags
+            .fix(&SAMPLE, FlagState::Variant("compact"))
+            .unwrap_err();
         assert!(err.to_string().contains("no variant 'compact'"), "{err}");
     }
 

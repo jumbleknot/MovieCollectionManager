@@ -137,7 +137,7 @@ description: "Task list for feature 122 — governed feature flags"
 - [x] T010 [P] Write the Rust port tests in a `#[cfg(test)]` block of `backend/mc-service/src/application/feature_flags.rs`.
   They mirror T008: the `FeatureFlags` trait, a fixed provider, and the refusal of a second override.
   - **Verify RED**: `pnpm nx run mc-service:test:unit --output-style=static -- feature_flags` → expected: compile error — `unresolved import`/`cannot find trait FeatureFlags`
-- [ ] T011 Implement the `FeatureFlags` trait and fixed test provider in
+- [x] T011 Implement the `FeatureFlags` trait and fixed test provider in
   `backend/mc-service/src/application/feature_flags.rs`, and wire the module. Also wire the generated registry:
   `pub mod feature_flags;` in `src/adapters/mod.rs` and `adapters/feature_flags/mod.rs` declaring `registry`, with
   the Unleash adapter's code in that `mod.rs`. PR 1 leaves the registry unwired, because the coverage gate fails a
@@ -200,10 +200,13 @@ to defaults when Unleash is unreachable, and returns the feature-unavailable pro
   - generated defaults when the request fails (FR-011);
   - `isOn` and `variant` accessors.
   - **Verify RED**: `pnpm nx test mcm-app --output-style=static -- src/hooks/use-feature-flags.test.tsx` → expected: failing — `Cannot find module './use-feature-flags'`
-- [ ] T018 [P] [US1] Write the mc-service integration test in `backend/mc-service/tests/integration/feature_flags.rs`,
+- [x] T018 [P] [US1] Write the mc-service integration test in `backend/mc-service/tests/integration/feature_flags.rs`,
   against the real local Unleash. It covers the T014 scenarios, including the flag Unleash does not know, plus a guarded test-only route returning the 503
   `feature-unavailable` problem when off (US1-AC4, AC7, AC8).
-  - **Verify RED**: `MCM_REQUIRE_LIVE_STACK=1 pnpm nx run mc-service:test:integration --output-style=static -- --test feature_flags` → expected: compile error — `could not find adapters::feature_flags::unleash`
+  - **Verify RED**: `MCM_REQUIRE_LIVE_STACK=1 cargo test --manifest-path backend/mc-service/Cargo.toml --test feature_flags` → expected: compile error — `could not find feature_flags in adapters` (the adapter lives in `adapters/feature_flags/mod.rs`, per T011)
+  - Not `pnpm nx run mc-service:test:integration -- --test feature_flags`: the integration guard forwards those
+    words to libtest as a NAME FILTER, which matches no test, so every binary reports `0 passed … filtered out` and
+    the run exits 0 (measured 2026-12-23).
 - [x] T019 [P] [US1] Write the assistant singleton integration test in
   `agents/movie-assistant/tests/integration/test_unleash_flags.py` (extend the existing file). It asserts:
   - one client per process (repeated checks create no new client or thread);
@@ -234,7 +237,7 @@ to defaults when Unleash is unreachable, and returns the feature-unavailable pro
 - [ ] T024 [US1] Implement `frontend/mcm-app/src/hooks/use-feature-flags.tsx`, with its provider mounted in the root
   layout.
   - **Verify GREEN**: the T017 command → expected: 0 failures.
-- [ ] T025 [US1] Add `unleash-api-client` (or the T003-b fallback) to `backend/mc-service/Cargo.toml`. Implement:
+- [x] T025 [US1] Add `unleash-api-client` (or the T003-b fallback) to `backend/mc-service/Cargo.toml`. Implement:
   - `backend/mc-service/src/adapters/feature_flags/mod.rs`: a poll task spawned at startup, refreshing every 15 s, and
     in-process evaluation with the `userId` from the validated JWT `sub`;
   - `backend/mc-service/src/api/feature_unavailable.rs`: the RFC 9457 response, using the existing
