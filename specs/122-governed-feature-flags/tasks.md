@@ -1,0 +1,649 @@
+---
+
+description: "Task list for feature 122 — governed feature flags"
+---
+
+# Tasks: Governed feature flags
+
+**Input**: Design documents from `specs/122-governed-feature-flags/`
+
+**Prerequisites**: [plan.md](plan.md), [spec.md](spec.md), [research.md](research.md), [data-model.md](data-model.md), [contracts/](contracts/), [quickstart.md](quickstart.md)
+
+**Tests**: REQUIRED (constitution "Test-Driven Development", NON-NEGOTIABLE). Every test task names its scenarios and carries a **Verify RED**; its paired implementation task carries a **Verify GREEN**. Documentation and config tasks use "Done when". Format: `docs/templates/feature-test-tasks-template.md`.
+
+**Organization**: Tasks are grouped by user story. The **PR order** differs from the phase order; see Implementation Strategy.
+
+**Conventions used below**:
+
+- Every `pnpm nx` command takes `--output-style=static`, so test counts are shown.
+- Every `node --test` run is read for its **pass and skip counts**, because a skipped test exits 0.
+- Integration runs set `MCM_REQUIRE_LIVE_STACK=1`, so a missing Unleash fails rather than skips.
+- All work happens in the worktree `/home/coder/worktrees/122-governed-feature-flags`, after a real
+  `CI=true pnpm install --frozen-lockfile`. Never symlink `node_modules` and then install.
+
+## Format: `[ID] [P?] [Story] Description`
+
+---
+
+## Phase 1: Setup
+
+**Purpose**: Gather the evidence and settle the facts that research.md left as **Verify**, before any code.
+
+- [x] T001 **Doc-impact sweep** (constitution "Documentation").
+  - **Terms**:
+    - `AGENT_KILL_SWITCH`, `EnvFlags` (retired, research R11);
+    - "four production publishes", "**only** published ports", `19040` (the list of published prod ports gains 19050, R5);
+    - "never `prod-mcm-bff`", `UNLEASH_API_TOKEN` (the Unleash client token now reaches `prod-mcm-bff` and `prod-mc-service`, R6);
+    - `unleash-seed`, `kill-switch`, "feature flag" (scope check).
+  - **Command, per term**: `git grep --untracked -n -i -F "<term>" -- '*.md' ':!specs/' ':!docs/proposals/' ':!docs/decisions/'`, run 2026-12-23.
+  - **Hits and their dispositions**:
+    - `agents/movie-assistant/README.md:134,159,167`: `AGENT_KILL_SWITCH` and env-flag fallback text, plus a nonexistent `AGENT_DEGRADE` → T053
+    - `docs/runbooks/agent-layer.md:413-419`: Unleash and env-flag fallback text → T053
+    - `docs/runbooks/prod-reboot-resilience.md:86,93` ("four (and only)" ports, port table) → T054. Its derived page `openwiki/invariants/published-port-reservation.md:4,38` and `openwiki/invariants/index.md:9` → T054 (wiki refresh)
+    - `docs/runbooks/Server-Setup-Runbook.md:881` ("today 19002, 19030, 19040, 19099") → T054
+    - `docs/runbooks/prod-control-tower.md:5,26` (consumers of the Control Tower env) and `openwiki/runbooks/prod-control-tower.md:61` ("never `prod-mcm-bff`") → T055
+    - `openwiki/projects/infrastructure-stacks.md:278` (`UNLEASH_API_TOKEN` stack wiring) → T055 (wiki refresh after the compose change)
+    - `docs/runbooks/spec-kit.md:13,82-91` (override and `LOCAL_EDITS` list) → T048 (new rows for the two template overrides and two skill edits)
+    - `docs/runbooks/dev-usage.md` (8 hits for 19040): no change, because they describe port 19040 itself, which is unchanged
+    - `docs/runbooks/prod-control-tower.md:67,459,521-538,606,676-704` (`unleash-seed`): no change, because the seed is unchanged and these are dated migration procedures (history)
+    - `.specify/memory/constitution.md:276` (feature flags in the environment): no change, because the declared-default reading is recorded in plan.md Complexity Tracking. Line 501 (Unleash for agents) is still true
+    - `docs/MCM-Architecture.md:128,192,213`, `docs/MCM-Learnings.md:61`: no change, because the kill-switch responders and Control Tower description still hold
+    - `openwiki/gotchas/mc-service-musl-openssl.md:29`: no change, because it is about a Cargo feature, not a runtime flag
+- [ ] T002 **Record the test baseline** (feature 108, FR-027). Before the first code task, run
+  `node scripts/backlog.mjs record-tests --spec specs/122-governed-feature-flags --point baseline` and record here the
+  count and the commit it prints. It comments the baseline on proposal #1325. On a non-zero exit (3 credential,
+  4 authorisation, 5 transport), record the counts and the exit code here, say so, and continue.
+- [ ] T003 **Spike: confirm the research facts marked Verify** and write each result into
+  `specs/122-governed-feature-flags/research.md` under the decision it affects (R2, R5, R14):
+  - (a) Does unleashclient 7 `initialize_client()` block against an unreachable URL, and for how long?
+  - (b) Does `unleash-api-client` 0.18 compile in mc-service with `reqwest` 0.12 `default-features = false` and under
+    the musl build? If not, the fallback is `unleash-yggdrasil` plus a `reqwest` poller.
+  - (c) The Unleash 8.4 admin API paths for project features, per-environment strategies and event search, and whether
+    a Viewer personal access token can read them.
+  - (d) The Unleash 8 OSS event-log retention (it must keep at least 90 days).
+  - (e) `unleash-client` 6.x non-blocking start, and its `bootstrap` and `fallback` APIs.
+  - **Done when**: research.md has a dated "Measured" line for each of (a) to (e), and any changed decision is
+    reflected in plan.md.
+
+---
+
+## Phase 2: Foundational (blocking prerequisites)
+
+**Purpose**: the flag registry, the generator and the per-language provider seam that every story uses.
+
+**⚠️ CRITICAL**: no user story work starts until this phase is complete.
+
+- [ ] T004 [P] Write tests for the record loader and date maths in `scripts/__tests__/feature-flag-records.test.mjs`
+  (fixtures under `scripts/__tests__/fixtures/feature-flags/`).
+  - It loads every `feature-flags/*.yaml`, validates each against `feature-flags/schema.json`, and exposes
+    `overdueStatus(record, today)` returning `none | grace | blocking`.
+  - Its fields follow data-model.md `FlagRecord.name`, `FlagRecord.kind`, `FlagRecord.removal`, `FlagRecord.extension`.
+  - **Scenarios covered**: FR-016 (record shape); FR-028 (a kill switch is never overdue); FR-034 (grace is 7 days).
+  - **Verify RED**: `node --test scripts/__tests__/feature-flag-records.test.mjs` → expected: all failing —
+    `Cannot find module '…/scripts/lib/feature-flags/records.mjs'`
+- [ ] T005 Implement `scripts/lib/feature-flags/records.mjs` and copy
+  `specs/122-governed-feature-flags/contracts/flag-record.schema.json` to `feature-flags/schema.json`, with a stub
+  `feature-flags/README.md` (filled in by T050).
+  - It uses `js-yaml` and `ajv`, which are already in the workspace, and the UTC calendar date only.
+  - Prerequisite: T004 is verified RED.
+  - **Verify GREEN**: `node --test scripts/__tests__/feature-flag-records.test.mjs` → expected: 0 failures, 0 skipped.
+- [ ] T006 [P] Write tests for the generator in `scripts/__tests__/generate-feature-flags.test.mjs`. From fixture
+  records it must emit:
+  - `frontend/mcm-app/src/utils/feature-flags.generated.ts`
+  - `backend/mc-service/src/adapters/feature_flags/registry.rs`
+  - `agents/movie-assistant/src/flag_registry.py`
+
+  It emits only flags whose data-model.md `FlagRecord.parts` names that part, with `FlagRecord.default` and
+  `FlagRecord.variants`. Each file starts with a "generated by" header, and `--check` exits 1 on drift.
+  - Fixture `mcm.test.*` records go to test-support output only (research R13).
+  - **Scenarios covered**: FR-010 (declared default per part); FR-016.
+  - **Verify RED**: `node --test scripts/__tests__/generate-feature-flags.test.mjs` → expected: all failing —
+    `Cannot find module '…/scripts/generate-feature-flags.mjs'`
+- [ ] T007 Implement `scripts/generate-feature-flags.mjs`, and generate the three (still empty) registries. Exclude the
+  generated files from changed-lines coverage in `scripts/coverage-policy.json` and in each tool's own config (Jest
+  `collectCoverageFrom`, pytest-cov `omit`, llvm-cov `--ignore-filename-regex`), keeping
+  `scripts/__tests__/coverage-policy.guard.test.mjs` green.
+  - Prerequisite: T006 is verified RED.
+  - **Verify GREEN**: `node --test scripts/__tests__/generate-feature-flags.test.mjs scripts/__tests__/coverage-policy.guard.test.mjs` → expected: 0 failures, 0 skipped.
+- [ ] T008 [P] Write the TS provider seam tests in `frontend/mcm-app/src/bff-server/feature-flag-provider.test.ts`:
+  - `isOn` and `variant` return the generated default when the provider has no answer;
+  - `withFlag(FLAG, 'on' | 'off' | { variant })` overrides exactly one flag, and throws on a second override in the same test.
+  - **Scenarios covered**: FR-010, FR-022, FR-023.
+  - **Verify RED**: `pnpm nx test mcm-app --output-style=static -- src/bff-server/feature-flag-provider.test.ts` → expected: failing — `Cannot find module './feature-flag-provider'`
+- [ ] T009 Implement the provider interface and in-memory seam in `frontend/mcm-app/src/bff-server/feature-flag-provider.ts`
+  (no SDK yet).
+  - **Verify GREEN**: the T008 command → expected: 0 failures.
+- [ ] T010 [P] Write the Rust port tests in a `#[cfg(test)]` block of `backend/mc-service/src/application/feature_flags.rs`.
+  They mirror T008: the `FeatureFlags` trait, a fixed provider, and the refusal of a second override.
+  - **Verify RED**: `pnpm nx run mc-service:test:unit --output-style=static -- feature_flags` → expected: compile error — `unresolved import`/`cannot find trait FeatureFlags`
+- [ ] T011 Implement the `FeatureFlags` trait and fixed test provider in
+  `backend/mc-service/src/application/feature_flags.rs`, and wire the module.
+  - **Verify GREEN**: the T010 command → expected: 0 failures.
+- [ ] T012 [P] Write the Python seam tests in `agents/movie-assistant/tests/unit/test_flag_provider_seam.py`. They
+  mirror T008, using a `fixed_flag` pytest fixture in `agents/movie-assistant/tests/conftest.py`.
+  - **Verify RED**: `pnpm nx test movie-assistant --output-style=static -- tests/unit/test_flag_provider_seam.py` → expected: failing — `fixture 'fixed_flag' not found`
+- [ ] T013 Implement the `fixed_flag` fixture and a `FlagProvider` protocol with `is_on` and `variant` in
+  `agents/movie-assistant/src/flags.py`, alongside the current API (it is replaced in T070).
+  - **Verify GREEN**: the T012 command → expected: 0 failures.
+
+**Checkpoint**: records load, the generator emits all three registries, and each language has a one-flag test seam.
+
+---
+
+## Phase 3: User Story 1 — Release a feature without deploying (P1) 🎯 MVP
+
+**Goal**: each server part evaluates flags in process from Unleash, with no blocking and declared defaults. The app
+reads its flags from the BFF, and a flagged-off route answers "temporarily unavailable".
+
+**Independent Test**: [quickstart §2](quickstart.md#2-each-part-follows-its-flag-story-1-story-6-against-the-real-local-unleash):
+with fixture `mcm.test.*` flags in the local Unleash, each part follows on, off and named-user within 60 s, falls back
+to defaults when Unleash is unreachable, and returns the feature-unavailable problem.
+
+### Tests for User Story 1 ⚠️
+
+- [ ] T014 [P] [US1] Write the BFF SDK adapter integration test in
+  `frontend/mcm-app/tests/integration/feature-flags.integration.test.ts`, against the **real** local `unleash-service`
+  with no mocking.
+  - Setup creates `mcm.test.bff-release` through the admin API; teardown deletes it.
+  - It asserts:
+    - off for everyone (US1-AC1);
+    - on for one `userId` only (US1-AC2, FR-006);
+    - off again within 60 s with no restart (US1-AC3, AC7, FR-004);
+    - with `UNLEASH_URL` on a closed port, startup does not wait and the first `isOn` returns the declared default in
+      < 200 ms (US1-AC5, FR-010, FR-011).
+  - **Verify RED**: `MCM_REQUIRE_LIVE_STACK=1 pnpm nx run mcm-app:test:integration --output-style=static -- tests/integration/feature-flags.integration.test.ts` → expected: failing — `Cannot find module '@/bff-server/feature-flags'`
+- [ ] T015 [P] [US1] Write the flags route test in `frontend/mcm-app/src/app/bff-api/feature-flags+api.test.ts`
+  ([contract](contracts/bff-feature-flags-api.md)). It asserts:
+  - only `app` flags are returned;
+  - the session `sub` is the `userId`, and an anonymous context is used with no session;
+  - there is never a 401;
+  - `Cache-Control: no-store`.
+  - **Scenarios covered**: US1-AC1, AC2; FR-003.
+  - **Verify RED**: `pnpm nx test mcm-app --output-style=static -- src/app/bff-api/feature-flags+api.test.ts` → expected: failing — `Cannot find module './feature-flags+api'`
+- [ ] T016 [P] [US1] Write the feature-unavailable tests:
+  - `frontend/mcm-app/src/bff-server/feature-unavailable.test.ts`: a 503 problem whose `type` ends
+    `/errors/feature-unavailable`, with no flag name in the body ([contract](contracts/feature-unavailable-problem.md),
+    data-model.md §5);
+  - `frontend/mcm-app/src/utils/feature-unavailable-message.test.ts`: the type maps to "This feature is temporarily
+    unavailable.", by type and not by status, and an mc-service problem passed through maps the same way.
+  - **Scenarios covered**: US1-AC8; FR-005.
+  - **Verify RED**: `pnpm nx test mcm-app --output-style=static -- src/bff-server/feature-unavailable.test.ts src/utils/feature-unavailable-message.test.ts` → expected: failing — `Cannot find module`
+- [ ] T017 [P] [US1] Write the `use-feature-flags` hook test in `frontend/mcm-app/src/hooks/use-feature-flags.test.tsx`.
+  It asserts:
+  - one fetch on mount and one after sign-in, and no polling (FR-003);
+  - generated defaults when the request fails (FR-011);
+  - `isOn` and `variant` accessors.
+  - **Verify RED**: `pnpm nx test mcm-app --output-style=static -- src/hooks/use-feature-flags.test.tsx` → expected: failing — `Cannot find module './use-feature-flags'`
+- [ ] T018 [P] [US1] Write the mc-service integration test in `backend/mc-service/tests/integration/feature_flags.rs`,
+  against the real local Unleash. It covers the T014 scenarios, plus a guarded test-only route returning the 503
+  `feature-unavailable` problem when off (US1-AC4, AC7, AC8).
+  - **Verify RED**: `MCM_REQUIRE_LIVE_STACK=1 pnpm nx run mc-service:test:integration --output-style=static -- --test feature_flags` → expected: compile error — `could not find adapters::feature_flags::unleash`
+- [ ] T019 [P] [US1] Write the assistant singleton integration test in
+  `agents/movie-assistant/tests/integration/test_unleash_flags.py` (extend the existing file). It asserts:
+  - one client per process (repeated checks create no new client or thread);
+  - no wait against an unreachable URL;
+  - a change within 60 s (US1-AC4, AC5, AC7).
+  - **Verify RED**: `MCM_REQUIRE_LIVE_STACK=1 pnpm nx run movie-assistant:test:integration --output-style=static -- tests/integration/test_unleash_flags.py -k singleton` → expected: failing — `AssertionError: expected 1 UnleashClient instance, got N` (today's per-call construction)
+
+### Implementation for User Story 1
+
+- [ ] T020 [US1] Write `api-specs/bff-feature-flags-api.yaml` (OpenAPI 3.0.3) from
+  [contracts/bff-feature-flags-api.md](contracts/bff-feature-flags-api.md). Add the `feature-unavailable` 503
+  `ProblemDetail` component to `api-specs/mc-service-api.yaml`.
+  - **Done when**: both files lint with the repository's existing OpenAPI check and cite feature 122.
+- [ ] T021 [US1] Add `unleash-client` 6.x to `frontend/mcm-app/package.json` via pnpm. Implement
+  `frontend/mcm-app/src/bff-server/feature-flags.ts`:
+  - a singleton started with the server, `refreshInterval` 15 s, never awaited on the request path;
+  - context `userId` = the session `sub`, never an email;
+  - the generated default as the fallback for every check;
+  - SDK logs bridged to `@/bff-server/logger`.
+  - Prerequisite: T014 is verified RED.
+  - **Verify GREEN**: the T014 command → expected: 0 failures, 0 skipped.
+- [ ] T022 [US1] Implement `frontend/mcm-app/src/app/bff-api/feature-flags+api.ts`.
+  - **Verify GREEN**: the T015 command → expected: 0 failures.
+- [ ] T023 [US1] Implement `frontend/mcm-app/src/bff-server/feature-unavailable.ts` and
+  `frontend/mcm-app/src/utils/feature-unavailable-message.ts`, and wire the message into the app's shared
+  request-error path (the axios error handling used by hooks).
+  - **Verify GREEN**: the T016 command → expected: 0 failures, and the touched error-path suites still pass.
+- [ ] T024 [US1] Implement `frontend/mcm-app/src/hooks/use-feature-flags.tsx`, with its provider mounted in the root
+  layout.
+  - **Verify GREEN**: the T017 command → expected: 0 failures.
+- [ ] T025 [US1] Add `unleash-api-client` (or the T003-b fallback) to `backend/mc-service/Cargo.toml`. Implement:
+  - `backend/mc-service/src/adapters/feature_flags/mod.rs`: a poll task spawned at startup, refreshing every 15 s, and
+    in-process evaluation with the `userId` from the validated JWT `sub`;
+  - `backend/mc-service/src/api/feature_unavailable.rs`: the RFC 9457 response, using the existing
+    `error_handler.rs` base.
+
+  Inject the adapter through the `FeatureFlags` trait (T011). Prerequisite: T018 is verified RED.
+  - **Verify GREEN**: the T018 command → expected: 0 failures. Then `pnpm nx lint mc-service --output-style=static`
+    shows 0 clippy warnings.
+- [ ] T026 [US1] Make `agents/movie-assistant/src/flags.py` a module-level singleton created once at gateway start:
+  - non-blocking initialisation (per T003-a);
+  - `is_on` and `variant` with the generated default as fallback;
+  - a `userId` context from the subject token;
+  - unchanged call sites in `kill_switch.py`, `models.py` and `circuit_breaker.py`.
+  - **Verify GREEN**: the T019 command → expected: 0 failures, 0 skipped. Then the T012 suite still passes.
+- [ ] T027 [US1] Infrastructure:
+  - publish `unleash-service` as `19050:4242` in `infrastructure-as-code/docker/observability/compose.prod.yaml`,
+    with a reserved-range comment;
+  - add `UNLEASH_URL` and `UNLEASH_API_TOKEN` (optional `${VAR}`, never `${VAR:?}`) to
+    `infrastructure-as-code/docker/bff/compose.prod.yaml` and `infrastructure-as-code/docker/mc-service/compose.prod.yaml`;
+  - add `UNLEASH_API_TOKEN=[[UNLEASH_CLIENT_TOKEN]]` to `prod-mcm-bff` and `prod-mc-service` in
+    `infrastructure-as-code/komodo/stacks.toml`;
+  - make the local and CI env generation (`scripts/gen-ci-env.mjs` and the local-dev env) give the BFF and mc-service
+    the local Unleash URL and client token.
+  - **Done when**: `node scripts/check-prod-ci-port-collision.mjs` and `pnpm nx check-no-inline-secrets infrastructure-as-code` pass, and the T014 and T018 suites pass in a fresh
+    local stack.
+- [ ] T028 [US1] Write `docs/runbooks/feature-flags.md`, the operator half:
+  - signing in at `http://<prod-host>:19050` with a personal account;
+  - release flow: off → on for my `userId` → on for everyone → off;
+  - reading the event log (FR-009);
+  - rotating the `admin` password;
+  - what users see when a flag is switched off.
+  - **Done when**: every step in [quickstart §4](quickstart.md#4-operator-path-in-production-after-slice-3) is covered.
+
+**Checkpoint**: US1 integration tiers are green in all four parts against the real local Unleash.
+
+---
+
+## Phase 4: User Story 2 — A flag exists only where warranted, and is fully recorded (P1)
+
+**Goal**: the gate refuses incomplete records, out-of-limit dates, bad extensions, raw flag names, one-state testing,
+combinations, and specs or plans without the flag question.
+
+**Independent Test**: [quickstart §1](quickstart.md#1-gate-and-generator-story-2-overdue-check) and
+[§5](quickstart.md#5-spec-and-plan-question-fr-014-fr-015).
+
+### Tests for User Story 2 ⚠️
+
+- [ ] T029 [P] [US2] Write the gate's record tests in `scripts/__tests__/check-feature-flags.test.mjs` (the
+  `record-schema`, `record-consistency`, `removal-limit`, `extension` and `created-immutable` rules of
+  [the gate contract](contracts/feature-flags-gate-cli.md)). Fixtures use temporary git repos with a base and a head
+  commit, so the base-branch comparisons are real. Each failure must name the rule, the file and the missing field.
+  - Rules exercised, from data-model.md: `FlagRecord.reason.guards-against` for `risky-change` (FR-019);
+    `FlagRecord.removal` ≤ `created` + 30 (FR-017); `FlagRecord.extension` once only, with a reason, ≤ 60 days (FR-018);
+    `FlagRecord.created` immutable.
+  - **Scenarios covered**: US2-AC3, AC4, AC6, AC8, AC9; FR-020.
+  - **Verify RED**: `node --test --test-name-pattern="record|removal|extension|created" scripts/__tests__/check-feature-flags.test.mjs` → expected: all failing — `Cannot find module '…/scripts/check-feature-flags.mjs'` (node's flags go before the path)
+- [ ] T030 [P] [US2] Write the gate's code-and-test tests in the same file. Each uses a fixture tree containing TS,
+  Rust and Python files, and covers one rule:
+  - `generated-drift`;
+  - `literal-flag-name`, including `mcm.test.*` outside tests;
+  - `unknown-constant`;
+  - `both-states`, for each part separately;
+  - `combination`, with two markers in one test name;
+  - `one-flag-per-behaviour`, which warns only.
+  - **Scenarios covered**: US2-AC5; FR-016, FR-021 (warning), FR-022, FR-023.
+  - **Verify RED**: `node --test --test-name-pattern="drift|literal|constant|both-states|combination|behaviour" scripts/__tests__/check-feature-flags.test.mjs` → expected: all failing — `Cannot find module`
+- [ ] T031 [P] [US2] Write the `flag-decision` rule tests in the same file
+  ([contract](contracts/flag-decision-section.md)). It covers:
+  - an added `specs/123-x/spec.md` missing the section, which fails;
+  - an unanswered section, which fails;
+  - "No — bug fix", which passes;
+  - a plan without the "Added for risk" line, which fails;
+  - spec 122 and older, which are exempt.
+  - **Scenarios covered**: US2-AC1, AC2, AC7; FR-014, FR-015; SC-006.
+  - **Verify RED**: `node --test --test-name-pattern="flag-decision" scripts/__tests__/check-feature-flags.test.mjs` → expected: all failing — `Cannot find module`
+- [ ] T032 [P] [US2] Extend `scripts/__tests__/check-speckit-overrides.test.mjs`: the gate must fail when
+  `.specify/templates/overrides/spec-template.md` or `plan-template.md` lacks the `## Feature Flag Decision` section,
+  or when the `speckit-specify` or `speckit-plan` skill loses its flag-question marker.
+  - **Verify RED**: `node --test scripts/__tests__/check-speckit-overrides.test.mjs` → expected: the new cases fail — `override-missing`/`marker missing`
+
+### Implementation for User Story 2
+
+- [ ] T033 [US2] Implement `scripts/check-feature-flags.mjs` and `scripts/lib/feature-flags/usage-scan.mjs`, covering
+  every rule but `overdue`, with the CLI, exit codes and refused `--today` under `CI=true` as in
+  [the gate contract](contracts/feature-flags-gate-cli.md).
+  - Prerequisite: T029 to T031 are verified RED.
+  - **Verify GREEN**: `node --test scripts/__tests__/check-feature-flags.test.mjs` → expected: 0 failures, 0 skipped.
+    Then `node scripts/check-feature-flags.mjs` on the real tree exits 0.
+- [ ] T034 [US2] Add a `feature-flags` step running `node scripts/check-feature-flags.mjs` to an existing **required**
+  job in `.forgejo/workflows/guardrails.yml`. Pass `FLAG_GATE_EVENT`, `FLAG_GATE_PR_AUTHOR` and `FLAG_GATE_PR_HEAD`
+  (used by T042), and fetch enough history for `--base`.
+  - **Done when**: a dispatch-free check, the branch's PR run, shows the step and its summary line. The guardrails
+    guard tests (`scripts/__tests__/*guardrails*.test.mjs`, if present) pass.
+- [ ] T035 [P] [US2] Create `.specify/templates/overrides/spec-template.md` and `.specify/templates/overrides/plan-template.md`
+  as forks, with `forked-from` headers, adding the `## Feature Flag Decision` section of
+  [contracts/flag-decision-section.md](contracts/flag-decision-section.md).
+  - **Done when**: `pwsh -NoProfile -File .specify/scripts/powershell/setup-plan.ps1 -Json` on a scratch branch copies
+    the override.
+- [ ] T036 [P] [US2] Edit `.claude/skills/speckit-specify/SKILL.md` and `.claude/skills/speckit-plan/SKILL.md` (local
+  edits) to ask "Does this feature need a flag, and why?" with the four allowed reasons, and to refuse to finish while
+  it is unanswered. The plan may add a risk flag with `guards against`.
+  - **Done when**: both carry their markers, and Claude Desktop's path is covered, because `proposal-intake` reads this
+    same skill (research R15).
+- [ ] T037 [US2] Register T035 and T036 in `scripts/check-speckit-overrides.mjs` (the overrides list and `LOCAL_EDITS`
+  with markers), and record hashes with `node scripts/check-speckit-overrides.mjs --record`.
+  - **Verify GREEN**: `node --test scripts/__tests__/check-speckit-overrides.test.mjs && node scripts/check-speckit-overrides.mjs` → expected: 0 failures, gate passes.
+
+**Checkpoint**: an incomplete record, a one-state test or a spec with no flag answer fails the PR.
+
+---
+
+## Phase 5: User Story 3 — An overdue flag cannot be ignored (P2)
+
+**Goal**: the overdue check warns for 7 days and then fails, except for dependency-bot PRs and pushes to `main`, which
+only warn. Daily housekeeping files cleanup items, decision issues and removal items at no cost.
+
+**Independent Test**: quickstart §1 (the overdue fixtures) and [§3](quickstart.md#3-housekeeping-and-the-report-stories-3-and-4).
+
+### Tests for User Story 3 ⚠️
+
+- [ ] T038 [P] [US3] Write the `overdue` rule tests in `scripts/__tests__/check-feature-flags.test.mjs`
+  ([contract § warn-only](contracts/feature-flags-gate-cli.md#warn-only-contexts-for-overdue); data-model.md
+  `FlagRecord.removal` lifecycle). Cases:
+  - 3 days overdue: WARN, exit 0;
+  - 8 days overdue: FAIL, exit 1;
+  - the record deleted, or validly extended, in the same tree: pass;
+  - a kill switch 400 days old: silent;
+  - `FLAG_GATE_PR_AUTHOR=mcm-renovate` and `FLAG_GATE_PR_HEAD=renovate/digest-pins` at 8 days: WARN, exit 0;
+  - a `renovate/` branch with another author: FAIL;
+  - `FLAG_GATE_EVENT=push`: WARN;
+  - other rules still fail on a Renovate PR;
+  - no network needed (FR-035);
+  - the message names how to clear the flag, including "extend first" for an urgent fix, and the no-extension path once already extended.
+  - **Scenarios covered**: US3-AC5, AC11, AC12, AC13, AC14, AC15; FR-028, FR-034, FR-035; SC-018.
+  - **Verify RED**: `node --test --test-name-pattern="overdue" scripts/__tests__/check-feature-flags.test.mjs` → expected: all failing — `AssertionError` (no `overdue` rule yet)
+- [ ] T039 [P] [US3] Write the `decide()` tests in `scripts/__tests__/feature-flag-housekeeping.test.mjs`, covering
+  every row of [the housekeeping decisions](contracts/flag-housekeeping-cli.md#decisions-pure-function-unit-tested-with-fixtures).
+  Production states follow data-model.md §2. Item markers and labels follow data-model.md §4.
+  - Cases:
+    - a fully-on overdue flag produces one cleanup item, and a re-run produces none (AC1, AC6);
+    - a partial, off or absent overdue flag produces a decision issue (AC7), and the extend choice is absent once extended (AC10);
+    - `flag-decision/remove` produces a removal item (AC8);
+    - a flag turned fully on while its decision issue is open produces a cleanup item (AC9);
+    - a kill switch produces nothing (AC5);
+    - `unknown` produces no action and exit 1.
+  - **Scenarios covered**: US3-AC1, AC5 to AC10; FR-024, FR-028 to FR-030; SC-010, SC-015.
+  - **Verify RED**: `node --test scripts/__tests__/feature-flag-housekeeping.test.mjs` → expected: all failing — `Cannot find module '…/scripts/feature-flag-housekeeping.mjs'`
+- [ ] T040 [P] [US3] Write the Unleash state classifier tests in
+  `scripts/__tests__/feature-flag-unleash-state.test.mjs`. Recorded admin-API JSON fixtures are captured from the
+  local Unleash in T003-c and checked in. Cases map to `on-for-everyone`, `partial`, `off` and `absent`, following
+  data-model.md §2.
+  - **Verify RED**: `node --test scripts/__tests__/feature-flag-unleash-state.test.mjs` → expected: failing — `Cannot find module '…/scripts/lib/feature-flags/unleash-state.mjs'`
+- [ ] T041 [P] [US3] Write the live-read integration test in
+  `scripts/__tests__/feature-flag-housekeeping.integration.test.mjs`, against the **real** local Unleash. It creates
+  `mcm.test.*` flags in each state and asserts the classifier's output. It is skipped unless `MCM_REQUIRE_LIVE_STACK=1`,
+  and then it must not skip.
+  - **Verify RED**: `MCM_REQUIRE_LIVE_STACK=1 node --test scripts/__tests__/feature-flag-housekeeping.integration.test.mjs` → expected: failing — `Cannot find module`
+
+### Implementation for User Story 3
+
+- [ ] T042 [US3] Add the `overdue` rule and its warn-only contexts to `scripts/check-feature-flags.mjs`. Read the bot
+  login from `.forgejo/dependency-automerge-policy.json` `accounts.dependencyBot`, never hard-coded. Look up the
+  backlog link read-only and best-effort.
+  - **Verify GREEN**: the T038 command → expected: 0 failures, 0 skipped.
+- [ ] T043 [US3] Implement `scripts/lib/feature-flags/unleash-state.mjs`, the read-only admin client and classifier.
+  - **Verify GREEN**: the T040 and T041 commands → expected: 0 failures, 0 skipped.
+- [ ] T044 [US3] Implement `scripts/feature-flag-housekeeping.mjs`:
+  - the CLI from the contract, with dry-run the default on dispatch;
+  - `decide()`;
+  - issue writes through `scripts/backlog.mjs` library functions, with dedupe by the `[flag:<name>]` marker;
+  - the per-run token first, and `CI_DIGEST_TOKEN` on 401 or 403.
+
+  Add the labels `feature-flag`, `flag/needs-decision`, `flag-decision/remove` and `report` to `backlog.mjs`'s locally
+  resolved label set (data-model.md §4), and create them on the forge.
+  - **Verify GREEN**: the T039 command → expected: 0 failures. Then `node --test scripts/__tests__/backlog*.test.mjs`
+    still passes.
+- [ ] T045 [US3] Create `.forgejo/workflows/feature-flag-housekeeping.yml`:
+  - triggers: `schedule: '15 5 * * *'`, and `workflow_dispatch` with `report` and `dry-run` inputs;
+  - `UNLEASH_HOUSEKEEPING_URL` as an Actions variable and `UNLEASH_HOUSEKEEPING_TOKEN` as a secret;
+  - no model credential and no install beyond the scripts' own dependencies;
+  - never a required context.
+
+  Add a guard test, `scripts/__tests__/feature-flag-housekeeping-workflow.guard.test.mjs`, asserting there is no
+  model or paid-API secret, the cron, and dispatch dry-run by default.
+  - **Verify GREEN**: `node --test scripts/__tests__/feature-flag-housekeeping-workflow.guard.test.mjs` → expected: 0 failures.
+- [ ] T046 [US3] Fill in the "clear an overdue flag" half of `docs/runbooks/feature-flags.md`:
+  - the grace period;
+  - extending: once, with a reason, up to 60 days;
+  - the urgent-fix path: extend first;
+  - the dependency-update exemption;
+  - writing a cleanup PR from a cleanup item: remove the record, the constant, the dead path and the flag-only tests,
+    and keep the kept-state tests without a marker (FR-025 to FR-027);
+  - the decision-issue choices.
+  - **Done when**: every US3 acceptance scenario has a runbook step or rule.
+
+**Checkpoint**: an overdue fixture warns and then blocks, Renovate PRs only warn, and housekeeping dry-run prints the
+right items.
+
+---
+
+## Phase 6: User Story 4 — See every flag at a glance (P2)
+
+**Goal**: a pinned weekly report of every flag, with mismatches and recent changes.
+
+**Independent Test**: quickstart §3 (report fixtures and a live dispatch with `report: true`).
+
+### Tests for User Story 4 ⚠️
+
+- [ ] T047 [P] [US4] Write the report renderer tests in `scripts/__tests__/feature-flag-report.test.mjs`. Rows follow
+  data-model.md §6. Cases:
+  - one flag of each kind: kind, age, removal and production state (AC1);
+  - overdue grace or BLOCKING, with a link to the item (AC2);
+  - extension and reason shown (AC3);
+  - no records: "No feature flags exist." (AC4);
+  - mismatches in both directions;
+  - the event-log tail.
+  - **Scenarios covered**: US4-AC1 to AC4; FR-031, FR-032; SC-012.
+  - **Verify RED**: `node --test scripts/__tests__/feature-flag-report.test.mjs` → expected: failing — `Cannot find module '…/scripts/lib/feature-flags/report.mjs'`
+
+### Implementation for User Story 4
+
+- [ ] T048 [US4] Implement `scripts/lib/feature-flags/report.mjs`, and the Monday or `--report` rewrite of the single
+  pinned `Feature flag report` issue in `scripts/feature-flag-housekeeping.mjs` (create it on the first run, then
+  rewrite its body only). Add the rows for the two template overrides and two skill edits (T035, T036) to the
+  customisation table in `docs/runbooks/spec-kit.md`.
+  - **Verify GREEN**: the T047 command → expected: 0 failures. Then T039 still passes.
+
+**Checkpoint**: a dry-run with `--report` prints the full report.
+
+---
+
+## Phase 7: User Story 5 — Compare two variants (P3)
+
+**Goal**: an experiment flag selects between two variants, sticky per user. The Product Owner picks their own.
+
+**Independent Test**: an integration test with a fixture experiment flag, `mcm.test.experiment`.
+
+### Tests for User Story 5 ⚠️
+
+- [ ] T049 [P] [US5] Extend `frontend/mcm-app/tests/integration/feature-flags.integration.test.ts` and
+  `backend/mc-service/tests/integration/feature_flags.rs` with an experiment flag. Its two variants follow data-model.md
+  `FlagRecord.variants`. It asserts:
+  - a strategy constrained to one `userId` gives that user the chosen variant (AC1, FR-008);
+  - a 50% split over 1,000 synthetic ids lands within 45% to 55%, with the same variant per id on repeat (AC2, FR-007, SC-004);
+  - the route payload carries `variant` (contract).
+  - **Scenarios covered**: US5-AC1, AC2; SC-005.
+  - **Verify RED**: `MCM_REQUIRE_LIVE_STACK=1 pnpm nx run mcm-app:test:integration --output-style=static -- tests/integration/feature-flags.integration.test.ts -t variant` → expected: failing — `expected variant 'b', received undefined`
+
+### Implementation for User Story 5
+
+- [ ] T050 [US5] Implement `variant()` end to end:
+  - BFF adapter and route (`frontend/mcm-app/src/bff-server/feature-flags.ts`, `feature-flags+api.ts`);
+  - the hook (`use-feature-flags.tsx`);
+  - mc-service (`adapters/feature_flags/mod.rs`);
+  - the assistant (`src/flags.py`).
+
+  Document selecting your own variant in `docs/runbooks/feature-flags.md`, and fill in `feature-flags/README.md`:
+  kinds, rules, lifecycle and the marker convention. US5-AC3 (the experiment removal limit) is already covered by T029.
+  - **Verify GREEN**: the T049 commands → expected: 0 failures, 0 skipped.
+
+**Checkpoint**: variants work in every server part and in the app payload.
+
+---
+
+## Phase 8: User Story 6 — The assistant's existing flags follow the rules (P3)
+
+**Goal**: `mcm.agent.kill-switch`, `mcm.agent.degrade` and `mcm.agent.frontier-escalation` have records, generated
+defaults and both-state tests. The env fallback is retired.
+
+**Independent Test**: `node scripts/check-feature-flags.mjs` reports 3 kill-switch records, 0 failures; the assistant
+flag tests run on and off; the report lists all three.
+
+### Tests for User Story 6 ⚠️
+
+- [ ] T051 [P] [US6] Rename and extend the assistant flag unit tests:
+  - in `agents/movie-assistant/tests/unit/test_flags.py`, `test_graceful_degradation.py` and `test_circuit_breaker.py`,
+    each flag gets one `[flag:<name>=on]` and one `[flag:<name>=off]` test, through the `fixed_flag` seam, and none
+    sets two flags;
+  - in `test_flags.py`, a test that `AGENT_KILL_SWITCH=1` with no Unleash yields the **declared default**
+    (FR-010, R11).
+  - **Scenarios covered**: US6-AC2, AC4; FR-022, FR-023, FR-033.
+  - **Verify RED**: `pnpm nx test movie-assistant --output-style=static -- tests/unit/test_flags.py` → expected: failing — `AssertionError: kill switch engaged by AGENT_KILL_SWITCH; expected declared default off`
+
+### Implementation for User Story 6
+
+- [ ] T052 [US6] Add `feature-flags/mcm.agent.kill-switch.yaml`, `mcm.agent.degrade.yaml` and
+  `mcm.agent.frontier-escalation.yaml`:
+  - kind `kill-switch`, category `operational-kill-switch`, default `off`, parts `[assistant]`, `spec: specs/012-multi-agent-mvp`;
+  - a `created` date within the gate's 2-day window: the date of the commit adding them, recorded as the migration date.
+
+  Fields follow data-model.md `FlagRecord.*`. Regenerate `agents/movie-assistant/src/flag_registry.py`. Make
+  `src/flags.py` read its defaults from it, and delete `EnvFlags` and the `AGENT_KILL_SWITCH` path.
+  - **Verify GREEN**: the T051 command → expected: 0 failures. Then
+    `node scripts/check-feature-flags.mjs` → `3 records (3 kill-switch …) · 0 failures`, and the T019 suite still
+    passes.
+
+**Checkpoint**: US6 done. The three flags appear in a housekeeping dry-run report.
+
+---
+
+## Phase 9: Polish & cross-cutting
+
+- [ ] T053 [P] Write the doc fixes for the `AGENT_KILL_SWITCH` / env-fallback hits in `agents/movie-assistant/README.md`
+  (lines 134, 159, 167; also drop the nonexistent `AGENT_DEGRADE`) and `docs/runbooks/agent-layer.md` (413-419):
+  flags come from Unleash, and with no Unleash every flag takes its declared default. Link `docs/runbooks/feature-flags.md`.
+  - **Done when**: the T058 re-search shows no current-procedure hit.
+- [ ] T054 [P] Write the port-list fixes in `docs/runbooks/prod-reboot-resilience.md` (line 86 "four (and only)" → five,
+  and a table row for `unleash-service` `19050:4242`) and `docs/runbooks/Server-Setup-Runbook.md:881` (add 19050).
+  Refresh `openwiki/invariants/published-port-reservation.md` (its `resource` is prod-reboot-resilience.md) and its
+  line in `openwiki/invariants/index.md` with `node scripts/wiki-refresh.mjs --diff` / `--record`.
+  - **Done when**: `node scripts/wiki-refresh.mjs --stale` reports nothing.
+- [ ] T055 [P] Update `docs/runbooks/prod-control-tower.md`: Unleash's client token now also reaches `prod-mcm-bff`
+  and `prod-mc-service`, the UI is at 19050, and personal accounts are used. Refresh
+  `openwiki/runbooks/prod-control-tower.md` (line 61) and `openwiki/projects/infrastructure-stacks.md` (line 278) for
+  the compose and stack changes of T027.
+  - **Done when**: `node scripts/wiki-refresh.mjs --stale` reports nothing, and `pnpm nx okf-lint infrastructure-as-code`
+    and `pnpm nx okf-governance infrastructure-as-code` pass.
+- [ ] T056 [P] Add the concept `openwiki/runbooks/feature-flags.md`, citing `docs/runbooks/feature-flags.md`, with
+  index entries in `openwiki/runbooks/index.md` and the `AGENTS.md` knowledge index (one line, within the G16 budget).
+  - **Done when**: `node scripts/check-openwiki-governance.mjs` passes.
+- [ ] T057 Run the quickstart end to end (§1 to §3, §5) in the worktree. Then run the full-stack regression
+  `E2E_BFF_TARGET=dev-container pnpm nx e2e mcm-app --output-style=static`, after rebuilding the BFF, mc-service and
+  the gateway (constitution: Definition of Done includes the web E2E regression).
+  - **Done when**: every quickstart command meets its expected outcome, with pass and skip counts quoted, and the E2E
+    suite passes.
+- [ ] T058 **Close-out re-search**: re-run T001's searches for `AGENT_KILL_SWITCH`, `EnvFlags`, "four production
+  publishes", "only** published ports" and "never `prod-mcm-bff`". Every remaining hit in a doc that states current
+  procedure is fixed, or justified here.
+- [ ] T059 **Record the test count** (feature 108, FR-027). After the last code commit and immediately before opening
+  each PR, run `node scripts/backlog.mjs record-tests --spec specs/122-governed-feature-flags --point close-out`.
+  Record here the count, the delta since the merge base and the exit code. On a non-zero exit, record them, say so,
+  and continue.
+- [ ] T060 **Open the PRs** from real branches (`git push origin HEAD:<branch>`, then `node scripts/forge-pr.mjs open`),
+  in the Implementation Strategy order. Every 122 PR is titled `… [Partial Feature]`; the `[Full Feature]` PR is the
+  first real flagged feature's, which closes SC-001 and SC-014.
+  - Tick this task in the last commit of the final 122 PR, and quote the branch, PR number and commit sha.
+  - CI evidence (run ids, the `ci-status.mjs` VERDICT **and** COMBINED state, the merge sha) goes in the PR's closing
+    comment and in proposal #1325, never in this file.
+- [ ] T061 (after merge) Operator setup in production (`docs/runbooks/feature-flags.md`), with no secret on a command
+  line:
+  - create the PO's personal Unleash account (Admin) and rotate the `admin` password into a Komodo Variable;
+  - create the Viewer user `flag-housekeeping` and its personal access token as the Actions secret
+    `UNLEASH_HOUSEKEEPING_TOKEN`, and set the Actions variable `UNLEASH_HOUSEKEEPING_URL`;
+  - redeploy `prod-observability`, `prod-mcm-bff` and `prod-mc-service`.
+  - **Done when**: quickstart §4 passes in production and the event log shows the PO's account.
+- [ ] T062 (after merge) Dispatch `feature-flag-housekeeping` with `dry-run: true`, then with `report: true, dry-run: false`.
+  - **Done when**: the pinned **Feature flag report** issue lists the three `mcm.agent.*` kill switches with
+    production state, and no cleanup or decision items were filed.
+
+---
+
+## Platform Parity Table
+
+| Scenario | Web (Playwright) | Mobile (Maestro) | Status |
+|---|---|---|---|
+| US1-AC1/AC2/AC3: a flagged screen hidden, shown for the PO, hidden again | N/A — 122 adds no user-visible flagged feature (FR-013 forbids a probe flag); the first real flag's both-state rule forces this pair of tests | N/A — same justification | N/A |
+| US1-AC8: "temporarily unavailable" after a flag goes off mid-session | N/A — needs a real flagged route; covered now by T016 (unit) and T014/T018 (integration); the first real flag adds the E2E | N/A — same justification | N/A |
+| US5-AC1: the PO sees the chosen variant after reload | N/A — no real experiment exists; covered by T049 (integration) | N/A — same justification | N/A |
+| US2, US3, US4, US6 scenarios | N/A — repository tooling and server behaviour, not a UI flow | N/A — toolchain/process, not a UI flow | N/A |
+| Full-stack regression (no flags change existing screens) | existing `mcm-app` web E2E suite (T057) | existing Maestro flows, unchanged | ✅ |
+
+---
+
+## Dependencies & Execution Order
+
+- **Setup (T001 to T003)** → **Foundational (T004 to T013)** → the stories.
+- **US2 (T029 to T037)** depends only on Foundational, and ships **first**, so every later flag is governed.
+- **US6 (T051, T052)** needs US2's gate (T033) and the Python seam (T013). Its T052 needs T026 (singleton).
+- **US1 (T014 to T028)** needs Foundational.
+- **US5 (T049, T050)** needs US1's adapters.
+- **US3 (T038 to T046)** needs US2's gate (T033). T041 and T043 need the local Unleash.
+- **US4 (T047, T048)** needs US3's housekeeping script (T044).
+- **Polish** follows the stories it documents. T053 follows T052; T054 and T055 follow T027.
+- **Within each story**: tests are verified RED, then the implementation is verified GREEN.
+
+## Parallel Opportunities
+
+- Foundational: T004, T006, T008, T010 and T012 are separate files in separate languages.
+- US1 tests: T014 to T019 all run in parallel.
+- US2 tests: T029 to T031 share one file, so one author writes them in sequence. T032 runs in parallel with them. T035
+  and T036 run in parallel.
+- US3 tests: T038 (gate file), T039, T040 and T041 run in parallel.
+- Polish: T053 to T056 run in parallel.
+
+### Parallel Example: User Story 1
+
+```bash
+Task: "BFF SDK integration test in frontend/mcm-app/tests/integration/feature-flags.integration.test.ts"   # T014
+Task: "mc-service integration test in backend/mc-service/tests/integration/feature_flags.rs"              # T018
+Task: "assistant singleton integration test in agents/movie-assistant/tests/integration/test_unleash_flags.py"  # T019
+```
+
+## Implementation Strategy (PR order; plan "Delivery slices")
+
+1. **PR 1, registry and gate**: T001 to T013, T029 to T037, T042 (the overdue rule; see the note below), and T038.
+   Title: `… [Partial Feature]`.
+2. **PR 2, assistant onto the rules**: T019, T026, T051, T052, T053.
+3. **PR 3, server parts**: T014, T018, T020, T021, T025, T027, T028, T054, T055.
+4. **PR 4, app and variants**: T015 to T017, T022 to T024, T049, T050.
+5. **PR 5, housekeeping and report**: T039 to T041, T043 to T048, T056, then T057 to T060. After the merge: T061, T062.
+
+Note: the overdue rule (T038, T042) ships in PR 1 with the rest of the gate, because it needs nothing from Unleash
+(FR-035). Its phase placement under US3 is about traceability, not order.
+
+**MVP**: PR 1 plus PR 3, which give governed flags and runtime control in the server parts.
+
+---
+
+## Completion Checklist
+
+- [ ] **SC-001**: a feature in each of the four parts deployed off and switched on with zero deployments (closed by the first real flagged feature)
+- [ ] **SC-002**: after a flag goes off, screens lose the feature by the next load, and open sessions within 1 minute (T014, T018, T019)
+- [ ] **SC-003**: named-user targeting reaches that user only (T014, T018)
+- [ ] **SC-004**: the percentage share is within tolerance and sticky (T049)
+- [ ] **SC-005**: the PO switches variants (T049, T050)
+- [ ] **SC-006**: every new spec and plan answers the flag question (T031, T035 to T037)
+- [ ] **SC-007**: an incomplete record fails every time (T029, T033)
+- [ ] **SC-008**: Unleash unreachable means declared defaults with no user-visible error (T014, T017 to T019)
+- [ ] **SC-009**: both-state tests and no combinations (T030, T051)
+- [ ] **SC-010**: a cleanup item within a day, at zero cost (T039, T044, T045)
+- [ ] **SC-011**: after a cleanup, no references remain and kept-state coverage holds (the gate's `literal-flag-name` / `both-states` rules plus the runbook, T046; exercised by the first real cleanup)
+- [ ] **SC-012**: the weekly report matches records and state (T047, T048, T062)
+- [ ] **SC-013**: the assistant's flags have records and both-state tests, and appear in the report (T051, T052, T062)
+- [ ] **SC-014**: a real feature released and its flag removed through a cleanup PR (the first real flagged feature)
+- [ ] **SC-015**: a decision issue within a day, and none of those flags has a cleanup item (T039)
+- [ ] **SC-016**: no release or experiment flag over 60 days without an item (T029 extension ceiling, T039)
+- [ ] **SC-017**: the "temporarily unavailable" message every time (T016, T023)
+- [ ] **SC-018**: warn, then fail; dependency-bot PRs and `main` only warn; the clearing PR passes (T038, T042)
+- [ ] Platform parity table: no ❌ gaps remain
+- [ ] All test tasks used the TDD checkpoint format (Verify RED confirmed before implementation)
+- [ ] `pnpm nx test mcm-app`, `pnpm nx run mc-service:test:unit`, `pnpm nx test movie-assistant`: unit tests pass
+- [ ] `pnpm nx run mcm-app:test:integration`, `mc-service:test:integration`, `movie-assistant:test:integration` with `MCM_REQUIRE_LIVE_STACK=1`: pass, 0 skipped
+- [ ] `node --test scripts/__tests__/*feature-flag*.test.mjs scripts/__tests__/check-feature-flags.test.mjs scripts/__tests__/check-speckit-overrides.test.mjs`: pass, 0 skipped
+- [ ] `pnpm nx lint` for mcm-app, mc-service and movie-assistant: no warnings
+- [ ] `app-ci / coverage` passes (generated registries excluded, T007)
+- [ ] `E2E_BFF_TARGET=dev-container pnpm nx e2e mcm-app`: web E2E regression passes after rebuilding (T057)
+- [ ] **Coverage floors raised** for each `raise due` on the final PR run (`scripts/coverage-policy.json`)
+- [ ] `rtk gain`: >80% compression (run last)
