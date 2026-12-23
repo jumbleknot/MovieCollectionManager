@@ -14,8 +14,11 @@ carry distinct responsibilities:
 
 - **`guardrails.yml`** — cheap, keyless gates that run on every push/PR: resource-naming, inline-secret
   and whole-tree secret scanning, Komodo-sync topology scrubbing, port-collision checking, the OKF
-  conformance gate over this wiki bundle itself, and keyless agent quality gates (golden-pair replay,
-  no model key).
+  conformance gate over this wiki bundle itself, keyless agent quality gates (golden-pair replay,
+  no model key), and the feature-flag gate (`scripts/check-feature-flags.mjs`, feature 122: flag records,
+  generated registries, both-state tests, the spec/plan flag decision, and an overdue flag that warns for 7 days
+  and then fails, but only warns on a Renovate PR or a push to `main`). The `naming` job checks out full
+  history for it.
 - **`app-ci.yml`** — Nx-affected lint/build/unit for changed projects, plus (path-gated) the heavy
   `app-e2e` job: provisioned auth+mcm stacks, containerized [Agent Gateway](./agent-gateway.md)
   and [MCP servers](./mcp-servers.md), full web Playwright E2E, a release APK build,
