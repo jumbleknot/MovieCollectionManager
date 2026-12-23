@@ -14,7 +14,7 @@ MCM is built and maintained with AI, so changes reach production faster and more
 
 This feature separates deployment from release in every part of MCM, and puts flags under strict rules so they stay few, short-lived and predictable.
 
-**In scope**: runtime flags in the app (web and Android), the BFF, mc-service, and the assistant and its tools; three kinds of flag (release, experiment, kill switch); the rule for when a flag is allowed; a record of every flag in the repository; a declared default per flag; both-state testing; automatic cleanup of overdue flags; a regular flag report; bringing the assistant's existing flags under the same rules.
+**In scope**: runtime flags in the app (web and Android), the BFF, mc-service, and the assistant and its tools; three kinds of flag (release, experiment, kill switch); the rule for when a flag is allowed; a record of every flag in the repository; a declared default per flag; both-state testing; enforced cleanup of overdue flags; a regular flag report; bringing the assistant's existing flags under the same rules.
 
 **Out of scope**:
 
@@ -33,6 +33,10 @@ This feature separates deployment from release in every part of MCM, and puts fl
 - Q: May a release or experiment flag's removal date be extended beyond 30 days? → A: Once, by up to 30 days, with a recorded reason. 60 days is the absolute ceiling.
 - Q: When a flag is switched off, how quickly must behaviour in the BFF, mc-service and the assistant stop for someone who already has the app open? → A: Within 1 minute, including for open sessions. Screens still update on the next app load.
 - Q: If a flag is switched off while someone is using that feature, what should they see when they next act on it, before their screen has reloaded? → A: A plain "temporarily unavailable" message. The feature disappears on their next load.
+
+### Session 2026-12-22 (planning amendment)
+
+- Q: Who writes the change that removes an overdue flag, given that drafting it unattended would spend money on every due flag? → A: An Engineer's coding session writes it, not an unattended job. The daily check files a cleanup item in the backlog instead of drafting a PR. To keep cleanup from drifting, every PR's checks warn about an overdue flag for a grace period of 7 days after its removal date, then fail until the flag is removed or validly extended.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -79,28 +83,33 @@ The Product Owner and the Analyst are asked "does this feature need a flag, and 
 
 ---
 
-### User Story 3 - An overdue flag is cleaned up automatically (Priority: P2)
+### User Story 3 - An overdue flag cannot be ignored (Priority: P2)
 
-When a release or experiment flag passes its removal date, is still in the code, and is on for everyone in production, a cleanup PR is drafted without anyone asking for it. An Engineer reviews and merges it. The PR removes the flag, its record, the code path that can no longer be reached, and the tests that existed only to exercise the flag's two states. The behaviour that stays is still covered by tests that do not depend on a flag.
+When a release or experiment flag passes its removal date, is still in the code, and is on for everyone in production, a cleanup item is filed in the backlog without anyone asking for it. An Engineer's coding session picks it up and opens a cleanup PR. The PR removes the flag, its record, the code path that can no longer be reached, and the tests that existed only to exercise the flag's two states. The behaviour that stays is still covered by tests that do not depend on a flag.
 
-When the overdue flag is not on for everyone, the feature has not been fully released, so removing the switch would be a product decision. In that case no cleanup PR is drafted. An issue asks the Product Owner to decide.
+When the overdue flag is not on for everyone, the feature has not been fully released, so removing the switch would be a product decision. In that case no cleanup item is filed. An issue asks the Product Owner to decide.
+
+Cleanup is not left to goodwill. From the day a flag falls due, every PR's checks warn that it is overdue. Once a grace period has passed, they fail, and no PR can merge until the flag is removed or its removal date is validly extended.
 
 **Why this priority**: it bounds the cost of Stories 1 and 2 over time. It cannot be exercised until a flag exists and ages.
 
-**Independent Test**: let one released flag pass its removal date; a cleanup PR appears. After it merges, search the code and tests for the flag and find nothing, and confirm the kept behaviour is still tested. Let one unreleased flag pass its date; an issue for the Product Owner appears and no cleanup PR does.
+**Independent Test**: let one released flag pass its removal date; a cleanup item appears, and PR checks warn but pass. Let the grace period pass; PR checks fail. Merge the cleanup PR; checks pass again, and searching the code and tests for the flag finds nothing, while the kept behaviour is still tested. Let one unreleased flag pass its date; an issue for the Product Owner appears and no cleanup item does.
 
 **Acceptance Scenarios**:
 
-1. **Given** a release or experiment flag past its removal date, still in the code and on for everyone in production, **When** the next cleanup check runs, **Then** a cleanup PR for that flag is drafted for an Engineer to review.
-2. **Given** that cleanup PR, **When** it is read, **Then** it removes the flag, its record, the unreachable code path and the tests that only exercised the flag's two states.
+1. **Given** a release or experiment flag past its removal date, still in the code and on for everyone in production, **When** the next cleanup check runs, **Then** a cleanup item for that flag is filed in the backlog for an Engineer.
+2. **Given** a cleanup PR written from that item, **When** it is read, **Then** it removes the flag, its record, the unreachable code path and the tests that only exercised the flag's two states.
 3. **Given** the cleanup PR has merged, **When** the code and tests are searched for the flag, **Then** nothing refers to it.
 4. **Given** the cleanup PR has merged, **When** the permanent test suite runs, **Then** every behaviour the flag's kept-state tests verified is still verified by a test that does not depend on a flag.
-5. **Given** a kill switch, **When** any amount of time passes, **Then** no cleanup PR is drafted for it.
-6. **Given** a cleanup PR is already open for a flag, **When** the cleanup check runs again, **Then** no second PR is drafted for the same flag.
-7. **Given** a release or experiment flag past its removal date that is not on for everyone in production, **When** the next cleanup check runs, **Then** no cleanup PR is drafted, and an issue asks the Product Owner to choose: release it, remove the feature, or set a new date.
-8. **Given** that issue, **When** the Product Owner chooses to remove the feature, **Then** a PR removing the flag together with the unreleased feature's code and tests is drafted for an Engineer to review.
-9. **Given** that issue, **When** the Product Owner turns the flag on for everyone, **Then** the next cleanup check drafts the normal cleanup PR.
+5. **Given** a kill switch, **When** any amount of time passes, **Then** no cleanup item is filed for it and no PR check warns or fails about it.
+6. **Given** a cleanup item is already open for a flag, **When** the cleanup check runs again, **Then** no second item is filed for the same flag.
+7. **Given** a release or experiment flag past its removal date that is not on for everyone in production, **When** the next cleanup check runs, **Then** no cleanup item is filed, and an issue asks the Product Owner to choose: release it, remove the feature, or set a new date.
+8. **Given** that issue, **When** the Product Owner chooses to remove the feature, **Then** a backlog item to remove the flag together with the unreleased feature's code and tests is filed for an Engineer.
+9. **Given** that issue, **When** the Product Owner turns the flag on for everyone, **Then** the next cleanup check files the normal cleanup item.
 10. **Given** that issue and a flag already extended once, **When** the Product Owner is offered the choices, **Then** setting a new date is not among them.
+11. **Given** a release or experiment flag past its removal date but within the grace period, **When** any PR's checks run, **Then** they warn that the flag is overdue, name it and its backlog item, and do not block the merge.
+12. **Given** a release or experiment flag past its removal date by more than the grace period, **When** any PR's checks run, **Then** they fail, name the flag, and say how to clear it: remove the flag, or extend its date if it has not been extended.
+13. **Given** checks failing because of an overdue flag, **When** a PR removes that flag or validly extends its removal date, **Then** that PR's checks pass on that account.
 
 ---
 
@@ -115,7 +124,7 @@ The Product Owner and the Scrum Master receive a regular report listing every fl
 **Acceptance Scenarios**:
 
 1. **Given** flags exist, **When** the weekly report is produced, **Then** it lists every flag with its kind, age, removal date and current production state.
-2. **Given** a flag past its removal date, **When** the report is produced, **Then** that flag is marked overdue and links to its cleanup PR or to the issue awaiting the Product Owner's decision.
+2. **Given** a flag past its removal date, **When** the report is produced, **Then** that flag is marked overdue, shows whether it is still within the grace period or now blocking merges, and links to its cleanup item or to the issue awaiting the Product Owner's decision.
 3. **Given** a flag whose removal date was extended, **When** the report is produced, **Then** it shows the extension and its reason.
 4. **Given** no flags exist, **When** the report is produced, **Then** it says so.
 
@@ -158,11 +167,13 @@ The assistant already has a kill switch and flags that predate these rules. They
 - **A flag in production with no record in the repository, or a record with no flag in production**: the report lists the mismatch.
 - **A flag used in code that the flag service does not know**: it behaves as its declared default.
 - **A flag turned off while a user has the app open**: the BFF, mc-service and the assistant stop performing the feature within 1 minute. The user's screen keeps showing it until their next app load or sign-in; if they act on it before then, they see a "temporarily unavailable" message.
-- **A flag past its removal date that is not on for everyone in production** (off, or on only for named users or a percentage): no cleanup PR is drafted. An issue asks the Product Owner to release it, remove the feature, or set a new date, and the report marks the flag overdue until one of those happens.
+- **A flag past its removal date that is not on for everyone in production** (off, or on only for named users or a percentage): no cleanup item is filed. An issue asks the Product Owner to release it, remove the feature, or set a new date, and the report marks the flag overdue until one of those happens. PR checks warn and then fail for it exactly as for a released flag, so the decision cannot wait indefinitely.
 - **A flag that needs longer than 30 days**: its removal date may be extended once, by up to 30 days, with a recorded reason. No flag other than a kill switch lives longer than 60 days.
 - **Two flags guarding the same behaviour**: not allowed. A behaviour is guarded by at most one flag, so no combination needs testing.
 - **A feature spanning several parts of MCM** (for example the app and the BFF): one flag, with one record, guards it in every part.
-- **A cleanup PR that an Engineer rejects**: the flag stays overdue in the report until a cleanup PR merges.
+- **A cleanup PR that an Engineer rejects**: the flag stays overdue in the report, and PR checks keep warning or failing, until a cleanup PR merges.
+- **An urgent fix while checks are failing for an overdue flag**: the fix cannot merge until the flag is cleared. Clearing it is a PR of its own (remove the flag, or extend it if it has not been extended), and the fix rebases onto it.
+- **The flag service unreachable when PR checks run**: the overdue check does not need it. Whether a flag is overdue depends only on its record and today's date.
 
 ## Requirements *(mandatory)*
 
@@ -205,13 +216,15 @@ The assistant already has a kill switch and flags that predate these rules. They
 
 **Cleanup**
 
-- **FR-024**: When a release or experiment flag passes its removal date, is still in the code and is on for everyone in production, a cleanup PR MUST be drafted automatically for an Engineer to review. At most one cleanup PR may be open per flag.
+- **FR-024**: When a release or experiment flag passes its removal date, is still in the code and is on for everyone in production, a cleanup item MUST be filed in the backlog automatically for an Engineer to carry out. At most one cleanup item may be open per flag. Filing it MUST NOT incur model or other usage-based cost; the removal itself is written in an Engineer's coding session.
 - **FR-025**: A cleanup PR MUST remove the flag, its record, the code path that is no longer reachable, and the tests that existed only to exercise the flag's two states.
 - **FR-026**: After a cleanup PR merges, no code or test may refer to the removed flag.
 - **FR-027**: After a cleanup PR merges, every behaviour the flag's kept-state tests verified MUST still be verified by a test that does not depend on a flag. Removing a flag MUST NOT lower test coverage of the behaviour that stays.
-- **FR-028**: No cleanup PR may be drafted for a kill switch.
-- **FR-029**: When a release or experiment flag passes its removal date and is not on for everyone in production, no cleanup PR may be drafted. An issue MUST be opened asking the Product Owner to choose: release it, remove the feature, or set a new date. Setting a new date MUST be offered only when the flag has not already been extended. At most one such issue may be open per flag.
-- **FR-030**: When the Product Owner chooses to remove an unreleased feature, a PR removing the flag together with that feature's code and tests MUST be drafted for an Engineer to review.
+- **FR-028**: No cleanup item may be filed for a kill switch, and the overdue check (FR-034) MUST NOT warn or fail about one.
+- **FR-029**: When a release or experiment flag passes its removal date and is not on for everyone in production, no cleanup item may be filed. An issue MUST be opened asking the Product Owner to choose: release it, remove the feature, or set a new date. Setting a new date MUST be offered only when the flag has not already been extended. At most one such issue may be open per flag.
+- **FR-030**: When the Product Owner chooses to remove an unreleased feature, a backlog item to remove the flag together with that feature's code and tests MUST be filed for an Engineer.
+- **FR-034**: Every PR's checks MUST include an overdue-flag check. For each release or experiment flag past its removal date, it MUST warn without blocking the merge during a grace period of 7 days after that date, and MUST fail after it. The warning and the failure MUST name the flag, its backlog item or decision issue, and how to clear it.
+- **FR-035**: The overdue-flag check MUST judge a flag by the flag records in the PR being checked, so a PR that removes the flag or validly extends its removal date clears the check for that flag. It MUST NOT depend on the flag service being reachable.
 
 **Reporting**
 
@@ -227,7 +240,9 @@ The assistant already has a kill switch and flags that predate these rules. They
 - **Flag**: a named runtime switch guarding one behaviour. It has a kind (release, experiment or kill switch) and, in production, a state: off, on for everyone, on for named users, or on for a percentage of users. An experiment flag also has two variants.
 - **Flag record**: the entry in the repository describing one flag: its name, kind, reason, declared default, creation date, removal date (none for a kill switch) and, if extended, the extension's reason. There is exactly one record per flag.
 - **Declared default**: what the flagged feature does when the flag service cannot be reached or does not know the flag.
-- **Cleanup PR**: the automatically drafted change that removes one overdue, fully released flag, its record, its unreachable code path and its flag-only tests.
+- **Cleanup item**: the backlog item filed automatically for one overdue, fully released flag, asking an Engineer to remove it.
+- **Cleanup PR**: the change, written in an Engineer's coding session from a cleanup item, that removes the flag, its record, its unreachable code path and its flag-only tests.
+- **Grace period**: the 7 days after a flag's removal date during which PR checks warn about it but do not block.
 - **Decision issue**: the automatically opened issue asking the Product Owner what to do with an overdue flag that is not on for everyone.
 - **Flag report**: the weekly list of every flag, joining each record with the flag's production state.
 
@@ -244,13 +259,14 @@ The assistant already has a kill switch and flags that predate these rules. They
 - **SC-007**: 100% of flags in the code have a complete record. A PR with an incomplete record fails every time.
 - **SC-008**: With the flag service unreachable, 100% of flagged features behave as their declared default, with no user-visible error.
 - **SC-009**: 100% of flags have a test for each of their two states, and zero tests depend on more than one flag.
-- **SC-010**: Every fully released release or experiment flag past its removal date has a drafted cleanup PR within one day of falling due.
+- **SC-010**: Every fully released release or experiment flag past its removal date has a cleanup item in the backlog within one day of falling due, filed at zero usage-based cost.
 - **SC-011**: After each cleanup PR merges, zero references to the removed flag remain in code or tests, and test coverage of the kept behaviour is not lower than before.
 - **SC-012**: A flag report is produced every week and matches the flag records and production state on the day it is produced.
 - **SC-013**: The assistant's existing kill switch and flags each have a complete record and both-state tests, and appear in the report.
-- **SC-014**: One real feature has been released behind a flag and had that flag removed through a drafted cleanup PR.
-- **SC-015**: Every overdue flag that is not on for everyone has a decision issue within one day of falling due, and zero such flags have a cleanup PR.
-- **SC-016**: Zero release or experiment flags in the code are more than 60 days old without an open cleanup PR or decision issue.
+- **SC-014**: One real feature has been released behind a flag and had that flag removed through a cleanup PR written from its cleanup item.
+- **SC-015**: Every overdue flag that is not on for everyone has a decision issue within one day of falling due, and zero such flags have a cleanup item.
+- **SC-016**: Zero release or experiment flags in the code are more than 60 days old without an open cleanup item or decision issue.
+- **SC-018**: For every release or experiment flag past its removal date, 100% of PR checks warn about it during the grace period and fail after it, and the first PR that removes or validly extends the flag passes that check.
 - **SC-017**: A user acting on a feature switched off since their screen loaded sees the "temporarily unavailable" message in 100% of cases.
 
 ## Assumptions
@@ -261,6 +277,8 @@ The assistant already has a kill switch and flags that predate these rules. They
 - Which flag service the rest of MCM uses, including whether it is the one the assistant already reads from, and how that service is kept available in production and in local development, is decided in the plan.
 - The report is weekly. Where it appears is decided in the plan.
 - The cleanup check runs at least daily.
+- The grace period is 7 days. Once it ends, a single overdue flag blocks every PR, which is the intended pressure. Clearing it takes one small PR.
+- Cleanup removals are written in an Engineer's Claude Code session on the existing subscription, not by an unattended job, so they add no usage-based cost.
 - A flag's age is counted from the creation date in its record.
 - "Fully released" means on for everyone in production. A flag that is off, or on only for named users or a percentage, is treated as not yet released when it falls due.
 - Existing features other than the assistant's flags are not changed by this feature.
