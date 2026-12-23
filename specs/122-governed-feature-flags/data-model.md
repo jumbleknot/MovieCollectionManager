@@ -46,7 +46,9 @@ stateDiagram-v2
   Blocking --> [*]: cleanup or removal PR merged (record deleted)
 ```
 
-A kill switch is `Live` forever and is never overdue (FR-028).
+A kill switch is `Live` forever and is never overdue (FR-028). `Blocking` fails PR checks except on a dependency-bot
+PR or a push to `main`, which only warn (FR-034). A flag is "still in the code" (FR-024) while its record exists on
+`main`: the gate guarantees that code references only flags with a record.
 
 ## 2. Production flag state (read from Unleash; never stored by MCM)
 

@@ -101,8 +101,15 @@ The same `userId` everywhere means a flag spanning several parts gives one user 
   `admin` user's password is rotated and stored as a Komodo Variable, for break-glass use.
 - Unleash's event log is the record of who changed what and when.
 
-**Verify**: the event-log retention in Unleash 8 OSS; it must keep at least 90 days (the audit retention minimum).
-Configure it if it does not.
+**Verify** (T003-d): the constitution's audit-log properties all hold for the Unleash event log:
+
+- it is append-only;
+- it is written in the same transaction as the change (synchronous delivery);
+- MCM application code cannot write to it;
+- it keeps at least 90 days.
+
+If any of these fails, Unleash events are mirrored into the existing append-only `prod-audit` sink instead (an added
+US1 task).
 
 **Rationale**: no port is published today, so operating a flag now means `docker exec` and curl with the admin token,
 and changes are attributed to "admin-token". A personal login attributes each change to a person.
@@ -177,8 +184,9 @@ model). The gate checks:
   `removal ≤ created + 60`, and `reason` is non-empty;
 - against the **base branch's** copy of the same record: `created` never changes, an extension never disappears, and a
   record that already had an extension never changes `removal` again (a second extension);
-- for a newly added record, `created` is within 2 days of the PR's run date, so a back-dated or forward-dated
-  creation is caught.
+- for a newly added record, `created` is within 2 days of the **committer date of the commit that adds the file**
+  (`git log --diff-filter=A`), so a back-dated or forward-dated creation is caught, while a PR left open for weeks
+  does not start failing.
 
 ## R11 — The assistant's existing flags (FR-033)
 
@@ -199,8 +207,9 @@ forbids, so it is rejected.
 
 ## R12 — The overdue-flag check (FR-034, FR-035)
 
-**Decision**: one rule in `check-feature-flags.mjs`, run in the **guardrails** workflow as a step of an existing
-required job, so it gates every PR and every push to `main`. Its result depends only on the records in the checked
+**Decision**: one rule in `check-feature-flags.mjs`, run in the **guardrails** workflow as a step of the required
+`guardrails / naming` job, which already hosts the repository gates such as the Spec Kit override gate. It runs on
+every PR and every push to `main`. The base ref is `origin/<base_ref>` on a PR and `github.event.before` on a push. Its result depends only on the records in the checked
 tree and today's UTC date. For each release or experiment flag:
 
 - `today ≤ removal`: nothing.

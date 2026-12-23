@@ -14,7 +14,7 @@ Unleash: it reads its evaluated flags from a new BFF route on load and sign-in.
 
 Governance lives in the repository. There is **one record file per flag** under `feature-flags/`. A generator turns the
 records into typed constants and declared defaults for TypeScript, Rust and Python. One gate script, run in the required
-guardrails job, enforces several rules:
+`guardrails / naming` job, enforces several rules:
 
 - every record is complete;
 - removal dates and extensions stay within their limits;
@@ -91,12 +91,12 @@ assistant flags migrated.
 | TDD (NON-NEGOTIABLE) | Every gate rule, generator output, housekeeping decision and SDK wrapper starts as a RED test. Both-state flag tests become a gated rule (FR-022). ✅ |
 | Test Type Integrity | Unit tests use the in-memory flag provider seam. Integration tests run against the **real** local Unleash with no mocking (an existing pattern: `agents/movie-assistant/tests/integration/test_unleash_flags.py`). ✅ |
 | Code Coverage Policy | New code is under the 80% changed-lines rule, so generated files are excluded from changed lines the same way other generated sources are (verify in `scripts/coverage-policy.json` during tasks). ✅ |
-| Configuration in environment (backend stack) | Flag **state** is runtime configuration held in Unleash, and the SDK URL and token come from env vars. The repository holds governance **metadata** and a **declared default**, a safety value used only when the service cannot answer (FR-010). See Complexity Tracking. ⚠️ justified |
-| Logging & audit | Flag changes are configuration changes. The audit record is Unleash's event log, which records actor and time, and the PO acts under a personal Unleash account, never the shared admin token. SDK logs are bridged to each service's structured logger. Evaluation is not logged per request (volume rule). ⚠️ see Complexity Tracking |
+| Configuration in environment (backend stack) | **Conflict, resolved by amendment (task T063, PR 1).** Flag **state** lives in Unleash, and the SDK URL and token come from env vars. The repository holds governance **metadata** and a **declared default**, a safety value used only when the service cannot answer (FR-010). The constitution's "feature flags … in the environment" rule is amended before any code lands. ⚠️ pending T063 |
+| Logging & audit | Flag changes are configuration changes. The audit record is Unleash's event log, which records actor and time, and the PO acts under a personal Unleash account, never the shared admin token. T003-d verifies the constitution's audit properties (append-only, synchronous, out of reach of MCM code, ≥ 90 days). If any fails, events are mirrored into `prod-audit`. SDK logs are bridged to each service's structured logger in all three languages. Evaluation is not logged per request (volume rule). ✅ subject to T003-d |
 | Security / secrets | Server parts get the Unleash **client** (read) token. Housekeeping gets a **Viewer** personal access token (read-only). The admin token stays only in the observability stack. Tokens come from Komodo Variables (ADR-0001). The Unleash UI is published on reserved port 19050, tailnet-only. ✅ |
 | BFF layer | The app's flags come from a BFF route (`src/app/bff-api/feature-flags+api.ts` plus `src/bff-server/feature-flags.ts`); no Unleash credential reaches the client. ✅ |
 | API-first | The new BFF route is added to `api-specs/` before code. mc-service's new `feature-unavailable` Problem Details type is added to `api-specs/mc-service-api.yaml`. ✅ |
-| RFC 9457 errors | A flagged-off endpoint returns Problem Details `type: …/problems/feature-unavailable`, status 503 (data-model §5). ✅ |
+| RFC 9457 errors | A flagged-off endpoint returns Problem Details with a `type` ending `/errors/feature-unavailable`, status 503 (data-model §5). 503 is a standard status code; the constitution's list is illustrative, and mc-service already returns 403. ✅ |
 | Nx task runner | Product tests run through Nx targets. The gate, generator and housekeeping are repository scripts under the sanctioned `node scripts/…` exception. ✅ |
 | pnpm only / Rust clippy+fmt | New deps through pnpm and Cargo; standard lint. ✅ |
 | Platform parity | The "temporarily unavailable" and flag-on/flag-off screen scenarios get Playwright **and** Maestro flows, listed in the tasks' parity table. ✅ |
@@ -174,7 +174,7 @@ infrastructure-as-code/
 └── compose.yaml / local env generation          # CHANGED — local Unleash reachable by BFF + mc-service
 
 .forgejo/workflows/
-├── guardrails.yml                               # CHANGED — "feature-flags" step (required context)
+├── guardrails.yml                               # CHANGED — feature-flag gate step in the required `naming` job
 └── feature-flag-housekeeping.yml                # NEW — daily 05:15 UTC + dispatch; weekly report on Mondays
 
 .specify/templates/overrides/
@@ -211,6 +211,6 @@ one flag may guard a feature that spans the app and the BFF, and one record serv
 
 | Violation | Why Needed | Simpler Alternative Rejected Because |
 |-----------|------------|-------------------------------------|
-| A declared default for each flag is committed in the codebase, although the backend stack says feature flags live in the environment | FR-010 needs a known value when the flag service is unreachable, identical across every part and reviewable in the PR that adds the flag | An env var per flag per part scatters the default across four stacks and Komodo Variables, so a missing or mistyped env var silently changes the safety value. Flag **state** still lives outside the code, in Unleash. |
-| The audit trail for flag changes is Unleash's own event log, not the MCM audit stream | FR-009 needs who and when. Unleash records both for every change, under the PO's personal account | Forwarding Unleash events into the audit sink needs a webhook receiver or a poller, a new component, for one operator. The daily housekeeping job reports the event-log tail, so a gap would be visible. Revisit when there is more than one operator. |
+| A declared default for each flag is committed in the codebase. This is resolved by the constitution amendment T063, not by this row | FR-010 needs a known value when the flag service is unreachable, identical across every part and reviewable in the PR that adds the flag | An env var per flag per part scatters the default across four stacks and Komodo Variables, so a missing or mistyped env var silently changes the safety value. Flag **state** still lives outside the code, in Unleash. |
+| The audit trail for flag changes is Unleash's own event log, not the MCM audit stream (it must still meet every audit property; T003-d) | FR-009 needs who and when. Unleash records both for every change, under the PO's personal account | Forwarding Unleash events into the audit sink needs a webhook receiver or a poller, a new component, for one operator. That is built only if T003-d finds an audit property unmet. |
 | PR checks block on an overdue flag unrelated to the PR (except dependency-bot PRs and `main` pushes, which only warn) | This is the user's chosen forcing function. It replaces automatic drafting (spec amendment, FR-034). An urgent fix is unblocked by extending the flag first | A purely advisory warning is how flags go stale; this enforcement is the reason the spec was amended. Exempting dependency updates keeps security and digest updates flowing (research R12). |

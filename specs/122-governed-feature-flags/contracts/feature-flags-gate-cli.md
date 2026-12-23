@@ -1,6 +1,6 @@
 # Contract: `scripts/check-feature-flags.mjs` (the gate)
 
-It runs in `guardrails.yml` as a step of an existing **required** job, on every PR and every push to `main`. It makes
+It runs in `guardrails.yml` as a step of the **required** `guardrails / naming` job, on every PR and every push to `main`. It makes
 no network call except one best-effort, read-only Forgejo issue search to link backlog items in overdue messages; if
 that search fails, the message just omits the link.
 
@@ -12,7 +12,7 @@ node scripts/check-feature-flags.mjs [--base <ref>] [--today <YYYY-MM-DD>] [--ro
 
 | Flag | Default | Meaning |
 |------|---------|---------|
-| `--base` | `origin/main` (`GITHUB_BASE_REF` on a PR) | the ref whose records are the "before" copy, for the extension and `created` rules |
+| `--base` | `origin/<base_ref>` on a PR; `github.event.before` on a push | the ref whose records are the "before" copy, for the extension and `created` rules |
 | `--today` | the current UTC date | for tests only. **Refused** when `CI=true`, so a run cannot be back-dated |
 | `--root` | the repository root | for fixture tests |
 
@@ -26,10 +26,10 @@ An unknown argument exits 2 before any check runs. A silently ignored flag is an
 | `record-consistency` | file name ≠ `name`; kind/category mismatch; a `risky-change` reason with no `guards-against` | FR-012, FR-013, FR-019 |
 | `removal-limit` | `removal` > `created` + 30 with no extension | FR-017 |
 | `extension` | an extension with no reason; `removal` > `from` + 30 or > `created` + 60; `from` ≠ the base record's `removal`; the base record already had an extension and `removal` changed; an extension removed | FR-018 |
-| `created-immutable` | `created` differs from the base record; a new record's `created` is more than 2 days from today | R10 |
+| `created-immutable` | `created` differs from the base record; a new record's `created` is more than 2 days from the committer date of the commit that adds it | R10 |
 | `generated-drift` | a generated registry differs from what the generator produces | R8 |
 | `literal-flag-name` | a flag-name literal in non-generated, non-record, non-fixture source; or any `mcm.test.*` reference outside test code | R8, R13 |
-| `unknown-constant` | code references a generated constant for a part the record does not list | FR-016 |
+| `unknown-constant` | code references a generated constant for a part the record does not list, or a constant with no record at all (a removed flag) | FR-016, FR-026 |
 | `both-states` | a flag used in a part's non-test code lacks a `[flag:<name>=on]` or `=off` test in that part | FR-022 |
 | `combination` | a test name carries two flag markers | FR-023 |
 | `one-flag-per-behaviour` | two records list the same `spec` and the same `reason.summary`; a heuristic that is reported for review, see the note | FR-021 |

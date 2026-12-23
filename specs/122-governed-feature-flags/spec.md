@@ -212,7 +212,7 @@ The assistant already has a kill switch and flags that predate these rules. They
 - **FR-018**: A removal date MAY be extended once, by up to 30 days, and the extension MUST record its reason. A second extension MUST be refused. No release or experiment flag may have a removal date more than 60 days after its creation.
 - **FR-019**: A reason of "risky change to existing behaviour" MUST name the specific failure the flag guards against.
 - **FR-020**: A PR MUST fail when it contains a flag with no record, an incomplete record, a removal date beyond the limit, a second extension or an extension with no reason, and the failure MUST say what is wrong.
-- **FR-021**: A behaviour MUST be guarded by at most one flag.
+- **FR-021**: A behaviour MUST be guarded by at most one flag. The Engineer adding a flag and the PR's reviewer confirm it; the checks warn when two flag records look alike, and enforce FR-023.
 
 **Testing**
 

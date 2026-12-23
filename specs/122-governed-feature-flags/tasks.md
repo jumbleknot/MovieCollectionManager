@@ -43,7 +43,7 @@ description: "Task list for feature 122 — governed feature flags"
     - `docs/runbooks/Server-Setup-Runbook.md:881` ("today 19002, 19030, 19040, 19099") → T054
     - `docs/runbooks/prod-control-tower.md:5,26` (consumers of the Control Tower env) and `openwiki/runbooks/prod-control-tower.md:61` ("never `prod-mcm-bff`") → T055
     - `openwiki/projects/infrastructure-stacks.md:278` (`UNLEASH_API_TOKEN` stack wiring) → T055 (wiki refresh after the compose change)
-    - `docs/runbooks/spec-kit.md:13,82-91` (override and `LOCAL_EDITS` list) → T048 (new rows for the two template overrides and two skill edits)
+    - `docs/runbooks/spec-kit.md:13,82-91` (override and `LOCAL_EDITS` list) → T037 (new rows for the two template overrides and two skill edits)
     - `docs/runbooks/dev-usage.md` (8 hits for 19040): no change, because they describe port 19040 itself, which is unchanged
     - `docs/runbooks/prod-control-tower.md:67,459,521-538,606,676-704` (`unleash-seed`): no change, because the seed is unchanged and these are dated migration procedures (history)
     - `.specify/memory/constitution.md:276` (feature flags in the environment): no change, because the declared-default reading is recorded in plan.md Complexity Tracking. Line 501 (Unleash for agents) is still true
@@ -64,6 +64,23 @@ description: "Task list for feature 122 — governed feature flags"
   - (e) `unleash-client` 6.x non-blocking start, and its `bootstrap` and `fallback` APIs.
   - **Done when**: research.md has a dated "Measured" line for each of (a) to (e), and any changed decision is
     reflected in plan.md.
+  - (d) also covers the audit properties: confirm the event log is **append-only** (no API deletes or edits an
+    event), **written in the same transaction** as the change it records (synchronous), and **unreachable by MCM
+    application code** (only the Unleash service writes to `unleash-postgres`). If any property fails, add a task
+    under US1 to mirror Unleash events into the `prod-audit` OpenSearch sink, and record that here (analysis H1).
+- [ ] T063 **Constitution amendment: where flag state, defaults and records live** (analysis C1). Do this before
+  T004, in PR 1. The ID is out of sequence, appended by the analysis.
+  - The backend stack rule ("All configuration (credentials, feature flags, etc.) must be stored in the environment …
+    not in the codebase") conflicts with this plan.
+  - Run `/speckit-constitution` to amend `.specify/memory/constitution.md` (a MINOR version, with a Sync Impact
+    Report) so that:
+    - a feature flag's **state** lives in the flag service, configured through environment variables (URL, token);
+    - its **governance record and declared default** live in the repository (`feature-flags/`), because the default
+      is a reviewed safety value, not configuration;
+    - every other configuration still lives in the environment.
+  - Then replace the plan's "⚠️ justified" Constitution Check row and the matching Complexity Tracking row with a
+    citation of the amendment.
+  - **Done when**: the constitution has the amendment and version bump, and `plan.md` cites it.
 
 ---
 
@@ -150,7 +167,9 @@ to defaults when Unleash is unreachable, and returns the feature-unavailable pro
     - on for one `userId` only (US1-AC2, FR-006);
     - off again within 60 s with no restart (US1-AC3, AC7, FR-004);
     - with `UNLEASH_URL` on a closed port, startup does not wait and the first `isOn` returns the declared default in
-      < 200 ms (US1-AC5, FR-010, FR-011).
+      < 200 ms (US1-AC5, FR-010, FR-011);
+    - a fixture flag that has a record but does not exist in Unleash returns its declared default (spec edge case:
+      "a flag used in code that the flag service does not know").
   - **Verify RED**: `MCM_REQUIRE_LIVE_STACK=1 pnpm nx run mcm-app:test:integration --output-style=static -- tests/integration/feature-flags.integration.test.ts` → expected: failing — `Cannot find module '@/bff-server/feature-flags'`
 - [ ] T015 [P] [US1] Write the flags route test in `frontend/mcm-app/src/app/bff-api/feature-flags+api.test.ts`
   ([contract](contracts/bff-feature-flags-api.md)). It asserts:
@@ -175,7 +194,7 @@ to defaults when Unleash is unreachable, and returns the feature-unavailable pro
   - `isOn` and `variant` accessors.
   - **Verify RED**: `pnpm nx test mcm-app --output-style=static -- src/hooks/use-feature-flags.test.tsx` → expected: failing — `Cannot find module './use-feature-flags'`
 - [ ] T018 [P] [US1] Write the mc-service integration test in `backend/mc-service/tests/integration/feature_flags.rs`,
-  against the real local Unleash. It covers the T014 scenarios, plus a guarded test-only route returning the 503
+  against the real local Unleash. It covers the T014 scenarios, including the flag Unleash does not know, plus a guarded test-only route returning the 503
   `feature-unavailable` problem when off (US1-AC4, AC7, AC8).
   - **Verify RED**: `MCM_REQUIRE_LIVE_STACK=1 pnpm nx run mc-service:test:integration --output-style=static -- --test feature_flags` → expected: compile error — `could not find adapters::feature_flags::unleash`
 - [ ] T019 [P] [US1] Write the assistant singleton integration test in
@@ -187,7 +206,7 @@ to defaults when Unleash is unreachable, and returns the feature-unavailable pro
 
 ### Implementation for User Story 1
 
-- [ ] T020 [US1] Write `api-specs/bff-feature-flags-api.yaml` (OpenAPI 3.0.3) from
+- [ ] T020 [US1] **Before T021 to T025** (constitution: API Specification-First), write `api-specs/bff-feature-flags-api.yaml` (OpenAPI 3.0.3) from
   [contracts/bff-feature-flags-api.md](contracts/bff-feature-flags-api.md). Add the `feature-unavailable` 503
   `ProblemDetail` component to `api-specs/mc-service-api.yaml`.
   - **Done when**: both files lint with the repository's existing OpenAPI check and cite feature 122.
@@ -214,14 +233,18 @@ to defaults when Unleash is unreachable, and returns the feature-unavailable pro
   - `backend/mc-service/src/api/feature_unavailable.rs`: the RFC 9457 response, using the existing
     `error_handler.rs` base.
 
-  Inject the adapter through the `FeatureFlags` trait (T011). Prerequisite: T018 is verified RED.
+  Inject the adapter through the `FeatureFlags` trait (T011). Route the SDK's `log` output through mc-service's
+  structured `tracing` subscriber, with levels mapped and no token in any field (constitution: Third-Party Log
+  Integration). Prerequisite: T018 is verified RED.
   - **Verify GREEN**: the T018 command → expected: 0 failures. Then `pnpm nx lint mc-service --output-style=static`
     shows 0 clippy warnings.
 - [ ] T026 [US1] Make `agents/movie-assistant/src/flags.py` a module-level singleton created once at gateway start:
   - non-blocking initialisation (per T003-a);
   - `is_on` and `variant` with the generated default as fallback;
   - a `userId` context from the subject token;
-  - unchanged call sites in `kill_switch.py`, `models.py` and `circuit_breaker.py`.
+  - unchanged call sites in `kill_switch.py`, `models.py` and `circuit_breaker.py`;
+  - the `UnleashClient` stdlib logger bridged to the gateway's structured logger, with levels mapped and no token
+    logged (constitution: Third-Party Log Integration).
   - **Verify GREEN**: the T019 command → expected: 0 failures, 0 skipped. Then the T012 suite still passes.
 - [ ] T027 [US1] Infrastructure:
   - publish `unleash-service` as `19050:4242` in `infrastructure-as-code/docker/observability/compose.prod.yaml`,
@@ -262,14 +285,18 @@ combinations, and specs or plans without the flag question.
   commit, so the base-branch comparisons are real. Each failure must name the rule, the file and the missing field.
   - Rules exercised, from data-model.md: `FlagRecord.reason.guards-against` for `risky-change` (FR-019);
     `FlagRecord.removal` ≤ `created` + 30 (FR-017); `FlagRecord.extension` once only, with a reason, ≤ 60 days (FR-018);
-    `FlagRecord.created` immutable.
+    `FlagRecord.created` immutable, and for a new record within 2 days of the **date of the commit that adds it**
+    (never today's date, so a PR left open for a week does not start failing).
   - **Scenarios covered**: US2-AC3, AC4, AC6, AC8, AC9; FR-020.
+  - The tests call the library functions with an explicit date, or spawn the CLI with `CI` removed from its
+    environment, because `--today` is refused under `CI=true` and this suite runs in CI's script-unit-tests step.
   - **Verify RED**: `node --test --test-name-pattern="record|removal|extension|created" scripts/__tests__/check-feature-flags.test.mjs` → expected: all failing — `Cannot find module '…/scripts/check-feature-flags.mjs'` (node's flags go before the path)
 - [ ] T030 [P] [US2] Write the gate's code-and-test tests in the same file. Each uses a fixture tree containing TS,
   Rust and Python files, and covers one rule:
   - `generated-drift`;
   - `literal-flag-name`, including `mcm.test.*` outside tests;
-  - `unknown-constant`;
+  - `unknown-constant`, including a constant whose record has been deleted (a Python reference would otherwise fail
+    only at runtime, FR-026);
   - `both-states`, for each part separately;
   - `combination`, with two markers in one test name;
   - `one-flag-per-behaviour`, which warns only.
@@ -297,9 +324,12 @@ combinations, and specs or plans without the flag question.
   - Prerequisite: T029 to T031 are verified RED.
   - **Verify GREEN**: `node --test scripts/__tests__/check-feature-flags.test.mjs` → expected: 0 failures, 0 skipped.
     Then `node scripts/check-feature-flags.mjs` on the real tree exits 0.
-- [ ] T034 [US2] Add a `feature-flags` step running `node scripts/check-feature-flags.mjs` to an existing **required**
-  job in `.forgejo/workflows/guardrails.yml`. Pass `FLAG_GATE_EVENT`, `FLAG_GATE_PR_AUTHOR` and `FLAG_GATE_PR_HEAD`
-  (used by T042), and fetch enough history for `--base`.
+- [ ] T034 [US2] Add a `Feature-flag gate (selftest + scan — feature 122)` step running
+  `node scripts/check-feature-flags.mjs` to the required **`guardrails / naming`** job in
+  `.forgejo/workflows/guardrails.yml`, beside the Spec Kit override gate.
+  - Pass `FLAG_GATE_EVENT`, `FLAG_GATE_PR_AUTHOR` and `FLAG_GATE_PR_HEAD` (used by T042).
+  - Set `--base` to `origin/${{ github.base_ref }}` on a PR and to `${{ github.event.before }}` on a push, and give
+    the checkout enough history for both.
   - **Done when**: a dispatch-free check, the branch's PR run, shows the step and its summary line. The guardrails
     guard tests (`scripts/__tests__/*guardrails*.test.mjs`, if present) pass.
 - [ ] T035 [P] [US2] Create `.specify/templates/overrides/spec-template.md` and `.specify/templates/overrides/plan-template.md`
@@ -313,7 +343,9 @@ combinations, and specs or plans without the flag question.
   - **Done when**: both carry their markers, and Claude Desktop's path is covered, because `proposal-intake` reads this
     same skill (research R15).
 - [ ] T037 [US2] Register T035 and T036 in `scripts/check-speckit-overrides.mjs` (the overrides list and `LOCAL_EDITS`
-  with markers), and record hashes with `node scripts/check-speckit-overrides.mjs --record`.
+  with markers), and record hashes with `node scripts/check-speckit-overrides.mjs --record`. Add their rows to the
+  customisation table in `docs/runbooks/spec-kit.md`, which the gate checks names every override and local edit, and
+  refresh `openwiki/runbooks/spec-kit.md` with `wiki-refresh` (`--diff`, then `--record`).
   - **Verify GREEN**: `node --test scripts/__tests__/check-speckit-overrides.test.mjs && node scripts/check-speckit-overrides.mjs` → expected: 0 failures, gate passes.
 
 **Checkpoint**: an incomplete record, a one-state test or a spec with no flag answer fails the PR.
@@ -363,8 +395,9 @@ only warn. Daily housekeeping files cleanup items, decision issues and removal i
   - **Verify RED**: `node --test scripts/__tests__/feature-flag-unleash-state.test.mjs` → expected: failing — `Cannot find module '…/scripts/lib/feature-flags/unleash-state.mjs'`
 - [ ] T041 [P] [US3] Write the live-read integration test in
   `scripts/__tests__/feature-flag-housekeeping.integration.test.mjs`, against the **real** local Unleash. It creates
-  `mcm.test.*` flags in each state and asserts the classifier's output. It is skipped unless `MCM_REQUIRE_LIVE_STACK=1`,
-  and then it must not skip.
+  `mcm.test.*` flags in each state and asserts the classifier's output. It also toggles one flag and asserts that the
+  event-tail read returns that change with its actor and time (US1-AC6, FR-009). It is skipped unless
+  `MCM_REQUIRE_LIVE_STACK=1`, and then it must not skip.
   - **Verify RED**: `MCM_REQUIRE_LIVE_STACK=1 node --test scripts/__tests__/feature-flag-housekeeping.integration.test.mjs` → expected: failing — `Cannot find module`
 
 ### Implementation for User Story 3
@@ -391,9 +424,16 @@ only warn. Daily housekeeping files cleanup items, decision issues and removal i
   - no model credential and no install beyond the scripts' own dependencies;
   - never a required context.
 
+  The workflow must also pass the existing `guardrails / naming` gates:
+  - a **failure-digest** step (CI-digest coverage gate, feature 042);
+  - action pins served from the digest record (matured-digest coverage gate, feature 121);
+  - a pinned `setup-node` matching the repository's Node version (toolchain-consistency gate).
+
   Add a guard test, `scripts/__tests__/feature-flag-housekeeping-workflow.guard.test.mjs`, asserting there is no
   model or paid-API secret, the cron, and dispatch dry-run by default.
   - **Verify GREEN**: `node --test scripts/__tests__/feature-flag-housekeeping-workflow.guard.test.mjs` → expected: 0 failures.
+    Then the CI-digest, matured-digest and toolchain-consistency gates pass locally (their `node scripts/check-*.mjs`
+    commands, as run in the `naming` job).
 - [ ] T046 [US3] Fill in the "clear an overdue flag" half of `docs/runbooks/feature-flags.md`:
   - the grace period;
   - extending: once, with a reason, up to 60 days;
@@ -432,8 +472,7 @@ right items.
 
 - [ ] T048 [US4] Implement `scripts/lib/feature-flags/report.mjs`, and the Monday or `--report` rewrite of the single
   pinned `Feature flag report` issue in `scripts/feature-flag-housekeeping.mjs` (create it on the first run, then
-  rewrite its body only). Add the rows for the two template overrides and two skill edits (T035, T036) to the
-  customisation table in `docs/runbooks/spec-kit.md`.
+  rewrite its body only).
   - **Verify GREEN**: the T047 command → expected: 0 failures. Then T039 still passes.
 
 **Checkpoint**: a dry-run with `--report` prints the full report.
@@ -497,7 +536,8 @@ flag tests run on and off; the report lists all three.
 - [ ] T052 [US6] Add `feature-flags/mcm.agent.kill-switch.yaml`, `mcm.agent.degrade.yaml` and
   `mcm.agent.frontier-escalation.yaml`:
   - kind `kill-switch`, category `operational-kill-switch`, default `off`, parts `[assistant]`, `spec: specs/012-multi-agent-mvp`;
-  - a `created` date within the gate's 2-day window: the date of the commit adding them, recorded as the migration date.
+  - `created` set to the date of the commit adding them, which is the migration date and within the gate's 2-day window of
+    that commit.
 
   Fields follow data-model.md `FlagRecord.*`. Regenerate `agents/movie-assistant/src/flag_registry.py`. Make
   `src/flags.py` read its defaults from it, and delete `EnvFlags` and the `AGENT_KILL_SWITCH` path.
@@ -574,7 +614,7 @@ flag tests run on and off; the report lists all three.
 
 ## Dependencies & Execution Order
 
-- **Setup (T001 to T003)** → **Foundational (T004 to T013)** → the stories.
+- **Setup (T001 to T003, then T063)** → **Foundational (T004 to T013)** → the stories.
 - **US2 (T029 to T037)** depends only on Foundational, and ships **first**, so every later flag is governed.
 - **US6 (T051, T052)** needs US2's gate (T033) and the Python seam (T013). Its T052 needs T026 (singleton).
 - **US1 (T014 to T028)** needs Foundational.
@@ -603,7 +643,7 @@ Task: "assistant singleton integration test in agents/movie-assistant/tests/inte
 
 ## Implementation Strategy (PR order; plan "Delivery slices")
 
-1. **PR 1, registry and gate**: T001 to T013, T029 to T037, T042 (the overdue rule; see the note below), and T038.
+1. **PR 1, registry and gate**: T001 to T003, T063, T004 to T013, T029 to T037, T038 and T042 (the overdue rule; see the note below).
    Title: `… [Partial Feature]`.
 2. **PR 2, assistant onto the rules**: T019, T026, T051, T052, T053.
 3. **PR 3, server parts**: T014, T018, T020, T021, T025, T027, T028, T054, T055.
