@@ -138,7 +138,10 @@ description: "Task list for feature 122 — governed feature flags"
   They mirror T008: the `FeatureFlags` trait, a fixed provider, and the refusal of a second override.
   - **Verify RED**: `pnpm nx run mc-service:test:unit --output-style=static -- feature_flags` → expected: compile error — `unresolved import`/`cannot find trait FeatureFlags`
 - [ ] T011 Implement the `FeatureFlags` trait and fixed test provider in
-  `backend/mc-service/src/application/feature_flags.rs`, and wire the module.
+  `backend/mc-service/src/application/feature_flags.rs`, and wire the module. Also wire the generated registry:
+  `pub mod feature_flags;` in `src/adapters/mod.rs` and `adapters/feature_flags/mod.rs` declaring `registry`, with
+  the Unleash adapter's code in that `mod.rs`. PR 1 leaves the registry unwired, because the coverage gate fails a
+  changed file that no coverage result lists, and a file of only `mod` lines is never listed.
   - **Verify GREEN**: the T010 command → expected: 0 failures.
 - [ ] T012 [P] Write the Python seam tests in `agents/movie-assistant/tests/unit/test_flag_provider_seam.py`. They
   mirror T008, using a `fixed_flag` pytest fixture in `agents/movie-assistant/tests/conftest.py`.
