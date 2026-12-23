@@ -209,8 +209,9 @@ export function plan(argv, { binaries, env = process.env }) {
         '--lcov',
         '--output-path',
         `${dir}/lcov.info`,
+        // Feature 122: the generated flag registry is data, excluded like scripts/coverage-policy.json says.
         '--ignore-filename-regex',
-        '/tests/',
+        '(/tests/|/adapters/feature_flags/registry[.]rs$)',
         // Workspace-relative paths: in the rust container the repository is mounted at /work.
         '--remap-path-prefix',
       ],

@@ -94,7 +94,7 @@ description: "Task list for feature 122 — governed feature flags"
 
 **⚠️ CRITICAL**: no user story work starts until this phase is complete.
 
-- [ ] T004 [P] Write tests for the record loader and date maths in `scripts/__tests__/feature-flag-records.test.mjs`
+- [x] T004 [P] Write tests for the record loader and date maths in `scripts/__tests__/feature-flag-records.test.mjs`
   (fixtures under `scripts/__tests__/fixtures/feature-flags/`).
   - It loads every `feature-flags/*.yaml`, validates each against `feature-flags/schema.json`, and exposes
     `overdueStatus(record, today)` returning `none | grace | blocking`.
@@ -102,13 +102,13 @@ description: "Task list for feature 122 — governed feature flags"
   - **Scenarios covered**: FR-016 (record shape); FR-028 (a kill switch is never overdue); FR-034 (grace is 7 days).
   - **Verify RED**: `node --test scripts/__tests__/feature-flag-records.test.mjs` → expected: all failing —
     `Cannot find module '…/scripts/lib/feature-flags/records.mjs'`
-- [ ] T005 Implement `scripts/lib/feature-flags/records.mjs` and copy
+- [x] T005 Implement `scripts/lib/feature-flags/records.mjs` and copy
   `specs/122-governed-feature-flags/contracts/flag-record.schema.json` to `feature-flags/schema.json`, with a stub
   `feature-flags/README.md` (filled in by T050).
-  - It uses `js-yaml` and `ajv`, which are already in the workspace, and the UTC calendar date only.
+  - It uses `yaml` and `ajv`, which are already in the workspace, and the UTC calendar date only.
   - Prerequisite: T004 is verified RED.
   - **Verify GREEN**: `node --test scripts/__tests__/feature-flag-records.test.mjs` → expected: 0 failures, 0 skipped.
-- [ ] T006 [P] Write tests for the generator in `scripts/__tests__/generate-feature-flags.test.mjs`. From fixture
+- [x] T006 [P] Write tests for the generator in `scripts/__tests__/generate-feature-flags.test.mjs`. From fixture
   records it must emit:
   - `frontend/mcm-app/src/utils/feature-flags.generated.ts`
   - `backend/mc-service/src/adapters/feature_flags/registry.rs`
@@ -120,7 +120,7 @@ description: "Task list for feature 122 — governed feature flags"
   - **Scenarios covered**: FR-010 (declared default per part); FR-016.
   - **Verify RED**: `node --test scripts/__tests__/generate-feature-flags.test.mjs` → expected: all failing —
     `Cannot find module '…/scripts/generate-feature-flags.mjs'`
-- [ ] T007 Implement `scripts/generate-feature-flags.mjs`, and generate the three (still empty) registries. Exclude the
+- [x] T007 Implement `scripts/generate-feature-flags.mjs`, and generate the three (still empty) registries. Exclude the
   generated files from changed-lines coverage in `scripts/coverage-policy.json` and in each tool's own config (Jest
   `collectCoverageFrom`, pytest-cov `omit`, llvm-cov `--ignore-filename-regex`), keeping
   `scripts/__tests__/coverage-policy.guard.test.mjs` green.

@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "feature-flags/schema.json",
+  "title": "MCM feature flag record",
+  "description": "One record per flag at feature-flags/<name>.yaml. Date arithmetic, the base-branch comparison and kind/category consistency are enforced by scripts/check-feature-flags.mjs, not by this schema.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["name", "kind", "reason", "parts", "default", "created", "spec"],
+  "properties": {
+    "name": { "type": "string", "pattern": "^mcm\\.(?!test\\.)[a-z0-9-]+\\.[a-z0-9-]+$" },
+    "kind": { "enum": ["release", "experiment", "kill-switch"] },
+    "reason": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["category", "summary"],
+      "properties": {
+        "category": { "enum": ["new-user-visible-feature", "risky-change", "experiment", "operational-kill-switch"] },
+        "summary": { "type": "string", "minLength": 1 },
+        "guards-against": { "type": "string", "minLength": 1 }
+      },
+      "if": { "properties": { "category": { "const": "risky-change" } } },
+      "then": { "required": ["guards-against"] }
+    },
+    "parts": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "enum": ["app", "bff", "mc-service", "assistant"] }
+    },
+    "default": { "type": "string", "minLength": 1 },
+    "variants": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^[a-z0-9-]+$" }
+    },
+    "created": { "type": "string", "format": "date" },
+    "removal": { "type": "string", "format": "date" },
+    "extension": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["from", "reason"],
+      "properties": {
+        "from": { "type": "string", "format": "date" },
+        "reason": { "type": "string", "minLength": 1 }
+      }
+    },
+    "spec": { "type": "string", "pattern": "^specs/[0-9]{3}-[a-z0-9-]+/?$" }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "kind": { "const": "kill-switch" } } },
+      "then": {
+        "not": { "anyOf": [{ "required": ["removal"] }, { "required": ["extension"] }, { "required": ["variants"] }] },
+        "properties": { "default": { "enum": ["on", "off"] } }
+      }
+    },
+    {
+      "if": { "properties": { "kind": { "const": "release" } } },
+      "then": {
+        "required": ["removal"],
+        "not": { "required": ["variants"] },
+        "properties": { "default": { "enum": ["on", "off"] } }
+      }
+    },
+    {
+      "if": { "properties": { "kind": { "const": "experiment" } } },
+      "then": { "required": ["removal", "variants"] }
+    }
+  ]
+}
