@@ -312,3 +312,14 @@
   justification: "CVE-2026-120506, heap overflow in dumps(). No patched release exists (measured 2026-12-11). Transitive only: our code never imports orjson; langsmith uses it for LangSmith tracing and langgraph-sdk for remote LangGraph servers, and no configuration or code for either was found in this repository. Read from source, not observed on the running gateway. Tracked in item #1214. RENEWED 2026-12-14 to 2027-02-01 (operator-approved, steve): uv.lock still pins orjson 3.13.0, which PyPI still lists as the newest release, so no patched version exists."
   addedBy: "claude (operator-approved, steve; renewed 2026-12-14)"
   expiry: "2027-02-01"
+
+# ── pillow CVE-2026-137940 / GHSA-rr9w-vmjp-9cg9, High, NO patched release (item #1324) ─────────────────
+# Operator-approved 2026-12-23. ImageMath integer divide/modulo of INT32_MIN by -1 traps (a crafted mode-I
+# TIFF). OSV lists 13.0.0 as last_affected, and 13.0.0 is both PyPI's newest release and the version
+# uv.lock pins. Delete this entry when a patched pillow is locked; do not renew it without re-checking.
+- scanner: "pip-audit"
+  id: "CVE-2026-137940"
+  locationPattern: "^agents/movie-assistant:pillow@13\\.0\\.0$"
+  justification: "No patched release exists (measured 2026-12-23: OSV last_affected 13.0.0, PyPI latest 13.0.0). Transitive only: nemoguardrails -> fastembed 0.10.0 -> pillow (pyproject override-dependencies pins >=13.0.0,<14 for nine earlier advisories). src/ never imports PIL or nemoguardrails; only tests/unit/test_rails_config.py parses rails.co, so fastembed's image path and ImageMath never run in the gateway. Read from source, not observed on the running gateway. Tracked in item #1324."
+  addedBy: "claude (operator-approved, steve)"
+  expiry: "2027-02-01"
