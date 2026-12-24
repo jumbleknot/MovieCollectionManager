@@ -78,6 +78,10 @@ components:
       properties:
         on:
           type: boolean
+          description: >
+            Release and kill-switch flags: on or off for this caller. Experiment flags: whether
+            this caller is in the experiment (the flag service served one of the record's
+            variants); false with no answer, and `variant` is then the declared default.
         variant:
           type: string
           description: Experiment flags only; one of the record's variants.

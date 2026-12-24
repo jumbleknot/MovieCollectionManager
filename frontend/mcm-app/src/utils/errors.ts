@@ -5,6 +5,7 @@
  */
 
 import { AuthErrorCode } from '@/types/errors';
+import { featureUnavailableMessage } from '@/utils/feature-unavailable-message';
 
 // ─── User-facing error messages ────────────────────────────────────────────────
 // These mirror error-handler.ts (BFF) to ensure consistent messaging.
@@ -106,10 +107,13 @@ export function problemMessage(error: unknown): string | undefined {
 }
 
 /**
- * Get a user-facing message from any thrown error (Axios or local): the mapped message of a
- * recognised error code, else the reason in a problem response, else the generic sentence.
+ * Get a user-facing message from any thrown error (Axios or local): the plain sentence for a
+ * feature that is switched off (feature 122, FR-005), else the mapped message of a recognised error
+ * code, else the reason in a problem response, else the generic sentence.
  */
 export function getErrorMessage(error: unknown): string {
+  const unavailable = featureUnavailableMessage(error);
+  if (unavailable) return unavailable;
   const code = extractErrorCode(error);
   const mapped = code === undefined ? undefined : AUTH_ERROR_MESSAGES[code];
   return mapped ?? problemMessage(error) ?? getAuthErrorMessage(code);

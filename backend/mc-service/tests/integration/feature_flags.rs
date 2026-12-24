@@ -8,7 +8,10 @@
 //!   - an unreachable Unleash: start does not wait for it, and the first check is the declared
 //!     default in under 200 ms (US1-AC5, FR-010, FR-011);
 //!   - a flag with a record that Unleash does not know: its declared default (spec edge case);
-//!   - a flag-guarded route answers the RFC 9457 `feature-unavailable` 503 while off (US1-AC8, FR-005).
+//!   - a flag-guarded route answers the RFC 9457 `feature-unavailable` 503 while off (US1-AC8, FR-005);
+//!   - T049, an experiment: a variant strategy for one `userId` gives that user the chosen variant
+//!     (US5-AC1, FR-008), and a 50/50 split over 1,000 ids lands within 45–55%, sticky per id
+//!     (US5-AC2, FR-007, SC-004).
 //!
 //! Needs Unleash 8 at http://localhost:4242 (`--profile observability`) and UNLEASH_ADMIN_TOKEN +
 //! UNLEASH_CLIENT_TOKEN, from backend/mc-service/.env.local (`node scripts/gen-dev-env.mjs`) or the
@@ -28,7 +31,7 @@ use http_body_util::BodyExt;
 use mc_service::adapters::feature_flags::{UnleashFlags, UnleashSettings};
 use mc_service::api::feature_unavailable::feature_unavailable;
 use mc_service::application::feature_flags::{
-    is_on, variant, FeatureFlags, FlagContext, FlagDefinition, FlagKind,
+    is_on, variant, FeatureFlags, FlagAnswer, FlagContext, FlagDefinition, FlagKind,
 };
 use serde_json::{json, Value};
 use tower::ServiceExt;
@@ -64,6 +67,16 @@ fn release(name: &'static str) -> FlagDefinition {
         kind: FlagKind::Release,
         default: "off",
         variants: &[],
+    }
+}
+
+/// A fixture experiment whose two variants follow data-model.md `FlagRecord.variants`.
+fn experiment(name: &'static str) -> FlagDefinition {
+    FlagDefinition {
+        name,
+        kind: FlagKind::Experiment,
+        default: "control",
+        variants: &["control", "compact"],
     }
 }
 
@@ -120,13 +133,40 @@ impl Admin {
             .await;
     }
 
-    async fn create(&self, name: &str) {
+    async fn create(&self, name: &str, kind: &str) {
         self.remove(name).await; // a crashed earlier run may have left it behind
         let req = self
             .http
             .post(self.features())
-            .json(&json!({ "name": name, "type": "release" }));
+            .json(&json!({ "name": name, "type": kind }));
         self.send(req, "create flag").await;
+    }
+
+    /// One strategy serving `variants` (weights out of 1000), optionally for one `userId` only.
+    async fn variant_strategy(&self, name: &str, variants: &[(&str, u32)], user_id: Option<&str>) {
+        let url = format!(
+            "{}/{name}/environments/{ENVIRONMENT}/strategies",
+            self.features()
+        );
+        let constraints = match user_id {
+            Some(id) => json!([{ "contextName": "userId", "operator": "IN", "values": [id] }]),
+            None => json!([]),
+        };
+        let variants: Vec<Value> = variants
+            .iter()
+            .map(|(v, w)| {
+                json!({ "name": v, "weight": w, "weightType": "variable", "stickiness": "default" })
+            })
+            .collect();
+        let strategy = json!({
+            "name": "flexibleRollout",
+            "parameters": { "rollout": "100", "stickiness": "default", "groupId": name },
+            "constraints": constraints,
+            "variants": variants,
+        });
+        self.send(self.http.post(url).json(&strategy), "add variant strategy")
+            .await;
+        self.set(name, true).await;
     }
 
     async fn set(&self, name: &str, on: bool) {
@@ -154,13 +194,21 @@ impl Admin {
     }
 }
 
-/// Runs `body` with a fresh flag in Unleash, and deletes the flag afterwards even on failure.
+/// Runs `body` with a fresh release flag in Unleash, and deletes it afterwards even on failure.
 async fn with_flag<Fut>(name: &str, body: impl FnOnce() -> Fut)
 where
     Fut: std::future::Future<Output = ()>,
 {
+    with_kind(name, "release", body).await;
+}
+
+/// Runs `body` with a fresh flag of `kind`, and deletes the flag afterwards even on failure.
+async fn with_kind<Fut>(name: &str, kind: &str, body: impl FnOnce() -> Fut)
+where
+    Fut: std::future::Future<Output = ()>,
+{
     let admin = Admin::new();
-    admin.create(name).await;
+    admin.create(name, kind).await;
     let outcome = AssertUnwindSafe(body()).catch_unwind().await;
     admin.remove(name).await;
     if let Err(panic) = outcome {
@@ -355,6 +403,61 @@ async fn a_guarded_route_answers_feature_unavailable_while_off() {
         })
         .await;
         assert_eq!(call(app).await.status(), 200);
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_variant_strategy_for_one_user_gives_that_user_the_chosen_variant() {
+    let flag = experiment("mcm.test.mc-experiment-po");
+    with_kind(flag.name, "experiment", || async {
+        Admin::new()
+            .variant_strategy(flag.name, &[("compact", 1000)], Some("po-1"))
+            .await;
+        let flags = adapter(1000);
+        eventually(Duration::from_secs(30), "compact for po-1", || {
+            variant(flags.as_ref(), &flag, &user("po-1")) == "compact"
+        })
+        .await;
+        assert_eq!(
+            variant(flags.as_ref(), &flag, &user("someone-else")),
+            "control"
+        );
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_fifty_fifty_split_is_within_tolerance_and_sticky() {
+    let flag = experiment("mcm.test.mc-experiment-split");
+    with_kind(flag.name, "experiment", || async {
+        Admin::new()
+            .variant_strategy(flag.name, &[("control", 500), ("compact", 500)], None)
+            .await;
+        let flags = adapter(1000);
+        // "Known" is not enough: the client can see the flag before its strategy's variants.
+        eventually(Duration::from_secs(30), "a variant is served", || {
+            matches!(
+                flags.answer(flag.name, &user("id-0")),
+                Some(FlagAnswer::Variant(_))
+            )
+        })
+        .await;
+        let ids: Vec<String> = (0..1000).map(|i| format!("synthetic-{i}")).collect();
+        let first: Vec<String> = ids
+            .iter()
+            .map(|id| variant(flags.as_ref(), &flag, &user(id)))
+            .collect();
+        let compact = first.iter().filter(|v| v.as_str() == "compact").count();
+        assert!(
+            (450..=550).contains(&compact),
+            "compact for {compact} of 1000 ids, outside 45-55%"
+        );
+        let again: Vec<String> = ids
+            .iter()
+            .map(|id| variant(flags.as_ref(), &flag, &user(id)))
+            .collect();
+        assert_eq!(again, first, "a variant changed on repeat");
     })
     .await;
 }

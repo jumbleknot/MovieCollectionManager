@@ -21,8 +21,8 @@ This is the source of truth for the new `api-specs/bff-feature-flags-api.yaml` (
 | Property | Type | Notes |
 |----------|------|-------|
 | `flags` | object, keyed by flag name | one entry for every `app` flag, even when the answer is the declared default |
-| `flags.*.on` | boolean | |
-| `flags.*.variant` | string | experiment flags only; one of the record's two variants |
+| `flags.*.on` | boolean | release and kill-switch flags: on or off for this caller. Experiment flags: whether this caller is in the experiment (the flag service served a declared variant); `false` with no answer |
+| `flags.*.variant` | string | experiment flags only; one of the record's two variants, the declared default when `on` is `false` |
 
 ## Failure
 
