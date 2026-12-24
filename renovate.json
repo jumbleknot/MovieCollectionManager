@@ -34,6 +34,14 @@
     "update deferred for four weeks with nothing reporting it. `2-4` covers both offsets with an hour",
     "either side. scripts/__tests__/renovate-workflow.guard.test.mjs asserts the intersection under",
     "BOTH offsets and fails if this key and that cron ever drift apart again.",
+    "ONE CLOCK HOUR, IN UTC (item #1338). prHourlyLimit is a per-HOUR budget, so a three-hour window gave",
+    "every hour that held a bot run a fresh budget: the controller dispatches renovate.yml inside the",
+    "window (automerge-recovery), so one window could open up to 18 PRs against a budget of 6. The window",
+    "is now `* 7 * * 5` with timezone UTC: the same instant as renovate.yml's `0 7 * * 5`, under either",
+    "DST offset, so the two-hour widening above is no longer needed, and every run inside the window",
+    "shares ONE hourly budget. Window runs measured 2026-11-13..12-18 start at 07:00:xx and end by 07:10.",
+    "The cost, accepted as BELAY did (its C4): a crowded-out refresh waits for next Friday's window.",
+    "renovate-workflow.guard.test.mjs refuses a schedule of more than one hour on one weekday.",
     "NO CUSTOM MANAGER FOR pnpm-workspace.yaml, and this is a MEASURED decision, not an omission",
     "(feature 057 / item #152, T022). The premise it was planned on turned out to be false. Item #152",
     "and the 057 research both assert Renovate extracts ZERO dependencies from pnpm-workspace.yaml.",
@@ -68,8 +76,8 @@
     "The two faults have different fixes and only the second was load-bearing: options 1-3 in the item",
     "address the half-bump and would NOT have caught the fast-uri case at all."
   ],
-  "schedule": ["* 2-4 * * 5"],
-  "timezone": "America/New_York",
+  "schedule": ["* 7 * * 5"],
+  "timezone": "UTC",
   "prConcurrentLimit": 7,
   "prHourlyLimit": 6,
   "labels": ["dependencies"],
@@ -141,7 +149,7 @@
       "FR-013, `nx test` passes straight over a broken transitive floor."
     ],
     "enabled": true,
-    "schedule": ["* 2-4 * * 5"]
+    "schedule": ["* 7 * * 5"]
   },
   "customDatasources": {
     "digest-record": {

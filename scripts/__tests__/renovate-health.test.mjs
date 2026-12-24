@@ -587,14 +587,56 @@ test('automerge section: the week\'s merged and deploy records, and a paused or 
   assert.match(off, /off|closed/i);
 });
 
-test('routine count: routine PRs against the cap of 5, with the reason when exceeded', () => {
-  const prs = (branches) => branches.map((b, i) => ({ number: i + 1, head: { ref: b } }));
-  const five = ['renovate/ci-tooling', 'renovate/docker-images', 'renovate/digest-pins', 'renovate/patch-and-minor', 'renovate/lock-file-maintenance'];
-  const ok = rh.routineCount(prs([...five, 'renovate/nx-major']));
+test('routine count: the window\'s bot PRs against the cap of 5, with the reason when exceeded', () => {
+  const window = { timezone: 'UTC', hours: new Set([7]), dow: new Set([5]) };
+  const now = new Date('2026-12-25T11:00:00Z');
+  const accounts = { dependencyBot: 'mcm-renovate' };
+  const at = '2026-12-25T07:05:00Z';
+  const pr = (branch, extra = {}) => ({ number: extra.number ?? 1, head: { ref: branch }, user: { login: 'mcm-renovate' }, created_at: at, state: 'closed', merged: true, ...extra });
+  const five = ['renovate/ci-tooling', 'renovate/docker-images', 'renovate/digest-pins', 'renovate/patch-and-minor', 'renovate/lock-file-maintenance'].map((b, i) => pr(b, { number: i + 1 }));
+  const count = (prs) => rh.routineCount(prs, { accounts, window, now });
+
+  const ok = count([...five, pr('renovate/nx-major', { number: 9 })]);
   assert.deepEqual([ok.count, ok.cap, ok.exceeded], [5, 5, false], 'a major is not routine');
-  const over = rh.routineCount(prs([...five, 'renovate/lock-file-maintenance-cargo-deps']));
+  const over = count([...five, pr('renovate/lock-file-maintenance-cargo-deps', { number: 9 })]);
   assert.equal(over.exceeded, true);
   assert.match(over.reason, /lock-file-maintenance-cargo-deps/);
+
+  // Item #1338: a merged PR whose branch was deleted reports refs/pull/<n>/head; head.label keeps the name.
+  const deleted = five.map((p) => ({ ...p, head: { ref: `refs/pull/${p.number}/head`, label: p.head.ref } }));
+  assert.equal(count(deleted).count, 5, 'merged PRs with deleted branches are counted from head.label');
+  assert.equal(rh.prBranch({ head: { ref: 'refs/pull/7/head', label: 'renovate/ci-tooling' } }), 'renovate/ci-tooling');
+
+  // Any bot branch spends the window's budget, not only the five named groups.
+  const outside = count([...five, pr('renovate/keycloak', { number: 9 })]);
+  assert.equal(outside.count, 6);
+  assert.match(outside.reason, /renovate\/keycloak/);
+
+  // A person's PR on a bot branch, a security fix, and a PR from outside the window do not count.
+  assert.equal(count([...five, pr('renovate/ci-tooling', { number: 9, user: { login: 'someone' } })]).count, 5);
+  assert.equal(count([...five, pr('renovate/npm-lodash-vulnerability', { number: 9, labels: [{ name: 'security' }] })]).count, 5);
+  assert.equal(count([...five, pr('renovate/ci-tooling', { number: 9, created_at: '2026-12-25T03:00:00Z' })]).count, 5);
+  assert.equal(count([...five, pr('renovate/ci-tooling', { number: 9, created_at: '2026-12-18T07:05:00Z' })]).count, 5, 'last week\'s window is not this week\'s');
+});
+
+test('item #1338: the report says the window is still draining, names the open PRs, and never calls an open lock-file refresh starved', () => {
+  const window = { timezone: 'UTC', hours: new Set([7]), dow: new Set([5]) };
+  const now = new Date('2026-12-25T11:00:00Z');
+  const base = { user: { login: 'mcm-renovate' }, created_at: '2026-12-25T07:05:00Z' };
+  const prs = [
+    { ...base, number: 11, head: { ref: 'refs/pull/11/head', label: 'renovate/ci-tooling' }, state: 'closed', merged: true },
+    { ...base, number: 12, head: { ref: 'renovate/lock-file-maintenance' }, state: 'open', merged: false },
+    { ...base, number: 13, head: { ref: 'renovate/docker-images' }, state: 'open', merged: false },
+  ];
+  const routine = rh.routineCount(prs, { accounts: { dependencyBot: 'mcm-renovate' }, window, now });
+  assert.deepEqual(routine.draining.map((d) => d.number), [12, 13]);
+  const line = rh.drainingLine(routine);
+  assert.match(line, /still draining/);
+  assert.match(line, /#12 `renovate\/lock-file-maintenance`/);
+  assert.match(line, /#13/);
+  assert.match(line, /not starved/);
+  assert.match(line, /not final/);
+  assert.match(rh.drainingLine(rh.routineCount(prs.slice(0, 1), { accounts: { dependencyBot: 'mcm-renovate' }, window, now })), /finished/);
 });
 
 test('mobile freshness: the newest main run with mobile model-decision results, flagged after 14 days', () => {
