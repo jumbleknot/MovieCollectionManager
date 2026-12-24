@@ -431,3 +431,24 @@
 #     (ghcr DB, gate criterion) scans 8.4.0 at ZERO Criticals, cross-spawn included. 8.4.0's 11 schema
 #     migrations were rehearsed on a volume created by 8.3.1: healthy, flags kept. The PR's infra-image-scan
 #     is the measurement; if the advisory returns, it re-blocks. CVE-2026-137199 has no live entry left.
+
+# ── kafka-clients CVE-2026-111108 / CVE-2026-111115 on the pinned OpenSearch 3.10.1 — TIME-BOXED ──────
+# Two Kafka protocol-reader denial-of-service advisories (unbounded allocation while PARSING a request:
+# array pre-sizing, and flexible-header tagged-field counts; fix 4.2.2 / 4.3.2). They are not yet on main's
+# last full infra sweep, so the first change to trigger one went red on an image it did not touch (PR #1333,
+# run 11596, 2026-12-24). Operator-approved 2026-12-24 (steve): allowlist in a separate PR.
+# MEASURED 2026-12-24, Trivy 0.77.0 (aquasec/trivy image, ghcr trivy-db + java-db), gate criterion
+# `--severity CRITICAL --ignore-unfixed`: these are the ONLY two blocking findings on this digest, both in
+# usr/share/opensearch/plugins/opensearch-security/kafka-clients-4.3.1.jar.
+# NOT REACHABLE HERE: the security plugin loads kafka-clients only for its optional Kafka audit-log sink,
+# which neither compose file configures, and no Kafka broker exists in the stack. Both advisories are in
+# request parsing, so they need an attacker speaking Kafka protocol to that code.
+# NO BUMP EXISTS: this digest IS opensearch 3 / 3.10.1 / latest (pushed 2026-12-15). OpenSearch releases
+# monthly, mid-month; re-check for a 3.x carrying kafka-clients >= 4.3.2 by the expiry.
+# KEYED TO THE CURRENT DIGEST: Renovate's bump changes it, the new digest is scanned UNSUPPRESSED, and
+# this entry then matches nothing — the cue to delete it.
+- image: '^opensearchproject/opensearch:3@sha256:e4376b22e50c'
+  id: '^CVE-2026-1111(08|15)$'
+  justification: 'kafka-clients 4.3.1 (fix 4.3.2) in the opensearch-security plugin. Kafka request-parsing DoS; the plugin uses kafka-clients only for its optional Kafka audit sink, which is not configured, and no Kafka broker exists, so the path is not reachable. Measured 2026-12-24 (Trivy 0.77.0, gate criterion): the only two blocking findings on this digest. 3.10.1 is the newest OpenSearch release; awaiting one with kafka-clients >= 4.3.2. Keyed to the digest, so the bump is scanned unsuppressed.'
+  addedBy: 'claude (operator-approved, steve, 2026-12-24)'
+  expiry: '2027-01-31'
