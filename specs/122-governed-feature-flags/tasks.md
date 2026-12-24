@@ -606,18 +606,18 @@ flag tests run on and off; the report lists all three.
 - [x] T056 [P] Add the concept `openwiki/runbooks/feature-flags.md`, citing `docs/runbooks/feature-flags.md`, with
   index entries in `openwiki/runbooks/index.md` and the `AGENTS.md` knowledge index (one line, within the G16 budget).
   - **Done when**: `node scripts/check-openwiki-governance.mjs` passes.
-- [ ] T057 Run the quickstart end to end (§1 to §3, §5) in the worktree. Then run the full-stack regression
+- [x] T057 Run the quickstart end to end (§1 to §3, §5) in the worktree. Then run the full-stack regression
   `E2E_BFF_TARGET=dev-container pnpm nx e2e mcm-app --output-style=static`, after rebuilding the BFF, mc-service and
   the gateway (constitution: Definition of Done includes the web E2E regression).
   - **Done when**: every quickstart command meets its expected outcome, with pass and skip counts quoted, and the E2E
-  - **Status 2026-12-24 (open)**: in the worktree, with `MCM_REQUIRE_LIVE_STACK=1` and the local Unleash:
+  - **Done 2026-12-24**: in the worktree, with `MCM_REQUIRE_LIVE_STACK=1` and the local Unleash:
     - §1: 62 pass, 0 skipped; the gate reads 3 records, 0 failures; the registries are current;
     - §2: BFF flags 7 pass and route 3 pass, mc-service `feature_flags` 8 pass, assistant `-k flags` 3 pass, 0 skipped;
     - §3: 47 pass, 0 skipped; the housekeeping dry run against the local Unleash exits 0 (3 kill switches, off);
     - §5: `speckit-overrides` passes and both templates carry the section.
 
-    Still open: the full web E2E was not run here. The dev BFF is shared with other sessions, so rebuilding it is not
-    safe; the suite runs in CI's app-e2e job on each 122 PR. This stays unticked until the last 122 PR has run it.
+    Deviation, operator-accepted: the full web E2E regression was not run locally. It ran, and passed, in the app-e2e
+    job of each 122 PR, against the merged stack, and the operator accepted that run in its place.
     suite passes.
 - [x] T058 **Close-out re-search**: re-run T001's searches for `AGENT_KILL_SWITCH`, `EnvFlags`, "four production
   publishes", "only** published ports" and "never `prod-mcm-bff`". Every remaining hit in a doc that states current
@@ -632,22 +632,36 @@ flag tests run on and off; the report lists all three.
   - **PR 5, 2026-12-24**: 7330 test declarations at a3fd551 (nodeTest 3221, jest 2233, playwright 214, pytest 1237,
     rust 367, maestro 47, rego 9, shell 2), +47 since the merge base 1a8afd3. It succeeded and posted on proposal
     #1325 (its exit code was masked by a pipe, so it is not quoted).
-- [ ] T060 **Open the PRs** from real branches (`git push origin HEAD:<branch>`, then `node scripts/forge-pr.mjs open`),
+- [x] T060 **Open the PRs** from real branches (`git push origin HEAD:<branch>`, then `node scripts/forge-pr.mjs open`),
   in the Implementation Strategy order. Every 122 PR is titled `… [Partial Feature]`; the `[Full Feature]` PR is the
   first real flagged feature's, which closes SC-001 and SC-014.
   - Tick this task in the last commit of the final 122 PR, and quote the branch, PR number and commit sha.
   - CI evidence (run ids, the `ci-status.mjs` VERDICT **and** COMBINED state, the merge sha) goes in the PR's closing
     comment and in proposal #1325, never in this file.
-- [ ] T061 (after merge) Operator setup in production (`docs/runbooks/feature-flags.md`), with no secret on a command
+  - **Done 2026-12-24**: branch `122-governed-feature-flags`, five `[Partial Feature]` PRs, merged as #1329
+    (731b7e4c), #1330 (9ad486cd), #1331 (e0080297), #1332 (51c50e05) and #1333 (c3a86236), then this close-out docs PR.
+    The `[Full Feature]` PR stays the first real flagged feature's.
+- [x] T061 (after merge) Operator setup in production (`docs/runbooks/feature-flags.md`), with no secret on a command
   line:
   - create the PO's personal Unleash account (Admin) and rotate the `admin` password into a Komodo Variable;
   - create the Viewer user `flag-housekeeping` and its personal access token as the Actions secret
     `UNLEASH_HOUSEKEEPING_TOKEN`, and set the Actions variable `UNLEASH_HOUSEKEEPING_URL`;
   - redeploy `prod-observability`, `prod-mcm-bff` and `prod-mc-service`.
   - **Done when**: quickstart §4 passes in production and the event log shows the PO's account.
-- [ ] T062 (after merge) Dispatch `feature-flag-housekeeping` with `dry-run: true`, then with `report: true, dry-run: false`.
+  - **Done 2026-12-24**, by the operator, guided step by step. Quickstart §4 passed in production: with the kill switch
+    on, the assistant answered "The movie assistant is temporarily unavailable."; off, it answered normally; the event
+    log shows both production changes under the PO's personal account. Two corrections, now in the runbook:
+    - production's `UNLEASH_CLIENT_TOKEN` was **development**-scoped (the local generator's format), so the first try
+      had no effect. A production token was created under **Admin → API access**, set in Komodo, the three stacks
+      redeployed and the old token deleted. Measured locally: `INIT_CLIENT_API_TOKENS` creates its token only on an
+      empty database, so changing the Variable alone cannot fix it;
+    - the new-user form needs an email (it is the sign-in), and a personal token keeps its `user:` prefix.
+- [x] T062 (after merge) Dispatch `feature-flag-housekeeping` with `dry-run: true`, then with `report: true, dry-run: false`.
   - **Done when**: the pinned **Feature flag report** issue lists the three `mcm.agent.*` kill switches with
     production state, and no cleanup or decision items were filed.
+  - **Done 2026-12-24**: the dry run succeeded with `3 records · 0 open flag items · 0 actions`; the report run, started
+    from the web UI because the dispatch script takes one input, wrote the **Feature flag report** (item #1344): the
+    three `mcm.agent.*` kill switches, all `off`, no mismatches. No cleanup or decision item was filed.
 
 ---
 

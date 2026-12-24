@@ -15,7 +15,7 @@ uses the declared default. Switching a flag here needs no deployment.
 | UI | `http://<prod-host>:19050`, over the tailnet only (reserved port range, see [prod-reboot-resilience.md](prod-reboot-resilience.md)) |
 | Stack | `prod-observability`, service `unleash-service` (compose: `infrastructure-as-code/docker/observability/compose.prod.yaml`) |
 | Environment to change | **production**. The `development` environment is not read by any production part. |
-| Who reads it | `prod-mcm-bff`, `prod-mc-service` and `prod-movie-assistant`, by name (`unleash-service:4242`) with the client token `UNLEASH_CLIENT_TOKEN` |
+| Who reads it | `prod-mcm-bff`, `prod-mc-service` and `prod-movie-assistant`, by name (`unleash-service:4242`) with the client token `UNLEASH_CLIENT_TOKEN`, which must be scoped to **production** ([below](#the-parts-client-token-must-be-a-production-token)) |
 | How fast a change lands | within 1 minute in the BFF, mc-service and the assistant (they poll every 15 s); in the app, at the user's next app load or sign-in |
 
 ## Sign in with your personal account
@@ -100,6 +100,29 @@ must be rotated once, and again whenever it may have been seen.
 This is not the admin **API token** (`UNLEASH_ADMIN_TOKEN`), which stays in the observability stack only and is not
 used to operate flags.
 
+## The parts' client token must be a production token
+
+An Unleash client token reads **one environment**, named in its prefix: `default:production.<secret>` reads production,
+`default:development.<secret>` reads development. The parts read whatever environment their token names, so a
+development token makes every production change silently do nothing: the toggle moves, the event log records it, and
+no part sees it. Measured on 2026-12-24: production started with a development-scoped token (the local generator's
+format), and the kill switch had no effect until the token was replaced.
+
+`INIT_CLIENT_API_TOKENS` in the observability compose does **not** fix this. Unleash creates that token only on an
+empty database (measured on 8.4: a restart with a new value creates nothing), so changing the Komodo Variable alone
+changes the parts' token to one Unleash does not know. To set or replace the token:
+
+1. Signed in as yourself: **Admin → API access → New API token**. Name `mcm-apps-production`, **Backend SDK**, project
+   **default**, environment **production**. Copy the token; it starts `default:production.`
+2. In Komodo, set the Variable `UNLEASH_CLIENT_TOKEN` (secret) to it.
+3. Redeploy `prod-mcm-bff`, `prod-mc-service` and `prod-movie-assistant`. `prod-observability` needs no redeploy.
+4. Check: switch `mcm.agent.kill-switch` on in production, and within a minute the assistant answers "The movie
+   assistant is temporarily unavailable."; switch it off again.
+5. **Admin → API access**: delete the token it replaced.
+
+To check which environment the current token reads without exposing it, read its **Environment** column under
+**Admin → API access**, or only the part of the Komodo Variable before the first dot.
+
 ## What users see when a flag is off
 
 - **In the app**: the app reads its flags (`GET /bff-api/feature-flags`) at app load and sign-in, and never polls. A
@@ -153,8 +176,10 @@ Unleash with no record); and the production changes of the last 7 days with who 
 nothing. It is not a required check.
 
 - **Run it now**: Actions → `feature-flag-housekeeping` → **Run workflow**. With `dry-run` left on (the default) it
-  prints every action and the report and writes nothing. Set `dry-run` to false to apply, and `report` to true to
-  rewrite the report on a day that is not Monday.
+  prints one summary line (`N records · N open flag items · N actions`) and each action, and writes nothing; it also
+  prints the report when `report` is on or it is Monday. Set `dry-run` to false to apply, and `report` to true to
+  rewrite the report on a day that is not Monday. A run with both inputs changed is started from the web UI:
+  `node scripts/forge-pr.mjs dispatch` takes one `--input`.
 - **When Unleash cannot be read**, it decides nothing for any flag (it never files a cleanup item without seeing the
   flag on for everyone), writes the report with every state `unknown`, and the run fails so the problem shows.
 
@@ -162,14 +187,17 @@ nothing. It is not a required check.
 
 Housekeeping reads Unleash as its own **Viewer** user, so its token can read flags and events and cannot change one.
 
-1. Signed in as yourself: **Admin → Users → New user**, username `flag-housekeeping`, root role **Viewer**, a
-   generated password (`openssl rand -base64 24`; it is not kept, only the token is).
-2. Sign out, sign in as `flag-housekeeping`, **Profile → Personal API tokens → New token**, name it `housekeeping`,
-   with the longest expiry offered. Copy the token, then sign out.
+1. Signed in as yourself: **Admin → Users → New user**, name `flag-housekeeping`, root role **Viewer**, a generated
+   password (`openssl rand -base64 24`; it is not kept, only the token is). The form requires an **email**, with no
+   username field, and you sign in with that email: use an address you control (a `+flag-housekeeping` subaddress
+   works). Unleash rejects reserved domains such as `.invalid`.
+2. Sign out, sign in as that email, **Profile → Personal API tokens → New token**, name it `housekeeping`, with the
+   longest expiry offered. Copy the **whole** token, including its `user:` prefix, then sign out.
 3. In the forge: **Settings → Actions → Secrets**, add `UNLEASH_HOUSEKEEPING_TOKEN` with the token (pasted, never on a
    command line). **Settings → Actions → Variables**, add `UNLEASH_HOUSEKEEPING_URL` = `http://<prod-host>:19050`.
-4. Dispatch the workflow with `dry-run` on: the log lists every record with its production state and ends exit 0.
-   Then dispatch with `report` true and `dry-run` false: the pinned **Feature flag report** issue appears.
+4. Dispatch the workflow with `dry-run` on: the run succeeds and logs `3 records · 0 open flag items · 0 actions (dry
+   run: nothing written)` (the count is the number of records). Then dispatch with `report` true and `dry-run` false:
+   the pinned **Feature flag report** issue appears, with every flag's production state.
 
 Rotate the token the same way before it expires; a run with an expired token fails with `Unleash answered 401`.
 
@@ -177,7 +205,7 @@ Rotate the token the same way before it expires; a run with an expired token fai
 
 | Symptom | Check |
 |---|---|
-| A change does not take effect after 1 minute | You changed the **development** environment, not production. |
+| A change does not take effect after 1 minute | You changed the **development** environment, not production. Or the parts' client token reads development: check its environment and [replace it](#the-parts-client-token-must-be-a-production-token). |
 | The UI does not load | `docker ps --filter name=unleash-service` on the prod host shows it healthy; you are on the tailnet. |
 | A part ignores every flag | Its `UNLEASH_API_TOKEN` is empty: the Komodo Variable `UNLEASH_CLIENT_TOKEN` is unset or the stack was not redeployed after setting it. The part logs `feature flags: …` warnings and uses declared defaults. |
 | The event log shows `admin` or `admin-token` | Someone acted without a personal account; ask them to use theirs. |
