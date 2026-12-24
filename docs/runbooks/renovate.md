@@ -1397,6 +1397,17 @@ incomplete update is visible, never merged. `--check` in guardrails also fails o
 installer that pins a sha256 without a `PINS` entry. `renovate-workflow.guard.test.mjs` derives the
 installer deps from `customManagers` and fails by name if one lacks the step.
 
+**`--check` reads GitHub with the read-only PAT, and a rate limit is "not checked" (item #1342).** Two
+pins (cargo-audit, cargo-llvm-cov) read the GitHub releases API. Anonymously, that is a 60/h budget
+shared by every job on the runner's IP, and on 2026-12-24 a busy day exhausted it: both pins failed the
+required `guardrails / renovate-config` check with a 403 on a diff that touched neither. The step now passes
+`RENOVATE_GITHUB_COM_TOKEN` as `GITHUB_COM_TOKEN` (5000/h), and still runs anonymously without it. A 403 or
+429 that carries GitHub's rate-limit signal (`x-ratelimit-remaining: 0` or a `retry-after`) prints
+`rate-limited by GitHub … Not checked, which is not a checksum disagreement`, with the reset time. When
+every failure is a rate limit, the exit code is 3 (could not run), not 1. **It still fails the check**: a
+pin nobody could verify is never reported as verified. Re-run after the reset, at a new commit if the run
+was a PR's.
+
 **A checksum-pinned installer is proposed only from a source that lists RELEASED versions (item #1337).**
 A version listed before its checksum is published fails the refresh above, and because these pins share
 the `ci tooling` group, one such version holds back the whole group for the window. rustup tags a release

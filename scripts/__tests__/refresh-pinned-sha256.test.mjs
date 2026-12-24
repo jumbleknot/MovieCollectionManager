@@ -253,3 +253,46 @@ test('unlisted pinned installer: every committed scripts/*.sh that pins a sha256
   assert.equal(typeof refresh.unlistedPinnedInstallers, 'function', 'no unlistedPinnedInstallers export');
   assert.deepEqual(refresh.unlistedPinnedInstallers(ROOT, PINS), []);
 });
+
+// ── Item #1342: a GitHub rate limit is "not checked", never a checksum disagreement ──────────────
+
+const fakeRes = (status, headers) => ({ status, headers: new Headers(headers) });
+
+test('rate limit: a 403/429 with GitHub\'s exhausted-budget or retry-after signal is a RateLimitedError naming when to retry', () => {
+  const { responseError, RateLimitedError } = refresh;
+  const url = 'https://api.github.com/repos/o/r/releases/tags/v1';
+  const anon = responseError(url, fakeRes(403, { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '1798538400' }));
+  assert.ok(anon instanceof RateLimitedError);
+  assert.match(anon.message, /rate-limited by GitHub \(the anonymous 60\/h budget.*resets at \d\d:\d\d UTC.*not a checksum disagreement/i);
+  const authed = responseError(url, fakeRes(429, { 'retry-after': '60' }), { authenticated: true });
+  assert.ok(authed.rateLimited);
+  assert.match(authed.message, /GITHUB_COM_TOKEN budget.*retry after 60s/);
+});
+
+test('rate limit: a 403 or 404 without the rate-limit signal stays an ordinary failure', () => {
+  const { responseError } = refresh;
+  for (const res of [fakeRes(403, { 'x-ratelimit-remaining': '41' }), fakeRes(403, {}), fakeRes(404, { 'x-ratelimit-remaining': '0' })]) {
+    const e = responseError('https://api.github.com/x', res);
+    assert.equal(e.rateLimited, undefined, `status ${res.status} classified as rate-limited`);
+    assert.match(e.message, new RegExp(`→ ${res.status}$`));
+  }
+});
+
+test('rate limit: --check exits 3 (could not run, still a failure) when rate limits are the only failures, 1 when anything disagreed', async () => {
+  const limited = () => { throw new refresh.RateLimitedError('GET x → 403 rate-limited by GitHub'); };
+  const errs = [];
+  const onlyLimited = await refresh.run('check', { pins: PINS, io: { text: limited, json: limited, bytes: limited }, out: () => {}, err: (m) => errs.push(m) });
+  assert.equal(onlyLimited, 3);
+  assert.match(errs.at(-1), /not checked: GitHub rate-limited.*no checksum disagreed/);
+  const broken = () => { throw new Error('GET y → 500'); };
+  const mixed = await refresh.run('check', { pins: PINS, io: { text: broken, json: limited, bytes: broken }, out: () => {}, err: () => {} });
+  assert.equal(mixed, 1, 'a real failure beside a rate limit must stay exit 1');
+});
+
+test('rate limit: the guardrails step hands the read-only github.com token to --check', () => {
+  const yml = readFileSync(resolve(ROOT, '.forgejo/workflows/guardrails.yml'), 'utf8');
+  const step = /- name: Re-verify pinned sha256s against their publishers\n([\s\S]*?)(?=\n      - name:|\n      #)/.exec(yml)?.[1] ?? '';
+  assert.match(step, /refresh-pinned-sha256\.mjs --check/);
+  assert.match(step, /GITHUB_COM_TOKEN: \$\{\{ secrets\.RENOVATE_GITHUB_COM_TOKEN \}\}/);
+  assert.doesNotMatch(yml, /deliberately not needed \(60\/h anonymous\)/);
+});
