@@ -3,10 +3,10 @@ type: Runbook
 title: Renovate dependency bot
 description: Operating the Renovate dependency bot — the security, lockfile-refresh, docker-base-image, docker-digest-pin and routine channels with their Friday-window versus 12-hourly security-cron cadences and the prPriority ranking (5/3/2/0, and -1 for the OpenWiki generator's lock refresh) that allocates the six in-window PR slots, the CVE sweep's Friday-and-Tuesday slots ordered strictly ahead of the window, the one-runner Friday cron ladder, the PR budget that binds before the schedule and blocks branch creation too, the dispatch-and-verify procedure with the renovate/mode status, the Dependency Dashboard tick reference, the version holds and approval gates (including the item 912 upload-artifact ceiling and the item 913 java-jdk regex hold), the pinned toolchains and the answered python re-lock question, the floating-tag cooldown treadmill, the uv lockfile cooldown (cargo an accepted residual), the silent failure modes (pinDigest collisions, timestamp-pending registries, unmatched files, rules with no extractor), the accepted residuals, and the two-place config validator that is deliberately not path-gated, and the version-pin guard that fails any pin no manager captures and no reasoned exclusion excuses, and the feature 117 automerge controller with its policy, ledger, pause and stop, and the weekly triage of the #311 digest's feature 117 sections.
 resource: docs/runbooks/renovate.md
-resource-sha256: 3a69144529d4bd9e530c61cb6e4bd5157bde1bae2dcf0c4e355f22064b60b1e8
+resource-sha256: ee8982da6fd96e01cdc6a1d5547a361ff9e5bf12e1e79a2cf7b96c767c2697dc
 tags: [renovate, ci, dependencies, runbook]
 generated: { by: "openwiki/0.7.1", at: "2026-11-07T19:55:04.696Z" }
-timestamp: 2026-12-24T17:05:40.772Z
+timestamp: 2026-12-24T19:04:52.146Z
 ---
 
 # Renovate dependency bot
@@ -387,6 +387,9 @@ Each is proposed only from a source listing RELEASED versions (item #1337): rust
 `custom.rustup-dist` (`release-stable.toml`, since rustup tags before it publishes the checksum),
 cargo-audit from `rustsec/rustsec` GitHub releases (crates.io can list a version first), the rest from
 `github-releases`; `checksum-pin-datasource.guard.test.mjs` refuses `github-tags` and `crate`.
+`--check` reads the GitHub releases API with `RENOVATE_GITHUB_COM_TOKEN` (anonymous 60/h is shared by every
+job on the runner's IP, and ran out on 2026-12-24, item #1342); a rate-limited request prints "not checked,
+which is not a checksum disagreement" and exits 3, which still fails the check — re-run after the reset.
 
 **The Renovate run pins its own runtime, and that pin is not about `engines`.** The runner's
 `ubuntu-latest` container ships Node 22; renovate 44.14.12 raised `engines.node` to `^24.11.0` *inside*

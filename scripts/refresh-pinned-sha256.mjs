@@ -259,13 +259,46 @@ export async function refreshPin(pin, text, io, { all = false } = {}) {
 
 // ── The I/O shell ────────────────────────────────────────────────────────────────────────────────
 
+/**
+ * Thrown when GitHub refused a request for its rate limit (item #1342): the pin was not checked, which
+ * is not the same as the publisher disagreeing with it.
+ */
+export class RateLimitedError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = 'RateLimitedError';
+    this.rateLimited = true;
+  }
+}
+
+/**
+ * The error for a failed response. A 403 or 429 carrying GitHub's rate-limit signal (an exhausted
+ * x-ratelimit-remaining, or a retry-after) is a RateLimitedError naming when to retry; anything else
+ * is a plain Error with the status.
+ * @param {string} url @param {{status: number, headers: {get: (name: string) => string|null}}} res
+ */
+export function responseError(url, res, { authenticated = false } = {}) {
+  const remaining = res.headers.get('x-ratelimit-remaining');
+  const retryAfter = res.headers.get('retry-after');
+  if ((res.status === 403 || res.status === 429) && (remaining === '0' || retryAfter !== null)) {
+    const reset = Number(res.headers.get('x-ratelimit-reset'));
+    const when = retryAfter !== null
+      ? `retry after ${retryAfter}s`
+      : Number.isFinite(reset) && reset > 0
+        ? `the limit resets at ${new Date(reset * 1000).toISOString().slice(11, 16)} UTC`
+        : 'retry later';
+    const who = authenticated ? 'the GITHUB_COM_TOKEN budget' : 'the anonymous 60/h budget, shared by every job on this IP';
+    return new RateLimitedError(`GET ${url} → ${res.status} rate-limited by GitHub (${who}); ${when}. Not checked, which is not a checksum disagreement`);
+  }
+  return new Error(`GET ${url} → ${res.status}`);
+}
+
 async function get(url) {
   const headers = { 'User-Agent': 'refresh-pinned-sha256' };
-  if (url.startsWith('https://api.github.com/') && process.env.GITHUB_COM_TOKEN) {
-    headers.Authorization = `Bearer ${process.env.GITHUB_COM_TOKEN}`;
-  }
+  const authenticated = url.startsWith('https://api.github.com/') && Boolean(process.env.GITHUB_COM_TOKEN);
+  if (authenticated) headers.Authorization = `Bearer ${process.env.GITHUB_COM_TOKEN}`;
   const res = await fetch(url, { headers, redirect: 'follow' });
-  if (!res.ok) throw new Error(`GET ${url} → ${res.status}`);
+  if (!res.ok) throw responseError(url, res, { authenticated });
   return res;
 }
 
@@ -301,10 +334,13 @@ export function unlistedPinnedInstallers(root, pins = PINS) {
 
 /**
  * One run of --check or --write. Every seam is injectable for tests; the defaults are the repository,
- * PINS, the network and the console. Resolves to the exit code.
+ * PINS, the network and the console. Resolves to the exit code: 0, 1 for a finding, or 3 when the only
+ * failures are GitHub rate limits (the check could not run). 3 still fails the step: a pin nobody
+ * could verify is not reported as verified (item #1342).
  */
 export async function run(command, { all = false, root = REPO_ROOT, pins = PINS, io = NET_IO, out = console.log, err = console.error } = {}) {
   let failed = 0;
+  let rateLimited = 0;
   if (command === 'check') {
     for (const file of unlistedPinnedInstallers(root, pins)) {
       const shaFor = /^([A-Z0-9_]+_SHA256_FOR)=/m.exec(readFileSync(resolve(root, file), 'utf8'))[1];
@@ -331,11 +367,17 @@ export async function run(command, { all = false, root = REPO_ROOT, pins = PINS,
         }
       }
     } catch (e) {
-      failed++;
+      if (e?.rateLimited) rateLimited++;
+      else failed++;
       err(`✗ ${pin.name}: ${e.message}`);
     }
   }
-  return failed ? 1 : 0;
+  if (failed) return 1;
+  if (rateLimited) {
+    err(`✗ ${rateLimited} pin(s) not checked: GitHub rate-limited the request, and no checksum disagreed. Re-run after the reset; exit 3 = could not run`);
+    return 3;
+  }
+  return 0;
 }
 
 // ── The argument contract (item #500) ────────────────────────────────────────────────────────────

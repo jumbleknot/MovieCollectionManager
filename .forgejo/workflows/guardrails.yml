@@ -566,8 +566,13 @@ jobs:
       # re-verified against what its PUBLISHER states for that version. A Renovate bump moves the
       # version alone, so it arrives red here (stale *_SHA256_FOR) until `refresh-pinned-sha256.mjs
       # --write` has downloaded, hashed and matched the new release. Node built-ins only: runs before
-      # any install. Three small GETs; GITHUB_COM_TOKEN is deliberately not needed (60/h anonymous).
+      # any install. Item #1342 — the GitHub releases-API reads take the repo's read-only github.com PAT:
+      # the anonymous 60/h budget is shared by every job on the runner's IP and ran out on a busy day.
+      # Without the secret it still runs anonymously. A rate limit exits 3 ("not checked") and still
+      # fails the step — an unverified pin is never reported as verified; re-run after the reset.
       - name: Re-verify pinned sha256s against their publishers
+        env:
+          GITHUB_COM_TOKEN: ${{ secrets.RENOVATE_GITHUB_COM_TOKEN }}
         run: bash scripts/ci-log-step.sh renovate-config-pinned-sha256 node scripts/refresh-pinned-sha256.mjs --check
       # Item #1128 (feature 107) — every hand-written version pin (workflows, scripts/, Dockerfiles,
       # .devcontainer/) is captured by a renovate.json customManager or Renovate's built-in
