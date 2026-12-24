@@ -146,6 +146,11 @@
   "customDatasources": {
     "digest-record": {
       "format": "json"
+    },
+    "rustup-dist": {
+      "defaultRegistryUrlTemplate": "https://static.rust-lang.org/rustup/release-stable.toml",
+      "format": "toml",
+      "transformTemplates": ["{\"releases\": [{\"version\": version}]}"]
     }
   },
   "customManagers": [
@@ -403,7 +408,10 @@
         "unpinned too, so a local scan and the CI scan of identical inputs could disagree — the cost",
         "item #303 measured for Trivy.",
         "Two files, two spellings (`CARGO_AUDIT_VERSION=X` in the CI installer, `cargo-audit@X` in the",
-        "image), one depName on the crates.io datasource — so one dependency in one branch, no grouping rule.",
+        "image), one depName — so one dependency in one branch, no grouping rule.",
+        "Item #1337: versions come from rustsec/rustsec's GitHub RELEASES (tag `cargo-audit/vX.Y.Z`),",
+        "not crates.io: crates.io can publish a version before the release that carries the binary and",
+        "its digest, and the refresh below would then fail. Every release 0.21.0..0.23.0 carries assets.",
         "Item #1114: CI installs the PREBUILT release binary, sha256-pinned beside the version. This",
         "manager moves CARGO_AUDIT_VERSION only, never CARGO_AUDIT_SHA256_FOR — so a bump PR fails",
         "renovate-workflow.guard.test.mjs (and the installer) until the new asset digest follows. Since",
@@ -420,7 +428,9 @@
         "cargo-audit@(?<currentValue>[\\d.]+)"
       ],
       "depNameTemplate": "cargo-audit",
-      "datasourceTemplate": "crate"
+      "packageNameTemplate": "rustsec/rustsec",
+      "datasourceTemplate": "github-releases",
+      "extractVersionTemplate": "^cargo-audit/v(?<version>\\d+\\.\\d+\\.\\d+)$"
     },
     {
       "customType": "regex",
@@ -429,12 +439,19 @@
         "renovate.yml, sast). It installs NO toolchain; the version is rust-toolchain.toml's.",
         "Pinned with the sha256 rustup publishes for that release.",
         "As with cargo-audit, only RUSTUP_VERSION moves: the bump PR stays red until",
-        "RUSTUP_INIT_SHA256 and RUSTUP_INIT_SHA256_FOR are taken from the release's rustup-init.sha256."
+        "RUSTUP_INIT_SHA256 and RUSTUP_INIT_SHA256_FOR are taken from the release's rustup-init.sha256.",
+        "Item #1337: the datasource is custom.rustup-dist (customDatasources above), never github-tags.",
+        "rustup tags a release before it publishes it: 1.29.4 was tagged on 2026-12-15 with no",
+        "rustup-init.sha256, and in BELAY that tag failed renovate/artifacts and blocked its whole group.",
+        "custom.rustup-dist reads the file rustup's own self-update reads (`schema-version`, `version`;",
+        "rustup 1.29.3 src/cli/self_update.rs), which names a version only once it is released. It lists",
+        "one version, so nothing older is ever proposed: fine for a pin that only moves forward.",
+        "scripts/__tests__/checksum-pin-datasource.guard.test.mjs refuses a tags datasource here."
       ],
       "managerFilePatterns": ["/^scripts/ci-install-rustup\\.sh$/"],
       "matchStrings": ["RUSTUP_VERSION=(?<currentValue>[\\d.]+)"],
       "depNameTemplate": "rust-lang/rustup",
-      "datasourceTemplate": "github-tags"
+      "datasourceTemplate": "custom.rustup-dist"
     },
     {
       "customType": "regex",
@@ -1577,6 +1594,18 @@
       "matchDatasources": ["docker"],
       "matchPackageNames": ["rustfs/rustfs"],
       "minimumReleaseAge": "3 days"
+    },
+    {
+      "description": [
+        "Item #1337 — custom.rustup-dist (release-stable.toml) carries NO release timestamp, so under the",
+        "3-day `minimumReleaseAge` and the default `timestamp-required` a rustup release would be pending",
+        "FOR EVER, never proposed and never reported (the item #349 stall below). `timestamp-optional`:",
+        "the cooldown's question, 'has this release been public long enough', is replaced by a stronger",
+        "one for this pin — the file names a version only once rust-lang has RELEASED it, and the bump",
+        "still lands only if refresh-pinned-sha256.mjs matches the download to rustup's published sha256."
+      ],
+      "matchDatasources": ["custom.rustup-dist"],
+      "minimumReleaseAgeBehaviour": "timestamp-optional"
     },
     {
       "description": [
