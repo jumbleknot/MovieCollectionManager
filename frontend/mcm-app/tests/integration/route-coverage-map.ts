@@ -30,6 +30,13 @@ export const ROUTE_COVERAGE_MAP: Record<string, RouteCoverage> = {
   // "Create Account" entry point); asserted around the admin PATCH in the same suite.
   'auth/registration-status+api.ts': { tests: ['admin-registration.integration.test.ts'] },
 
+  // ── Feature flags ───────────────────────────────────────────────────────────
+  // 122 US1 — the app's flags, auth-optional (never a 401). The HTTP route against the running BFF,
+  // and its per-flag payload (appFlags) against the real Unleash.
+  'feature-flags+api.ts': {
+    tests: ['feature-flags-route.integration.test.ts', 'feature-flags.integration.test.ts'],
+  },
+
   // ── Admin ───────────────────────────────────────────────────────────────────
   // 040 US3 — first mc-admin-gated surface: GET/PATCH the global app settings.
   'admin/settings+api.ts': { tests: ['admin-registration.integration.test.ts'] },
