@@ -6,7 +6,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 import { eligibility, readPolicyFile } from '../lib/automerge-policy.mjs';
-import { readExclusions, readPins } from '../lib/digest-pins.mjs';
+import { readExclusions, readPins, recordPath } from '../lib/digest-pins.mjs';
 import { resolvedGroupName, ruleMatches } from '../lib/renovate-package-rules.mjs';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -49,12 +49,53 @@ const resolved = (dep, key) => config.packageRules.reduce((v, r) => (ruleMatches
 const served = { manager: 'custom.regex', datasource: DATASOURCE, depName: 'node:26-bookworm', updateType: 'patch', packageFile: 'Dockerfile' };
 const RESTAMP = 'node scripts/digest-recorder.mjs restamp --write';
 
-test('one manager extracts the stamp and the digest, and Renovate reads the tag\'s record from the data branch', () => {
+/** The Handlebars subset the record templates use: {{{x}}}, {{#if x}}…{{else}}…{{/if}}, {{#unless x}}…{{/unless}}. */
+function render(template, ctx) {
+  let out = template;
+  for (let prev = null; prev !== out;) {
+    prev = out;
+    out = out.replace(/\{\{#(if|unless) (\w+)\}\}((?:(?!\{\{[#/](?:if|unless)\b).)*?)\{\{\/\1\}\}/s, (_, kind, key, body) => {
+      const [yes, no = ''] = body.split('{{else}}');
+      return Boolean(ctx[key]) === (kind === 'if') ? yes : no;
+    });
+  }
+  return out.replace(/\{\{\{(\w+)\}\}\}/g, (_, key) => ctx[key] ?? '');
+}
+
+test('one manager extracts the stamp and the digest; it names no URL, because renovate.yml reads the record at a verified commit', () => {
   const m = manager();
   assert.equal(m.customType, 'regex');
   assert.equal(m.matchStrings.length, 1);
-  assert.match(m.registryUrlTemplate, /^\{\{\{endpoint\}\}\}api\/v1\/repos\/jumbleknot\/mcm\/raw\/records\/.*\.json\?ref=renovate-digest-record$/, 'the forge comes from RENOVATE_ENDPOINT, never a literal; Renovate holds it without /api/v1');
+  // Item #1336: a URL here could only name the branch, so a commit the recorder never checked would be read.
+  assert.equal(m.registryUrlTemplate, undefined, 'the URL lives in renovate.yml, where it can carry the verified ref');
   assert.equal(config.customDatasources['digest-record'].format, 'json');
+  assert.equal(config.customDatasources['digest-record'].defaultRegistryUrlTemplate, undefined);
+  const recorder = parse(read('.forgejo/workflows/renovate.yml')).jobs.renovate.steps.find((s) => /digest-recorder\.mjs record/.test(s.run ?? ''));
+  assert.equal(recorder.id, 'digest-record', 'the URL reads steps.digest-record.outputs.ref');
+  const url = JSON.parse(run().env.RENOVATE_CUSTOM_DATASOURCES)['digest-record'].defaultRegistryUrlTemplate;
+  assert.equal(
+    url,
+    "${{ github.server_url }}/api/v1/repos/${{ github.repository }}/raw/records/{{{replace ':' '/' packageName}}}.json?ref=${{ steps.digest-record.outputs.ref || 'unverified' }}",
+    'the forge comes from the run, never a literal; the ref is the verified commit, or one that does not exist',
+  );
+});
+
+test('item #1336: for every pin, the URL\'s path (packageName with : as /) is the file the recorder writes', () => {
+  const m = manager();
+  const re = new RegExp(m.matchStrings[0], 'g');
+  const files = [...new Set(readPins(REPO_ROOT).map((p) => p.path))];
+  let checked = 0;
+  for (const path of files) {
+    const text = read(path);
+    for (const hit of text.matchAll(re)) {
+      const packageName = render(m.packageNameTemplate, hit.groups);
+      const pin = readPins(REPO_ROOT).find((p) => p.path === path && p.digest === hit.groups.currentDigest && p.tag === hit.groups.tag);
+      assert.ok(pin, `${path}: ${hit[0].split('\n').pop()} is extracted but not a pin`);
+      assert.equal(`records/${packageName.replaceAll(':', '/')}.json`, recordPath(pin), `${path}: ${pin.image}`);
+      checked++;
+    }
+  }
+  assert.ok(checked >= 50, `only ${checked} pins checked`);
 });
 
 test('Renovate\'s default replacement moves the stamp and the digest together, and re-extracts to them', () => {

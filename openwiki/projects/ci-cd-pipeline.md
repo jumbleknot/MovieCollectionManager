@@ -65,8 +65,10 @@ flowchart LR
   key silently manages *nothing*. That is the dangerous shape, because the repo keeps behaving as if
   the automation is running. Now pinned to a major (`renovate@44`), matching how the scanners are
   treated (`sast-scan.mjs` pins `SEMGREP_PIN`). Raising a major is deliberate: read the breaking
-  changes, then re-run `npx --yes --package renovate@<new> -- renovate-config-validator` before
-  merging.
+  changes, then re-run `npm_config_ignore_scripts=true npx --yes --package renovate@<new> -- renovate-config-validator`
+  before merging. `--ignore-scripts` is there because on the dev container's glibc 2.36 `re2` has no usable prebuilt
+  binary, so the install compiles it with one compiler per CPU (5.2 GB measured, item #1334). Without re2 the validator
+  uses JavaScript regexes, so guardrails' `renovate-config` job, which keeps the real install, is the authority.
 - **A major-only pin says nothing about the RUNTIME, and that gap has fired.** The pin above reasons
   entirely about *config semantics* — what a new major might change about how `renovate.json` is
   read. A minor or patch **inside** the pinned major can still raise `engines`, and 44.14.12 moved

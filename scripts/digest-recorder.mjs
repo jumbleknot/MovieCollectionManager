@@ -30,7 +30,7 @@
 // Node built-ins only: the Renovate job has no node_modules.
 // Usage, environment and exit codes: USAGE below. Contract: specs/121-matured-base-digests/contracts/.
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -297,6 +297,11 @@ export function forgeClient({ server, repository, token, bot, fetchImpl = fetch 
 
 // ── One run ──────────────────────────────────────────────────────────────────────────────────────
 
+/** Item #1336: the verified commit, as the step output `ref` that renovate.yml puts in the record's URL. */
+export function writeRefOutput(ref, env = process.env) {
+  if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, `ref=${ref}\n`);
+}
+
 async function pool(items, work) {
   const queue = [...items];
   await Promise.all(Array.from({ length: CONCURRENCY }, async () => {
@@ -320,8 +325,17 @@ function appendRun(text, entry) {
  * Record every pinned tag. Resolves to the exit code; every outside effect is injected.
  * `forge` is null for a dry run with no token, which then compares with an empty record.
  */
-export async function record({ pins, forge, registry, bot, now = new Date(), dryRun = false, log = console.log }) {
+export async function record({ pins, forge, registry, bot, now = new Date(), dryRun = false, log = console.log, setRef = writeRefOutput }) {
   const warn = (what, err) => log(`::warning::digest-recorder: ${what}: ${err.message}`);
+  const serveRef = (ref) => {
+    if (ref) {
+      setRef(ref);
+      log(`digest-recorder: Renovate reads ${RECORD_BRANCH} at ${ref}`);
+    } else {
+      log(`digest-recorder: no verified commit${broken.length ? ` (${broken.join(', ')} not valid)` : ''} — Renovate reads no record this run`);
+    }
+  };
+  let broken = [];
   let head = null;
   try {
     head = forge ? await forge.head() : null;
@@ -340,20 +354,35 @@ export async function record({ pins, forge, registry, bot, now = new Date(), dry
     }
   } catch (err) {
     warn(RECORD_BRANCH, err);
+    log(`digest-recorder: no verified commit — Renovate reads no record this run`);
     return 1;
   }
 
   const byImage = Map.groupBy(pins, (p) => p.image);
   const files = [];
   const errors = [];
+  // Item #1336: a stored file that is not JSON or breaks the contract is on the branch Renovate reads. Then no
+  // commit is served at all, the one this run writes included, because it still holds that file.
+  broken = [];
   await pool([...byImage.keys()].sort(), async (image) => {
     const group = byImage.get(image);
     const path = recordPath(group[0]);
     try {
       const stored = head === null ? null : await forge.readFile(path, head);
-      const previous = stored ? JSON.parse(stored.text) : null;
-      const broken = stored ? validateRecord(previous) : [];
-      if (broken.length) throw new Error(`${path} breaks the record contract: ${broken[0]}`);
+      let previous = null;
+      if (stored) {
+        try {
+          previous = JSON.parse(stored.text);
+        } catch {
+          broken.push(path);
+          throw new Error(`${path} is not valid JSON`);
+        }
+        const invalid = validateRecord(previous);
+        if (invalid.length) {
+          broken.push(path);
+          throw new Error(`${path} breaks the record contract: ${invalid[0]}`);
+        }
+      }
       const current = await registry.resolveTag(group[0]);
       const next = await updateRecord(previous, { image, pins: group, current, isServed: (digest) => registry.isServed(group[0], digest), now });
       const invalid = validateRecord(next);
@@ -383,15 +412,23 @@ export async function record({ pins, forge, registry, bot, now = new Date(), dry
       warn(RUNS_PATH, err);
     }
   }
+  // Item #1336: the commit Renovate reads is the one checked here (renovate.yml passes it as `ref`), never the
+  // branch by name, so a commit pushed after this check, or one this check refused, is not read.
+  let served = head;
   if (files.length && !dryRun) {
     files.sort((a, b) => (a.path < b.path ? -1 : 1));
     try {
-      await forge.commit({ message: `chore(deps): record ${changed} image digest change(s) (item #1313)`, files });
+      const res = await forge.commit({ message: `chore(deps): record ${changed} image digest change(s) (item #1313)`, files });
+      served = res?.commit?.sha ?? null;
+      if (!served) warn(RECORD_BRANCH, new Error('the forge did not name the commit it wrote'));
     } catch (err) {
       warn(`writing ${files.length} file(s) to ${RECORD_BRANCH}`, err);
+      // The head was verified and every file read from it is valid: Renovate still reads that.
+      serveRef(broken.length ? null : head);
       return 1;
     }
   }
+  serveRef(broken.length ? null : served);
   log(`digest-recorder: ${byImage.size} image(s), ${changed} changed, ${errors.length} failed${dryRun ? ' (dry run: nothing written)' : ''}`);
   return errors.length || !logged ? 1 : 0;
 }

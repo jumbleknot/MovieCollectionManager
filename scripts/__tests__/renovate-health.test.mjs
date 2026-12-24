@@ -889,3 +889,32 @@ test('Matured digests: buildDigest always carries the section, and a failing or 
   }
   assert.match(rh.buildDigest(CLEAN), /Matured digests.*not read/s, 'a caller that never read the record says so');
 });
+
+test('item #1336: the data branch\'s protection is checked, and anything but "the bot alone, admins included" is a warning', () => {
+  const BOT = 'mcm-renovate';
+  const rule = (over = {}) => ({
+    rule_name: 'renovate-digest-record', enable_push: true, enable_push_whitelist: true, push_whitelist_usernames: [BOT],
+    push_whitelist_teams: [], push_whitelist_deploy_keys: false, apply_to_admins: true, ...over,
+  });
+  const main = { rule_name: 'main', enable_push: true, enable_push_whitelist: true, push_whitelist_usernames: ['jumbleknot'] };
+  const ok = rh.recordProtectionLines([main, rule()], BOT);
+  assert.equal(ok.length, 1);
+  assert.doesNotMatch(ok[0], /⚠️/);
+  const warned = (over) => rh.recordProtectionLines([main, rule(over)], BOT).join('\n');
+  assert.match(warned({ enable_push_whitelist: false }), /⚠️.*not restricted/);
+  assert.match(warned({ push_whitelist_usernames: [BOT, 'someone'] }), /⚠️.*other accounts may push: someone/);
+  assert.match(warned({ push_whitelist_teams: ['Owners'] }), /⚠️.*teams may push/);
+  assert.match(warned({ push_whitelist_deploy_keys: true }), /⚠️.*deploy keys/);
+  assert.match(warned({ apply_to_admins: false }), /⚠️.*admins are exempt/);
+  assert.match(warned({ enable_force_push: true }), /⚠️.*force push/);
+  assert.match(warned({ push_whitelist_usernames: ['someone'] }), /⚠️.*mcm-renovate is not allowed to push/);
+  assert.match(rh.recordProtectionLines([main], BOT).join(''), /⚠️.*NO branch protection/);
+  assert.match(rh.recordProtectionLines(null, BOT).join(''), /⚠️.*could not be read.*NOT verified/);
+
+  // A warning there marks the section failing, so the digest's header says the recorder needs a look.
+  const now = new Date('2026-12-25T11:00:00Z');
+  const runs = [{ at: '2026-12-25T07:00:00Z', outcome: 'ok', recorded: 0, errors: [] }];
+  const section = (protection) => rh.maturedDigestsSection({ pins: [], records: new Map(), runs, excluded: new Map(), now, protection });
+  assert.equal(section(ok).state, 'ok', 'a healthy recorder with a verified protection');
+  assert.equal(section(rh.recordProtectionLines(null, BOT)).state, 'failing');
+});

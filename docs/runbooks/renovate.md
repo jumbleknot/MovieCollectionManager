@@ -942,8 +942,32 @@ Diagnose it with the local lookup, and read the RESOLVED BEHAVIOUR, not the mess
 ```bash
 RENOVATE_PLATFORM=local RENOVATE_DRY_RUN=lookup LOG_LEVEL=debug RENOVATE_DOCKER_MAX_PAGES=10 \
 RENOVATE_CACHE_DIR=$(mktemp -d) RENOVATE_ENABLED_MANAGERS=docker-compose,dockerfile \
-npx --yes renovate@44 2>&1 | grep -A 4 'no releaseTimestamp to age against'
+npm_config_ignore_scripts=true npx --yes renovate@"$(cat .forgejo/renovate-version)" 2>&1 | grep -A 4 'no releaseTimestamp to age against'
 ```
+
+> **Every local Renovate install takes `npm_config_ignore_scripts=true` (item #1334).** Renovate depends on `re2`.
+> Its install script downloads a prebuilt binary, and for re2 1.27.2 on Node 26 linux-x64 that binary needs glibc
+> 2.38. The dev container image is Debian 12, with glibc 2.36, so the binary fails to load and the script falls back
+> to `node-gyp -j max rebuild`: **one C++ compiler per CPU the cgroup allows.** Measured 2026-12-24 in a throwaway
+> container of the dev container image (Renovate 45.39.0):
+>
+> | | `--cpus` | compilers | peak memory | time |
+> | --- | --- | --- | --- | --- |
+> | plain install | 4 | 4 | 2.0 GB | 138 s |
+> | plain install | 20 (what the dev container sees) | 20 | **5.2 GB** | 131 s |
+> | `--ignore-scripts` | 20 | 0 | 1.3 GB | 40 s |
+>
+> The build finished under a 6 GB cap, so in the dev container's 10 GiB it completes. But it takes half the cap,
+> and the cap is shared with every other session in the container. BELAY's container has a 5 GiB cap; there the
+> kernel killed `npm` and left the compilers thrashing for an hour (BELAY item #179). Without the native module,
+> Renovate prints a stack trace about the missing re2 binary and falls back to JavaScript regexes, which may accept a
+> pattern that re2 would reject. **CI stays the authority for regex validity**, so CI keeps the real install.
+> The runner image, `node:22-bookworm` with setup-node's Node 26, has the same glibc 2.36, so CI presumably compiles
+> too. This was not confirmed in a log, because job logs cannot be read on this forge (item #268). But guardrails'
+> `renovate-config-validate` step has a p50 of 64 s over the last 10 runs, against 27 s for a cold run on 2026-08-30.
+> That cost is accepted: the step takes about a minute, with a 10-minute timeout, on the runner's own memory and not
+> the dev container's.
+> Runaway compile: [the dev container runbook](devcontainer.md#a-runaway-native-compile-node-gyp--j-max).
 
 > ⚠️ **Do not count the `no releaseTimestamp to age against` lines.** That debug line is emitted under
 > **both** behaviours — it says a timestamp was absent, not that anything stalled. Counting it reads
@@ -972,6 +996,23 @@ Its history is its own, not a branch of `main`; never merge it. The recorder cre
   moment the recorder first saw the digest. So a digest starts ageing when it is first recorded, even if it was pushed
   days before.
 
+**Renovate reads the commit the recorder checked, never the branch by name (item #1336).** The step outputs `ref`, and
+`renovate.yml` puts it in the record's URL (`RENOVATE_CUSTOM_DATASOURCES`, so `renovate.json`'s manager names no URL).
+A commit pushed after the check is not read. When there is no verified commit, the URL's ref is `unverified` and
+Renovate reads no record that run: every record lookup fails on the dashboard, and no digest is proposed from the
+record. This happens after a foreign commit, or when any record file on the branch is not valid JSON or breaks the
+contract. One bad file withholds them all, because the commit the run writes still holds it. The log line
+`no verified commit … — Renovate reads no record this run` names the file. Fix or remove it, and the next run
+serves again.
+
+**The author check is only as good as the branch protection.** The recorder checks the account the forge attributes
+each commit to, which anyone with write access can imitate by committing under the bot's email. Branch protection is
+what stops that: push to `renovate-digest-record` restricted to `mcm-renovate`, with no teams, no deploy keys, and
+admins included. The weekly digest's **Matured digests** section checks the live rule with its admin token (the
+recorder's own token gets 403) and marks anything else ⚠️, an unreadable rule included. This forge build has no
+force-push setting. Forgejo refuses a non-fast-forward push to a protected branch, as read in its pre-receive hook; it
+was not tested live. Measured 2026-12-24: push restricted to `mcm-renovate`, no deploy keys, **`apply_to_admins` off**.
+
 **Why a failure does not stop Renovate.** The step is `continue-on-error`: a security update must not wait for a
 registry hiccup. An image that fails is reported and skipped, the others are recorded, and the next run (at most 12 h
 later) tries again. The cost of a missed run is that a digest starts ageing later, or that one replaced within the gap
@@ -985,7 +1026,7 @@ a `::warning::digest-recorder:` line per failure:
 | `<image>: … → 429` or `→ 5xx` | the registry refused or was down; nothing, unless it repeats |
 | `<image>: … tags/<tag> → 404` | upstream removed the tag; move the pin to a tag that exists |
 | `<image>: … breaks the record contract` | the file on the data branch was damaged; look at that branch's history |
-| `recent commits are not all mcm-renovate's` | somebody else wrote to the data branch. The recorder writes nothing until those commits are gone. Read them, then remove them (this needs the branch protection lifted) |
+| `recent commits are not all mcm-renovate's` | somebody else wrote to the data branch. The recorder writes nothing until those commits are gone, and Renovate reads no record meanwhile. Read them, then remove them (this needs the branch protection lifted) |
 | `writing … → 409` or `→ 422` | something changed the branch during the run; the next run starts from the new state |
 
 **In the weekly health digest.** Each run also logs itself in `records/_runs.json` on the data branch (outcome, failed
@@ -1041,6 +1082,7 @@ pin moves. It blocks nothing. Any other lookup failure listed there is real.
 branch the workflow runs on. Run Renovate locally against the branch, writing nothing:
 `RENOVATE_DRY_RUN=full RENOVATE_FORCE='{"baseBranchPatterns":["<branch>"],"useBaseBranchConfig":"merge"}'`, with the
 step's other settings from `renovate.yml` and a forge token that can read repositories, issues, the user and organizations.
+Install it with `npm_config_ignore_scripts=true` (see the re2 note in §5, item #1334).
 
 ### A manager that matches no FILES is indistinguishable from one with no work (item #412)
 

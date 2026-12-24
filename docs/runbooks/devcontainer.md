@@ -998,6 +998,31 @@ runbooks carry old tags as point-in-time records. Keeping this recipe current is
    `expect(res.ok()).toBeTruthy()` on a `seedCollection`). This is exactly why `agent-e2e.mjs`
    isolates per file — not a code bug.
 
+## A runaway native compile (`node-gyp -j max`)
+
+Item #1334. Some npm packages compile a native module when their prebuilt binary does not load. `re2`, a
+dependency of Renovate, does this on this image: its binary for Node 26 needs glibc 2.38, and the image has
+2.36. The fallback is `node-gyp -j max rebuild`, which starts one `cc1plus` per CPU the cgroup allows. With
+20 CPUs that measured 5.2 GB. If the cap is reached, the kernel can kill the `npm` parent and leave the
+compilers running. The container then crawls, though it has not crashed. Install Renovate with
+`npm_config_ignore_scripts=true` ([renovate.md §5](renovate.md)) to avoid the build.
+
+**Recover without restarting the container.** Other sessions share it, so kill only the build's process
+groups and nothing else:
+
+```bash
+ps -eo pid,pgid,etimes,rss,args --sort=-rss | grep -E '[c]c1plus|[n]ode-gyp|[m]ake' | head -30   # look first
+for pg in $(ps -eo pgid=,args= | awk '/[n]ode-gyp|[c]c1plus/ {print $1}' | sort -u); do
+  kill -TERM -- "-$pg"
+done
+sleep 5; ps -eo pid,args | grep -E '[c]c1plus|[n]ode-gyp' || echo "no compilers left"
+```
+
+Each compiler is in the process group of the `node-gyp` that started it, so `kill -- -<pgid>` ends the
+whole build, `make` included. If the first `ps` shows a `node-gyp` that another session started on
+purpose, leave its group out. Then remove the half-built package directory (`node_modules/re2`) before
+installing again.
+
 ## Verification harness
 
 Behavior-named scripts under [`.devcontainer/verify/`](../../.devcontainer/verify/), run via

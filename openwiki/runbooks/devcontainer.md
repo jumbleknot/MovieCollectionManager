@@ -3,10 +3,10 @@ type: Runbook
 title: Containerized dev environment (devcontainer — Docker Desktop / DinD path)
 description: The RETAINED Docker Desktop / Docker-in-Docker dev container — kept solely for Android emulator support via /dev/kvm, while the Docker Sandbox microVM is the primary environment. Summarizes the two-tier isolation model, the thin Dockerfile layer and its measured ~13 GB copy-up cost, the canonical egress allowlist behind the in-container firewall (its schema, exclusions and fatal-precondition design), the in-container dev-ollama helper, the MCM_-prefixed credential rule (Anthropic and Fireworks), and the worktree, DinD-lock, pnpm-store and Android-KVM traps.
 resource: docs/runbooks/devcontainer.md
-resource-sha256: 26deaab7382350363f682b38246bc083ceac6101eefe24455ac00fc01c6cbbd6
+resource-sha256: 7c32f5529c615895fa2b6545ec08d6dcbad2a478c9ab17c9878f82f31a234c6a
 tags: [devcontainer, docker, security, isolation, runbook, android]
 generated: { by: "openwiki/0.7.1", at: "2026-11-07T15:45:38.591Z" }
-timestamp: 2026-12-20T23:25:08.771Z
+timestamp: 2026-12-24T16:38:13.715Z
 ---
 
 # Containerized dev environment (devcontainer — Docker Desktop / DinD path)
@@ -156,6 +156,11 @@ and reads committed files.
 
 ## Gotchas
 
+- **A native-module fallback can start one compiler per CPU (item #1334).** `re2`, a dependency of Renovate,
+  has no prebuilt binary that loads on this image's glibc 2.36, so `npm install` runs `node-gyp -j max`. With
+  20 CPUs that measured 20 `cc1plus` and 5.2 GB. Install Renovate with `npm_config_ignore_scripts=true`. If a
+  build runs away, kill its process groups (`kill -- -<pgid>` of each `node-gyp`/`cc1plus`), not the
+  container: other sessions share it.
 - **The isolation is two different strengths — don't conflate them.** Host-filesystem/credential/SSH
   isolation is strong (no host profile, SSH keys, credential store, or Docker socket is mounted).
   Container-engine isolation is only moderate: in-container Docker-in-Docker requires `privileged`,

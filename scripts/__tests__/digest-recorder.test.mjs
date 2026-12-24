@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  ACCEPTED_FLAGS, RECORD_BRANCH, USAGE, forgeClient, record, registryClient, resolveCommand, restamp, restampText, updateRecord, validateRecord, RUNS_PATH,
+  ACCEPTED_FLAGS, RECORD_BRANCH, USAGE, forgeClient, record, registryClient, resolveCommand, restamp, restampText, updateRecord, validateRecord, writeRefOutput, RUNS_PATH,
 } from '../digest-recorder.mjs';
 import { usageNamesEveryFlag } from '../lib/argv-contract.mjs';
 
@@ -26,7 +26,7 @@ const entry = (c, stamp, over = {}) => {
 const allServed = async () => true;
 
 /** A forge holding `files` on the data branch; `commits` are the newest commits' author logins. */
-function fakeForge({ files = {}, head = 'h1', authors = [BOT], commitError = null } = {}) {
+function fakeForge({ files = {}, head = 'h1', authors = [BOT], commitError = null, written = 'c2' } = {}) {
   const calls = { commits: [], seeded: 0 };
   return {
     calls,
@@ -36,6 +36,7 @@ function fakeForge({ files = {}, head = 'h1', authors = [BOT], commitError = nul
     commit: async (c) => {
       if (commitError) throw commitError;
       calls.commits.push(c);
+      return written ? { commit: { sha: written } } : {};
     },
     seed: async () => { calls.seeded++; },
   };
@@ -50,7 +51,8 @@ const fakeRegistry = (tags, served = allServed) => ({
 });
 const run = (over) => {
   const lines = [];
-  return record({ bot: BOT, now: NOW, log: (l) => lines.push(l), ...over }).then((code) => ({ code, lines }));
+  const refs = [];
+  return record({ bot: BOT, now: NOW, log: (l) => lines.push(l), setRef: (r) => refs.push(r), ...over }).then((code) => ({ code, lines, refs }));
 };
 
 describe('the record model', () => {
@@ -277,6 +279,63 @@ describe('trust', () => {
       branch: RECORD_BRANCH, message: 'm',
       files: [{ operation: 'create', path: 'a', content: 'eA==' }, { operation: 'update', path: 'b', content: 'eQ==', sha: 's' }],
     });
+  });
+});
+
+describe('the commit Renovate reads (item #1336)', () => {
+  const registry = fakeRegistry({ [IMAGE]: { digest: d('b'), pushedAt: null }, 'ghcr.io/astral-sh/uv:0.14.0': { digest: d('c'), pushedAt: null } });
+  const uv = pin({ registry: 'ghcr.io', repository: 'astral-sh/uv', tag: '0.14.0', image: 'ghcr.io/astral-sh/uv:0.14.0' });
+  const UV_PATH = 'records/ghcr.io/astral-sh/uv/0.14.0.json';
+  const good = (c) => JSON.stringify({ image: IMAGE, history: [entry(c, '20261201000000')], releases: [entry(c, '20261201000000')] });
+
+  test('a run that writes serves the commit it wrote', async () => {
+    const { code, refs } = await run({ pins: [pin()], forge: fakeForge({ files: { [PATH]: good('a') } }), registry });
+    assert.equal(code, 0);
+    assert.deepEqual(refs, ['c2']);
+  });
+
+  test('a run with nothing to write serves the head it verified', async () => {
+    const files = { [PATH]: good('b') };
+    const forge = fakeForge({ files: { ...files } });
+    forge.commit = async () => ({ commit: { sha: 'c2' } }); // the run log alone would still be written
+    const { refs } = await run({ pins: [pin()], forge, registry, dryRun: true });
+    assert.deepEqual(refs, ['h1']);
+  });
+
+  test('a foreign commit on the branch serves nothing', async () => {
+    const { code, refs, lines } = await run({ pins: [pin()], forge: fakeForge({ authors: [BOT, 'someone'] }), registry });
+    assert.equal(code, 1);
+    assert.deepEqual(refs, []);
+    assert.match(lines.join('\n'), /Renovate reads no record this run/);
+  });
+
+  test('a stored file that is not JSON, or breaks the contract, serves nothing — not even the commit this run writes', async () => {
+    for (const bad of ['{not json', JSON.stringify({ image: IMAGE, history: [{ version: '1' }], releases: [] })]) {
+      const forge = fakeForge({ files: { [PATH]: bad } });
+      const { code, refs, lines } = await run({ pins: [pin(), uv], forge, registry });
+      assert.equal(code, 1);
+      assert.equal(forge.calls.commits.length, 1, 'the good image is still recorded');
+      assert.deepEqual(refs, [], bad);
+      assert.match(lines.join('\n'), new RegExp(`${PATH.replace(/[.]/g, '\\.')} not valid`));
+    }
+  });
+
+  test('a failed write still serves the verified head; a write the forge does not name serves nothing', async () => {
+    const failed = await run({ pins: [pin()], forge: fakeForge({ files: { [PATH]: good('a') }, commitError: new Error('forge POST /contents → 409') }), registry });
+    assert.deepEqual([failed.code, failed.refs], [1, ['h1']]);
+    const unnamed = await run({ pins: [pin()], forge: fakeForge({ files: { [PATH]: good('a') }, written: null }), registry });
+    assert.deepEqual(unnamed.refs, []);
+  });
+
+  test('the ref reaches the step output only through GITHUB_OUTPUT', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ref-'));
+    try {
+      writeRefOutput('abc', { GITHUB_OUTPUT: join(dir, 'out') });
+      assert.equal(readFileSync(join(dir, 'out'), 'utf8'), 'ref=abc\n');
+      writeRefOutput('abc', {}); // no GITHUB_OUTPUT: nothing to write, no throw
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 
