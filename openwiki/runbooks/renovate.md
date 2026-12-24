@@ -3,10 +3,10 @@ type: Runbook
 title: Renovate dependency bot
 description: Operating the Renovate dependency bot — the security, lockfile-refresh, docker-base-image, docker-digest-pin and routine channels with their Friday-window versus 12-hourly security-cron cadences and the prPriority ranking (5/3/2/0, and -1 for the OpenWiki generator's lock refresh) that allocates the six in-window PR slots, the CVE sweep's Friday-and-Tuesday slots ordered strictly ahead of the window, the one-runner Friday cron ladder, the PR budget that binds before the schedule and blocks branch creation too, the dispatch-and-verify procedure with the renovate/mode status, the Dependency Dashboard tick reference, the version holds and approval gates (including the item 912 upload-artifact ceiling and the item 913 java-jdk regex hold), the pinned toolchains and the answered python re-lock question, the floating-tag cooldown treadmill, the uv lockfile cooldown (cargo an accepted residual), the silent failure modes (pinDigest collisions, timestamp-pending registries, unmatched files, rules with no extractor), the accepted residuals, and the two-place config validator that is deliberately not path-gated, and the version-pin guard that fails any pin no manager captures and no reasoned exclusion excuses, and the feature 117 automerge controller with its policy, ledger, pause and stop, and the weekly triage of the #311 digest's feature 117 sections.
 resource: docs/runbooks/renovate.md
-resource-sha256: 1bd8a7cef06accfad4bb1523e08aecc37201d10e586ed8a2fba4f8e484edcafd
+resource-sha256: 34538b0d120033944f141dff2192f5ff12414b25ae9bdb87117c68ff0a9169cb
 tags: [renovate, ci, dependencies, runbook]
 generated: { by: "openwiki/0.7.1", at: "2026-11-07T19:55:04.696Z" }
-timestamp: 2026-12-24T16:42:54.435Z
+timestamp: 2026-12-24T17:03:14.280Z
 ---
 
 # Renovate dependency bot
@@ -356,8 +356,8 @@ at every site, and tracked by something that will move it.
 | --- | --- | --- | --- |
 | **Rust** | `rust-toolchain.toml` (`channel`) + devcontainer `--default-toolchain` arg | built-in `rust-toolchain` manager + a customManager for the devcontainer half (same depName/datasource) | yes — `ci tooling` (`rust major` for majors) |
 | **semgrep** | `scripts/sast-scan.mjs` (`SEMGREP_PIN`) | customManager, `pypi` | no |
-| **cargo-audit** | `scripts/ci-install-rust-audit.sh` (`CARGO_AUDIT_VERSION=`, sha256 beside it, item #1114, moved in the same branch by the checksum refresh) and the toolchain image | customManager, `crate` | no |
-| **rustup-init** (every CI job) | `scripts/ci-install-rustup.sh` (`RUSTUP_VERSION=`, sha256 beside it; items #1114, #1119) | customManager, `github-tags` | no |
+| **cargo-audit** | `scripts/ci-install-rust-audit.sh` (`CARGO_AUDIT_VERSION=`, sha256 beside it, item #1114, moved in the same branch by the checksum refresh) and the toolchain image | customManager, `github-releases` `rustsec/rustsec` | no |
+| **rustup-init** (every CI job) | `scripts/ci-install-rustup.sh` (`RUSTUP_VERSION=`, sha256 beside it; items #1114, #1119) | customManager, `custom.rustup-dist` | no |
 | **pip-audit** | `scripts/sast-scan.mjs` (`PIP_AUDIT_PIN`, item #1120) | customManager, `pypi` | no |
 | **python** (interpreter minor) | `agents/movie-assistant/.python-version` — docker `allowedVersions` ceiling is derived from it | 1 pin + 8 image refs share depName/datasource with pyenv; `requires-python` floors and 4 lockfiles ride other paths | yes — `docker images` (`python major` for majors; `python toolchain`, item #366, before feature 117) |
 | **uv** | one version string repeated at every site (3 install-script URLs + 6 `setup-uv` inputs + 4 image tags) | customManager (`github-releases`) for script/action shapes; built-in docker manager for image tags | yes — `ci tooling` (`uv major` for majors) |
@@ -382,6 +382,10 @@ hash only when the download equals the publisher's; otherwise it writes nothing,
 artifact error, and the stale `*_SHA256_FOR` keeps the PR red. `--check` (guardrails) also fails on a
 pinned installer missing from the script's `PINS`, and the workflow guard derives the installer deps
 from `customManagers` so none can lack the step.
+Each is proposed only from a source listing RELEASED versions (item #1337): rustup from
+`custom.rustup-dist` (`release-stable.toml`, since rustup tags before it publishes the checksum),
+cargo-audit from `rustsec/rustsec` GitHub releases (crates.io can list a version first), the rest from
+`github-releases`; `checksum-pin-datasource.guard.test.mjs` refuses `github-tags` and `crate`.
 
 **The Renovate run pins its own runtime, and that pin is not about `engines`.** The runner's
 `ubuntu-latest` container ships Node 22; renovate 44.14.12 raised `engines.node` to `^24.11.0` *inside*
