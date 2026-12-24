@@ -33,6 +33,7 @@
 import { useState, useCallback, useRef } from 'react';
 import axios from 'axios';
 import { apiClient } from '@/utils/api-client';
+import { featureUnavailableMessage } from '@/utils/feature-unavailable-message';
 import type {
   Movie,
   CreateMovieRequest,
@@ -46,10 +47,12 @@ import type {
 
 /**
  * Extracts a human-readable error message from an Axios error response.
- * Prefers RFC 9457 Problem Details `detail` field, falls back to `title`,
- * then a generic fallback string.
+ * The plain sentence for a feature that is switched off comes first (feature 122, FR-005); then
+ * the RFC 9457 Problem Details `detail` field, then `title`, then a generic fallback string.
  */
 function extractErrorMessage(err: unknown, fallback: string): string {
+  const unavailable = featureUnavailableMessage(err);
+  if (unavailable) return unavailable;
   if (axios.isAxiosError(err)) {
     const data = err.response?.data as Record<string, unknown> | undefined;
     if (typeof data?.detail === 'string' && data.detail) return data.detail;

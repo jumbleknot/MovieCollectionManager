@@ -8,7 +8,10 @@
  *   - off again within 60 s at the production refresh interval, with no restart (US1-AC3, AC7, FR-004);
  *   - an unreachable Unleash: start does not wait, and the first `isOn` is the declared default
  *     in under 200 ms (US1-AC5, FR-010, FR-011);
- *   - a flag with a record that Unleash does not know: its declared default (spec edge case).
+ *   - a flag with a record that Unleash does not know: its declared default (spec edge case);
+ *   - T049, an experiment: a strategy for one `userId` gives that user the chosen variant (US5-AC1,
+ *     FR-008); a 50/50 split over 1,000 ids lands within 45–55% and is sticky (US5-AC2, FR-007,
+ *     SC-004); the route payload carries the variant (contracts/bff-feature-flags-api.md).
  *
  * Needs Unleash 8 at http://localhost:4242 (`--profile observability`) and UNLEASH_ADMIN_TOKEN +
  * UNLEASH_CLIENT_TOKEN exported (source infrastructure-as-code/docker/stacks/observability.env).
@@ -21,7 +24,12 @@ import {
   setFlagProvider,
   variant as seamVariant,
 } from '@/bff-server/feature-flag-provider';
-import { REFRESH_INTERVAL_MS, startUnleash, type UnleashAnswers } from '@/bff-server/feature-flags';
+import {
+  appFlags,
+  REFRESH_INTERVAL_MS,
+  startUnleash,
+  type UnleashAnswers,
+} from '@/bff-server/feature-flags';
 import type { FlagDefinition } from '@/utils/feature-flags.generated';
 import {
   FLAG_TEST_LAYOUT,
@@ -93,6 +101,40 @@ async function onForUserOnly(name: string, userId: string): Promise<void> {
     name: 'flexibleRollout',
     parameters: { rollout: '100', stickiness: 'default', groupId: name },
     constraints: [{ contextName: 'userId', operator: 'IN', values: [userId] }],
+  });
+  await setFlag(name, true);
+}
+
+/** A fixture experiment whose two variants follow data-model.md `FlagRecord.variants`. */
+const experiment = (name: string): FlagDefinition => ({
+  name,
+  kind: 'experiment',
+  parts: ['app', 'bff'],
+  default: 'control',
+  variants: ['control', 'compact'],
+});
+
+async function createExperiment(name: string): Promise<void> {
+  await removeFlag(name);
+  await adminOk('POST', FEATURES, { name, type: 'experiment' });
+}
+
+/** One strategy serving `variants` (weights out of 1000), optionally for one `userId` only. */
+async function variantStrategy(
+  name: string,
+  variants: readonly { name: string; weight: number }[],
+  userId?: string,
+): Promise<void> {
+  await adminOk('POST', `${FEATURES}/${name}/environments/${ENVIRONMENT}/strategies`, {
+    name: 'flexibleRollout',
+    parameters: { rollout: '100', stickiness: 'default', groupId: name },
+    constraints: userId ? [{ contextName: 'userId', operator: 'IN', values: [userId] }] : [],
+    variants: variants.map((v) => ({
+      name: v.name,
+      weight: v.weight,
+      weightType: 'variable',
+      stickiness: 'default',
+    })),
   });
   await setFlag(name, true);
 }
@@ -170,6 +212,55 @@ live('BFF feature flags against the real Unleash', () => {
     expect(seamIsOn(DEFAULT_ON, { userId: 'u-1' })).toBe(true);
     expect(seamIsOn(FLAG_TEST_SAMPLE, { userId: 'u-1' })).toBe(false);
     expect(seamVariant(FLAG_TEST_LAYOUT, { userId: 'u-1' })).toBe('control');
+  });
+
+  describe('an experiment (T049, US5)', () => {
+    async function exp(name: string): Promise<FlagDefinition> {
+      await createExperiment(name);
+      created.push(name);
+      return experiment(name);
+    }
+
+    it('a variant strategy for one userId gives that user the chosen variant, in the route payload too', async () => {
+      const def = await exp('mcm.test.bff-experiment-po');
+      await variantStrategy(def.name, [{ name: 'compact', weight: 1000 }], 'po-1');
+      const a = adapter(1000);
+      setFlagProvider(a);
+      await eventually(
+        30_000,
+        'compact for po-1',
+        () => seamVariant(def, { userId: 'po-1' }) === 'compact',
+      );
+      expect(seamVariant(def, { userId: 'someone-else' })).toBe('control');
+      expect(appFlags([def], { userId: 'po-1' })).toEqual({
+        [def.name]: { on: true, variant: 'compact' },
+      });
+      expect(appFlags([def], { userId: 'someone-else' })).toEqual({
+        [def.name]: { on: false, variant: 'control' },
+      });
+    });
+
+    it('a 50/50 split over 1,000 ids lands within 45–55%, the same variant per id on repeat', async () => {
+      const def = await exp('mcm.test.bff-experiment-split');
+      await variantStrategy(def.name, [
+        { name: 'control', weight: 500 },
+        { name: 'compact', weight: 500 },
+      ]);
+      const a = adapter(1000);
+      setFlagProvider(a);
+      // "Known" is not enough: the client can see the flag before its strategy's variants.
+      await eventually(
+        30_000,
+        'a variant is served',
+        () => typeof a.answer(def.name, 'id-0') === 'string',
+      );
+      const ids = Array.from({ length: 1000 }, (_, i) => `synthetic-${i}`);
+      const first = ids.map((id) => seamVariant(def, { userId: id }));
+      const compact = first.filter((v) => v === 'compact').length;
+      expect(compact).toBeGreaterThanOrEqual(450);
+      expect(compact).toBeLessThanOrEqual(550);
+      expect(ids.map((id) => seamVariant(def, { userId: id }))).toEqual(first);
+    });
   });
 });
 

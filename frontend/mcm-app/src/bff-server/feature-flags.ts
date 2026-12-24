@@ -22,10 +22,12 @@ import {
   currentFlagProvider,
   isOn as seamIsOn,
   setFlagProvider,
+  valueOf,
   variant as seamVariant,
   type FlagAnswer,
   type FlagAnswers,
   type FlagContext,
+  type FlagValue,
 } from '@/bff-server/feature-flag-provider';
 import { logger } from '@/bff-server/logger';
 import type { FlagDefinition } from '@/utils/feature-flags.generated';
@@ -120,6 +122,20 @@ export function isOn(flag: FlagDefinition, context?: FlagContext): boolean {
 export function variant(flag: FlagDefinition, context?: FlagContext): string {
   ensureFeatureFlags();
   return seamVariant(flag, context);
+}
+
+/**
+ * Every `app` flag's value for this caller: what GET /bff-api/feature-flags returns (FR-003).
+ * A flag whose record does not list `app` is never included, so server-only flags stay private.
+ */
+export function appFlags(
+  flags: readonly FlagDefinition[],
+  context?: FlagContext,
+): Record<string, FlagValue> {
+  ensureFeatureFlags();
+  const out: Record<string, FlagValue> = {};
+  for (const flag of flags) if (flag.parts.includes('app')) out[flag.name] = valueOf(flag, context);
+  return out;
 }
 
 /** Test seam: forget the started client (unit tests of `ensureFeatureFlags`). */

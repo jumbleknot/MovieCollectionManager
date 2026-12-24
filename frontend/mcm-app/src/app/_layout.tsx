@@ -29,6 +29,7 @@ import {
 import tamaguiConfig from '../../tamagui.config';
 import { ThemeProvider, useTheme } from '@/hooks/use-theme';
 import { AuthProvider } from '@/hooks/use-auth';
+import { FeatureFlagsProvider } from '@/hooks/use-feature-flags';
 import { UiStateProvider } from '@/hooks/use-ui-state';
 import { AssistantDataSyncProvider } from '@/hooks/use-assistant-data-sync';
 import { navigationTheme } from '@/utils/navigation-theme';
@@ -76,15 +77,18 @@ function ThemedApp(): React.JSX.Element {
     <TamaguiProvider config={tamaguiConfig} defaultTheme={theme}>
       <SafeAreaProvider>
         <AuthProvider>
-          {/* US3: screens report their structural snapshot here; the dock flushes it before a
+          {/* Feature 122: the app's runtime flags, read from the BFF on load and after sign-in
+              (never polled). Inside AuthProvider, which tells it when the user changes. */}
+          <FeatureFlagsProvider>
+            {/* US3: screens report their structural snapshot here; the dock flushes it before a
               turn so "add this" resolves the on-screen target. Wraps both the routes and the
               dock so each can read the shared context. Harmless when logged out (pushes 401 → */}
-          <UiStateProvider>
-            {/* T072: a shared data-revision the dock bumps on an approved assistant write so the
+            <UiStateProvider>
+              {/* T072: a shared data-revision the dock bumps on an approved assistant write so the
                 on-screen lists (collection/movie/home) re-fetch. Wraps both the routes (consumers)
                 and the dock (bumper). Inert until the assistant writes — additive (SC-005). */}
-            <AssistantDataSyncProvider>
-              {/* The assistant dock is mounted INSIDE the (app) protected group
+              <AssistantDataSyncProvider>
+                {/* The assistant dock is mounted INSIDE the (app) protected group
                   (app/(app)/_layout.tsx), NOT here — so it can never be composed with the (auth)
                   routes (login/register). Mounting it at the root made it an overlay sibling of every
                   route group: whenever `isAuthenticated` was briefly true on an (auth) route (e.g. the
@@ -92,14 +96,15 @@ function ThemedApp(): React.JSX.Element {
                   relaunches) the dock + a still-valid agent session showed over the login screen.
                   The UiState/DataSync/Auth providers stay here so both the routes and the (app)-mounted
                   dock can read them. */}
-              {/* Item #243: without this, every navigator paints its screen container with React
+                {/* Item #243: without this, every navigator paints its screen container with React
                   Navigation's LIGHT default (rgb(242,242,242)) whatever the app theme. Keyed on the
                   same `theme` as Tamagui, so a runtime switch repaints it too. */}
-              <NavigationThemeProvider value={navigationTheme(theme)}>
-                <Stack screenOptions={{ headerShown: false }} />
-              </NavigationThemeProvider>
-            </AssistantDataSyncProvider>
-          </UiStateProvider>
+                <NavigationThemeProvider value={navigationTheme(theme)}>
+                  <Stack screenOptions={{ headerShown: false }} />
+                </NavigationThemeProvider>
+              </AssistantDataSyncProvider>
+            </UiStateProvider>
+          </FeatureFlagsProvider>
         </AuthProvider>
       </SafeAreaProvider>
     </TamaguiProvider>

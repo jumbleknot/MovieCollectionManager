@@ -178,23 +178,29 @@ to defaults when Unleash is unreachable, and returns the feature-unavailable pro
     - a fixture flag that has a record but does not exist in Unleash returns its declared default (spec edge case:
       "a flag used in code that the flag service does not know").
   - **Verify RED**: `MCM_REQUIRE_LIVE_STACK=1 pnpm nx run mcm-app:test:integration --output-style=static -- tests/integration/feature-flags.integration.test.ts` → expected: failing — `Cannot find module '@/bff-server/feature-flags'`
-- [ ] T015 [P] [US1] Write the flags route test in `frontend/mcm-app/src/app/bff-api/feature-flags+api.test.ts`
+- [x] T015 [P] [US1] Write the flags route test in `frontend/mcm-app/src/app/bff-api/feature-flags+api.test.ts`
   ([contract](contracts/bff-feature-flags-api.md)). It asserts:
   - only `app` flags are returned;
   - the session `sub` is the `userId`, and an anonymous context is used with no session;
   - there is never a 401;
   - `Cache-Control: no-store`.
   - **Scenarios covered**: US1-AC1, AC2; FR-003.
-  - **Verify RED**: `pnpm nx test mcm-app --output-style=static -- src/app/bff-api/feature-flags+api.test.ts` → expected: failing — `Cannot find module './feature-flags+api'`
-- [ ] T016 [P] [US1] Write the feature-unavailable tests:
+  - **Verify RED**: `pnpm nx test mcm-app --output-style=static -- 'tests/app/bff-api/feature-flags\+api.test.ts'` → expected: failing — `Could not locate module @/app/bff-api/feature-flags+api`
+  - **Done 2026-12-24**: the test lives at `frontend/mcm-app/tests/app/bff-api/feature-flags+api.test.ts`, where the
+    other route tests are: a file under `src/app/` is an Expo Router route. Jest reads the path as a regex, so the `+`
+    is escaped; unescaped it matches nothing and the suite silently does not run. For an experiment, `on` means the
+    caller is IN it (a declared variant was served), and is `false` on the declared default; recorded in the contract
+    and the OpenAPI file.
+- [x] T016 [P] [US1] Write the feature-unavailable tests:
   - `frontend/mcm-app/src/bff-server/feature-unavailable.test.ts`: a 503 problem whose `type` ends
     `/errors/feature-unavailable`, with no flag name in the body ([contract](contracts/feature-unavailable-problem.md),
     data-model.md §5);
   - `frontend/mcm-app/src/utils/feature-unavailable-message.test.ts`: the type maps to "This feature is temporarily
     unavailable.", by type and not by status, and an mc-service problem passed through maps the same way.
   - **Scenarios covered**: US1-AC8; FR-005.
-  - **Verify RED**: `pnpm nx test mcm-app --output-style=static -- src/bff-server/feature-unavailable.test.ts src/utils/feature-unavailable-message.test.ts` → expected: failing — `Cannot find module`
-- [ ] T017 [P] [US1] Write the `use-feature-flags` hook test in `frontend/mcm-app/src/hooks/use-feature-flags.test.tsx`.
+  - **Verify RED**: `pnpm nx test mcm-app --output-style=static -- src/bff-server/feature-unavailable.test.ts src/utils/unit-tests/feature-unavailable-message.test.ts` → expected: failing — `Could not locate module`
+  - The message test is at `src/utils/unit-tests/`, the folder every `src/utils` test uses.
+- [x] T017 [P] [US1] Write the `use-feature-flags` hook test in `frontend/mcm-app/src/hooks/use-feature-flags.test.tsx`.
   It asserts:
   - one fetch on mount and one after sign-in, and no polling (FR-003);
   - generated defaults when the request fails (FR-011);
@@ -231,13 +237,16 @@ to defaults when Unleash is unreachable, and returns the feature-unavailable pro
   - SDK logs bridged to `@/bff-server/logger`.
   - Prerequisite: T014 is verified RED.
   - **Verify GREEN**: the T014 command → expected: 0 failures, 0 skipped.
-- [ ] T022 [US1] Implement `frontend/mcm-app/src/app/bff-api/feature-flags+api.ts`.
+- [x] T022 [US1] Implement `frontend/mcm-app/src/app/bff-api/feature-flags+api.ts`.
   - **Verify GREEN**: the T015 command → expected: 0 failures.
-- [ ] T023 [US1] Implement `frontend/mcm-app/src/bff-server/feature-unavailable.ts` and
+- [x] T023 [US1] Implement `frontend/mcm-app/src/bff-server/feature-unavailable.ts` and
   `frontend/mcm-app/src/utils/feature-unavailable-message.ts`, and wire the message into the app's shared
   request-error path (the axios error handling used by hooks).
   - **Verify GREEN**: the T016 command → expected: 0 failures, and the touched error-path suites still pass.
-- [ ] T024 [US1] Implement `frontend/mcm-app/src/hooks/use-feature-flags.tsx`, with its provider mounted in the root
+  - Wired into `getErrorMessage` (`utils/errors.ts`) and `use-movies.ts`'s own `extractErrorMessage`. The fixed
+    "Failed to load …" catch blocks in `use-movies.ts` are unchanged: no flag guards those endpoints yet, and the first
+    real flag that does changes them.
+- [x] T024 [US1] Implement `frontend/mcm-app/src/hooks/use-feature-flags.tsx`, with its provider mounted in the root
   layout.
   - **Verify GREEN**: the T017 command → expected: 0 failures.
 - [x] T025 [US1] Add `unleash-api-client` (or the T003-b fallback) to `backend/mc-service/Cargo.toml`. Implement:
@@ -500,7 +509,7 @@ right items.
 
 ### Tests for User Story 5 ⚠️
 
-- [ ] T049 [P] [US5] Extend `frontend/mcm-app/tests/integration/feature-flags.integration.test.ts` and
+- [x] T049 [P] [US5] Extend `frontend/mcm-app/tests/integration/feature-flags.integration.test.ts` and
   `backend/mc-service/tests/integration/feature_flags.rs` with an experiment flag. Its two variants follow data-model.md
   `FlagRecord.variants`. It asserts:
   - a strategy constrained to one `userId` gives that user the chosen variant (AC1, FR-008);
@@ -508,10 +517,16 @@ right items.
   - the route payload carries `variant` (contract).
   - **Scenarios covered**: US5-AC1, AC2; SC-005.
   - **Verify RED**: `MCM_REQUIRE_LIVE_STACK=1 pnpm nx run mcm-app:test:integration --output-style=static -- tests/integration/feature-flags.integration.test.ts -t variant` → expected: failing — `expected variant 'b', received undefined`
+  - **Done 2026-12-24**: no RED was possible. `variant()` was already built in every server part by T012, T021 and
+    T025 (PRs 2 and 3), so these tests passed against it at once; the route payload's `variant` arrived with T022.
+    Measured: Unleash 8.4 refuses a strategy variant with `weightType: fix` unless another is `variable` (400 "There
+    must be at least one variable variant"), and the client can see a new flag before its strategy's variants, so
+    the split test waits for a served variant, not a known flag (it failed once in a parallel run otherwise).
+    mc-service's run is `cargo test --manifest-path backend/mc-service/Cargo.toml --test feature_flags` (see T018).
 
 ### Implementation for User Story 5
 
-- [ ] T050 [US5] Implement `variant()` end to end:
+- [x] T050 [US5] Implement `variant()` end to end:
   - BFF adapter and route (`frontend/mcm-app/src/bff-server/feature-flags.ts`, `feature-flags+api.ts`);
   - the hook (`use-feature-flags.tsx`);
   - mc-service (`adapters/feature_flags/mod.rs`);

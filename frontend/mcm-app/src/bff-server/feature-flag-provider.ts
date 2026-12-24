@@ -60,6 +60,25 @@ export function variant(flag: FlagDefinition, context?: FlagContext): string {
   return typeof a === 'string' && flag.variants.includes(a) ? a : flag.default;
 }
 
+/** A flag's value as the app receives it (contracts/bff-feature-flags-api.md). */
+export interface FlagValue {
+  readonly on: boolean;
+  /** Experiment flags only. */
+  readonly variant?: string;
+}
+
+/**
+ * One flag's value for this caller. For an experiment, `on` says whether the caller is IN it (the
+ * flag service served a declared variant); with no answer it is off, on the declared default.
+ */
+export function valueOf(flag: FlagDefinition, context?: FlagContext): FlagValue {
+  if (flag.kind !== 'experiment') return { on: isOn(flag, context) };
+  const a = answerFor(flag, context);
+  return typeof a === 'string' && flag.variants.includes(a)
+    ? { on: true, variant: a }
+    : { on: false, variant: flag.default };
+}
+
 /** Test seam: fix exactly one flag for this test (FR-023). Cleared after each test. */
 export function withFlag(flag: FlagDefinition, state: FlagState): void {
   if (override) {

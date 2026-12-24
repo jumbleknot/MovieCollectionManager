@@ -55,6 +55,27 @@ that date. Extending the date is a one-line change to its record (see `feature-f
 1 minute the assistant answers with its "unavailable" reply; switch it off and it answers normally. It never has a
 removal date.
 
+## Run an experiment, and choose your own variant
+
+An experiment flag serves one of its record's two variants (for example `control` and `compact`); each user keeps the
+same variant while its strategy is unchanged. The record's declared default is what everyone gets while the experiment
+is off, and while Unleash cannot answer.
+
+1. **See it yourself first**. In production, **Add strategy → Gradual rollout** at 100%, add the constraint `userId`
+   `IN` your user ID (as in [Release a flagged feature](#release-a-flagged-feature)), and open the strategy's
+   **Variants** tab: add **only** the variant you want to see, with weight 100%. Save and switch the production toggle
+   **on**. Reload the app: you see that variant, and everyone else still sees the declared default. To look at the
+   other variant, edit the strategy's variant and reload.
+2. **Split it**. Add a second strategy, with no constraint, rollout 100%, and **both** variants at 50% each, stickiness
+   `default` (the user ID). Keep your own strategy **above** it, so you still get your chosen variant. A user's variant
+   is decided from their user ID, so it does not change from one visit to the next (measured: a 50/50 split over 1,000
+   ids lands within 45% to 55%).
+3. **Stop it**. Switch the production toggle **off**: everyone is back on the declared default within 1 minute in
+   the servers, and at the next app load in the app.
+
+The variant names are the record's; a name the record does not declare is ignored, and the user gets the declared
+default. The experiment ends with its removal date like a release flag (see `feature-flags/README.md`).
+
 ## Read the event log (who changed what, and when)
 
 **Admin → Event log** (or the flag's **Event log** tab) lists every change: the type (for example
@@ -80,8 +101,8 @@ used to operate flags.
 
 ## What users see when a flag is off
 
-- **In the app**: a screen loads the flags at app load and sign-in. A feature whose flag is off is not shown; its
-  route and controls are absent, as if the feature did not exist.
+- **In the app**: the app reads its flags (`GET /bff-api/feature-flags`) at app load and sign-in, and never polls. A
+  feature whose flag is off is not shown; its route and controls are absent, as if the feature did not exist.
 - **After a flag is switched off while a screen is open**: the user's next action on that feature gets a plain
   "This feature is temporarily unavailable." message, never a generic error (FR-005). Behind it, the BFF and
   mc-service answer `503` with the RFC 9457 problem type `feature-unavailable`.
