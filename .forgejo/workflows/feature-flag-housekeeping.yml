@@ -1,0 +1,77 @@
+# feature-flag-housekeeping: the daily overdue-flag housekeeping and the Monday report (feature 122, US3/US4;
+# specs/122-governed-feature-flags/contracts/flag-housekeeping-cli.md; research R14).
+#
+# What it does: reads the records in feature-flags/ on main and each flag's PRODUCTION state from Unleash (read-only,
+# a Viewer's personal access token), then for every overdue release or experiment flag keeps exactly one open item:
+# a cleanup item when it is on for everyone, a decision issue otherwise, and a removal item once a decision issue
+# carries `flag-decision/remove`. On Mondays (or with `report`) it rewrites the pinned `Feature flag report` issue.
+# Idempotent through the `[flag:<name>]` title marker, so any re-run is safe.
+#
+# NEVER a required context, and never on a pull request: it reads production, and its result must not gate a merge.
+# The flag gate (`guardrails / naming`, scripts/check-feature-flags.mjs) is what warns and then blocks, offline.
+# No model and no paid API: no model credential is passed, and none may be (pinned by
+# scripts/__tests__/feature-flag-housekeeping-workflow.guard.test.mjs).
+#
+# Dispatch is a DRY RUN unless `dry-run` is set to false: it prints every action and the report, and writes nothing.
+# Credentials: UNLEASH_HOUSEKEEPING_URL (Actions variable, http://<prod-host>:19050) and UNLEASH_HOUSEKEEPING_TOKEN
+# (Actions secret: the Viewer user `flag-housekeeping`'s token; docs/runbooks/feature-flags.md). Forge writes use the
+# Forgejo per-run token first and CI_DIGEST_TOKEN on a 401 or 403, as feature-merged.yml does.
+name: feature-flag-housekeeping
+
+on:
+  schedule:
+    # 05:15 UTC daily: a free slot among the existing crons (research R14).
+    - cron: '15 5 * * *'
+  workflow_dispatch:
+    inputs:
+      report:
+        description: 'Rewrite the Feature flag report even if today is not Monday'
+        type: boolean
+        default: false
+      dry-run:
+        description: 'Print every action and write nothing (set false to apply)'
+        type: boolean
+        default: true
+
+concurrency:
+  group: feature-flag-housekeeping
+  cancel-in-progress: false
+
+jobs:
+  housekeeping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        # Full history: an item whose record was deleted is closed with a comment naming the deleting commit.
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with: { node-version: 26.15.0 }
+      - name: Install pnpm (version from package.json packageManager; Node 26 has no corepack)
+        run: bash scripts/ci-log-step.sh flag-housekeeping-install-pnpm sh scripts/install-pnpm.sh
+      - name: Install JS dependencies (the record loader needs yaml and ajv)
+        run: bash scripts/ci-log-step.sh flag-housekeeping-install-js-dependencies pnpm install --frozen-lockfile
+      - name: Feature-flag housekeeping (dry run on dispatch unless dry-run is false)
+        env:
+          UNLEASH_HOUSEKEEPING_URL: ${{ vars.UNLEASH_HOUSEKEEPING_URL }}
+          UNLEASH_HOUSEKEEPING_TOKEN: ${{ secrets.UNLEASH_HOUSEKEEPING_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
+          CI_DIGEST_TOKEN: ${{ secrets.CI_DIGEST_TOKEN }}
+          EVENT: ${{ github.event_name }}
+          DRY_RUN_INPUT: ${{ inputs.dry-run }}
+          REPORT_INPUT: ${{ inputs.report }}
+        run: |
+          args=()
+          if [ "$EVENT" = workflow_dispatch ] && [ "$DRY_RUN_INPUT" != false ]; then args+=(--dry-run); fi
+          if [ "$REPORT_INPUT" = true ]; then args+=(--report); fi
+          bash scripts/ci-log-step.sh flag-housekeeping-run node scripts/feature-flag-housekeeping.mjs "${args[@]}"
+      - name: Publish failure digest
+        if: always()
+        continue-on-error: true
+        env:
+          CI_DIGEST_TOKEN: ${{ secrets.CI_DIGEST_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
+          CI_DIGEST_JOB_STATUS: ${{ job.status }}
+        run: node scripts/ci-failure-digest.mjs

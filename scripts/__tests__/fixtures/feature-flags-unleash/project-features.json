@@ -1,0 +1,98 @@
+{
+  "version": 2,
+  "features": [
+    {
+      "type": "release",
+      "description": null,
+      "favorite": false,
+      "name": "mcm.test.cap-default",
+      "createdAt": "2026-12-24T00:13:03.326Z",
+      "stale": false,
+      "impressionData": false,
+      "environments": [
+        {
+          "name": "development",
+          "enabled": false,
+          "type": "development",
+          "sortOrder": 2,
+          "variantCount": 0,
+          "lastSeenAt": null,
+          "hasStrategies": false,
+          "hasEnabledStrategies": false
+        },
+        {
+          "name": "production",
+          "enabled": true,
+          "type": "production",
+          "sortOrder": 3,
+          "variantCount": 0,
+          "lastSeenAt": null,
+          "hasStrategies": true,
+          "hasEnabledStrategies": true
+        }
+      ]
+    },
+    {
+      "type": "release",
+      "description": null,
+      "favorite": false,
+      "name": "mcm.test.cap-no-strategy",
+      "createdAt": "2026-12-24T00:13:03.611Z",
+      "stale": false,
+      "impressionData": false,
+      "environments": [
+        {
+          "name": "development",
+          "enabled": false,
+          "type": "development",
+          "sortOrder": 2,
+          "variantCount": 0,
+          "lastSeenAt": null,
+          "hasStrategies": false,
+          "hasEnabledStrategies": false
+        },
+        {
+          "name": "production",
+          "enabled": true,
+          "type": "production",
+          "sortOrder": 3,
+          "variantCount": 0,
+          "lastSeenAt": null,
+          "hasStrategies": true,
+          "hasEnabledStrategies": true
+        }
+      ]
+    },
+    {
+      "type": "release",
+      "description": null,
+      "favorite": false,
+      "name": "mcm.test.cap-disabled-strategy",
+      "createdAt": "2026-12-24T00:13:03.765Z",
+      "stale": false,
+      "impressionData": false,
+      "environments": [
+        {
+          "name": "development",
+          "enabled": false,
+          "type": "development",
+          "sortOrder": 2,
+          "variantCount": 0,
+          "lastSeenAt": null,
+          "hasStrategies": false,
+          "hasEnabledStrategies": false
+        },
+        {
+          "name": "production",
+          "enabled": true,
+          "type": "production",
+          "sortOrder": 3,
+          "variantCount": 0,
+          "lastSeenAt": null,
+          "hasStrategies": true,
+          "hasEnabledStrategies": true
+        }
+      ]
+    }
+  ]
+}

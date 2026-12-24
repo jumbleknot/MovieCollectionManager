@@ -1,0 +1,86 @@
+{
+  "events": [
+    {
+      "id": 362,
+      "type": "feature-environment-enabled",
+      "createdBy": "admin",
+      "createdAt": "2026-12-24T00:13:04.029Z",
+      "createdByUserId": -42,
+      "data": null,
+      "preData": null,
+      "tags": [],
+      "featureName": "mcm.test.cap-one-variant",
+      "project": "default",
+      "environment": "production",
+      "groupType": "transaction",
+      "groupId": "01MAJP9TMXH4GJE368SMPG2M1V",
+      "label": "Flag enabled",
+      "summary": "**admin** enabled **[mcm.test.cap-one-variant](http://localhost:4242/projects/default/features/mcm.test.cap-one-variant)** for the **production** environment in project **[default](http://localhost:4242/projects/default)**"
+    },
+    {
+      "id": 361,
+      "type": "feature-strategy-add",
+      "createdBy": "admin",
+      "createdAt": "2026-12-24T00:13:04.010Z",
+      "createdByUserId": -42,
+      "data": {
+        "id": "01MAJP9TMFBMMFW2G0H8699CE0",
+        "name": "flexibleRollout",
+        "title": null,
+        "disabled": false,
+        "constraints": [],
+        "parameters": {
+          "groupId": "mcm.test.cap-one-variant",
+          "rollout": "100",
+          "stickiness": "default"
+        },
+        "variants": [
+          {
+            "name": "compact",
+            "weight": 1000,
+            "stickiness": "default",
+            "weightType": "variable"
+          }
+        ],
+        "sortOrder": 0,
+        "segments": []
+      },
+      "preData": null,
+      "tags": [],
+      "featureName": "mcm.test.cap-one-variant",
+      "project": "default",
+      "environment": "production",
+      "groupType": "transaction",
+      "groupId": "01MAJP9TMCZ3JS44KF4JT5EE22",
+      "label": "Flag strategy added",
+      "summary": "**admin** added strategy **flexibleRollout** to **[mcm.test.cap-one-variant](http://localhost:4242/projects/default/features/mcm.test.cap-one-variant)** for the **production** environment in project **[default](http://localhost:4242/projects/default)**"
+    },
+    {
+      "id": 360,
+      "type": "feature-created",
+      "createdBy": "admin",
+      "createdAt": "2026-12-24T00:13:03.995Z",
+      "createdByUserId": -42,
+      "data": {
+        "name": "mcm.test.cap-one-variant",
+        "description": null,
+        "type": "experiment",
+        "project": "default",
+        "stale": false,
+        "createdAt": "2026-12-24T00:13:03.995Z",
+        "impressionData": false,
+        "archived": false
+      },
+      "preData": null,
+      "tags": [],
+      "featureName": "mcm.test.cap-one-variant",
+      "project": "default",
+      "environment": null,
+      "groupType": "transaction",
+      "groupId": "01MAJP9TKVRSQSQBYXW4NW108K",
+      "label": "Flag created",
+      "summary": "**admin** created **[mcm.test.cap-one-variant](http://localhost:4242/projects/default/features/mcm.test.cap-one-variant)** in project **[default](http://localhost:4242/projects/default)**"
+    }
+  ],
+  "total": 362
+}

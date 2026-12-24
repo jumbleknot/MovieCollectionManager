@@ -1,0 +1,65 @@
+{
+  "environments": [
+    {
+      "name": "development",
+      "lastSeenAt": null,
+      "enabled": false,
+      "yes": 0,
+      "no": 0,
+      "type": "development",
+      "sortOrder": 2,
+      "strategies": []
+    },
+    {
+      "name": "production",
+      "lastSeenAt": null,
+      "enabled": false,
+      "yes": 0,
+      "no": 0,
+      "type": "production",
+      "sortOrder": 3,
+      "strategies": [
+        {
+          "name": "flexibleRollout",
+          "constraints": [],
+          "variants": [],
+          "parameters": {
+            "groupId": "mcm.test.cap-off",
+            "rollout": "100",
+            "stickiness": "default"
+          },
+          "segments": [],
+          "sortOrder": 0,
+          "id": "01MAJP9T704QBGV36CXFEEY0JJ",
+          "title": null,
+          "disabled": false
+        }
+      ]
+    }
+  ],
+  "name": "mcm.test.cap-off",
+  "impressionData": false,
+  "description": null,
+  "project": "default",
+  "stale": false,
+  "createdAt": "2026-12-24T00:13:03.563Z",
+  "createdBy": {
+    "id": -42,
+    "name": "Unleash Admin Token User",
+    "imageUrl": "https://gravatar.com/avatar/3dc16570162d3b0b99d893698516645520622ab41162256213fb7b04eb969d84?s=42&d=retro&r=g"
+  },
+  "type": "release",
+  "archived": false,
+  "dependencies": [],
+  "children": [],
+  "links": [],
+  "collaborators": {
+    "users": [
+      {
+        "id": -42,
+        "name": "Unleash Admin Token User",
+        "imageUrl": "https://gravatar.com/avatar/3dc16570162d3b0b99d893698516645520622ab41162256213fb7b04eb969d84?s=42&d=retro&r=g"
+      }
+    ]
+  }
+}

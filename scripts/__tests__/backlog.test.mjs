@@ -738,12 +738,15 @@ describe('proposal labels', () => {
   test('the six new labels are exactly type/proposal and the five proposal stages, and nothing else was added', () => {
     const before = ['type/bug', 'type/feature', 'type/tech-debt', 'type/chore', 'priority/p1', 'priority/p2', 'priority/p3',
       'status/blocked', 'status/needs-spec', 'status/bot-managed'];
-    // Feature 117 later added the two automerge ledger labels, and feature 118 the non-bot-work label, and nothing
-    // else; every set stays pinned.
+    // Feature 117 later added the two automerge ledger labels, feature 118 the non-bot-work label, and feature 122 the
+    // four flag labels, and nothing else; every set stays pinned.
     const feature117 = ['automerge/paused', 'automerge/stopped'];
     const feature118 = ['automerge/non-bot-work'];
     const automerge = [...feature117, ...feature118].sort();
-    const added = TAXONOMY.map((l) => l.name).filter((n) => !before.includes(n) && !automerge.includes(n)).sort();
+    // Feature 122 added the four feature-flag housekeeping labels (data-model.md §4), pinned as a set too.
+    const feature122 = ['feature-flag', 'flag-decision/remove', 'flag/needs-decision', 'report'];
+    assert.deepEqual(TAXONOMY.map((l) => l.name).filter((n) => feature122.includes(n)).sort(), feature122);
+    const added = TAXONOMY.map((l) => l.name).filter((n) => !before.includes(n) && !automerge.includes(n) && !feature122.includes(n)).sort();
     assert.deepEqual(added, ['status/in-engineering', 'status/merged', 'status/proposal-draft', 'status/ready-to-plan',
       'status/spec-in-progress', 'type/proposal']);
     assert.deepEqual(TAXONOMY.map((l) => l.name).filter((n) => n.startsWith('automerge/')).sort(), automerge);

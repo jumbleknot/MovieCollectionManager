@@ -1515,6 +1515,14 @@ jobs:
           MONGO_URL: mongodb://localhost:27018
         run: bash scripts/ci-log-step.sh app-e2e-bff-integration-tests pnpm nx run mcm-app:test:integration:coverage -- --json --outputFile=${{ runner.temp }}/mcm-outcomes-bff-integration.json
 
+      # Feature 122 (T041): housekeeping's Unleash reads (the state classifier and the event-log tail) against the
+      # live Unleash brought up above, with UNLEASH_ADMIN_TOKEN from $GITHUB_ENV. The guardrails script-test glob skips
+      # this file (no Unleash there); MCM_REQUIRE_LIVE_STACK=1 makes a missing token or server FAIL here instead.
+      - name: Feature-flag housekeeping live read (Unleash admin API)
+        env:
+          MCM_REQUIRE_LIVE_STACK: '1'
+        run: bash scripts/ci-log-step.sh app-e2e-flag-housekeeping-read node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=./scripts/lib/collect-test-results.mjs --test-reporter-destination=${{ runner.temp }}/mcm-outcomes-flag-housekeeping-read.jsonl scripts/__tests__/feature-flag-housekeeping.integration.test.mjs
+
       # Feature 114 (research R4): the CONTAINER half of mcm-app's integration tier. The suite above
       # drives the running dev BFF; server.js flushes its V8 coverage on SIGUSR2 (only because the
       # coverage overlay set NODE_V8_COVERAGE), and the export's source maps (EXPORT_SOURCE_MAPS=true
