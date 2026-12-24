@@ -10,4 +10,8 @@ Node built-ins only. Rejects unknown arguments (exit 2) through `scripts/lib/arg
 | `--help` | Usage. | 0 |
 
 Output: one line per image, `recorded|unchanged|error <image> <digest-short> <stamp>`; `::warning::` lines for errors.
+`record` also appends `ref=<sha>` to `$GITHUB_OUTPUT` (item #1336): the commit Renovate may read. The ref is the commit
+the run wrote, else the head it verified. There is no ref when the branch check refused the branch, when a record file
+on the branch is not JSON or breaks the contract, or when the forge's reply named no commit. The log then says
+`Renovate reads no record this run`.
 Never prints a token.

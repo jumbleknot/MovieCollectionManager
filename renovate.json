@@ -151,7 +151,7 @@
   "customManagers": [
     {
       "customType": "regex",
-      "description": "Feature 121 / item #1313 — a base image's NEWEST DIGEST THAT HAS PASSED THE COOLING-OFF. The docker datasource knows only a tag's current digest, so a tag rebuilt more often than every 3 days was never refreshed. scripts/digest-recorder.mjs writes each pinned tag's digests to the data branch renovate-digest-record, and this manager serves them as releases (research R1, R2): the version is a time stamp, kept on a `# renovate-matured:` line directly above the pin because a digest cannot be ordered and a Dockerfile instruction takes no trailing comment. No autoReplaceStringTemplate on purpose: Renovate's default replacement edits the stamp and the digest in place and keeps the rest of both lines. The URL is a registryUrlTemplate, not the datasource's own template, because only this one may read `endpoint`, and the forge host must not be written in git. VERSIONING HAS A PATCH PART ONLY: with a major part Renovate would open renovate/major-digest-pins, a branch the automerge policy does not admit. scripts/check-matured-digest-coverage.mjs fails a pin this would not extract.",
+      "description": "Feature 121 / item #1313 — a base image's NEWEST DIGEST THAT HAS PASSED THE COOLING-OFF. The docker datasource knows only a tag's current digest, so a tag rebuilt more often than every 3 days was never refreshed. scripts/digest-recorder.mjs writes each pinned tag's digests to the data branch renovate-digest-record, and this manager serves them as releases (research R1, R2): the version is a time stamp, kept on a `# renovate-matured:` line directly above the pin because a digest cannot be ordered and a Dockerfile instruction takes no trailing comment. No autoReplaceStringTemplate on purpose: Renovate's default replacement edits the stamp and the digest in place and keeps the rest of both lines. ITEM #1336: NO URL HERE. renovate.yml sets the datasource's URL (RENOVATE_CUSTOM_DATASOURCES, merged with the entry above because customDatasources is mergeable) with `ref` = the data-branch commit the recorder step verified, never the branch name: a commit pushed after that check, or a branch the check refused, is not read. With no verified commit the ref is `unverified`, every record lookup fails, and the docker pins stay where they are. The forge host stays out of git that way too. packageNameTemplate is therefore the record's PATH (registry and library/ filled in), which the URL reads with `replace ':' '/'`; depName stays the image as written, for branch names and titles. VERSIONING HAS A PATCH PART ONLY: with a major part Renovate would open renovate/major-digest-pins, a branch the automerge policy does not admit. scripts/check-matured-digest-coverage.mjs fails a pin this would not extract.",
       "managerFilePatterns": [
         "/(^|/)(Dockerfile(\\.[^/]+)?|[^/]+\\.Dockerfile)$/",
         "/(^|/)[^/]*compose[^/]*\\.ya?ml$/"
@@ -160,10 +160,9 @@
         "# renovate-matured: (?<currentValue>\\d{14})\\r?\\n\\s*(?:FROM\\s+(?:--\\S+\\s+)*|COPY\\s+(?:--\\S+\\s+)*--from=|(?:-\\s+)?image:\\s*[\"']?)(?:(?<registry>[^\\s/:@\"'=]+\\.[^\\s/@\"'=]+)/)?(?:(?<namespace>[^\\s:@\"'=]+)/)?(?<repository>[^\\s/:@\"'=]+):(?<tag>\\w[\\w.-]*)@(?<currentDigest>sha256:[0-9a-f]{64})"
       ],
       "depNameTemplate": "{{#if registry}}{{{registry}}}/{{/if}}{{#if namespace}}{{{namespace}}}/{{/if}}{{{repository}}}:{{{tag}}}",
-      "packageNameTemplate": "{{#if registry}}{{{registry}}}/{{/if}}{{#if namespace}}{{{namespace}}}/{{/if}}{{{repository}}}:{{{tag}}}",
+      "packageNameTemplate": "{{#if registry}}{{{registry}}}{{else}}docker.io{{/if}}/{{#if namespace}}{{{namespace}}}/{{else}}{{#unless registry}}library/{{/unless}}{{/if}}{{{repository}}}:{{{tag}}}",
       "datasourceTemplate": "custom.digest-record",
-      "versioningTemplate": "regex:^(?<patch>\\d{14})$",
-      "registryUrlTemplate": "{{{endpoint}}}api/v1/repos/jumbleknot/mcm/raw/records/{{#if registry}}{{{registry}}}{{else}}docker.io{{/if}}/{{#if namespace}}{{{namespace}}}/{{else}}{{#unless registry}}library/{{/unless}}{{/if}}{{{repository}}}/{{{tag}}}.json?ref=renovate-digest-record"
+      "versioningTemplate": "regex:^(?<patch>\\d{14})$"
     },
     {
       "customType": "regex",

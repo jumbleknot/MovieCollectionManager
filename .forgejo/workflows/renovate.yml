@@ -283,8 +283,11 @@ jobs:
       # record, because a registry never lists a tag's past digests. `continue-on-error`: a recorder
       # failure is reported and never stops Renovate (FR-007). After the preflight, so the token is known
       # to be the bot's, the only account that may write the data branch `renovate-digest-record`. A
-      # dry-run dispatch records nothing.
+      # dry-run dispatch records nothing. Item #1336: its output `ref` is the data-branch commit it verified
+      # (every recent commit the bot's, every record file valid), and the ONLY commit Renovate reads below.
+      # No ref (a foreign commit, an invalid file) means Renovate reads no record this run.
       - name: 'Record the pinned images'' digests (feature 121, item #1313)'
+        id: digest-record
         continue-on-error: true
         env:
           RENOVATE_TOKEN: ${{ secrets.RENOVATE_TOKEN }}
@@ -342,6 +345,13 @@ jobs:
           # datasource is another, so that read needs the token named here: for this repository's raw
           # files and nothing else. (No `allowInternal`: Renovate always permits its own endpoint.)
           RENOVATE_HOST_RULES: '[{"hostType":"custom","matchHost":"${{ github.server_url }}/api/v1/repos/jumbleknot/mcm/raw/","token":"${{ secrets.RENOVATE_TOKEN }}"}]'
+          # Item #1336: the record's URL, read at the commit the recorder step verified, never by branch name.
+          # Merged with renovate.json's `customDatasources.digest-record` (mergeable). `unverified` is no ref,
+          # so with no verified commit every record lookup fails and no record-served digest is proposed.
+          # packageName is the record's path (renovate.json's packageNameTemplate).
+          RENOVATE_CUSTOM_DATASOURCES: >-
+            {"digest-record": {"defaultRegistryUrlTemplate":
+            "${{ github.server_url }}/api/v1/repos/${{ github.repository }}/raw/records/{{{replace ':' '/' packageName}}}.json?ref=${{ steps.digest-record.outputs.ref || 'unverified' }}"}}
           # The TWO commands renovate.json may run as postUpgradeTasks. Feature 117 (US1, research R1): take a
           # bumped tool's sha256 from its publisher, so the bump arrives complete. Feature 121: rewrite the
           # `# renovate-matured:` stamp of an image whose tag moved. One anchored regex per exact command line, nothing else; no shell, no

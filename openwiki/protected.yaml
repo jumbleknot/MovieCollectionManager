@@ -356,7 +356,8 @@ passages:
     # target inside `](…)`. A `passage-corrected` event, which this entry's policy permits.
     # Re-fingerprinted 2026-11-10 (feature 098 review) — passage-corrected: a dispatched Renovate run's mode is read from the `renovate/mode` commit status (item #268), not step names or event_payload.inputs; dropped a pointer to a CLAUDE.md "Commands" section that no longer exists.
     # Re-fingerprinted 2026-11-22 (feature 106) — passage-corrected: the retention-floor note named the shared `ci-failures` package, which became the repo-scoped `mcm-ci-failures` (the legacy name drains during a transition).
-    fingerprint: "sha256:b9c06c20f12da012488665493e6119d064f800774946aad5df920880d620c506"
+    # Re-fingerprinted 2026-12-24 (item #1334) — passage-corrected: the Renovate re-validate command now sets `npm_config_ignore_scripts=true` and says why (re2 compiles from source on glibc 2.36, 5.2 GB measured), with CI's real install as the regex authority.
+    fingerprint: "sha256:463e9700835d5ad3d0121aa058fc0393f6c002739f215bed93aa951cdb003a0a"
     origin: "CLAUDE.md"
     relocatedAt: "2026-07-30"
   - concept: "process/spec-driven-development.md"

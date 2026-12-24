@@ -49,7 +49,7 @@ import { parseCheckboxes } from './lib/renovate-dashboard.mjs';
 import * as ledger from './lib/automerge-ledger.mjs';
 import { sharedFailures } from './lib/automerge-recovery.mjs';
 // Feature 121: the digest record, read with git from the checkout's own origin.
-import { RUNS_PATH, gitBranchReader, gitRecordReader, isoOf } from './digest-recorder.mjs';
+import { RECORD_BRANCH, RUNS_PATH, gitBranchReader, gitRecordReader, isoOf } from './digest-recorder.mjs';
 import { readExclusions, readPins, recordPath } from './lib/digest-pins.mjs';
 import { readPolicyFile } from './lib/automerge-policy.mjs';
 import { parseDigest } from './lib/failure-cause.mjs';
@@ -627,8 +627,8 @@ function recorderFindings(runs, now) {
  * @param {object[]|null} input.runs the run log, null when the data branch could not be read
  * @param {Map<string, string>} input.excluded image → reason
  */
-export function maturedDigestsSection({ pins, records, runs, excluded, now = new Date() }) {
-  const lines = ['**Matured digests (feature 121)**', ''];
+export function maturedDigestsSection({ pins, records, runs, excluded, now = new Date(), protection = [] }) {
+  const lines = ['**Matured digests (feature 121)**', '', ...protection];
   if (!runs) {
     return { state: 'unknown', lines: [...lines, '- ⚠️ The digest record could not be read, so whether the recorder ran is unknown.'] };
   }
@@ -673,7 +673,33 @@ export function maturedDigestsSection({ pins, records, runs, excluded, now = new
       ...rows,
     );
   }
-  return { state: findings.length || unreadable ? 'failing' : 'ok', lines };
+  const unprotected = protection.some((l) => l.includes('⚠️'));
+  return { state: findings.length || unreadable || unprotected ? 'failing' : 'ok', lines };
+}
+
+/**
+ * Item #1336: the data branch's protection, as digest lines. It is what makes the recorder's author check
+ * mean anything: the author is the account the forge attributes a commit to, which a person with write
+ * access can imitate by committing under the bot's email. So push must be the bot's alone. Every line that is
+ * not the first is a ⚠️; an unreadable protection says so and never reads as a pass.
+ * @param {object[]|null} protections /branch_protections, or null when it could not be read
+ */
+export function recordProtectionLines(protections, bot) {
+  if (!Array.isArray(protections)) return [`- ⚠️ Protection of \`${RECORD_BRANCH}\` could not be read, so it is NOT verified.`];
+  const rule = protections.find((r) => (r?.rule_name ?? r?.branch_name) === RECORD_BRANCH);
+  if (!rule) return [`- ⚠️ \`${RECORD_BRANCH}\` has NO branch protection: anyone with write access can push to it, under the bot's name.`];
+  const problems = [];
+  if (!rule.enable_push) problems.push('push is disabled, so the recorder cannot write');
+  if (!rule.enable_push_whitelist) problems.push('push is not restricted to named accounts');
+  const others = (rule.push_whitelist_usernames ?? []).filter((u) => u !== bot);
+  if (rule.enable_push_whitelist && !(rule.push_whitelist_usernames ?? []).includes(bot)) problems.push(`${bot} is not allowed to push`);
+  if (others.length) problems.push(`other accounts may push: ${others.join(', ')}`);
+  if ((rule.push_whitelist_teams ?? []).length) problems.push(`teams may push: ${rule.push_whitelist_teams.join(', ')}`);
+  if (rule.push_whitelist_deploy_keys) problems.push('deploy keys may push');
+  if (rule.apply_to_admins === false) problems.push('repository admins are exempt (`apply_to_admins` is off)');
+  if (rule.enable_force_push === true) problems.push('force push is allowed');
+  if (!problems.length) return [`- Protection of \`${RECORD_BRANCH}\`: push restricted to ${bot}, admins included.`];
+  return problems.map((p) => `- ⚠️ Protection of \`${RECORD_BRANCH}\`: ${p}.`);
 }
 
 /** The section's inputs, read from this checkout and the data branch. An unreadable branch gives `runs: null`. */
@@ -947,11 +973,10 @@ async function main(command = 'post') {
   // and buildDigest() counts the unreadable protection as an anomaly, so a missing scope cannot
   // present as "nothing is blocked".
   let requiredGlobs = null;
+  let protections = null;
   try {
-    requiredGlobs = parseRequiredGlobs(
-      await call('GET', `/repos/${owner}/${repo}/branch_protections`),
-      PROTECTED_BRANCH,
-    );
+    protections = await call('GET', `/repos/${owner}/${repo}/branch_protections`);
+    requiredGlobs = parseRequiredGlobs(protections, PROTECTED_BRANCH);
   } catch (err) {
     console.error(`[renovate-health] could not read branch protection: ${err.message}`);
   }
@@ -1118,7 +1143,7 @@ async function main(command = 'post') {
   };
 
   // Feature 121: never fails the job; an unreadable record is a line in the digest.
-  const matured = maturedDigestsSection(await readMaturedDigests(REPO_ROOT));
+  const matured = maturedDigestsSection({ ...(await readMaturedDigests(REPO_ROOT)), protection: recordProtectionLines(protections, policy.accounts.dependencyBot) });
 
   const body = buildDigest({
     matured,
