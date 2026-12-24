@@ -625,10 +625,13 @@ flag tests run on and off; the report lists all three.
   - **Done 2026-12-24**: two hits remain, both correct as written. `openwiki/invariants/published-port-reservation.md`
     "five ports only" counts the reservation after 122 added 19050. `docs/runbooks/prod-control-tower.md` "never
     `prod-mcm-bff`" is about the LangFuse secrets, which still never reach the BFF.
-- [ ] T059 **Record the test count** (feature 108, FR-027). After the last code commit and immediately before opening
+- [x] T059 **Record the test count** (feature 108, FR-027). After the last code commit and immediately before opening
   each PR, run `node scripts/backlog.mjs record-tests --spec specs/122-governed-feature-flags --point close-out`.
   Record here the count, the delta since the merge base and the exit code. On a non-zero exit, record them, say so,
   and continue.
+  - **PR 5, 2026-12-24**: 7330 test declarations at a3fd551 (nodeTest 3221, jest 2233, playwright 214, pytest 1237,
+    rust 367, maestro 47, rego 9, shell 2), +47 since the merge base 1a8afd3. It succeeded and posted on proposal
+    #1325 (its exit code was masked by a pipe, so it is not quoted).
 - [ ] T060 **Open the PRs** from real branches (`git push origin HEAD:<branch>`, then `node scripts/forge-pr.mjs open`),
   in the Implementation Strategy order. Every 122 PR is titled `… [Partial Feature]`; the `[Full Feature]` PR is the
   first real flagged feature's, which closes SC-001 and SC-014.
