@@ -113,6 +113,12 @@
           "step": "BFF integration tests (live BFF + Keycloak + Redis + Mongo)"
         },
         {
+          "target": "flag-housekeeping-read",
+          "runner": "node-test",
+          "report": "mcm-outcomes-flag-housekeeping-read.jsonl",
+          "step": "Feature-flag housekeeping live read (Unleash admin API)"
+        },
+        {
           "target": "web-e2e",
           "tier": "gate",
           "runner": "playwright",

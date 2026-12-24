@@ -104,3 +104,6 @@ mcp-integration-web-api	300	n=40 max=4s x3=12s -> floor 300s; runs 3503..3103
 #   Regenerate once ~10 runs have published a duration; until then the backstop bounds it.
 # app-e2e-bring-up-unleash	-	new in feature 122; NO observations yet. The same two services as
 #   mc-service-it-bring-up-unleash. Regenerate once ~10 runs have published a duration.
+# app-e2e-flag-housekeeping-read	-	new in feature 122 (T041); NO observations yet. node --test of the two live
+#   Unleash-read tests (create three flags, read and classify them, toggle one and read the event log): measured
+#   about 1 s locally. Bounded by the backstop until a run records an observation; add a row then.

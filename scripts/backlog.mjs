@@ -81,6 +81,12 @@ export const TAXONOMY = [
   { name: 'automerge/stopped', color: '#b60205', description: 'Dependency automerge ledger: a deploy after an automatic merge failed; cleared by the next good deploy' },
   // Feature 118 (research R10): set and cleared by the controller on a bot PR, never on the ledger item.
   { name: 'automerge/non-bot-work', color: '#d93f0b', description: 'A bot PR carrying a commit not made by the dependency bot: never rebased automatically, merges when green' },
+  // Feature 122 (data-model.md §4): filed and read by scripts/feature-flag-housekeeping.mjs. Items are deduplicated by
+  // their `[flag:<name>]` title marker; these labels make them listable, and flag-decision/remove is set by a person.
+  { name: 'feature-flag', color: '#0052cc', description: 'A runtime feature flag item: cleanup, decision, removal, or the weekly report' },
+  { name: 'flag/needs-decision', color: '#d876e3', description: 'An overdue flag that is not on for everyone: release it, remove it, or extend it once' },
+  { name: 'flag-decision/remove', color: '#b60205', description: 'Set on a flag decision issue to remove the unreleased feature; housekeeping then opens a removal item' },
+  { name: 'report', color: '#ededed', description: 'A report an automation rewrites in place (the pinned Feature flag report)' },
 ];
 
 const PRIORITY_ORDER = ['priority/p1', 'priority/p2', 'priority/p3'];

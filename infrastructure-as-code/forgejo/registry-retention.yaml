@@ -30,10 +30,11 @@ packages:
   # Re-pin with .devcontainer/sync-devcontainer-pin.sh.
   - { name: mcm-devcontainer, type: container, keepNewest: 4, keepDays: 21 }
   # Evidence bundles. ci-failure-digest.mjs ALREADY prunes these at its RETENTION_DAYS (30) on every
-  # publish, so this rule is the floor `ci-status durations` needs, not the deleter: 25 runs × 29
-  # bundle-publishing jobs = 725, rounded up to 750 (item #954 added `mc-service-checks-integration`;
+  # publish, so this rule is the floor `ci-status durations` needs, not the deleter: 25 runs × 31
+  # bundle-publishing jobs = 775, rounded up to 800 (item #954 added `mc-service-checks-integration`;
   # feature 114 added app-ci's `coverage`; feature 117 added `dependency-automerge`, which runs every
-  # 30 minutes and so publishes a small counts bundle 48 times a day, all inside the 30-day prune).
+  # 30 minutes and so publishes a small counts bundle 48 times a day, all inside the 30-day prune;
+  # feature 122 added the daily `feature-flag-housekeeping`). The script counts the jobs itself.
   # The script refuses anything below the product, so a new job that publishes a bundle fails the
   # config until this is raised.
   # Feature 106: the digest writes the REPO-SCOPED `mcm-ci-failures` (BELAY, under the same owner, writes
@@ -41,8 +42,8 @@ packages:
   # `ci-failures` is no longer written; it drains through the digest's 30-day prune, which keepNewest here
   # does not block. Both are held to the same floor. Drop the legacy entry once `ci-failures` lists empty,
   # no earlier than cutover + 30 days (docs/runbooks/ci-diagnostics.md, "Evidence package name").
-  - { name: mcm-ci-failures, type: generic, keepNewest: 750, keepDays: 45 }
-  - { name: ci-failures, type: generic, keepNewest: 750, keepDays: 45 }
+  - { name: mcm-ci-failures, type: generic, keepNewest: 800, keepDays: 45 }
+  - { name: ci-failures, type: generic, keepNewest: 800, keepDays: 45 }
   # Feature 114: the coverage check's verdict per PR head commit (coverage-gate.mjs --publish), read
   # back by the merge's --from-merge to post outcomes on the proposal. Needed only from a PR's last push
   # to its merge, so 45 days or the newest 200 covers a long-open PR with room to spare.

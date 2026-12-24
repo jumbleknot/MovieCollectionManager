@@ -398,7 +398,7 @@ only warn. Daily housekeeping files cleanup items, decision issues and removal i
   - the message names how to clear the flag, including "extend first" for an urgent fix, and the no-extension path once already extended.
   - **Scenarios covered**: US3-AC5, AC11, AC12, AC13, AC14, AC15; FR-028, FR-034, FR-035; SC-018.
   - **Verify RED**: `node --test --test-name-pattern="overdue" scripts/__tests__/check-feature-flags.test.mjs` → expected: all failing — `AssertionError` (no `overdue` rule yet)
-- [ ] T039 [P] [US3] Write the `decide()` tests in `scripts/__tests__/feature-flag-housekeeping.test.mjs`, covering
+- [x] T039 [P] [US3] Write the `decide()` tests in `scripts/__tests__/feature-flag-housekeeping.test.mjs`, covering
   every row of [the housekeeping decisions](contracts/flag-housekeeping-cli.md#decisions-pure-function-unit-tested-with-fixtures).
   Production states follow data-model.md §2. Item markers and labels follow data-model.md §4.
   - Cases:
@@ -410,17 +410,22 @@ only warn. Daily housekeeping files cleanup items, decision issues and removal i
     - `unknown` produces no action and exit 1.
   - **Scenarios covered**: US3-AC1, AC5 to AC10; FR-024, FR-028 to FR-030; SC-010, SC-015.
   - **Verify RED**: `node --test scripts/__tests__/feature-flag-housekeeping.test.mjs` → expected: all failing — `Cannot find module '…/scripts/feature-flag-housekeeping.mjs'`
-- [ ] T040 [P] [US3] Write the Unleash state classifier tests in
+- [x] T040 [P] [US3] Write the Unleash state classifier tests in
   `scripts/__tests__/feature-flag-unleash-state.test.mjs`. Recorded admin-API JSON fixtures are captured from the
   local Unleash in T003-c and checked in. Cases map to `on-for-everyone`, `partial`, `off` and `absent`, following
   data-model.md §2.
   - **Verify RED**: `node --test scripts/__tests__/feature-flag-unleash-state.test.mjs` → expected: failing — `Cannot find module '…/scripts/lib/feature-flags/unleash-state.mjs'`
-- [ ] T041 [P] [US3] Write the live-read integration test in
+- [x] T041 [P] [US3] Write the live-read integration test in
   `scripts/__tests__/feature-flag-housekeeping.integration.test.mjs`, against the **real** local Unleash. It creates
   `mcm.test.*` flags in each state and asserts the classifier's output. It also toggles one flag and asserts that the
   event-tail read returns that change with its actor and time (US1-AC6, FR-009). It is skipped unless
   `MCM_REQUIRE_LIVE_STACK=1`, and then it must not skip.
   - **Verify RED**: `MCM_REQUIRE_LIVE_STACK=1 node --test scripts/__tests__/feature-flag-housekeeping.integration.test.mjs` → expected: failing — `Cannot find module`
+  - **Done 2026-12-24**: written after T043, so it never saw RED; it passed at once (2 tests, 0 skipped with
+    `MCM_REQUIRE_LIVE_STACK=1`). T039 and T040 did see RED (`Cannot find module`). The T040 fixtures in
+    `scripts/__tests__/fixtures/feature-flags-unleash/` were captured from the local Unleash 8.4 on 2026-12-24.
+    Measured: the project feature list carries only `enabled`/`hasStrategies` per environment, so the classifier
+    reads each flag's detail; `search/events` needs `from=IS:<date>` (a bare date answers 400).
 
 ### Implementation for User Story 3
 
@@ -428,9 +433,9 @@ only warn. Daily housekeeping files cleanup items, decision issues and removal i
   login from `.forgejo/dependency-automerge-policy.json` `accounts.dependencyBot`, never hard-coded. Look up the
   backlog link read-only and best-effort.
   - **Verify GREEN**: the T038 command → expected: 0 failures, 0 skipped.
-- [ ] T043 [US3] Implement `scripts/lib/feature-flags/unleash-state.mjs`, the read-only admin client and classifier.
+- [x] T043 [US3] Implement `scripts/lib/feature-flags/unleash-state.mjs`, the read-only admin client and classifier.
   - **Verify GREEN**: the T040 and T041 commands → expected: 0 failures, 0 skipped.
-- [ ] T044 [US3] Implement `scripts/feature-flag-housekeeping.mjs`:
+- [x] T044 [US3] Implement `scripts/feature-flag-housekeeping.mjs`:
   - the CLI from the contract, with dry-run the default on dispatch;
   - `decide()`;
   - issue writes through `scripts/backlog.mjs` library functions, with dedupe by the `[flag:<name>]` marker;
@@ -440,7 +445,7 @@ only warn. Daily housekeeping files cleanup items, decision issues and removal i
   resolved label set (data-model.md §4), and create them on the forge.
   - **Verify GREEN**: the T039 command → expected: 0 failures. Then `node --test scripts/__tests__/backlog*.test.mjs`
     still passes.
-- [ ] T045 [US3] Create `.forgejo/workflows/feature-flag-housekeeping.yml`:
+- [x] T045 [US3] Create `.forgejo/workflows/feature-flag-housekeeping.yml`:
   - triggers: `schedule: '15 5 * * *'`, and `workflow_dispatch` with `report` and `dry-run` inputs;
   - `UNLEASH_HOUSEKEEPING_URL` as an Actions variable and `UNLEASH_HOUSEKEEPING_TOKEN` as a secret;
   - no model credential and no install beyond the scripts' own dependencies;
@@ -456,7 +461,7 @@ only warn. Daily housekeeping files cleanup items, decision issues and removal i
   - **Verify GREEN**: `node --test scripts/__tests__/feature-flag-housekeeping-workflow.guard.test.mjs` → expected: 0 failures.
     Then the CI-digest, matured-digest and toolchain-consistency gates pass locally (their `node scripts/check-*.mjs`
     commands, as run in the `naming` job).
-- [ ] T046 [US3] Fill in the "clear an overdue flag" half of `docs/runbooks/feature-flags.md`:
+- [x] T046 [US3] Fill in the "clear an overdue flag" half of `docs/runbooks/feature-flags.md`:
   - the grace period;
   - extending: once, with a reason, up to 60 days;
   - the urgent-fix path: extend first;
@@ -465,6 +470,10 @@ only warn. Daily housekeeping files cleanup items, decision issues and removal i
     and keep the kept-state tests without a marker (FR-025 to FR-027);
   - the decision-issue choices.
   - **Done when**: every US3 acceptance scenario has a runbook step or rule.
+  - **Done 2026-12-24**: also the "Housekeeping and the weekly report" section, the one-off housekeeping-account
+    setup and two troubleshooting rows. Two repository gates moved with the new workflow, updated at the cause:
+    `registry-retention.yaml` keeps 800 failure bundles (25 workflows × 31 days = 775), and
+    `feature-outcomes.config.json` registers the app-e2e live-read step `flag-housekeeping-read`.
 
 **Checkpoint**: an overdue fixture warns and then blocks, Renovate PRs only warn, and housekeeping dry-run prints the
 right items.
@@ -479,7 +488,7 @@ right items.
 
 ### Tests for User Story 4 ⚠️
 
-- [ ] T047 [P] [US4] Write the report renderer tests in `scripts/__tests__/feature-flag-report.test.mjs`. Rows follow
+- [x] T047 [P] [US4] Write the report renderer tests in `scripts/__tests__/feature-flag-report.test.mjs`. Rows follow
   data-model.md §6. Cases:
   - one flag of each kind: kind, age, removal and production state (AC1);
   - overdue grace or BLOCKING, with a link to the item (AC2);
@@ -492,7 +501,7 @@ right items.
 
 ### Implementation for User Story 4
 
-- [ ] T048 [US4] Implement `scripts/lib/feature-flags/report.mjs`, and the Monday or `--report` rewrite of the single
+- [x] T048 [US4] Implement `scripts/lib/feature-flags/report.mjs`, and the Monday or `--report` rewrite of the single
   pinned `Feature flag report` issue in `scripts/feature-flag-housekeeping.mjs` (create it on the first run, then
   rewrite its body only).
   - **Verify GREEN**: the T047 command → expected: 0 failures. Then T039 still passes.
@@ -594,21 +603,35 @@ flag tests run on and off; the report lists all three.
   the compose and stack changes of T027.
   - **Done when**: `node scripts/wiki-refresh.mjs --stale` reports nothing, and `pnpm nx okf-lint infrastructure-as-code`
     and `pnpm nx okf-governance infrastructure-as-code` pass.
-- [ ] T056 [P] Add the concept `openwiki/runbooks/feature-flags.md`, citing `docs/runbooks/feature-flags.md`, with
+- [x] T056 [P] Add the concept `openwiki/runbooks/feature-flags.md`, citing `docs/runbooks/feature-flags.md`, with
   index entries in `openwiki/runbooks/index.md` and the `AGENTS.md` knowledge index (one line, within the G16 budget).
   - **Done when**: `node scripts/check-openwiki-governance.mjs` passes.
 - [ ] T057 Run the quickstart end to end (§1 to §3, §5) in the worktree. Then run the full-stack regression
   `E2E_BFF_TARGET=dev-container pnpm nx e2e mcm-app --output-style=static`, after rebuilding the BFF, mc-service and
   the gateway (constitution: Definition of Done includes the web E2E regression).
   - **Done when**: every quickstart command meets its expected outcome, with pass and skip counts quoted, and the E2E
+  - **Status 2026-12-24 (open)**: in the worktree, with `MCM_REQUIRE_LIVE_STACK=1` and the local Unleash:
+    - §1: 62 pass, 0 skipped; the gate reads 3 records, 0 failures; the registries are current;
+    - §2: BFF flags 7 pass and route 3 pass, mc-service `feature_flags` 8 pass, assistant `-k flags` 3 pass, 0 skipped;
+    - §3: 47 pass, 0 skipped; the housekeeping dry run against the local Unleash exits 0 (3 kill switches, off);
+    - §5: `speckit-overrides` passes and both templates carry the section.
+
+    Still open: the full web E2E was not run here. The dev BFF is shared with other sessions, so rebuilding it is not
+    safe; the suite runs in CI's app-e2e job on each 122 PR. This stays unticked until the last 122 PR has run it.
     suite passes.
-- [ ] T058 **Close-out re-search**: re-run T001's searches for `AGENT_KILL_SWITCH`, `EnvFlags`, "four production
+- [x] T058 **Close-out re-search**: re-run T001's searches for `AGENT_KILL_SWITCH`, `EnvFlags`, "four production
   publishes", "only** published ports" and "never `prod-mcm-bff`". Every remaining hit in a doc that states current
   procedure is fixed, or justified here.
-- [ ] T059 **Record the test count** (feature 108, FR-027). After the last code commit and immediately before opening
+  - **Done 2026-12-24**: two hits remain, both correct as written. `openwiki/invariants/published-port-reservation.md`
+    "five ports only" counts the reservation after 122 added 19050. `docs/runbooks/prod-control-tower.md` "never
+    `prod-mcm-bff`" is about the LangFuse secrets, which still never reach the BFF.
+- [x] T059 **Record the test count** (feature 108, FR-027). After the last code commit and immediately before opening
   each PR, run `node scripts/backlog.mjs record-tests --spec specs/122-governed-feature-flags --point close-out`.
   Record here the count, the delta since the merge base and the exit code. On a non-zero exit, record them, say so,
   and continue.
+  - **PR 5, 2026-12-24**: 7330 test declarations at a3fd551 (nodeTest 3221, jest 2233, playwright 214, pytest 1237,
+    rust 367, maestro 47, rego 9, shell 2), +47 since the merge base 1a8afd3. It succeeded and posted on proposal
+    #1325 (its exit code was masked by a pipe, so it is not quoted).
 - [ ] T060 **Open the PRs** from real branches (`git push origin HEAD:<branch>`, then `node scripts/forge-pr.mjs open`),
   in the Implementation Strategy order. Every 122 PR is titled `… [Partial Feature]`; the `[Full Feature]` PR is the
   first real flagged feature's, which closes SC-001 and SC-014.

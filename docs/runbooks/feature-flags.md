@@ -47,7 +47,8 @@ A release flag ships switched off. Turn it on in four steps, checking the featur
    (see [what users see](#what-users-see-when-a-flag-is-off)).
 
 When the feature is fully released, the flag is removed in code by its removal date; the CI gate reports a flag past
-that date. Extending the date is a one-line change to its record (see `feature-flags/README.md`).
+that date, and the daily housekeeping files a cleanup item (see [Clear an overdue flag](#clear-an-overdue-flag)).
+Extending the date is a one-line change to its record (see `feature-flags/README.md`).
 
 ### The assistant's kill switch
 
@@ -111,6 +112,67 @@ used to operate flags.
 - **If Unleash itself is down**: nothing changes for users who already had answers (each part keeps its last-fetched
   flags), and a part that starts without Unleash uses each flag's declared default.
 
+## Clear an overdue flag
+
+A release or experiment flag has a removal date at most 30 days after it was created. The flag gate
+(`guardrails / naming`, `scripts/check-feature-flags.mjs`) and the daily housekeeping job keep it from being forgotten.
+
+- **Grace period**: from the day after the removal date, every pull request shows a warning for **7 days**. From the
+  8th day the gate **fails** pull requests until the flag is cleared. The message says which day blocking starts.
+- **Exempt**: pushes to `main` and Renovate's dependency PRs (the dependency bot's account, on a `renovate/` branch)
+  only ever warn, so neither automerge nor a manual dependency merge is blocked. Every other gate rule still applies.
+- **Urgent fix while blocked**: extend first. Add the extension to the record in the same PR as the fix (or a one-line
+  PR before it); the gate passes as soon as the record is no longer overdue.
+- **Extend**: once, with a reason. Add `extension: { from: <the old removal date>, reason: "…" }` and move `removal` at
+  most 30 days past `from`, and never more than 60 days after `created` (`feature-flags/README.md`). A record that is
+  already extended cannot be extended again: release it or remove it.
+- **Release, then clean up**: switch it on for everyone in production. The next daily run opens a **cleanup item**,
+  `[flag:<name>] Remove released flag`. Its PR says `Closes #<item>` and:
+  - deletes `feature-flags/<name>.yaml` and regenerates (`node scripts/generate-feature-flags.mjs`);
+  - deletes every use of the generated constant and the code path that is now dead;
+  - deletes the tests of the off state, and keeps the tests of the on state with their `[flag:…]` marker removed;
+  - after the merge, archive the flag in Unleash (**Archive** on the flag's page).
+- **Not released**: when an overdue flag is partly on, off, or missing from Unleash, the daily run opens a **decision
+  issue**, `[flag:<name>] Decide: release, remove or extend`, labelled `flag/needs-decision`. Choose:
+  - **release**: switch it on for everyone; the next run closes the decision issue and opens a cleanup item;
+  - **remove**: add the label `flag-decision/remove`; the next run opens a **removal item**,
+    `[flag:<name>] Remove unreleased feature`, whose PR deletes the record, the feature's code path and the tests of
+    the on state, keeping the tests of the off state without their marker;
+  - **extend** (offered only when it has no extension yet): merge the extension; the next run closes the issue.
+
+Each item exists at most once per flag: the `[flag:<name>]` title marker is how housekeeping finds it. An item whose
+record is deleted without closing it is closed by the next run, with a comment naming the commit that deleted it.
+
+## Housekeeping and the weekly report
+
+`.forgejo/workflows/feature-flag-housekeeping.yml` runs `node scripts/feature-flag-housekeeping.mjs` at 05:15 UTC
+every day. It reads the records on `main` and each flag's **production** state (read-only), files and closes the items
+above, and on Mondays rewrites the pinned issue **Feature flag report**: every flag with its kind, age, removal date,
+extension, production state, overdue status and open item; **Mismatches** (a record with no flag in Unleash, a flag in
+Unleash with no record); and the production changes of the last 7 days with who made them. It runs no model and costs
+nothing. It is not a required check.
+
+- **Run it now**: Actions → `feature-flag-housekeeping` → **Run workflow**. With `dry-run` left on (the default) it
+  prints every action and the report and writes nothing. Set `dry-run` to false to apply, and `report` to true to
+  rewrite the report on a day that is not Monday.
+- **When Unleash cannot be read**, it decides nothing for any flag (it never files a cleanup item without seeing the
+  flag on for everyone), writes the report with every state `unknown`, and the run fails so the problem shows.
+
+### Set up the housekeeping account (once)
+
+Housekeeping reads Unleash as its own **Viewer** user, so its token can read flags and events and cannot change one.
+
+1. Signed in as yourself: **Admin → Users → New user**, username `flag-housekeeping`, root role **Viewer**, a
+   generated password (`openssl rand -base64 24`; it is not kept, only the token is).
+2. Sign out, sign in as `flag-housekeeping`, **Profile → Personal API tokens → New token**, name it `housekeeping`,
+   with the longest expiry offered. Copy the token, then sign out.
+3. In the forge: **Settings → Actions → Secrets**, add `UNLEASH_HOUSEKEEPING_TOKEN` with the token (pasted, never on a
+   command line). **Settings → Actions → Variables**, add `UNLEASH_HOUSEKEEPING_URL` = `http://<prod-host>:19050`.
+4. Dispatch the workflow with `dry-run` on: the log lists every record with its production state and ends exit 0.
+   Then dispatch with `report` true and `dry-run` false: the pinned **Feature flag report** issue appears.
+
+Rotate the token the same way before it expires; a run with an expired token fails with `Unleash answered 401`.
+
 ## Troubleshooting
 
 | Symptom | Check |
@@ -119,3 +181,5 @@ used to operate flags.
 | The UI does not load | `docker ps --filter name=unleash-service` on the prod host shows it healthy; you are on the tailnet. |
 | A part ignores every flag | Its `UNLEASH_API_TOKEN` is empty: the Komodo Variable `UNLEASH_CLIENT_TOKEN` is unset or the stack was not redeployed after setting it. The part logs `feature flags: …` warnings and uses declared defaults. |
 | The event log shows `admin` or `admin-token` | Someone acted without a personal account; ask them to use theirs. |
+| The housekeeping run fails with `Unleash answered 401` | The `flag-housekeeping` token expired or was revoked: [mint a new one](#set-up-the-housekeeping-account-once) and replace the secret. |
+| The housekeeping run fails with `the label … does not exist on the forge` | Run `node scripts/backlog.mjs setup-labels` (it creates the missing labels and touches nothing else). |

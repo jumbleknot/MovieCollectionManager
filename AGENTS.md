@@ -97,6 +97,7 @@
 - [Containerized dev environment](openwiki/runbooks/devcontainer.md) — DinD path, kept only for the Android emulator; the Sandbox microVM manual is [devcontainer-sandbox.md](docs/runbooks/devcontainer-sandbox.md)
 - [Doc drift: the doc-impact sweep and the quarterly audit](openwiki/runbooks/doc-drift.md)
 - [E2E testing (BFF container modes & flakiness diagnosis)](openwiki/runbooks/e2e-testing.md)
+- [Feature flags (Unleash): operating, overdue flags, housekeeping](openwiki/runbooks/feature-flags.md) — release path, variants, the 7-day grace then block
 - [Infra-image CVE scanning](openwiki/runbooks/infra-image-scanning.md)
 - [Local dev infrastructure & environment variables](openwiki/runbooks/local-dev.md)
 - [Phase 15 operator checklist (bring the full app live)](openwiki/runbooks/phase-15-operator-checklist.md)
