@@ -1597,6 +1597,18 @@
     },
     {
       "description": [
+        "Item #1337 — custom.rustup-dist (release-stable.toml) carries NO release timestamp, so under the",
+        "3-day `minimumReleaseAge` and the default `timestamp-required` a rustup release would be pending",
+        "FOR EVER, never proposed and never reported (the item #349 stall below). `timestamp-optional`:",
+        "the cooldown's question, 'has this release been public long enough', is replaced by a stronger",
+        "one for this pin — the file names a version only once rust-lang has RELEASED it, and the bump",
+        "still lands only if refresh-pinned-sha256.mjs matches the download to rustup's published sha256."
+      ],
+      "matchDatasources": ["custom.rustup-dist"],
+      "minimumReleaseAgeBehaviour": "timestamp-optional"
+    },
+    {
+      "description": [
         "Item #349 — registries that NEVER supply a release timestamp do not wait for one.",
         "renovate@44's `minimumReleaseAgeBehaviour` defaults to `timestamp-required`: with the 3-day",
         "`minimumReleaseAge` above, a release with no `releaseTimestamp` is `pendingChecks` — not for",

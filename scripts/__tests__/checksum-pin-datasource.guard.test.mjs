@@ -75,6 +75,15 @@ test('rustup is read from the file rustup self-update reads, which names only a 
   assert.deepEqual(ds?.transformTemplates, ['{"releases": [{"version": version}]}']);
 });
 
+test('rustup is not held for ever by the cooldown: its timestamp-less datasource runs timestamp-optional', () => {
+  // release-stable.toml has no release date. Under the global 3-day minimumReleaseAge and the default
+  // timestamp-required, every rustup release would be pending for ever and nothing would report it.
+  const behaviours = (renovate.packageRules ?? [])
+    .filter((r) => (r.matchDatasources ?? []).includes('custom.rustup-dist') && r.minimumReleaseAgeBehaviour)
+    .map((r) => r.minimumReleaseAgeBehaviour);
+  assert.equal(behaviours.at(-1), 'timestamp-optional');
+});
+
 test('cargo-audit versions come from rustsec/rustsec releases, tag cargo-audit/vX.Y.Z', () => {
   const pin = PINS.find((p) => p.name === 'cargo-audit');
   for (const m of managersFor(renovate, pin)) {
