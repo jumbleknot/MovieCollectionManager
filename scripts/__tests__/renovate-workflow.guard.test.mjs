@@ -2801,7 +2801,10 @@ test('cargo-audit is version-pinned wherever it is installed, and both sites agr
 test('Renovate tracks the cargo-audit pin in both files', () => {
   const ca = managerFor('cargo-audit');
   assert.equal(ca.length, 1, 'expected exactly one customManager tracking cargo-audit');
-  assert.equal(ca[0].datasourceTemplate, 'crate', 'cargo-audit release versions are its crates.io versions');
+  // Item #1337: GitHub RELEASES of rustsec/rustsec, not crates.io — crates.io can list a version before
+  // the release that carries the binary and digest the installer pins.
+  assert.equal(ca[0].datasourceTemplate, 'github-releases', 'cargo-audit versions are its rustsec/rustsec GitHub releases');
+  assert.equal(ca[0].packageNameTemplate, 'rustsec/rustsec');
   for (const [file, text] of [
     [RUST_AUDIT_INSTALLER, rustAuditInstallerText],
     ['.devcontainer/toolchain.Dockerfile', toolchainDockerfile],

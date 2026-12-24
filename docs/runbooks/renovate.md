@@ -1318,8 +1318,8 @@ maintaining it trades a floating reference for a rotting one.** So every pin bel
 | --- | --- | --- | --- | --- |
 | **Rust** | `rust-toolchain.toml` (`channel`) | that file + the devcontainer's baked `--default-toolchain` | built-in **`rust-toolchain`** manager (depName `rust`, datasource `rust-version`) + a customManager for the devcontainer half | **yes** — `ci tooling` (`rust major` for majors; `rust toolchain` before feature 117) |
 | **semgrep** | `scripts/sast-scan.mjs` (`SEMGREP_PIN`) | one | customManager, `pypi` | no — one manager, one depName |
-| **cargo-audit** | `scripts/ci-install-rust-audit.sh` (`CARGO_AUDIT_VERSION=`, with a pinned sha256 beside it, item #1114, which the checksum refresh below moves in the same branch) and the toolchain image (`cargo-audit@X`) | two | customManager, `crate` | no — one manager, one depName |
-| **rustup-init** (every CI job) | `scripts/ci-install-rustup.sh` (`RUSTUP_VERSION=`, sha256 pinned beside it; items #1114, #1119) | one | customManager, `github-tags` `rust-lang/rustup` | no |
+| **cargo-audit** | `scripts/ci-install-rust-audit.sh` (`CARGO_AUDIT_VERSION=`, with a pinned sha256 beside it, item #1114, which the checksum refresh below moves in the same branch) and the toolchain image (`cargo-audit@X`) | two | customManager, `github-releases` `rustsec/rustsec` (tag `cargo-audit/vX.Y.Z`; not `crate`, item #1337) | no — one manager, one depName |
+| **rustup-init** (every CI job) | `scripts/ci-install-rustup.sh` (`RUSTUP_VERSION=`, sha256 pinned beside it; items #1114, #1119) | one | customManager, `custom.rustup-dist` (`release-stable.toml`, the file rustup's self-update reads; not `github-tags`, item #1337) | no |
 | **pip-audit** | `scripts/sast-scan.mjs` (`PIP_AUDIT_PIN`, item #1120) | one | customManager, `pypi` | no — one manager, one depName |
 | **python** (the interpreter minor) | `agents/movie-assistant/.python-version` (3.14) — the images are held to it by a docker `allowedVersions` ceiling derived from that pin (`<3.15`) | **1 pin + 8 image refs + 4 `requires-python` floors + 4 lockfiles** | pyenv for the pin and docker for the images — **the same depName AND the same datasource**, so a rule keyed on datasource+packageName reaches both; pep621 sees the floors on the *python-version* datasource, deliberately out (see below); the locks ride `lockFileMaintenance` | **yes** — `docker images` (`python major` for majors; the `python toolchain` group of feature 067, item #366, before feature 117) |
 | **uv** | the version string, at every site | 3 install-script URLs + 6 `setup-uv` inputs (renovate.yml's `advisory-check` job added the sixth, feature 117) + **4 image tags** (#308) | customManager (`github-releases`) for the first two shapes; the built-in **docker** manager for the image tags | **yes** — `ci tooling` (`uv major` for majors), which is what joins the two managers; the `uv pin` group before feature 117 |
@@ -1354,6 +1354,18 @@ Renovate posts an artifact error on the PR, and the stale `*_SHA256_FOR` keeps t
 incomplete update is visible, never merged. `--check` in guardrails also fails on any `scripts/`
 installer that pins a sha256 without a `PINS` entry. `renovate-workflow.guard.test.mjs` derives the
 installer deps from `customManagers` and fails by name if one lacks the step.
+
+**A checksum-pinned installer is proposed only from a source that lists RELEASED versions (item #1337).**
+A version listed before its checksum is published fails the refresh above, and because these pins share
+the `ci tooling` group, one such version holds back the whole group for the window. rustup tags a release
+before publishing it (1.29.4 was tagged on 2026-12-15 with no `rustup-init.sha256`), so rustup reads
+`custom.rustup-dist`: `https://static.rust-lang.org/rustup/release-stable.toml`, the file rustup's own
+self-update reads, which names one version once it is released. crates.io can list a cargo-audit version
+before the GitHub release that carries its binary, so cargo-audit reads `github-releases` of
+`rustsec/rustsec` (tag `cargo-audit/vX.Y.Z`). The other five were already on `github-releases`; a release
+whose assets are uploaded minutes after it is created is covered by the 3-day `minimumReleaseAge`.
+`scripts/__tests__/checksum-pin-datasource.guard.test.mjs` fails any `PINS` entry whose manager uses
+another datasource (`github-tags` and `crate` by name).
 
 ### python: the group fixes the DESTINATION, and the re-lock question is answered (item #366)
 
