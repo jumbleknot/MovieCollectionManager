@@ -519,8 +519,8 @@ documents it — this is a pointer, not a restatement:
 - **A guard that fails because you changed what it protects is updated at the cause, never
   deleted** — a guard removed for being inconvenient is the regression it was written to catch:
   [Testing tiers and what gates a merge](../invariants/testing-tiers.md).
-- **Renovate's silent channels** — the weekly window is Friday (`* 2-4 * * 5`, opened by the
-  `0 7 * * 5` UTC window cron), the nightly `0 3 * * *` cron is *not* it and carries only
+- **Renovate's silent channels** — the weekly window is Friday (`* 7 * * 5` UTC, opened by the
+  `0 7 * * 5` window cron), the nightly `0 3 * * *` cron is *not* it and carries only
   schedule-exempt security work, and a channel whose lockfile toolchain is missing has its `execa`
   rejection suppressed to a single dashboard line while producing nothing, every run:
   [Renovate](../runbooks/renovate.md).

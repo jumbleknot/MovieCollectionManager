@@ -574,18 +574,60 @@ export function nonBotWorkSection(prs, accounts) {
 /** The routine branches (research R5): four groups and the lockfile refresh. */
 export const ROUTINE_BRANCHES = ['renovate/ci-tooling', 'renovate/docker-images', 'renovate/digest-pins', 'renovate/patch-and-minor', 'renovate/lock-file-maintenance'];
 export const ROUTINE_CAP = 5;
-const isRoutine = (ref) => ROUTINE_BRANCHES.includes(ref) || /^renovate\/lock-file-maintenance-/.test(ref);
+const isLockFile = (branch) => /^renovate\/lock-file-maintenance(-|$)/.test(branch);
 
-/** Routine PRs against the cap of 5 (SC-005), naming the branches outside the five when it is exceeded. */
-export function routineCount(prs) {
-  const routine = (prs ?? []).filter((p) => isRoutine(p.head?.ref ?? ''));
+/**
+ * Item #1338: a PR's branch name. Once a merged PR's branch is deleted the forge reports `head.ref` as
+ * `refs/pull/<n>/head` and only `head.label` keeps the name (ci-status.mjs documents the same trap).
+ */
+export function prBranch(p) {
+  const ref = String(p?.head?.ref ?? '');
+  if (ref && !ref.startsWith('refs/pull/')) return ref;
+  const label = String(p?.head?.label ?? '').replace(/^[^:]+:/, '');
+  return label || ref;
+}
+
+const isSecurityPr = (p) => (p?.labels ?? []).some((l) => (l?.name ?? l) === 'security');
+const isMajorBranch = (branch) => /(^|[-/])majors?(-|$)/.test(branch);
+
+/**
+ * Routine PRs of the most recent window against the cap of 5 (SC-005). Item #1338: EVERY PR the bot
+ * opened in the window counts, merged or not and on any branch, because each one spent the window's
+ * budget; only the bot's own PRs count (a person's PR on a bot branch does not), and security fixes and
+ * majors are excluded as SC-005 says. `draining` is the window's PRs still open: the window is not
+ * finished until they merge or close, so the report must not read it as final.
+ *
+ * @param {object[]} prs this week's open and closed Renovate PRs
+ * @param {{accounts: {dependencyBot: string}, window: object, now?: Date}} opts window = parseWindow(renovate.json)
+ */
+export function routineCount(prs, { accounts, window, now = new Date() }) {
+  const since = now.getTime() - 7 * 864e5;
+  const routine = (prs ?? []).filter((p) => {
+    const created = Date.parse(p?.created_at ?? '');
+    return p?.user?.login === accounts?.dependencyBot
+      && created >= since && created <= now.getTime() && inWindow(p.created_at, window)
+      && !isSecurityPr(p) && !isMajorBranch(prBranch(p));
+  });
   const count = routine.length;
-  const extra = routine.map((p) => p.head.ref).filter((b) => !ROUTINE_BRANCHES.includes(b));
+  const extra = routine.map(prBranch).filter((b) => !ROUTINE_BRANCHES.includes(b));
   const exceeded = count > ROUTINE_CAP;
   const reason = exceeded
     ? `${count} routine PRs, over the cap of ${ROUTINE_CAP}${extra.length ? `: outside the five groups — ${extra.map((b) => `\`${b}\``).join(', ')}` : ''}`
     : '';
-  return { count, cap: ROUTINE_CAP, exceeded, reason };
+  const draining = routine
+    .filter((p) => p.state !== 'closed' && !p.merged)
+    .map((p) => ({ number: p.number, branch: prBranch(p), lockFile: isLockFile(prBranch(p)) }));
+  return { count, cap: ROUTINE_CAP, exceeded, reason, draining };
+}
+
+/** Item #1338: the window's still-open PRs, named, so an unfinished window is never reported as final. */
+export function drainingLine(routine) {
+  const open = routine?.draining ?? [];
+  if (!open.length) return '**Window**: finished — every PR it opened has merged or closed.';
+  const lock = open.find((d) => d.lockFile);
+  return `**Window**: ⏳ still draining — ${open.length} of its PRs open: ${open.map((d) => `#${d.number} \`${d.branch}\``).join(', ')}.` +
+    (lock ? ` The lock-file refresh (#${lock.number}) was opened and is waiting to merge: not starved.` : '') +
+    ' Counts above are not final.';
 }
 
 // ── Feature 121 (US3): the digest record ─────────────────────────────────────────────────────────
@@ -853,6 +895,7 @@ export function buildDigest({ problems, branches, budgetInfo, rows, blocked = []
     lines.push(`- ${weekly.waiting}`);
     lines.push(`- **Pre-window advisory check**: ${weekly.advisory.state} — ${weekly.advisory.text}.`);
     lines.push(`- **Routine PRs**: ${weekly.routine.count} of the cap of ${weekly.routine.cap}${weekly.routine.exceeded ? ` — ⚠️ ${weekly.routine.reason}` : ''}.`);
+    lines.push(`- ${drainingLine(weekly.routine)}`);
     lines.push(`- **Mobile model-decision flows**: ${weekly.mobile.state === 'fresh' ? '' : '⚠️ '}${weekly.mobile.text}.`);
     lines.push('', ...weekly.automerge);
     if (controller && !controllerShown) lines.push(...controller.lines);
@@ -883,7 +926,7 @@ const api = (base, token) => async (method, path, body) => {
 /** Renovate-authored: renovate/* head, or the Mend footer for reused refs/pull heads. */
 function isRenovatePr(pr) {
   return (
-    String(pr?.head?.ref ?? '').startsWith(BRANCH_PREFIX) ||
+    prBranch(pr).startsWith(BRANCH_PREFIX) ||
     String(pr?.body ?? '').includes('Mend Renovate')
   );
 }
@@ -1061,13 +1104,18 @@ async function main(command = 'post') {
   let weekPrs = openPrs;
   try {
     const cutoff = Date.now() - 7 * 864e5;
-    const closed = (await call('GET', `/repos/${owner}/${repo}/pulls?state=closed&sort=recentupdate&limit=50`))
-      .filter((p) => isRenovatePr(p) && Date.parse(p.closed_at ?? '') >= cutoff);
+    // Item #1338: page until a page reaches back past the week — one page of 50 misses PRs in a busy week.
+    const closed = [];
+    for (let page = 1; page <= 10; page++) {
+      const batch = await call('GET', `/repos/${owner}/${repo}/pulls?state=closed&sort=recentupdate&limit=50&page=${page}`);
+      closed.push(...batch.filter((p) => isRenovatePr(p) && Date.parse(p.closed_at ?? '') >= cutoff));
+      if (batch.length < 50 || batch.some((p) => Date.parse(p.updated_at ?? '') < cutoff)) break;
+    }
     weekPrs = [...openPrs, ...closed];
   } catch (err) {
     console.error(`[renovate-health] could not read this week's closed PRs, counting open ones only: ${err.message}`);
   }
-  const routine = routineCount(weekPrs);
+  const routine = routineCount(weekPrs, { accounts: policy.accounts, window });
 
   // Feature 118 (FR-014): records ignored for who posted them. An unreadable source makes the section UNKNOWN.
   let ignored = null;

@@ -75,10 +75,19 @@ a person.
   reaches a PR within ~24 h. Until 2026-12-05 this was nightly with a 1-day wait, up to ~48 h (item #1129). It runs
   every 12 h, not every 6 h, because item #925 measured the capacity-1 slot over its queue thresholds on Fridays
   (follow-up: item #1197). An extra run costs ~2 min of the slot and opens no extra PRs, only earlier ones. Any new hour
-  must stay outside the routine window under **both** DST offsets (06:00–08:59 UTC in EDT, 07:00–09:59 in EST),
+  must stay outside the routine window (Friday 07:00–07:59 UTC since item #1338),
   or that run does routine work ahead of the CVE sweep below: `0 */6 * * *` and `0 3,9,15,21 * * *` both fail
   this, and `0 5,11,17,23 * * *` passes. `renovate-workflow.guard.test.mjs` asserts it.
-- `0 7 * * 5` — Friday 07:00 UTC = 03:00 EDT / 02:00 EST, **inside** the `* 2-4 * * 5` window.
+- `0 7 * * 5` — Friday 07:00 UTC, **inside** the `* 7 * * 5` window (timezone `UTC`).
+
+> **The window is ONE clock hour, in UTC (item #1338).** `prHourlyLimit` is a budget per clock hour, and the
+> controller dispatches `renovate.yml` inside the window to finish retries, so the old three-hour `* 2-4 * * 5`
+> (New York time, widened to cover both DST offsets of the fixed UTC cron) gave each hour that held a run a
+> fresh budget: up to 18 PRs against a budget of 6. In UTC the cron and the window are the same instant all
+> year, so no widening is needed and every run in the window shares one budget. Window runs measured
+> 2026-11-13 to 12-18 started at 07:00 and ended by 07:10. The cost, accepted: a refresh crowded out of the
+> hour waits for next Friday. `renovate-workflow.guard.test.mjs` refuses a schedule of more than one hour on
+> one weekday.
 
 > **The CVE sweep runs at 04:00 UTC on Fridays, three hours BEFORE this window, on purpose (item #487).** It also runs
 > on Tuesdays at 04:00 (`infra-image-scan.yml`, item #642), so it is twice weekly, not weekly.
@@ -1780,7 +1789,12 @@ problem; this section says what to do with it (spec 117 US8).
    Rate-Limited and Awaiting Schedule sections (§2), the Repository Problems section (§5), and whether the
    routine PRs are merging. A count that grows with no red anywhere usually means PRs are not being merged.
 7. **Routine PRs over 5** names the branches outside the five groups: a new group or a split branch. Fix the
-   grouping in `renovate.json` (§1).
+   grouping in `renovate.json` (§1). Since item #1338 the count is every PR the bot account opened in the most
+   recent window, merged or not and on any branch, except security fixes and majors (SC-005). A merged PR whose
+   branch was deleted is read by `head.label`, because its `head.ref` is then `refs/pull/<n>/head`. A person's
+   PR on a bot branch does not count.
+   **Window: still draining** names the window's PRs that are still open. The counts are not final until they
+   merge or close. An open lock-file refresh there was opened, so it is not starved: wait for it to merge.
 8. **Pre-window advisory check not available**: the window run had no `advisory-check` result. Check the run
    (§3); it is never a pass.
 9. **Mobile model-decision flows stale** (no result for over 14 days, or none in the last 8 `main` app-ci runs).

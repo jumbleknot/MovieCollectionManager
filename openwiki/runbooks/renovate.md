@@ -3,10 +3,10 @@ type: Runbook
 title: Renovate dependency bot
 description: Operating the Renovate dependency bot — the security, lockfile-refresh, docker-base-image, docker-digest-pin and routine channels with their Friday-window versus 12-hourly security-cron cadences and the prPriority ranking (5/3/2/0, and -1 for the OpenWiki generator's lock refresh) that allocates the six in-window PR slots, the CVE sweep's Friday-and-Tuesday slots ordered strictly ahead of the window, the one-runner Friday cron ladder, the PR budget that binds before the schedule and blocks branch creation too, the dispatch-and-verify procedure with the renovate/mode status, the Dependency Dashboard tick reference, the version holds and approval gates (including the item 912 upload-artifact ceiling and the item 913 java-jdk regex hold), the pinned toolchains and the answered python re-lock question, the floating-tag cooldown treadmill, the uv lockfile cooldown (cargo an accepted residual), the silent failure modes (pinDigest collisions, timestamp-pending registries, unmatched files, rules with no extractor), the accepted residuals, and the two-place config validator that is deliberately not path-gated, and the version-pin guard that fails any pin no manager captures and no reasoned exclusion excuses, and the feature 117 automerge controller with its policy, ledger, pause and stop, and the weekly triage of the #311 digest's feature 117 sections.
 resource: docs/runbooks/renovate.md
-resource-sha256: 50c601cca95c396a4c23171da4f711de9d26c2caa15e6cc2435b8471c2fbb7d9
+resource-sha256: 9b058a292efdae23d31eca2778a598d0c7400d4c18c943557113297339976cdc
 tags: [renovate, ci, dependencies, runbook]
 generated: { by: "openwiki/0.7.1", at: "2026-11-07T19:55:04.696Z" }
-timestamp: 2026-12-21T11:40:42.321Z
+timestamp: 2026-12-24T16:23:33.309Z
 ---
 
 # Renovate dependency bot
@@ -64,9 +64,10 @@ branch exists.
   `vulnerabilityAlerts.minimumReleaseAge: 12 hours` a fix reaches a PR within ~24 h, item #1129 — it was
   nightly + 1 day, ~48 h, until 2026-12-05; 12 h rather than 6 h because item #925 measured the one runner
   over its queue thresholds on Fridays, follow-up item #1197; any security hour must stay outside the
-  routine window under both DST offsets, which `0 */6 * * *` does not, and the guard asserts it) and
-  `0 7 * * 5` (Friday 07:00 UTC, inside the `* 2-4 * * 5` window that covers both the EDT and EST
-  offsets). Outside the window Renovate returns `not-scheduled` before branch creation, so "it will
+  routine window, and the guard asserts it) and `0 7 * * 5` (Friday 07:00 UTC, inside the `* 7 * * 5`
+  window, timezone `UTC`). The window is ONE clock hour since item #1338: `prHourlyLimit` is per hour and the
+  controller dispatches runs inside the window, so the old three-hour New York window allowed up to 18 PRs
+  against a budget of 6; the guard refuses a wider schedule. Outside the window Renovate returns `not-scheduled` before branch creation, so "it will
   sort itself out on the next run" is false for routine work — force it instead (see below).
 - **The CVE sweep's Friday run fires three hours BEFORE the window, on purpose (item #487).**
   `infra-image-scan.yml`'s sweep fires at `0 4 * * 5`; the Renovate window opens at `0 7 * * 5`. If
@@ -769,7 +770,9 @@ the push whitelist), merges at most one PR per pass:
 The #311 digest now leads with a **shared failure** (a required context failing on more than half of 2 or
 more open Renovate PRs, judged by the same function the controller uses) and adds a block for the week: the
 waiting count on the dashboard and its change since the previous digest's `renovate-health: waiting=… routine=…`
-trailer, the pre-window advisory check (never a pass when unavailable), routine PRs against the cap of 5, mobile
+trailer, the pre-window advisory check (never a pass when unavailable), routine PRs against the cap of 5 (since
+item #1338 every bot-authored PR of the most recent window except security fixes and majors, a deleted branch read
+from `head.label`, with a **Window: still draining** line naming the PRs still open), mobile
 model-decision freshness (stale after 14 days), and the week's automatic merges with their deploys, paused and
 stopped included. The runbook's weekly triage (about 15 minutes) says what to do with each: trace a shared failure
 once, then fix it on `main`, accept it in `security/sast/allowlist.yaml`, or hold the group member back; fix

@@ -44,7 +44,7 @@ const config = JSON.parse(readFileSync(CONFIG, 'utf8'));
  * year at once, which a single `Intl` lookup at test time cannot do — it would silently only ever
  * exercise whichever offset is in force on the day the suite runs.
  */
-const TIMEZONE_OFFSETS = { 'America/New_York': { EDT: 4, EST: 5 } };
+const TIMEZONE_OFFSETS = { 'America/New_York': { EDT: 4, EST: 5 }, UTC: { UTC: 0 } };
 
 /** Expand one cron field over `min..max`. Supports `*`, `N`, `A-B` and comma lists — and nothing else. */
 function expandCronField(field, min, max) {
@@ -219,6 +219,20 @@ test('a workflow cron falls inside the permitted branch-creation window under BO
         `  renovate.json schedule: ${windows.join(' , ')} @ ${config.timezone}\n` +
         `  permitted UTC dow:hour: ${[...permitted].sort().join(' ')}\n` +
         '  The bot is never awake inside its own window, so every non-security update defers forever.',
+    );
+  }
+});
+
+test('item #1338: one window cannot open more PRs than prHourlyLimit — it spans ONE clock hour on ONE weekday', () => {
+  // prHourlyLimit is per clock hour. The controller dispatches renovate.yml inside the window, so a
+  // window of N hours lets N runs each spend a fresh budget: `* 2-4 * * 5` allowed 3 x 6 = 18 PRs.
+  for (const [what, windows] of [['schedule', config.schedule], ['lockFileMaintenance.schedule', config.lockFileMaintenance?.schedule]]) {
+    const slots = new Set();
+    for (const w of windows ?? []) for (const slot of windowSlotsInUtc(w, 0)) slots.add(slot);
+    assert.equal(
+      slots.size, 1,
+      `renovate.json ${what} ${JSON.stringify(windows)} permits ${slots.size} clock hours a week; each hour a bot run falls in ` +
+        `gets a fresh prHourlyLimit (${config.prHourlyLimit}) budget, so one window could open ${slots.size * config.prHourlyLimit} PRs. Keep it to one hour on one weekday.`,
     );
   }
 });
