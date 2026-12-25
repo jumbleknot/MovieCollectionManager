@@ -151,8 +151,10 @@ None. Each part's check is independent; the stories share only the wording in da
   `log_message()`. The expectation follows data-model.md Inputs.`UNLEASH_EXPECTED_ENVIRONMENT`. In
   `src/config.rs`, read `UNLEASH_EXPECTED_ENVIRONMENT` with `optional_env`. In `src/api/router.rs`, compute the
   status once in `build_with_auth_handle` and serve it from `/health` (`src/api/health.rs` takes it by closure or
-  `State`). In `src/main.rs`, log `tracing::error!` with the data-model.md "Log line" field names (`status`, `tokenEnvironment`,
-  `expectedEnvironment`) once after config loads, for a bad status.
+  `State`). In the same place (main builds the router once, before serving), log `tracing::error!` with the
+  data-model.md "Log line" field names (`status`, `tokenEnvironment`, `expectedEnvironment`) for a bad status. Not
+  in `src/main.rs`, which no test runs: the coverage gate's changed-lines bar for shell code would fail it. T004's
+  wrong-environment test also asserts the line.
   - **Verify GREEN**: the T003 and T004 commands → expected: 0 failures. Then
     `pnpm nx test:unit mc-service --output-style=static`, and `cargo clippy --all-targets -- -D warnings` and
     `cargo fmt --check`, both in `backend/mc-service`, pass.

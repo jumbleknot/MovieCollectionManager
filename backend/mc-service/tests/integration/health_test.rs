@@ -87,6 +87,8 @@ async fn health_reports_flag_token_not_checked_without_expectation() {
 /// `status: ok`) and reports `wrong-environment`, never the secret.
 #[tokio::test]
 async fn health_reports_wrong_environment_token_and_stays_healthy() {
+    // Captured through the binary's one global subscriber (see `common::log_capture`).
+    let capture = common::log_capture::capture();
     let app = build_test_app_with_config(|c| {
         c.unleash_expected_environment = Some("production".to_string());
         c.unleash_api_token = Some("default:development.s3cr3t".to_string());
@@ -102,6 +104,22 @@ async fn health_reports_wrong_environment_token_and_stays_healthy() {
     assert_eq!(json["status"], "ok");
     assert_eq!(json["flagToken"], "wrong-environment", "body: {body}");
     assert!(!body.contains("s3cr3t"), "secret leaked: {body}");
+
+    // FR-002: one ERROR line at start naming both environments, never the secret.
+    let lines = capture.json();
+    let errors: Vec<&Value> = lines
+        .iter()
+        .filter(|l| {
+            l["fields"]["message"]
+                .as_str()
+                .is_some_and(|m| m.starts_with("feature flags: client token reads environment"))
+        })
+        .collect();
+    assert_eq!(errors.len(), 1, "captured: {lines:?}");
+    assert_eq!(errors[0]["level"], "ERROR");
+    assert_eq!(errors[0]["fields"]["tokenEnvironment"], "development");
+    assert_eq!(errors[0]["fields"]["expectedEnvironment"], "production");
+    assert!(!serde_json::to_string(&lines).unwrap().contains("s3cr3t"));
 }
 
 /// GET /health is reachable WITHOUT a JWT (public sub-router, no auth layer).

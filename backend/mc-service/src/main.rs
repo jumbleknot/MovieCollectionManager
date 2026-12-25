@@ -18,15 +18,6 @@ async fn main() -> anyhow::Result<()> {
 
     tracing::info!(port = config.port, "Starting mc-service");
 
-    // Feature 123: report a flag client token that does not read this deployment's environment,
-    // once, before serving. Never fatal: flags then fall back to what the token can read.
-    mc_service::application::flag_token::log_at_start(
-        &mc_service::application::flag_token::classify(
-            config.unleash_api_token.as_deref(),
-            config.unleash_expected_environment.as_deref(),
-        ),
-    );
-
     // Connect to MongoDB
     let db = mc_service::adapters::mongodb::client::connect(&config.db_url).await?;
 

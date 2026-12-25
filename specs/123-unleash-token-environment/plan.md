@@ -117,8 +117,7 @@ backend/mc-service/
 ├── src/application/mod.rs
 ├── src/config.rs                               # reads UNLEASH_EXPECTED_ENVIRONMENT
 ├── src/api/health.rs                           # returns flagToken
-├── src/api/router.rs                           # passes the start-up status to /health
-├── src/main.rs                                 # logs the ERROR line at start
+├── src/api/router.rs                           # computes and logs the check once, passes it to /health
 └── tests/integration/health_test.rs            # flagToken present
 
 agents/movie-assistant/
