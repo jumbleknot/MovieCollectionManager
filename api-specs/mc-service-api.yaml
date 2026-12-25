@@ -33,14 +33,25 @@ paths:
       security: []
       responses:
         '200':
-          description: Service is healthy
+          description: >
+            Service is healthy. Always 200 while the process serves: `flagToken` reports whether the
+            flag client token reads the environment this deployment expects (feature 123), and a
+            mismatch never changes the status code.
           content:
             application/json:
               schema:
                 type: object
+                required: [status, flagToken]
                 properties:
                   status:
                     type: string
+                    example: ok
+                  flagToken:
+                    type: string
+                    description: >
+                      The flag-token check (specs/123-unleash-token-environment/data-model.md).
+                      `not-checked` when UNLEASH_EXPECTED_ENVIRONMENT is unset (local and CI).
+                    enum: [not-checked, ok, wrong-environment, unknown, missing]
                     example: ok
 
   /api/v1/collections:

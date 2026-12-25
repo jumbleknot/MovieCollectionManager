@@ -191,8 +191,17 @@ pub async fn build_with_auth_handle(
     // /health and /metrics are reachable without auth.
     // /health: liveness probe for Docker / k8s.
     // /metrics: Prometheus scrape endpoint (scrapers do not authenticate).
+    // Feature 123: the flag-token check, computed once when the router is built (main builds it
+    // once, before serving). A wrong, unreadable or missing token logs its ERROR line here; the
+    // status never changes at run time and `/health` serves it, staying 200.
+    let flag_token_check = crate::application::flag_token::classify(
+        config.unleash_api_token.as_deref(),
+        config.unleash_expected_environment.as_deref(),
+    );
+    crate::application::flag_token::log_at_start(&flag_token_check);
+    let flag_token = flag_token_check.status;
     let public = Router::new()
-        .route("/health", get(health_handler))
+        .route("/health", get(move || health_handler(flag_token)))
         .route("/metrics", get(metrics_handler));
 
     // ── Top-level router ──────────────────────────────────────────────────────────

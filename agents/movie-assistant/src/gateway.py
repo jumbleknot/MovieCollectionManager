@@ -61,8 +61,12 @@ def install_stack_dump_signal() -> None:
     )
 
 
-def build_app(graph: Any) -> Any:
-    """Return a FastAPI app exposing `graph` over AG-UI at AGENT_PATH, plus /health."""
+def build_app(graph: Any, flag_token: str = "not-checked") -> Any:
+    """Return a FastAPI app exposing `graph` over AG-UI at AGENT_PATH, plus /health.
+
+    `flag_token` is the start-up flag-token check (feature 123, `src.flag_token`). `/health` carries
+    it and stays 200 whatever it says: a flag misconfiguration never takes the assistant down.
+    """
     from ag_ui_langgraph import add_langgraph_fastapi_endpoint  # type: ignore[import-untyped]
     from fastapi import FastAPI
 
@@ -102,7 +106,7 @@ def build_app(graph: Any) -> Any:
 
     @app.get("/health")
     def health() -> dict[str, str]:
-        return {"status": "ok"}
+        return {"status": "ok", "flagToken": flag_token}
 
     return app
 
@@ -128,6 +132,7 @@ def create_app() -> Any:
     import os
 
     from src import flags
+    from src.flag_token import check_at_start
     from src.observability import configure_metrics, configure_otel, register_checkpoint_gauge
     from src.runtime_nodes import build_runtime_graph, production_nodes_enabled
 
@@ -155,6 +160,8 @@ def create_app() -> Any:
     # bridged log lines show) and never awaited — a request before the first fetch gets the
     # declared defaults. No-op without UNLEASH_URL.
     flags.start(os.environ)
+    # Feature 123: report a token that does not read this deployment's environment, once, at start.
+    flag_token = check_at_start(os.environ)
     enabled = production_nodes_enabled(os.environ)
     logging.getLogger(__name__).info(
         "gateway graph: %s nodes", "MCP-backed (production)" if enabled else "tool-free (default)"
@@ -162,4 +169,4 @@ def create_app() -> Any:
     graph = build_runtime_graph(os.environ)
     # Spec 102 FR-004: the retained-thread gauge, so checkpoint growth is observable.
     register_checkpoint_gauge(getattr(graph, "checkpointer", None))
-    return build_app(graph)
+    return build_app(graph, flag_token=flag_token)

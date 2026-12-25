@@ -123,6 +123,20 @@ changes the parts' token to one Unleash does not know. To set or replace the tok
 To check which environment the current token reads without exposing it, read its **Environment** column under
 **Admin → API access**, or only the part of the Komodo Variable before the first dot.
 
+Since feature 123 each part reports a wrong, unreadable or missing token at start. Each production compose file sets
+`UNLEASH_EXPECTED_ENVIRONMENT=production`, and a part whose token reads anything else:
+
+- logs one ERROR line, `feature flags: client token reads environment '<env>' but this deployment expects
+  'production'; …` (or `… environment cannot be read …`, or `… client token missing …`). The line never holds the
+  secret;
+- says so in its health answer, which stays 200, so the part keeps serving. mc-service and the assistant answer `/health`
+  with `"flagToken":"wrong-environment"` (or `unknown`, `missing`), and the BFF's public `GET /bff-api/health` answers
+  `"flagToken":"misconfigured"`;
+- and the deploy's post-deploy probe prints `::warning::flag token misconfigured: …`. The deploy still succeeds:
+  rolling back would restore an image without the check and hide the problem.
+
+Local development and CI set no expectation, so they report `not-checked`.
+
 ## What users see when a flag is off
 
 - **In the app**: the app reads its flags (`GET /bff-api/feature-flags`) at app load and sign-in, and never polls. A
@@ -205,7 +219,8 @@ Rotate the token the same way before it expires; a run with an expired token fai
 
 | Symptom | Check |
 |---|---|
-| A change does not take effect after 1 minute | You changed the **development** environment, not production. Or the parts' client token reads development: check its environment and [replace it](#the-parts-client-token-must-be-a-production-token). |
+| A change does not take effect after 1 minute | You changed the **development** environment, not production. Or the parts' client token reads development: the deploy's probe warned `flag token misconfigured` and each part logged `feature flags: client token reads environment …`; [replace the token](#the-parts-client-token-must-be-a-production-token). |
+| The deploy warns `::warning::flag token misconfigured`, or a part logs `feature flags: client token reads environment '<env>' but this deployment expects 'production'` (or `… cannot be read …`, `… client token missing …`) | The parts' token is not a production token. `curl -s https://mcm.<domain>/bff-api/health` shows `"flagToken":"misconfigured"`. [Replace it](#the-parts-client-token-must-be-a-production-token), then redeploy; the next probe prints `probe: flag token ok`. |
 | The UI does not load | `docker ps --filter name=unleash-service` on the prod host shows it healthy; you are on the tailnet. |
 | A part ignores every flag | Its `UNLEASH_API_TOKEN` is empty: the Komodo Variable `UNLEASH_CLIENT_TOKEN` is unset or the stack was not redeployed after setting it. The part logs `feature flags: …` warnings and uses declared defaults. |
 | The event log shows `admin` or `admin-token` | Someone acted without a personal account; ask them to use theirs. |

@@ -111,6 +111,8 @@ services:
       # declared default, so the token is plain ${VAR}, never ${VAR:?} (Komodo: the UNLEASH_CLIENT_TOKEN Variable).
       - UNLEASH_URL=http://unleash-service:4242/api
       - UNLEASH_API_TOKEN=${UNLEASH_API_TOKEN}
+      #PROD feature 123: the token must read this environment; a mismatch is logged at start and shown in /health.
+      - UNLEASH_EXPECTED_ENVIRONMENT=production
     # #PROD no published port — only the BFF reaches mc-service:3001 over backend-network (dev published 3001).
     depends_on:
       mc-service-store-mongo:

@@ -3,10 +3,10 @@ type: Gotcha
 title: Expo Router server export and agent-transport traps
 description: Four related runtime traps in the Expo/React Native app's server-side hosting and agent transport — the exported server bundle's missing import.meta.url registry, the express 5 catch-all and static-serving behaviours in server.js, the configured BFF_PUBLIC_ORIGIN that callbacks are built on behind the TLS-terminating proxy (server.js refuses to start without it there, after expo-server 58.1.2 undid the earlier absolute-URL rewrite), and the CopilotKit React Native streaming-fetch path that bypasses the axios token-refresh interceptor — plus the Jest environment override that silently broke both hosting suites.
 resource: frontend/mcm-app/server.js
-resource-sha256: a6ae6ce371d5380270538e3783f9eacde870035fec5f9d0dda16702010d69027
+resource-sha256: 7e3ecb05aec772ba2835ba2952667f13c60b0b76bb2f559c84abe84dd44ffab9
 tags: [expo-router, react-native, copilotkit, express, transport, jest, frontend]
 generated: { by: "openwiki/0.7.1", at: "2026-10-25T18:33:06.357Z" }
-timestamp: 2026-12-18T11:58:00.811Z
+timestamp: 2026-12-25T01:05:49.403Z
 ---
 
 # Expo Router server export and agent-transport traps
@@ -15,7 +15,8 @@ timestamp: 2026-12-18T11:58:00.811Z
 small CommonJS Express adapter that `require`s `expo-server/adapter/express`, hands the exported
 `dist/server` bundle to `createRequestHandler({ build: DIST_SERVER })`, and serves `dist/client` as
 static assets. It runs *outside* the Metro bundle, so it cannot import anything from `src/` — every
-trap below follows from that boundary.
+trap below follows from that boundary. (The same boundary is why, since feature 123, it calls its own
+`GET /bff-api/health` once over loopback after `listen`: the flag-token check lives in the bundle.)
 
 Feature 087 moved this file off the unmaintained `@expo/server` package: `expo-server` is now a
 direct dependency of the package (`~58.0.6`, pinned to the version `expo-router` already resolves)

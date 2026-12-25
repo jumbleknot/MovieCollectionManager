@@ -1,0 +1,50 @@
+openapi: 3.0.3
+info:
+  title: MCM BFF Health API
+  version: 1.0.0
+  description: >
+    The BFF's public health route (feature 123). It reports whether the flag client token reads
+    the environment this deployment expects, coarsely: the token's environment is not disclosed
+    to the internet. The post-deploy probe (scripts/cd/health-probe.sh) reads it and prints a
+    warning on `misconfigured`; the answer is always 200, so a flag misconfiguration never fails a
+    deploy. Contract source of truth: specs/123-unleash-token-environment/contracts/flag-token-check.md.
+servers:
+  - url: /bff-api
+paths:
+  /health:
+    get:
+      summary: BFF health and the flag-token check
+      description: >
+        No authentication. The first call after start logs the flag-token check's ERROR line when
+        the token is wrong, unreadable or missing; the server makes that call itself just after it
+        starts listening.
+      security: []
+      responses:
+        '200':
+          description: The BFF is serving.
+          headers:
+            Cache-Control:
+              description: Always `no-store`.
+              schema:
+                type: string
+                enum: [no-store]
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BffHealth'
+components:
+  schemas:
+    BffHealth:
+      type: object
+      required: [status, flagToken]
+      additionalProperties: false
+      properties:
+        status:
+          type: string
+          enum: [ok]
+        flagToken:
+          type: string
+          description: >
+            `not-checked` when UNLEASH_EXPECTED_ENVIRONMENT is unset (local and CI); `misconfigured`
+            covers a wrong-environment, unreadable or missing token.
+          enum: [ok, not-checked, misconfigured]
