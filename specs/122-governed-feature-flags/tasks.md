@@ -632,6 +632,8 @@ flag tests run on and off; the report lists all three.
   - **PR 5, 2026-12-24**: 7330 test declarations at a3fd551 (nodeTest 3221, jest 2233, playwright 214, pytest 1237,
     rust 367, maestro 47, rego 9, shell 2), +47 since the merge base 1a8afd3. It succeeded and posted on proposal
     #1325 (its exit code was masked by a pipe, so it is not quoted).
+  - **Close-out docs PR, 2026-12-24**: 7349 at 7e5e4e6, +0 since the merge base 759d52b (docs only), exit 0, posted on
+    proposal #1325.
 - [x] T060 **Open the PRs** from real branches (`git push origin HEAD:<branch>`, then `node scripts/forge-pr.mjs open`),
   in the Implementation Strategy order. Every 122 PR is titled `… [Partial Feature]`; the `[Full Feature]` PR is the
   first real flagged feature's, which closes SC-001 and SC-014.
