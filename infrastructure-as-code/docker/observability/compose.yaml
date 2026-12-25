@@ -180,8 +180,8 @@ services:
   # #560). No `user:` key: the image runs as its own uid 10001 (contracts/object-store-service.md
   # S2), and a fresh volume inherits /data owned by it — any other uid fails at startup.
   langfuse-rustfs:
-    # renovate-matured: 20261221030415
-    image: rustfs/rustfs:1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c
+    # renovate-matured: 20261218172943
+    image: rustfs/rustfs:1.1.0@sha256:2b7ab5b97481d4670de29826b09999ec809ad94e1825cec39642023477742620
     container_name: langfuse-rustfs
     profiles: [observability]
     restart: unless-stopped
@@ -210,8 +210,8 @@ services:
   # secret is referenced as `$$S3_SECRET_KEY` from the container's environment and fed to curl on
   # stdin — never interpolated into argv, where `docker inspect` and `ps` would show it.
   langfuse-rustfs-init:
-    # renovate-matured: 20261221030415
-    image: rustfs/rustfs:1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c
+    # renovate-matured: 20261218172943
+    image: rustfs/rustfs:1.1.0@sha256:2b7ab5b97481d4670de29826b09999ec809ad94e1825cec39642023477742620
     container_name: langfuse-rustfs-init
     profiles: [observability]
     depends_on:
@@ -234,8 +234,8 @@ services:
 
   # ── OpenTelemetry backend (Tempo + Prometheus + Loki + Grafana, single container) ──────────
   otel-lgtm:
-    # renovate-matured: 20261221030415
-    image: grafana/otel-lgtm:0.43.0@sha256:6e5adca86c16a083ab3b0b64a2b023e0edf2ab4aafd2135482fabc2e0e443de2
+    # renovate-matured: 20261217222523
+    image: grafana/otel-lgtm:0.44.0@sha256:9fe7517699e00adb1573b52f5c6217813b1360090629e1f115e2d9f5721a53a2
     container_name: otel-lgtm
     profiles: [observability]
     restart: unless-stopped
@@ -255,8 +255,8 @@ services:
 
   # ── Open Policy Agent — agent authorization decisions (token-exchange + UI-action, R16) ──────
   opa-service:
-    # renovate-matured: 20261221030415
-    image: openpolicyagent/opa:1.23.2@sha256:f57f4160734681b7214bc24d9f39492de30aef329159fda6fed053b5b0ad8363
+    # renovate-matured: 20261216191019
+    image: openpolicyagent/opa:1.23.3@sha256:012b67c82077e3cefb3e461a619d76f02edc1ecac8bb6c5eb1488946ecf92b74
     container_name: opa-service
     profiles: [observability]
     restart: unless-stopped
