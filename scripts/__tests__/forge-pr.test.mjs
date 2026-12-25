@@ -19,7 +19,7 @@ import {
   ForgeCredentialError,
 } from '../lib/forge-credential.mjs';
 import { resolveCommand, cmdMerge, cmdOpen, ForgePrError, USAGE } from '../forge-pr.mjs';
-import { usageNamesEveryFlag } from '../lib/argv-contract.mjs';
+import { usageNamesEveryFlag, ArgvError } from '../lib/argv-contract.mjs';
 
 const SHA = 'a'.repeat(40);
 const OTHER = 'b'.repeat(40);
@@ -123,6 +123,15 @@ test('(#1072) the CONTROL: every documented invocation parses', () => {
   assert.equal(open.base, 'main');
   const d = resolveCommand(['dispatch', 'app-ci.yml', '--ref', 'feat/x', '--input', 'provider=anthropic']);
   assert.deepEqual(d, { command: 'dispatch', workflow: 'app-ci.yml', ref: 'feat/x', inputs: { provider: 'anthropic' } });
+});
+
+test('dispatch takes several --input pairs (renovate.yml needs dryRun AND catchUp), but never the same key twice', () => {
+  const d = resolveCommand(['dispatch', 'renovate.yml', '--ref', 'main', '--input', 'dryRun=false', '--input=catchUp=true']);
+  assert.deepEqual(d.inputs, { dryRun: 'false', catchUp: 'true' });
+  // A repeated key would silently keep one value and drop the other: refused, as a repeat was before.
+  assert.throws(() => resolveCommand(['dispatch', 'renovate.yml', '--ref', 'main', '--input', 'dryRun=false', '--input', 'dryRun=true']), /dryRun.*more than once/);
+  assert.throws(() => resolveCommand(['dispatch', 'renovate.yml', '--ref', 'main', '--input']), ArgvError);
+  assert.throws(() => resolveCommand(['dispatch', 'renovate.yml', '--ref', 'main', '--input', 'novalue']), /<key>=<value>/);
 });
 
 test('(#1072) the usage text names every flag the parser accepts', () => {

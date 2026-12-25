@@ -42,7 +42,7 @@ export class ForgePrError extends Error {
 export const USAGE = `Usage:
   node scripts/forge-pr.mjs open --head <branch> --title <title> --body-file <path> [--base main]
   node scripts/forge-pr.mjs merge <pr-number> --expect-head <full-40-hex-sha>
-  node scripts/forge-pr.mjs dispatch <workflow.yml> --ref <branch> [--input <key>=<value>]
+  node scripts/forge-pr.mjs dispatch <workflow.yml> --ref <branch> [--input <key>=<value>]...
 
 open      Opens a PR whose head is a REAL branch on the forge. Push it first with
           \`git push origin HEAD:<branch>\`. AGit (refs/for/…) heads are refused, because they run
@@ -51,7 +51,8 @@ merge     Merges only if the PR head equals --expect-head, \`ci-status status --
           mergeable for it (needs MCM_FORGE_TOKEN), and the forge reports it mergeable. Deletes the
           branch after merging and prints the merge commit sha.
 dispatch  Runs a workflow_dispatch on a branch (verifying a branch without a PR). --input may be
-          given once, e.g. \`--input provider=anthropic\` for app-ci.yml. A dispatched run posts NO
+          repeated, one key each, e.g. \`--input provider=anthropic\` for app-ci.yml, or
+          \`--input dryRun=false --input catchUp=true\` for renovate.yml. A dispatched run posts NO
           commit status, so read /actions/tasks rather than ci-status.
 
 The write credential comes from \`git credential fill\` for the scheme and host of
@@ -106,12 +107,21 @@ export function resolveCommand(argv) {
 
   if (command === 'dispatch') {
     // partitionArgsWithValues keeps the LAST value of a repeated flag, which would quietly drop an
-    // input. Refuse the repeat instead of losing it.
-    if (rest.filter((a) => a === '--input' || a.startsWith('--input=')).length > 1) {
-      throw new ArgvError(`--input may be given at most once\n\n${USAGE}`);
+    // input, so every `--input` is collected here first and only the rest goes to it. A repeated KEY
+    // is refused for the same reason. Several keys are needed: renovate.yml's catch-up is
+    // `--input dryRun=false --input catchUp=true`.
+    const pairs = [];
+    const others = [];
+    for (let i = 0; i < rest.length; i += 1) {
+      const a = rest[i];
+      if (a === '--input') {
+        if (i + 1 >= rest.length || rest[i + 1].startsWith('--')) throw new ArgvError(`--input needs <key>=<value>\n\n${USAGE}`);
+        pairs.push(rest[(i += 1)]);
+      } else if (a.startsWith('--input=')) pairs.push(a.slice('--input='.length));
+      else others.push(a);
     }
-    const { values, positionals } = partitionArgsWithValues(rest, {
-      withValues: ['--ref', '--input'],
+    const { values, positionals } = partitionArgsWithValues(others, {
+      withValues: ['--ref'],
       maxPositionals: 1,
       usage: USAGE,
     });
@@ -121,11 +131,13 @@ export function resolveCommand(argv) {
     }
     if (!values.has('--ref')) throw new ArgvError(`dispatch needs --ref <branch>\n\n${USAGE}`);
     const out = { command: 'dispatch', workflow, ref: values.get('--ref') };
-    if (values.has('--input')) {
-      const kv = values.get('--input');
+    for (const kv of pairs) {
       const eq = kv.indexOf('=');
       if (eq < 1) throw new ArgvError(`--input must be <key>=<value>, got ${JSON.stringify(kv)}\n\n${USAGE}`);
-      out.inputs = { [kv.slice(0, eq)]: kv.slice(eq + 1) };
+      const key = kv.slice(0, eq);
+      out.inputs ??= {};
+      if (key in out.inputs) throw new ArgvError(`--input ${key} given more than once — one value would be dropped\n\n${USAGE}`);
+      out.inputs[key] = kv.slice(eq + 1);
     }
     return out;
   }
