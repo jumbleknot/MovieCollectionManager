@@ -60,7 +60,10 @@ None. Each part's check is independent; the stories share only the wording in da
     - `default:development.s3cr3t` gives `wrong-environment` with environment `development`;
     - `*:*.s3cr3t` gives `wrong-environment` with environment `*`;
     - `user:abc123` gives `unknown`;
-    - `None` or blank token with an expectation gives `missing`.
+    - `None` or blank token with an expectation gives `missing`;
+    - a blank expectation (`"  "`) gives `not-checked`, and `" production "` is trimmed to `production`
+      (data-model.md Inputs.`UNLEASH_EXPECTED_ENVIRONMENT`: trimmed, blank means unset, compared case-sensitively,
+      so `Production` gives `wrong-environment`).
   - Also: the rendered log message for each bad status matches the log wording and never contains `s3cr3t`.
   - **Scenarios covered**: US1-AC1, AC3; FR-001, FR-002, FR-008; SC-004 (mc-service).
   - **Verify RED**: `cargo test --manifest-path backend/mc-service/Cargo.toml -p mc-service --lib flag_token` →
@@ -76,7 +79,7 @@ None. Each part's check is independent; the stories share only the wording in da
   - **Verify RED**: `cargo test --manifest-path backend/mc-service/Cargo.toml --test health_test` → expected:
     failing, `flagToken` absent (`left: None`) or a compile failure on the unknown `Config` field.
 - [ ] T005 [P] [US1] Assistant unit tests in a new `agents/movie-assistant/tests/unit/test_flag_token.py`:
-  - `classify(token, expected)` for the five statuses (same cases as T003);
+  - `classify(token, expected)` for the five statuses, plus the blank, trimmed and case cases (same cases as T003);
   - `check_at_start(env)` logs exactly one ERROR record with the log wording for each bad status, none for `ok` or
     `not-checked`, and no record contains `s3cr3t` (use `caplog`);
   - `build_app(graph, flag_token="wrong-environment")`'s `GET /health` answers 200
@@ -86,7 +89,8 @@ None. Each part's check is independent; the stories share only the wording in da
   - **Verify RED**: `cd agents/movie-assistant && uv run pytest tests/unit/test_flag_token.py -q` → expected:
     collection error `ModuleNotFoundError: No module named 'src.flag_token'`.
 - [ ] T006 [P] [US1] BFF classifier unit tests in a new `frontend/mcm-app/src/bff-server/flag-token-check.test.ts`:
-  - `classifyFlagToken(token, expected)` for the five statuses (same cases as T003);
+  - `classifyFlagToken(token, expected)` for the five statuses, plus the blank, trimmed and case cases (same cases
+    as T003);
   - `checkFlagTokenOnce(env)` logs exactly one `logger.error` with the log wording for a bad status, on the first
     call only (memoised), never for `ok` or `not-checked`, and the logged message and context never contain `s3cr3t`;
   - `publicFlagTokenStatus()` maps the three bad statuses to `misconfigured`;
@@ -134,7 +138,8 @@ None. Each part's check is independent; the stories share only the wording in da
   `scripts/__tests__/flag-token-expected-environment.guard.test.mjs`. Assert:
   - each of `infrastructure-as-code/docker/{bff,mc-service,agents}/compose.prod.yaml` sets
     `UNLEASH_EXPECTED_ENVIRONMENT` to `production` on the service that sets `UNLEASH_API_TOKEN`;
-  - no other `compose*.yaml` under `infrastructure-as-code/docker/` sets it.
+  - no other `compose*.yaml` under `infrastructure-as-code/docker/` sets it, and no workflow under
+    `.forgejo/workflows/` does (CI stays unchecked).
   - **Scenarios covered**: FR-005; US2-AC1.
   - **Verify RED**: `node --test scripts/__tests__/flag-token-expected-environment.guard.test.mjs` → expected: 3
     failing, the three production files lack it.
@@ -142,22 +147,25 @@ None. Each part's check is independent; the stories share only the wording in da
 ### Implementation for User Story 1
 
 - [ ] T012 [US1] mc-service: in `backend/mc-service/src/application/flag_token.rs`, implement `FlagTokenStatus`
-  (the five data-model.md values, serialised kebab-case), `classify(token, expected)` and `log_message()`. In
+  (the five data-model.md `FlagTokenStatus` values, serialised kebab-case), `classify(token, expected)` and
+  `log_message()`. The expectation follows data-model.md Inputs.`UNLEASH_EXPECTED_ENVIRONMENT`. In
   `src/config.rs`, read `UNLEASH_EXPECTED_ENVIRONMENT` with `optional_env`. In `src/api/router.rs`, compute the
   status once in `build_with_auth_handle` and serve it from `/health` (`src/api/health.rs` takes it by closure or
-  `State`). In `src/main.rs`, log `tracing::error!` with fields `status`, `token_environment` and
-  `expected_environment` once after config loads, for a bad status.
+  `State`). In `src/main.rs`, log `tracing::error!` with the data-model.md "Log line" field names (`status`, `tokenEnvironment`,
+  `expectedEnvironment`) once after config loads, for a bad status.
   - **Verify GREEN**: the T003 and T004 commands → expected: 0 failures. Then
     `pnpm nx test:unit mc-service --output-style=static`, and `cargo clippy --all-targets -- -D warnings` and
     `cargo fmt --check`, both in `backend/mc-service`, pass.
 - [ ] T013 [US1] Assistant: create `agents/movie-assistant/src/flag_token.py` (`classify`, `check_at_start(env)`
-  returning the status and logging the ERROR line). In `src/gateway.py`, call it beside `flags.start(os.environ)` in
+  returning the status and logging the ERROR line, with the data-model.md "Log line" fields as `extra`; the
+  expectation follows data-model.md Inputs.`UNLEASH_EXPECTED_ENVIRONMENT`). In `src/gateway.py`, call it beside `flags.start(os.environ)` in
   `create_app`, and pass the status to `build_app(graph, flag_token=…)`, whose `/health` returns it.
   - **Verify GREEN**: the T005 command → expected: 0 failures. Then
     `cd agents/movie-assistant && uv run pytest tests/unit -q`, `uv run ruff check src tests` and
     `uv run ruff format --check src tests` pass.
 - [ ] T014 [US1] BFF: create `frontend/mcm-app/src/bff-server/flag-token-check.ts` (`classifyFlagToken`,
-  `checkFlagTokenOnce`, `publicFlagTokenStatus`, a test reset). Create `src/app/bff-api/health+api.ts` (GET, wrapped
+  `checkFlagTokenOnce`, `publicFlagTokenStatus`, a test reset; the expectation follows data-model.md
+  Inputs.`UNLEASH_EXPECTED_ENVIRONMENT`, and the log context uses the data-model.md "Log line" field names). Create `src/app/bff-api/health+api.ts` (GET, wrapped
   in `withRequestContext`, calling `checkFlagTokenOnce(process.env)`, answering the coarse status with
   `securityHeaders({'Cache-Control':'no-store'})`). In `server.js`, after `listen`, make one loopback
   `fetch('http://127.0.0.1:${PORT}/bff-api/health')`; log a warning on failure and swallow it.
@@ -195,6 +203,8 @@ three parts, which stay healthy.
   - the `not-checked` cases of T003 to T007 and T009;
   - the touched suites: mcm-app unit and integration, mc-service unit and integration, assistant unit, and the
     scripts suite;
+  - flag evaluation is unchanged (FR-007): the existing flag-client suites (`src/bff-server/feature-flag*.test.ts`,
+    mc-service `application::feature_flags` unit tests, assistant `tests/unit/test_flag*.py`) pass unedited;
   - no compose, `.env` or CI file outside the three production compose files changed (`git diff --stat origin/main`).
 
   The `not-checked` behaviour was built in US1, so this story has no RED step.

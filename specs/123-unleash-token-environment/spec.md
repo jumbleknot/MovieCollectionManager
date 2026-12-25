@@ -144,7 +144,8 @@ procedure.
 ### Measurable Outcomes
 
 - **SC-001**: A production part started with a wrong-environment, unreadable or missing credential reports it within
-  its first start-up, before it serves any request, in 3 of 3 parts, and keeps serving.
+  its first start-up, in 3 of 3 parts, and keeps serving: mc-service and the assistant before they serve any
+  request, the BFF from a self-check within 10 seconds of listening (its server cannot run the check before it listens).
 - **SC-002**: Zero new errors and zero changed health results across the local stack and every CI suite.
 - **SC-003**: The 2026-12-24 incident, re-enacted (a development-scoped credential in a production configuration), is
   visible to the operator from the deploy's own output (the post-deploy probe's warning) and each part's log, without
