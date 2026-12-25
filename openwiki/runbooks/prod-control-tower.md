@@ -3,10 +3,10 @@ type: Runbook
 title: Prod control tower (observability / audit / dormant Vault)
 description: The three independently up/down-able production support stacks — prod-audit, prod-observability and the deliberately dormant prod-vault — how consumer env alone turns each capability on, and the six one-time stateful cutovers they have carried — the completed and closed-out RustFS object-store swap on the shipped 1.0.4 line, Langfuse 4 + ClickHouse 25 on recreated volumes, OpenSearch 2→3 with history preserved, the spec-081 US8b observability Postgres 16→18 move, and the two schema-carrying Langfuse minors (4.56.0 → 4.68.0, item 839, and 4.68.0 → 4.72.0, item 895) whose merge is the migration — with their measured traps.
 resource: docs/runbooks/prod-control-tower.md
-resource-sha256: 8acc6f27b2278a5e47102a5fcd4394f898937333f4614d441052d065495cd001
+resource-sha256: 2f8d8a19c370e1815d5fa61a700d1454a24566ec4e53769b96d012722cbf374c
 tags: [production, observability, audit, vault, komodo, opensearch, langfuse, rustfs, postgres, clickhouse, cutover, runbook]
 generated: { by: "openwiki/0.7.1", at: "2026-11-07T15:45:38.591Z" }
-timestamp: 2026-12-23T12:00:37.860Z
+timestamp: 2026-12-24T23:59:20.836Z
 ---
 
 # Prod control tower (observability / audit / dormant Vault)
@@ -60,7 +60,8 @@ Wiring is least-privilege rather than symmetric: the BFF consumes the audit sink
 gateway is the primary emitter (audit + LangFuse + OTel + OPA + Unleash). The LangFuse secrets
 reach `prod-movie-assistant` and never `prod-mcm-bff`. `UNLEASH_API_TOKEN` is the *client* token, not the
 admin one; since feature 122 it reaches `prod-mcm-bff` and `prod-mc-service` too, for their feature flags,
-while the admin token stays in `prod-observability`. Flags are operated in the Unleash UI under a personal
+while the admin token stays in `prod-observability`. It must be scoped to **production** (`default:production.…`,
+made in the Unleash UI): a development-scoped one hides every production change from the parts. Flags are operated in the Unleash UI under a personal
 account, so its event log names who changed each one ([the operator runbook](../../docs/runbooks/feature-flags.md)). The audit sink sits on its own external `agent-audit-network`, which only
 `agent-audit-opensearch`, its init container, and the gateway/BFF consumers join — keycloak and mc-service
 cannot reach it. Adding that network to `APPROVED_NETWORKS` and the `vault` volume prefix to `VOLUME_RE`

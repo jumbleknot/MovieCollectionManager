@@ -58,7 +58,10 @@ fail-fast). **15 new Variables** (13 observability + 2 audit); Vault dormant nee
 
 The `LANGFUSE_INIT_PROJECT_PUBLIC_KEY` / `_SECRET_KEY` are the **same** values the gateway consumes (the
 deterministic bootstrap keeps its pinned keys valid). `UNLEASH_CLIENT_TOKEN` is the **client** token the app uses: Komodo passes it as `UNLEASH_API_TOKEN` to
-`prod-mcm-bff` and `prod-mc-service` (feature 122) as well as to the assistant. `UNLEASH_ADMIN_TOKEN` stays in this
+`prod-mcm-bff` and `prod-mc-service` (feature 122) as well as to the assistant. It must be scoped to the **production** environment
+(`default:production.…`), created under Unleash **Admin → API access**: a `default:development.…` token, the local
+generator's format, makes every production flag change invisible to the parts, and the compose's
+`INIT_CLIENT_API_TOKENS` creates its token only on an empty database ([feature-flags.md](feature-flags.md#the-parts-client-token-must-be-a-production-token)). `UNLEASH_ADMIN_TOKEN` stays in this
 stack only. The break-glass password of Unleash's built-in `admin` user is kept in the Variable
 `UNLEASH_ADMIN_PASSWORD`, which no stack reads ([feature-flags.md](feature-flags.md#rotate-the-admin-password)).
 

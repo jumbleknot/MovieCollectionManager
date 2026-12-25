@@ -3,9 +3,9 @@ type: Runbook
 title: Operating feature flags in production (Unleash)
 description: How MCM's runtime feature flags are operated and kept from going stale (feature 122) — state in the production Unleash on 19050 under a personal account, records with a declared default and removal date under feature-flags/, the off → you only → everyone release path, choosing your own experiment variant, the append-only event log, the feature-unavailable answer users see, the overdue rule that warns for 7 days and then blocks pull requests (dependency PRs and main only warn), and the daily read-only housekeeping job that files cleanup, decision and removal items and rewrites the pinned weekly report.
 resource: docs/runbooks/feature-flags.md
-resource-sha256: 671b4d62cc30b5d8819652bf7d0866a525898a1229792f33ab24a6f7fb6d8cf5
+resource-sha256: 835e3f5a048b9a1d2994e75aaeb905bbbbff119adbb7bde390abf9640595535a
 tags: [feature-flags, unleash, release, experiment, kill-switch, housekeeping, runbook]
-timestamp: 2026-12-24T00:23:10.825Z
+timestamp: 2026-12-24T23:59:20.832Z
 ---
 
 # Operating feature flags in production (Unleash)
@@ -18,6 +18,11 @@ uses the record's declared default.
 
 - **Who reads it**: the BFF, mc-service and the assistant poll every 15 s with the client token, so a change lands
   within a minute; the app reads `GET /bff-api/feature-flags` at app load and sign-in only, and never polls.
+- **The client token must be production-scoped** (`default:production.…`, made under **Admin → API access**): a
+  token names one environment, and a `default:development.…` one (the local generator's format, which production
+  first had) makes every production change invisible to the parts. `INIT_CLIENT_API_TOKENS` creates its token only on
+  an empty database, so replacing the token means a new UI token, the Komodo Variable, and redeploying the three
+  reading stacks.
 - **Always a personal account** (Admin): the event log names the account behind each change, and the shared `admin`
   user names nobody. `admin` is break-glass only; its password lives in the Komodo Variable `UNLEASH_ADMIN_PASSWORD`,
   which no stack reads.
@@ -39,7 +44,10 @@ uses the record's declared default.
   on for everyone, a **decision issue** (release, remove, or extend if not yet extended) otherwise, and a **removal
   item** once the decision carries `flag-decision/remove` — deduplicated by the `[flag:<name>]` title marker. Mondays
   it rewrites the pinned **Feature flag report**. Unleash unreadable means every state `unknown`, nothing decided, and
-  a failed run. Dispatch is a dry run unless `dry-run` is false.
+  a failed run. Dispatch is a dry run unless `dry-run` is false; a dry run prints one summary line and each action,
+plus the report when `report` is on. A run with both inputs changed is started from the web UI, as the dispatch script
+takes one input.
 
-The runbook also holds the one-time setup of the housekeeping Viewer account and its Actions secret and variable, the
-`admin` password rotation, and a troubleshooting table.
+The runbook also holds the one-time setup of the housekeeping Viewer account (the new-user form takes an email, which
+is the sign-in, and the personal token keeps its `user:` prefix) and its Actions secret and variable, the `admin`
+password rotation, and a troubleshooting table.
