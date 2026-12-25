@@ -506,8 +506,11 @@ jobs:
         run: bash scripts/ci-log-step.sh prod-apk-install-pnpm sh scripts/install-pnpm.sh
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with: { node-version: 26.15.0, cache: pnpm }
+      # JDK from Azul Zulu, not Temurin: api.adoptium.net went offline on 2026-12-25 (a security incident)
+      # and setup-java's temurin path cannot install without it. Both are TCK-certified OpenJDK 17 builds.
+      # Moving back, or to Debian's openjdk-17-jdk, is the backlog item that follows up this change.
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
-        with: { distribution: temurin, java-version: '17' }
+        with: { distribution: zulu, java-version: '17' }
       # `packages:` is pinned EXPLICITLY, and the value is load-bearing. The action's own default WAS
       # `tools platform-tools` (v3's action.yml), and `tools` — the LEGACY SDK Tools
       # package, superseded by cmdline-tools years ago — has been REMOVED from Google's SDK index.
