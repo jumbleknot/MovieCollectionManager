@@ -56,6 +56,15 @@ on:
     # instant all year, and ONE clock hour so every run inside it shares one prHourlyLimit budget.
     # `renovate-workflow.guard.test.mjs` is what now holds this true.
     - cron: '0 7 * * 5' # Friday 07:00 UTC — inside the renovate.json window (`* 7 * * 5` @ UTC)
+    # The CATCH-UP run (2026-12-25). Window run 11829 aborted after 26 s with `external-host-error` —
+    # api.adoptium.net answered 403 during a security incident, and Renovate's Adoptium client turns any
+    # non-404 into an ExternalHostError, which stops the whole repository before branch work — so that
+    # week had no routine run at all. This run is OUTSIDE the window on purpose (one window, one
+    # prHourlyLimit budget, item #1338): the `mode` job runs it only when no run inside this week's
+    # window succeeded, forces the schedule open for that one run, and gives it what the window left of
+    # its budget (scripts/renovate-catch-up.mjs). Otherwise it is skipped and costs one tiny job.
+    # It must stay before the 15:00 security run; renovate-catch-up.test.mjs holds that.
+    - cron: '0 8 * * 5' # Friday 08:00 UTC — catch-up, only when this week's window run did not succeed
   workflow_dispatch:
     inputs:
       dryRun:
@@ -77,12 +86,52 @@ on:
         # authoritative: a live run moves branch heads and consumes dashboard ticks; a dry run
         # cannot (docs/runbooks/renovate.md §3).
         default: true
+      catchUp:
+        description: 'Catch up a missed window: force the schedule open, within what the window left of its weekly budget'
+        type: boolean
+        # Only acts when no run inside this week's window succeeded (scripts/renovate-catch-up.mjs);
+        # otherwise the run is skipped and says why in the `mode` job. Combine with dryRun=false to
+        # create PRs — with dryRun=true it shows what the catch-up WOULD open. Runbook §3.
+        default: false
 
 concurrency:
   group: renovate
   cancel-in-progress: false
 
 jobs:
+  # Is this run a catch-up for a window run that did not succeed, and with what budget? Every other
+  # run (security, window, ordinary dispatch) gets run=true without reading anything, so the forge
+  # being unreachable cannot stop a security run here. A catch-up that cannot read the runs or the
+  # PRs FAILS this job rather than guessing, and the two jobs below are skipped.
+  mode:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.decide.outputs.run }}
+      catch_up: ${{ steps.decide.outputs.catch_up }}
+      force: ${{ steps.decide.outputs.force }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 26.15.0
+      - name: Decide whether this run is a catch-up (scripts/renovate-catch-up.mjs)
+        id: decide
+        env:
+          # The owner's read token, as renovate-health.yml reads the runs with it.
+          CI_DIGEST_TOKEN: ${{ secrets.CI_DIGEST_TOKEN }}
+          CATCH_UP_INPUT: ${{ github.event_name == 'workflow_dispatch' && inputs.catchUp || '' }}
+        run: bash scripts/ci-log-step.sh renovate-mode node scripts/renovate-catch-up.mjs decide
+      - name: Publish failure digest
+        if: always()
+        continue-on-error: true
+        env:
+          CI_DIGEST_TOKEN: ${{ secrets.CI_DIGEST_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
+          CI_DIGEST_JOB_STATUS: ${{ job.status }}
+        run: node scripts/ci-failure-digest.mjs
+
   # Feature 117 (US2, research R2/R3): main's dependency advisories, found on main FIRST. It runs the
   # existing SCA scanners (cargo-audit, pnpm audit, pip-audit) and the existing gate against the commit
   # this run checked out, posts the NON-required `dependency-advisories` status, and files one backlog
@@ -92,6 +141,8 @@ jobs:
   # but runs whatever it concludes (`if: !cancelled()`), so an advisory never stops Renovate.
   # A dispatch with dryRun=true scans and prints, posting and filing nothing.
   advisory-check:
+    needs: mode
+    if: ${{ needs.mode.outputs.run == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -141,9 +192,10 @@ jobs:
         run: node scripts/ci-failure-digest.mjs
 
   renovate:
-    needs: advisory-check
+    needs: [mode, advisory-check]
     # Runs whatever advisory-check concludes: a known advisory never stops Renovate (feature 117, FR-028).
-    if: ${{ !cancelled() }}
+    # A catch-up slot with nothing to catch up (`mode` run=false) skips it.
+    if: ${{ !cancelled() && needs.mode.outputs.run == 'true' }}
     runs-on: ubuntu-latest
     env:
       # THE ONE ASSIGNMENT OF THE RUN'S MODE — job-level so the 'Publish dispatch mode' step and the
@@ -154,6 +206,8 @@ jobs:
       # against the input's declared `type: boolean` — a property of this forge build, which is why
       # the empirical heads-and-ticks check in the runbook stays mandatory rather than advisory.
       RENOVATE_DRY_RUN: ${{ (github.event_name == 'workflow_dispatch' && inputs.dryRun) && 'full' || '' }}
+      # 'true' on a catch-up run: the verdict judges it as the window run it replaces.
+      CATCH_UP_RUN: ${{ needs.mode.outputs.catch_up }}
     # Run Renovate via npx INSIDE the runner's default node:22-bookworm container (which is how the
     # act_runner containerizes `ubuntu-latest` jobs). We deliberately do NOT use a job-level
     # `container: renovate/renovate` — none of the other workflows do, and container-on-container on
@@ -251,6 +305,7 @@ jobs:
         run: |
           bash scripts/ci-log-step.sh renovate-publish-mode bash -e /dev/stdin <<'CI_LOG_STEP'
           if [ -n "$RENOVATE_DRY_RUN" ]; then mode="DRY RUN (creates nothing)"; else mode="LIVE"; fi
+          if [ "$CATCH_UP_RUN" = "true" ]; then mode="$mode, CATCH-UP"; fi
           echo "resolved mode: $mode (RENOVATE_DRY_RUN='$RENOVATE_DRY_RUN')"
           curl -fsS -X POST -H "Authorization: token $GITHUB_TOKEN" -H 'Content-Type: application/json' \
             "${GITHUB_SERVER_URL}/api/v1/repos/${GITHUB_REPOSITORY}/statuses/${GITHUB_SHA}" \
@@ -303,6 +358,11 @@ jobs:
           # lower-cases every LOG_* env value it reads (logger/utils.js getEnv, 44.x).
           RENOVATE_LOG_FILE: renovate-log.ndjson
           RENOVATE_LOG_FILE_LEVEL: debug
+          # Empty except on a catch-up run, where it is `{"schedule":["at any time"],"prHourlyLimit":<n>}`
+          # from the `mode` job. Renovate re-applies `force` after every config merge (config/utils.js
+          # mergeChildConfig, 45.39.0), so it opens lockFileMaintenance's own schedule too; an empty value
+          # is ignored (workers/global/config/parse/env.js). <n> is never 0, which Renovate reads as unlimited.
+          RENOVATE_FORCE: ${{ needs.mode.outputs.force }}
           # Non-interactive corepack, should anything still reach for one: setup-node's Node 26 has none,
           # but the runner image's Node 22 corepack is still on PATH. pnpm itself comes from
           # scripts/install-pnpm.sh (item #992); this only stops a first-use prompt from hanging the job.

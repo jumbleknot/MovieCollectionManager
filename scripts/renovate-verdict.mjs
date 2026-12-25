@@ -98,11 +98,12 @@ export function parseLog(text) {
  * The verdict on one run.
  *
  * @param {object[]} entries the parsed JSON log
- * @param {{window: object|null, dryRun: boolean, demoted?: Set<string>}} ctx  window = parseWindow(renovate.json),
- *   demoted = demotedLockFiles(renovate.json)
+ * @param {{window: object|null, dryRun: boolean, demoted?: Set<string>, catchUp?: boolean}} ctx  window = parseWindow(renovate.json),
+ *   demoted = demotedLockFiles(renovate.json), catchUp = this run is a catch-up (scripts/renovate-catch-up.mjs) whose
+ *   schedule was forced open, so it is judged as the window run it replaces
  * @returns {{failures: string[], report: string[], lockFile: {state: string, branches: object[]}|null, inWindow: boolean|null}}
  */
-export function judgeRun(entries, { window, dryRun, demoted = new Set() }) {
+export function judgeRun(entries, { window, dryRun, demoted = new Set(), catchUp = false }) {
   const failures = [];
   const report = [];
 
@@ -117,8 +118,12 @@ export function judgeRun(entries, { window, dryRun, demoted = new Set() }) {
   } else {
     const f = finished[0];
     report.push(`repository: result=${f.result} status=${f.status} (${Math.round((f.durationMs ?? 0) / 1000)} s)`);
-    if (f.result !== 'done') failures.push(`the repository result is "${f.result}" (status ${f.status}), not "done"`);
+    if (f.result !== 'done') {
+      const cause = f.result === 'external-host-error' ? hostErrorCause(entries) : null;
+      failures.push(`the repository result is "${f.result}" (status ${f.status}), not "done"${cause ? ` — ${cause}` : ''}`);
+    }
   }
+  const aborted = finished.length === 1 && finished[0].result !== 'done';
 
   // 2. Any ERROR or FATAL — bunyan levels 50 and 60.
   const errors = entries.filter((e) => Number(e?.level) >= 50);
@@ -130,12 +135,17 @@ export function judgeRun(entries, { window, dryRun, demoted = new Set() }) {
   const info = entries.findLast?.((e) => e?.msg === 'branches info extended') ?? [...entries].reverse().find((e) => e?.msg === 'branches info extended');
   const branches = Array.isArray(info?.branchesInformation) ? info.branchesInformation : null;
   const startedAt = entries.find((e) => e?.time)?.time ?? null;
-  const runInWindow = window && startedAt ? inWindow(startedAt, window) : null;
-  report.push(`started ${startedAt ?? '<unknown>'} — ${runInWindow === null ? 'window unknown' : runInWindow ? 'INSIDE the lockFileMaintenance window' : 'outside the lockFileMaintenance window'}${dryRun ? ' (DRY RUN)' : ''}`);
+  const runInWindow = catchUp ? true : window && startedAt ? inWindow(startedAt, window) : null;
+  const where = catchUp
+    ? 'a CATCH-UP run: the schedule was forced open, so it is judged as the window run it replaces'
+    : runInWindow === null ? 'window unknown' : runInWindow ? 'INSIDE the lockFileMaintenance window' : 'outside the lockFileMaintenance window';
+  report.push(`started ${startedAt ?? '<unknown>'} — ${where}${dryRun ? ' (DRY RUN)' : ''}`);
 
   let lockFile = null;
   if (!branches) {
-    report.push('branches: no "branches info extended" entry (the log level must be debug)');
+    report.push(aborted
+      ? `branches: none — the run aborted before branch work (result ${finished[0].result})`
+      : 'branches: no "branches info extended" entry (the log level must be debug)');
   } else {
     const counts = {};
     for (const b of branches) counts[b.result ?? '<none>'] = (counts[b.result ?? '<none>'] ?? 0) + 1;
@@ -162,8 +172,9 @@ export function judgeRun(entries, { window, dryRun, demoted = new Set() }) {
 
   // A live run inside the window is the only run whose lock-file channel MUST have worked.
   if (runInWindow && !dryRun) {
-    if (!lockFile) failures.push('inside the lockFileMaintenance window but the log carries no branch information, so the channel cannot be verified');
-    else if (DEAD_STATES.has(lockFile.state)) {
+    // An aborted run never reached branch work: the missing branches are the abort's consequence, already failed above.
+    if (!lockFile && !aborted) failures.push('inside the lockFileMaintenance window but the log carries no branch information, so the channel cannot be verified');
+    else if (lockFile && DEAD_STATES.has(lockFile.state)) {
       failures.push(`inside the lockFileMaintenance window the lock-file channel is ${lockFile.state.toUpperCase()} — ${{
         'not-scheduled': 'Renovate considered it outside its schedule; the window and the cron no longer intersect (#153)',
         starved: 'a PR/branch/commit limit was spent before it (#218 — it sorts last)',
@@ -174,6 +185,26 @@ export function judgeRun(entries, { window, dryRun, demoted = new Set() }) {
     }
   }
   return { failures, report, lockFile, inWindow: runInWindow };
+}
+
+/**
+ * What aborted an `external-host-error` run: Renovate logs the failing lookup as a WARN `Host error`
+ * (hostType, packageName, err.options.url, err.response.statusCode) before `External host error causing
+ * abort`. On 2026-12-25 (runs 11800, 11829) the verdict said only "external-host-error" and the cause —
+ * api.adoptium.net answering 403 during a security incident — sat 80 lines into the step log.
+ */
+export function hostErrorCause(entries) {
+  const e = entries.findLast?.((x) => x?.msg === 'Host error') ?? [...entries].reverse().find((x) => x?.msg === 'Host error');
+  if (!e) return 'no "Host error" entry names the host; read the renovate step log';
+  const url = e.err?.options?.url ?? /(https?:\/\/\S+)/.exec(e.err?.message ?? '')?.[1] ?? '<url unknown>';
+  const status = e.err?.response?.statusCode ?? e.err?.statusCode ?? e.err?.code ?? '<status unknown>';
+  let host = url;
+  try {
+    host = new URL(url).host;
+  } catch {}
+  return `aborted by ${host}: the ${e.hostType ?? '<hostType>'} lookup of ${e.packageName ?? e.depName ?? '<package>'} answered ${status} (${url}). ` +
+    'The host failed, not this repository. When it answers again, dispatch renovate.yml with catchUp=true (docs/runbooks/renovate.md §3); ' +
+    'a failed Friday window run gets that catch-up automatically at 08:00 UTC';
 }
 
 /** Is the newest health-digest comment older than the limit? Returns a failure string or null. */
@@ -278,7 +309,9 @@ async function runVerdict(logPath) {
   const config = JSON.parse(readFileSync(resolve(REPO_ROOT, 'renovate.json'), 'utf8'));
   const { entries, unparseable } = parseLog(text);
   const dryRun = Boolean(process.env.RENOVATE_DRY_RUN?.trim());
-  const { failures, report } = judgeRun(entries, { window: parseWindow(config), dryRun, demoted: demotedLockFiles(config) });
+  // CATCH_UP_RUN comes from renovate.yml's `mode` job (scripts/renovate-catch-up.mjs).
+  const catchUp = String(process.env.CATCH_UP_RUN ?? '').trim() === 'true';
+  const { failures, report } = judgeRun(entries, { window: parseWindow(config), dryRun, demoted: demotedLockFiles(config), catchUp });
   if (unparseable) report.push(`(${unparseable} non-JSON line(s) in the log were skipped)`);
 
   // Item #1123: the health digest's silence, noticed by the one job guaranteed to run nightly.

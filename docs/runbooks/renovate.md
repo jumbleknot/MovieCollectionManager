@@ -68,7 +68,7 @@ a person.
 
 ### The window is Friday, and the security cron is NOT it
 
-`.forgejo/workflows/renovate.yml` has two crons doing different jobs:
+`.forgejo/workflows/renovate.yml` has three crons doing different jobs:
 
 - `0 3,15 * * *` — every 12 h, **outside** `renovate.json`'s permitted window, deliberately. Only
   schedule-exempt work (security PRs) lands here. With `vulnerabilityAlerts.minimumReleaseAge: 12 hours`, a fix
@@ -79,6 +79,8 @@ a person.
   or that run does routine work ahead of the CVE sweep below: `0 */6 * * *` and `0 3,9,15,21 * * *` both fail
   this, and `0 5,11,17,23 * * *` passes. `renovate-workflow.guard.test.mjs` asserts it.
 - `0 7 * * 5` — Friday 07:00 UTC, **inside** the `* 7 * * 5` window (timezone `UTC`).
+- `0 8 * * 5` — Friday 08:00 UTC, the **catch-up** (§3). Outside the window, and skipped in its `mode` job unless
+  no run inside this week's window succeeded.
 
 > **The window is ONE clock hour, in UTC (item #1338).** `prHourlyLimit` is a budget per clock hour, and the
 > controller dispatches `renovate.yml` inside the window to finish retries, so the old three-hour `* 2-4 * * 5`
@@ -383,6 +385,46 @@ POST /api/v1/repos/{owner}/{repo}/actions/workflows/renovate.yml/dispatches
 
 Ticks and the dispatch compose: tick everything you want in one pass, then dispatch once. Independent
 channels cannot confound each other, and one dispatch is one runner slot.
+
+### Catching up a missed window (`catchUp`, 2026-12-25)
+
+A live dispatch outside the window does no routine work (§1). When the window run itself failed, use:
+
+```
+POST /api/v1/repos/{owner}/{repo}/actions/workflows/renovate.yml/dispatches
+{"ref":"main","inputs":{"dryRun":"false","catchUp":"true"}}
+```
+
+The `mode` job (`scripts/renovate-catch-up.mjs`) decides first, and prints why:
+
+| this week's window | the catch-up |
+| --- | --- |
+| a run that started inside it **succeeded** | skipped: nothing to catch up |
+| a run inside it is still running or waiting | skipped: it does not race it |
+| no run succeeded (failed, cancelled, or none started) | runs, with `RENOVATE_FORCE={"schedule":["at any time"],"prHourlyLimit":<n>}` |
+
+`<n>` is what the window left of its budget: `prHourlyLimit` minus the dependency bot's PRs created since the
+window opened, `security` PRs not counted. So the window and any number of catch-ups together open at most one
+week's budget (item #1338). When nothing is left the catch-up is skipped, because `prHourlyLimit: 0` means
+*unlimited* to Renovate. `force` is re-applied after every config merge (`mergeChildConfig`, renovate 45.39.0), so it
+also opens `lockFileMaintenance`'s own schedule, and the verdict judges the run as a window run: it says
+`a CATCH-UP run` in its report. The dispatch status reads `LIVE, CATCH-UP`. With `dryRun: "true"` the catch-up shows
+what it *would* open.
+
+The `0 8 * * 5` cron does the same thing automatically, one hour after the window. It covers a short outage only:
+on 2026-12-25 `api.adoptium.net` was down from before 03:05 until some time before 15:00, so an 08:00 catch-up would
+have failed too. For a longer outage, dispatch the catch-up by hand once the host answers again. The failed verdict
+names the host (§9).
+
+**Why the window run failed on 2026-12-25.** Runs 11800 (03:00) and 11829 (the window run) ended after 26 s with
+`result=external-host-error`, exit 7. `api.adoptium.net` answered 403 ("temporarily offline … security incident") to
+the `java-version` lookup of `java-jdk`, from `actions/setup-java`'s `java-version: '17'`. Renovate's Adoptium client
+(`modules/datasource/java-version/adoptium.js`) turns every error except a 404 into an `ExternalHostError`, which
+aborts the whole repository before any branch work. Most datasources do that only on a 429 or a 5xx
+(`Datasource.handleGenericErrors`). `java-jdk` is now `enabled: false` (renovate.json, the java-jdk rule). The
+lookup produced nothing anyway: `'17'` never changes on a patch, and the hold is re-checked by hand at each Expo
+SDK move. Since #1350 the steps use `distribution: zulu`, which the extractor skips anyway: it looks up only
+`temurin` and `adopt`.
 
 ### Reading the run's mode — the status, then the empirical check
 
@@ -1585,6 +1627,14 @@ package files from `renovate.json` (a `lockFileMaintenance` rule with `prPriorit
 `matchFileNames`, matched against each upgrade's `packageFile` in `branches info extended`) and reports
 such a branch as `deferred`. Only starvation is exempt: a demoted branch that errored, was rejected or
 was not scheduled still fails, and the demoted branch alone does not count as a live channel.
+
+**An `external-host-error` names its host (2026-12-25).** Renovate logs the failed lookup as a WARN `Host error`
+just before `External host error causing abort`. The verdict now quotes it in the failure: host, `hostType`,
+package, status and URL, then the recovery step (a `catchUp` dispatch, §3). Until then the verdict said only
+`external-host-error`, and the cause was 80 lines into the step log. An aborted run never reaches branch work, so the
+missing `branches info extended` entry is reported as a consequence (`aborted before branch work`), not as a second
+failure. A catch-up run (`CATCH_UP_RUN=true` from the `mode` job) is judged as the window run it replaces, wherever it
+starts.
 
 `no-work` on the lock-file branch is "nothing to refresh" — a pass, reported as such. Outside the
 window a `not-scheduled` lock-file branch is expected and only reported, and a dry run never fails
