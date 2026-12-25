@@ -38,7 +38,7 @@ const info = (...branches) => ({ level: 20, msg: 'branches info extended', branc
 const LFM = (result, name = 'renovate/lock-file-maintenance') => branch(name, result, 'lockFileMaintenance');
 
 const DEMOTED = demotedLockFiles(CONFIG);
-const judge = (entries, { dryRun = false } = {}) => judgeRun(entries, { window: WINDOW, dryRun, demoted: DEMOTED });
+const judge = (entries, { dryRun = false, catchUp = false } = {}) => judgeRun(entries, { window: WINDOW, dryRun, demoted: DEMOTED, catchUp });
 // The OpenWiki generator's lock refresh as Renovate logs it: the branch name the `openwiki generator`
 // group gives it, and the packageFile Renovate 44 copies into every upgrade of `branches info extended`.
 const GENERATOR_FILE = 'tools/openwiki-generator/package.json';
@@ -167,6 +167,42 @@ test('a run with no "Repository finished" fails — the repository was not proce
 test('a repository result other than "done" fails, naming it', () => {
   const r = judge([start(OUT), finished({ result: 'external-host-error', status: 'unknown' })]);
   assert.match(r.failures.join('\n'), /result is "external-host-error"/);
+});
+
+// 2026-12-25, runs 11800 and 11829: the record shapes are copied from 11829's log (renovate@45.39.0).
+const hostError = () => ({
+  level: 40, msg: 'Host error', time: IN, hostType: 'java-version', packageName: 'java-jdk',
+  err: {
+    name: 'HTTPError', code: 'ERR_NON_2XX_3XX_RESPONSE',
+    options: { url: 'https://api.adoptium.net/v3/info/release_versions?page_size=50&image_type=jdk&page=0', hostType: 'java-version' },
+    message: 'Request failed with status code 403 (Forbidden): GET https://api.adoptium.net/v3/info/release_versions?page_size=50',
+    response: { statusCode: 403, statusMessage: 'Forbidden' },
+  },
+});
+
+test('an external-host-error names the host, the lookup and the status that aborted the run', () => {
+  const r = judge([start(OUT), hostError(), { level: 30, msg: 'External host error causing abort - skipping', time: OUT }, finished({ result: 'external-host-error', status: 'onboarded' })]);
+  const text = r.failures.join('\n');
+  assert.match(text, /result is "external-host-error"/);
+  assert.match(text, /api\.adoptium\.net/);
+  assert.match(text, /java-version lookup of java-jdk/);
+  assert.match(text, /403/);
+  assert.match(text, /catch-up/i, 'the failure says how to recover');
+});
+
+test('an external-host-error inside the window is ONE problem: the missing branch information is its consequence', () => {
+  const r = judge([start(IN), hostError(), finished({ result: 'external-host-error', status: 'onboarded' })]);
+  assert.equal(r.failures.length, 1, r.failures.join('\n'));
+  assert.match(r.report.join('\n'), /aborted before branch work/);
+});
+
+test('a catch-up run is judged as a window run, though it starts outside the window', () => {
+  const dead = judge([start(OUT), info(), finished()], { catchUp: true });
+  assert.equal(dead.inWindow, true);
+  assert.match(dead.failures.join('\n'), /lock-file channel is ABSENT/);
+  assert.match(dead.report.join('\n'), /CATCH-UP/);
+  const ok = judge([start(OUT), info(LFM('pr-created')), finished()], { catchUp: true });
+  assert.deepEqual(ok.failures, []);
 });
 
 test('an ERROR entry fails the run even though Renovate finished "done"', () => {

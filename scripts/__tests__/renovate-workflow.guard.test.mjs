@@ -3796,6 +3796,16 @@ test('(081) java-jdk on setup-java is held at 17 on every track — the SDK-57 d
   }
 });
 
+// 2026-12-25 (runs 11800, 11829): the java-version datasource reads api.adoptium.net, and renovate@45's Adoptium client
+// turns every non-404 into an ExternalHostError, which aborts the WHOLE repository. A 403 during Adoptium's security
+// incident cost that week's window run. The lookup is off; this fails if a later edit turns it back on silently.
+test('java-jdk is not looked up: an Adoptium outage must not abort the repository', () => {
+  const dep = ciActionDep('java-jdk', 'patch', 'java-version');
+  const last = packageRules.filter((r) => r.enabled !== undefined && ruleMatches(r, dep)).at(-1);
+  assert.equal(last?.enabled, false, 'java-jdk is enabled again — an api.adoptium.net error would abort every Renovate run (renovate.json, the java-jdk rule)');
+  assert.match(JSON.stringify(last?.description ?? ''), /ExternalHostError/, 'the rule must say WHY it is off, so re-enabling it is a decision');
+});
+
 test('(081) the java-jdk ceiling ADMITS 17.x and nothing else, under the versioning Renovate really uses', () => {
   const ceiling = resolvedAllowedVersions(ciActionDep('java-jdk', 'major', 'java-version'));
   // Adoptium `semver` strings, the shape the java-version datasource returns.
@@ -4264,14 +4274,24 @@ test('(117 US2) the renovate job needs advisory-check and still runs when it fai
   const job = workflow?.jobs?.renovate;
   const needs = [].concat(job?.needs ?? []);
   assert.ok(needs.includes('advisory-check'), 'renovate does not need advisory-check');
-  assert.equal(String(job?.if ?? '').replace(/\s+/g, ''), '${{!cancelled()}}', 'renovate must run unless cancelled, so a red advisory check never stops it');
+  // The catch-up gate (2026-12-25) is the ONE other condition: `mode` says run=false only in the Friday catch-up slot
+  // when there is nothing to catch up (renovate-catch-up.test.mjs: every other run is run=true). Nothing about
+  // advisory-check's outcome may appear here.
+  assert.equal(
+    String(job?.if ?? '').replace(/\s+/g, ''),
+    "${{!cancelled()&&needs.mode.outputs.run=='true'}}",
+    'renovate must run unless cancelled or skipped by the catch-up gate, so a red advisory check never stops it',
+  );
 });
 
 test('(117 US2) advisory-check runs on both schedules and on dispatch (the workflow triggers, no job-level filter)', () => {
   const on = workflow?.on ?? {};
   assert.ok(Array.isArray(on.schedule) && on.schedule.length >= 2, 'renovate.yml lost a schedule');
   assert.ok('workflow_dispatch' in on, 'renovate.yml lost workflow_dispatch');
-  assert.equal(advisoryJob?.if, undefined, 'advisory-check must not filter events: it runs on every Renovate run');
+  // It filters on the catch-up gate alone, the same condition as the renovate job, never on an event: it runs on
+  // every Renovate run that runs.
+  assert.equal(String(advisoryJob?.if ?? '').replace(/\s+/g, ''), "${{needs.mode.outputs.run=='true'}}", 'advisory-check must not filter events: it runs on every Renovate run');
+  assert.deepEqual([].concat(advisoryJob?.needs ?? []), ['mode']);
 });
 
 test('(117 US2) dependency-advisories matches no required-status glob, in the built-in list or the protection fixture', async () => {

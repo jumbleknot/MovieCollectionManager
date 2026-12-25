@@ -884,13 +884,21 @@
         "versioning before npm semver: semver-partial COERCES '<18' to 18.0 and matches only 18.0.x, so the US1 value",
         "`allowedVersions: \"<18\"` admitted exactly JDK 18.0 and blocked 17 (2026-10-17 dashboard: `java-jdk 17 -> 18`).",
         "A regex is evaluated before any versioning. MUST STAY AFTER the `ci actions` group rule: last matching rule wins.",
-        "`allowedVersions` rather than `enabled: false` (the vault pattern) keeps the dep visible and grouped.",
-        "renovate-workflow.guard.test.mjs asserts the ceiling, what it really admits under semver-partial, and the ordering."
+        "`allowedVersions` was chosen over `enabled: false` (the vault pattern) to keep the dep visible and grouped; superseded below.",
+        "renovate-workflow.guard.test.mjs asserts the ceiling, what it really admits under semver-partial, and the ordering.",
+        "AND IT IS NOT LOOKED UP AT ALL (enabled: false, 2026-12-25). The java-version datasource reads api.adoptium.net, and",
+        "Renovate's Adoptium client turns EVERY non-404 into an ExternalHostError, which aborts the whole repository: runs",
+        "11800 and 11829 (the Friday window run) died after 26 s on a 403 while Adoptium was offline for a security incident,",
+        "and that week had no routine run. The lookup bought nothing: '17' never moves on a patch, and the hold above is",
+        "re-checked by hand at each Expo SDK move. Since #1350 the steps use distribution zulu, which the extractor skips",
+        "anyway (only temurin/adopt are looked up); this keeps a move back to temurin (item #1349) from bringing the abort",
+        "back. The ceiling stays as the second line. Re-enabling it is a decision about that outage risk, not a tidy-up."
       ],
       "matchManagers": ["github-actions"],
       "matchDatasources": ["java-version"],
       "matchPackageNames": ["java-jdk"],
-      "allowedVersions": "/^17\\./"
+      "allowedVersions": "/^17\\./",
+      "enabled": false
     },
     {
       "description": [

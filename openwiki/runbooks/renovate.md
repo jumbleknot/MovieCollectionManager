@@ -3,10 +3,10 @@ type: Runbook
 title: Renovate dependency bot
 description: Operating the Renovate dependency bot — the security, lockfile-refresh, docker-base-image, docker-digest-pin and routine channels with their Friday-window versus 12-hourly security-cron cadences and the prPriority ranking (5/3/2/0, and -1 for the OpenWiki generator's lock refresh) that allocates the six in-window PR slots, the CVE sweep's Friday-and-Tuesday slots ordered strictly ahead of the window, the one-runner Friday cron ladder, the PR budget that binds before the schedule and blocks branch creation too, the dispatch-and-verify procedure with the renovate/mode status, the Dependency Dashboard tick reference, the version holds and approval gates (including the item 912 upload-artifact ceiling and the item 913 java-jdk regex hold), the pinned toolchains and the answered python re-lock question, the floating-tag cooldown treadmill, the uv lockfile cooldown (cargo an accepted residual), the silent failure modes (pinDigest collisions, timestamp-pending registries, unmatched files, rules with no extractor), the accepted residuals, and the two-place config validator that is deliberately not path-gated, and the version-pin guard that fails any pin no manager captures and no reasoned exclusion excuses, and the feature 117 automerge controller with its policy, ledger, pause and stop, and the weekly triage of the #311 digest's feature 117 sections.
 resource: docs/runbooks/renovate.md
-resource-sha256: ee8982da6fd96e01cdc6a1d5547a361ff9e5bf12e1e79a2cf7b96c767c2697dc
+resource-sha256: 33bd3f5dc789508b239e7b54de15679ce4ba473c67c8d0afead78243210c834d
 tags: [renovate, ci, dependencies, runbook]
 generated: { by: "openwiki/0.7.1", at: "2026-11-07T19:55:04.696Z" }
-timestamp: 2026-12-24T19:04:52.146Z
+timestamp: 2026-12-25T17:56:29.559Z
 ---
 
 # Renovate dependency bot
@@ -69,6 +69,15 @@ branch exists.
   controller dispatches runs inside the window, so the old three-hour New York window allowed up to 18 PRs
   against a budget of 6; the guard refuses a wider schedule. Outside the window Renovate returns `not-scheduled` before branch creation, so "it will
   sort itself out on the next run" is false for routine work — force it instead (see below).
+- **A failed window run gets a catch-up (2026-12-25).** On that day the window run (11829) aborted after 26 s
+  with `external-host-error`: `api.adoptium.net` answered 403 during a security incident, and Renovate's Adoptium
+  client turns any error except a 404 into an abort of the whole repository. A third cron, `0 8 * * 5`, and a
+  `catchUp` dispatch input now run `scripts/renovate-catch-up.mjs` in a `mode` job first. It skips when a run inside
+  this week's window succeeded or is still running. Otherwise it forces the schedule open for that one run
+  (`RENOVATE_FORCE`), with `prHourlyLimit` set to what the window left: the routine PRs the bot opened since the
+  window are subtracted, and when none is left the catch-up is skipped, because 0 means unlimited. So one window
+  still means one budget. The verdict judges a catch-up as a window run and names the host that aborted a run.
+  `java-jdk` is `enabled: false`, so an Adoptium outage can no longer abort Renovate.
 - **The CVE sweep's Friday run fires three hours BEFORE the window, on purpose (item #487).**
   `infra-image-scan.yml`'s sweep fires at `0 4 * * 5`; the Renovate window opens at `0 7 * * 5`. If
   the two ran together, `main`'s CVE posture would be unknown until after the very PRs the sweep is
