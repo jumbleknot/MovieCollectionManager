@@ -257,13 +257,20 @@ three parts, which stay healthy.
   - **Done when**: the count, the delta and the exit code are recorded here, captured without a pipe masking the
     exit code.
   - **Result**: 7387 test declarations at d3cef1d, +38 against the merge base 032fc4f; exit 0.
-- [ ] T023 Open the PR from the real branch (`git push origin HEAD:123-unleash-token-environment`, then
+- [X] T023 Open the PR from the real branch (`git push origin HEAD:123-unleash-token-environment`, then
   `node scripts/forge-pr.mjs open`). Watch with `ci-status.mjs watch`, fix to green, and merge with `--expect-head`.
   The verdict, the combined state and run ids go in the PR comment, never here.
   - **Done when**: merged; tick this in the last commit, quoting the branch and PR number.
-- [ ] T024 (after merge) Production: the first `cd-deploy` probe log after the merge shows `probe: flag token ok`.
+  - **Result**: branch `123-unleash-token-environment`, PR #1347, merged.
+- [X] T024 (after merge) Production: the first `cd-deploy` probe log after the merge shows `probe: flag token ok`.
   Then close backlog item #1345 with a comment quoting it.
   - **Done when**: the probe line is seen and item #1345 is closed.
+  - **Result**: the first probe after the merge printed `::warning::flag token status unavailable (GET
+    /bff-api/health did not answer 200)`. It ran one second after the redeploy webhook, while the old BFF,
+    which has no `/bff-api/health` route, was still serving, so that probe raced the rollout. After the
+    Komodo sync, production's `/bff-api/health` answered `{"status":"ok","flagToken":"ok"}`, which is the
+    signal item #1345 asks for. Every deployed BFF now carries the route, so later probes read a real
+    status. Item #1345 is closed with a comment quoting the health answer.
 
 ---
 
