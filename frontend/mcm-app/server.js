@@ -234,8 +234,26 @@ function startBackupScheduler() {
   if (typeof timer.unref === 'function') timer.unref();
 }
 
+// Feature 123: the flag-token check lives in the bundle (src/bff-server/flag-token-check.ts), which
+// this file cannot import, so the server asks its own health route once, over loopback, just after it
+// listens. That first call logs the check's ERROR line when the flag client token does not read the
+// environment this deployment expects. Never fatal: a failure is one warning and the BFF keeps
+// serving. Pinned by tests/unit/bff-server-flag-token-boot.test.ts.
+function runFlagTokenSelfCheck() {
+  fetch(`http://127.0.0.1:${PORT}/bff-api/health`, { signal: AbortSignal.timeout(10_000) })
+    .then((res) => {
+      if (!res.ok) console.warn(`MCM BFF: flag-token self-check returned HTTP ${res.status}`);
+    })
+    .catch((err) => {
+      console.warn(
+        `MCM BFF: flag-token self-check failed: ${err && err.message ? err.message : err}`,
+      );
+    });
+}
+
 app.listen(PORT, '0.0.0.0', () => {
   console.log(`MCM BFF listening on port ${PORT}`);
   // Started AFTER the server is listening, or the first tick races the port it calls.
   startBackupScheduler();
+  runFlagTokenSelfCheck();
 });

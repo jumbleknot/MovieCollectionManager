@@ -3,9 +3,9 @@ type: Runbook
 title: Operating feature flags in production (Unleash)
 description: How MCM's runtime feature flags are operated and kept from going stale (feature 122) — state in the production Unleash on 19050 under a personal account, records with a declared default and removal date under feature-flags/, the off → you only → everyone release path, choosing your own experiment variant, the append-only event log, the feature-unavailable answer users see, the overdue rule that warns for 7 days and then blocks pull requests (dependency PRs and main only warn), and the daily read-only housekeeping job that files cleanup, decision and removal items and rewrites the pinned weekly report.
 resource: docs/runbooks/feature-flags.md
-resource-sha256: 835e3f5a048b9a1d2994e75aaeb905bbbbff119adbb7bde390abf9640595535a
+resource-sha256: 0b8739a316c4aa8b1663cd1fb098e244132e83e525d369c4d8510a2eaa485971
 tags: [feature-flags, unleash, release, experiment, kill-switch, housekeeping, runbook]
-timestamp: 2026-12-24T23:59:20.832Z
+timestamp: 2026-12-25T00:59:35.229Z
 ---
 
 # Operating feature flags in production (Unleash)
@@ -23,6 +23,11 @@ uses the record's declared default.
   first had) makes every production change invisible to the parts. `INIT_CLIENT_API_TOKENS` creates its token only on
   an empty database, so replacing the token means a new UI token, the Komodo Variable, and redeploying the three
   reading stacks.
+- **A wrong token is reported, not silent** (feature 123): production declares `UNLEASH_EXPECTED_ENVIRONMENT=production`,
+  and a part whose token reads another environment, or cannot be read, or is missing, logs one
+  `feature flags: client token …` ERROR line at start (never the secret). Its health stays 200 with a `flagToken` detail
+  (the BFF's public `GET /bff-api/health` says only `misconfigured`), and the post-deploy probe prints
+  `::warning::flag token misconfigured` without failing the deploy. Local and CI set no expectation (`not-checked`).
 - **Always a personal account** (Admin): the event log names the account behind each change, and the shared `admin`
   user names nobody. `admin` is break-glass only; its password lives in the Komodo Variable `UNLEASH_ADMIN_PASSWORD`,
   which no stack reads.

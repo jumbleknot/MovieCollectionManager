@@ -37,6 +37,9 @@ export const ROUTE_COVERAGE_MAP: Record<string, RouteCoverage> = {
     tests: ['feature-flags-route.integration.test.ts', 'feature-flags.integration.test.ts'],
   },
 
+  // 123 — the public health route carrying the flag-token check (not-checked outside production).
+  'health+api.ts': { tests: ['health-route.integration.test.ts'] },
+
   // ── Admin ───────────────────────────────────────────────────────────────────
   // 040 US3 — first mc-admin-gated surface: GET/PATCH the global app settings.
   'admin/settings+api.ts': { tests: ['admin-registration.integration.test.ts'] },

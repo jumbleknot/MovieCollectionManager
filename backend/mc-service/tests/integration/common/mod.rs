@@ -98,10 +98,16 @@ pub async fn wait_until_operational(instance: &KeycloakAuthInstance, timeout: Du
 /// green against a dead Keycloak. Do not copy this body — add a delegating
 /// wrapper instead.
 async fn build_test_app_inner() -> (axum::Router, Arc<KeycloakAuthInstance>, Database) {
+    build_test_app_inner_with(|_| {}).await
+}
+
+async fn build_test_app_inner_with(
+    adjust: impl FnOnce(&mut mc_service::config::Config),
+) -> (axum::Router, Arc<KeycloakAuthInstance>, Database) {
     let db = test_db().await;
 
     // MC_SERVICE_PORT is irrelevant here (nothing binds); KEYCLOAK_* must be reachable.
-    let config = mc_service::config::Config::from_env().unwrap_or_else(|e| {
+    let mut config = mc_service::config::Config::from_env().unwrap_or_else(|e| {
         // Item #227: this used to say only "ensure .env.local exists", which names the missing
         // input but not the command that supplies it — and until that item no command did. On
         // 2026-08-22 the resulting `Missing("MC_DB_URL")` was read as "the Rust tier is broken"
@@ -118,6 +124,8 @@ async fn build_test_app_inner() -> (axum::Router, Arc<KeycloakAuthInstance>, Dat
              (`pnpm nx up infrastructure-as-code`)."
         )
     });
+
+    adjust(&mut config);
 
     // The router takes the database by value; the handle is needed by tests that
     // seed or inspect rows, so clone it — a `Database` handle is a cheap, shared
@@ -145,6 +153,15 @@ async fn build_test_app_inner() -> (axum::Router, Arc<KeycloakAuthInstance>, Dat
 /// forgotten in one binary and silently reintroduce the `is_pending()` panic.
 pub async fn build_test_app() -> axum::Router {
     build_test_app_inner().await.0
+}
+
+/// [`build_test_app`] with the loaded configuration adjusted first (feature 123: the flag-token
+/// settings, which `.env.local` never sets).
+#[allow(dead_code)] // each test binary compiles `common` separately; not every binary calls this
+pub async fn build_test_app_with_config(
+    adjust: impl FnOnce(&mut mc_service::config::Config),
+) -> axum::Router {
+    build_test_app_inner_with(adjust).await.0
 }
 
 /// As [`build_test_app`], but also hands back the auth instance for tests that need

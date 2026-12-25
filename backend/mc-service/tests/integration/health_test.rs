@@ -25,7 +25,7 @@ use tower::ServiceExt; // oneshot // collect()
 /// For protected route tests we assert on the 401 response — no valid JWT is provided.
 ///
 /// `common::build_test_app` waits for JWKS discovery before returning — see its docs.
-use common::build_test_app;
+use common::{build_test_app, build_test_app_with_config};
 
 // ── T009: Health endpoint ─────────────────────────────────────────────────────
 
@@ -54,6 +54,54 @@ async fn health_returns_200() {
     let bytes = response.into_body().collect().await.unwrap().to_bytes();
     let json: Value = serde_json::from_slice(&bytes).expect("Response must be valid JSON");
     assert_eq!(json["status"], "ok", r#"Body must be {{"status":"ok"}}"#);
+}
+
+async fn health_body(app: axum::Router) -> (StatusCode, String) {
+    let response = app
+        .oneshot(
+            Request::builder()
+                .method("GET")
+                .uri("/health")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = response.into_body().collect().await.unwrap().to_bytes();
+    (status, String::from_utf8_lossy(&bytes).into_owned())
+}
+
+/// Feature 123 T004: with no expected environment (local, CI) `/health` says `not-checked`.
+#[tokio::test]
+async fn health_reports_flag_token_not_checked_without_expectation() {
+    let app = build_test_app_with_config(|c| c.unleash_expected_environment = None).await;
+    let (status, body) = health_body(app).await;
+    assert_eq!(status, StatusCode::OK);
+    let json: Value = serde_json::from_str(&body).expect("valid JSON");
+    assert_eq!(json["status"], "ok");
+    assert_eq!(json["flagToken"], "not-checked", "body: {body}");
+}
+
+/// Feature 123 T004: a development token where production is expected stays healthy (200,
+/// `status: ok`) and reports `wrong-environment`, never the secret.
+#[tokio::test]
+async fn health_reports_wrong_environment_token_and_stays_healthy() {
+    let app = build_test_app_with_config(|c| {
+        c.unleash_expected_environment = Some("production".to_string());
+        c.unleash_api_token = Some("default:development.s3cr3t".to_string());
+    })
+    .await;
+    let (status, body) = health_body(app).await;
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "a flag misconfiguration never fails health"
+    );
+    let json: Value = serde_json::from_str(&body).expect("valid JSON");
+    assert_eq!(json["status"], "ok");
+    assert_eq!(json["flagToken"], "wrong-environment", "body: {body}");
+    assert!(!body.contains("s3cr3t"), "secret leaked: {body}");
 }
 
 /// GET /health is reachable WITHOUT a JWT (public sub-router, no auth layer).

@@ -96,6 +96,8 @@ services:
       # so the token is plain ${VAR}, never ${VAR:?}; Komodo seeds it from the UNLEASH_CLIENT_TOKEN Variable.
       UNLEASH_URL: http://unleash-service:4242/api
       UNLEASH_API_TOKEN: "${UNLEASH_API_TOKEN}"
+      #PROD feature 123: the token must read this environment; a mismatch is logged at start and shown in /bff-api/health.
+      UNLEASH_EXPECTED_ENVIRONMENT: production
     networks:
       - mcm-bff-network
       - backend-network

@@ -17,6 +17,9 @@ pub struct Config {
     pub unleash_url: Option<String>,
     /// Unleash client token (`UNLEASH_API_TOKEN`), optional; never logged.
     pub unleash_api_token: Option<String>,
+    /// The flag environment this deployment must read (`UNLEASH_EXPECTED_ENVIRONMENT`), set to
+    /// `production` only in production; unset means no check (feature 123).
+    pub unleash_expected_environment: Option<String>,
 }
 
 impl Config {
@@ -46,6 +49,7 @@ impl Config {
             port,
             unleash_url: optional_env("UNLEASH_URL"),
             unleash_api_token: optional_env("UNLEASH_API_TOKEN"),
+            unleash_expected_environment: optional_env("UNLEASH_EXPECTED_ENVIRONMENT"),
         })
     }
 }
