@@ -600,7 +600,7 @@ None of these produce a red build or a searchable error. They produce absence, a
   after the broad rules. The guard test asserts the *resolved* group for each pair, since a rule that
   merely mentions the package passes a weaker check. The newest instance is the OpenWiki generator's own
   tree (item #704): a customManager extracts the `openwiki` pin from `.devcontainer/toolchain.Dockerfile`
-  while the npm manager reads `tools/openwiki-generator/package.json`, so one rule (`patch and minor`,
+  while the npm manager reads `tools/openwiki-generator/package.json`, so one rule pair (the reviewed `openwiki generator` since 2026-12-26,
   and `openwiki generator major` for majors) has to join them on every version track — with a control asserting that `mermaid` in the app
   manifest and `yaml` in the root manifest are not swallowed, that the generator manifest is not
   hidden by an `ignorePaths` glob, and that the Dockerfile matchString hits exactly once.
@@ -886,4 +886,4 @@ as a suspected defect:
   migrations whose ceilings this page's approval gates replaced
 - [SAST and SCA scanning](./sast-scanning.md) — the gate that consumes the semgrep and cargo-audit pins
 - [Wiki maintenance](./wiki-maintenance.md) — the OpenWiki generator tree whose pins this repository
-  groups as one PR (`patch and minor`, or `openwiki generator major` for a major)
+  groups as one PR (`openwiki generator`, or `openwiki generator major` for a major)
