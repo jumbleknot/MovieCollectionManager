@@ -35,7 +35,9 @@ differs from the plan, the reason is in research R12.
 - `RENOVATE_HOST_RULES`: the bot's token for host type `custom`, on this repository's `/raw/` API path only
 - `RENOVATE_CUSTOM_DATASOURCES` (item #1336): `digest-record.defaultRegistryUrlTemplate` =
   `<server>/api/v1/repos/<repository>/raw/records/{{{replace ':' '/' packageName}}}.json?ref=<steps.digest-record.outputs.ref || unverified>`.
-  Merged with the repository's `digest-record` entry (`customDatasources` is mergeable)
+  and `format: "json"`: the WHOLE entry. renovate.json defines no `digest-record` (amended 2026-12-26): Renovate merges
+  `customDatasources` one level deep, so a repository entry replaced this one, URL and all, and every lookup answered
+  no-result. `check-matured-digest-coverage.mjs` refuses one
 
 ## Reading at a verified commit (item #1336)
 

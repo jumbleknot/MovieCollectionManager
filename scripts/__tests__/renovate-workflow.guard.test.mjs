@@ -3690,8 +3690,9 @@ for (const updateType of ['patch', 'minor', 'major']) {
   test(`the OpenWiki generator's pins are proposed in ONE group on the ${updateType} track`, () => {
     const groups = GENERATOR_MEMBERS.map((m) => ({ ...m, groupName: resolvedGroupName({ ...m, datasource: 'npm', updateType }) }));
     const shown = groups.map((g) => `    ${g.label.padEnd(32)} group=${JSON.stringify(g.groupName)}`).join('\n');
-    // Feature 117 US3: `patch and minor` off the major track, `openwiki generator major` on it.
-    const expected = updateType === 'major' ? 'openwiki generator major' : 'patch and minor';
+    // `openwiki generator major` on the major track; off it the reviewed `openwiki generator` (2026-12-26, PR #1355),
+    // no longer `patch and minor`, whose other updates the generator's deliberate version pin held red.
+    const expected = updateType === 'major' ? 'openwiki generator major' : 'openwiki generator';
     assert.deepEqual([...new Set(groups.map((g) => g.groupName))], [expected],
       `on the ${updateType} track the generator's pins do not share the ${JSON.stringify(expected)} group:\n${shown}\n` +
         '  A stranded half is a red bot PR (the dev-container parity guard) or, worse, a generator that\n' +
@@ -4399,12 +4400,30 @@ test('routine group: npm, cargo and pep621 patch and minor updates, lockstep set
     deps.push(routineDep('custom.regex', '@playwright/test', 'npm', u, { packageFile: '.forgejo/workflows/app-ci.yml' }));
     deps.push(routineDep('npm', 'tamagui', 'npm', u, { packageFile: 'frontend/mcm-app/package.json' }));
     deps.push(routineDep('npm', '@tamagui/core', 'npm', u, { packageFile: 'packages/design-system/package.json' }));
-    deps.push(routineDep('npm', 'openwiki', 'npm', u, { packageFile: 'tools/openwiki-generator/package.json' }));
-    deps.push(routineDep('custom.regex', 'openwiki', 'npm', u, { packageFile: '.devcontainer/toolchain.Dockerfile' }));
   }
   for (const d of deps) {
     assert.equal(resolvedGroupName(d), 'patch and minor', `${d.depName} resolved to ${JSON.stringify(resolvedGroupName(d))}, expected "patch and minor"`);
   }
+});
+
+test('the openwiki generator is a REVIEWED group outside the routine ones, so its version pin cannot hold `patch and minor` red', () => {
+  // PR #1355 (2026-12-26): openwiki 0.9.0 -> 0.11.0 rode `patch and minor`; wiki-maintain.guard.test.mjs pins the
+  // version until a person has reviewed a run, so the group was red and Playwright 1.66.1 waited with it.
+  for (const u of NON_MAJOR) {
+    for (const d of [
+      routineDep('npm', 'openwiki', 'npm', u, { packageFile: 'tools/openwiki-generator/package.json' }),
+      routineDep('npm', 'mermaid', 'npm', u, { packageFile: 'tools/openwiki-generator/package.json' }),
+      routineDep('custom.regex', 'openwiki', 'npm', u, { packageFile: '.devcontainer/toolchain.Dockerfile' }),
+    ]) {
+      assert.equal(resolvedGroupName(d), 'openwiki generator', `${d.manager} ${d.depName} ${u} in ${d.packageFile}`);
+    }
+  }
+  assert.ok(!ROUTINE_GROUPS.includes('openwiki generator'), '`openwiki generator` must not be a routine group');
+  const policy = JSON.parse(readFileSync(resolve(REPO_ROOT, '.forgejo/dependency-automerge-policy.json'), 'utf8'));
+  assert.ok(!policy.eligible.some((e) => e.branch === 'renovate/openwiki-generator' || (e.branchPattern && new RegExp(`^${e.branchPattern.replace(/\*/g, '.*')}$`).test('renovate/openwiki-generator'))),
+    'the automerge policy must not admit renovate/openwiki-generator: the pin bump needs a reviewed run');
+  // The control: mermaid outside the generator directory still rides `patch and minor`.
+  assert.equal(resolvedGroupName(routineDep('npm', 'mermaid', 'npm', 'minor', { packageFile: 'frontend/mcm-app/package.json' })), 'patch and minor');
 });
 
 test('routine group: the group rules come before every approval or disabling rule, so those still win', () => {
@@ -4449,8 +4468,10 @@ test('routine group: automerge is false on every rule, and security updates are 
   assert.ok(va.groupName === undefined || va.groupName === null, 'vulnerabilityAlerts names a group: security PRs would wait for it');
   assert.ok(va.schedule === undefined || (Array.isArray(va.schedule) && va.schedule.length === 0),
     'vulnerabilityAlerts has a schedule: security PRs would wait for the window');
-  // Group names must stay off the old set, so nothing still routes to a superseded group.
+  // Group names must stay off the old set, so nothing still routes to a superseded group. `openwiki generator` is
+  // not on it since 2026-12-26: it came back as the REVIEWED group the test "the openwiki generator is a REVIEWED
+  // group" pins (generator manifest + dev container install only), not as the routine group it was before feature 117.
   const superseded = ['docker base images', 'ci actions', 'cargo deps', 'python deps', 'js patch/minor', 'nx monorepo',
-    'openwiki generator', 'playwright pin', 'tamagui', 'pnpm pin', 'rust toolchain', 'uv pin', 'python toolchain', 'docker digest pins'];
+    'playwright pin', 'tamagui', 'pnpm pin', 'rust toolchain', 'uv pin', 'python toolchain', 'docker digest pins'];
   for (const r of packageRules) assert.ok(!superseded.includes(r.groupName), `superseded group "${r.groupName}" is still named`);
 });

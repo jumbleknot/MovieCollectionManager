@@ -32,13 +32,20 @@ Routine work arrives as at most **five** PRs a week (spec 117 SC-005): four grou
 | `ci tooling` → `renovate/ci-tooling` | Forgejo Actions patch/minor; every checksum-pinned installer under `scripts/ci-install-*.sh`; the semgrep and pip-audit pins; `.forgejo/renovate-version`; uv (binary pins **and** the `ghcr.io/astral-sh/uv` image, together); the rust toolchain (both halves); the pnpm pin |
 | `docker images` → `renovate/docker-images` | every docker patch/minor tag update, the python interpreter pin and images together (the `<3.15` hold still caps them); **not Langfuse, Keycloak or Unleash**, whose minors migrate a prod database (ADR-0002 for Langfuse) and keep reviewed `langfuse`, `keycloak` and `unleash` groups outside the five |
 | `digest pins` → `renovate/digest-pins` | every `digest` / `pinDigest` refresh, across datasources. For an image in a Dockerfile or compose file the refresh comes from the digest record (`custom.digest-record`, [below](#matured-digests-serving-the-record-feature-121)), aged 3 days |
-| `patch and minor` → `renovate/patch-and-minor` | npm, cargo and Python patch/minor, including the lockstep sets (nx + `@nx/*` + nx.json, `@playwright/test` + its image tag, Tamagui, the openwiki generator's tree) |
+| `patch and minor` → `renovate/patch-and-minor` | npm, cargo and Python patch/minor, including the lockstep sets (nx + `@nx/*` + nx.json, `@playwright/test` + its image tag, Tamagui) — **not the openwiki generator** (below) |
 | lock file maintenance → `renovate/lock-file-maintenance` | one branch, merged after the others |
 
 Not routine: **`automerge controller` → `renovate/automerge-controller`** (item #1300) takes every patch, minor and
 digest update in `.forgejo/workflows/dependency-automerge.yml`, its Node pin included. That path is in the policy's
 `neverAutomerge`, so this PR always waits for a person. Before the split, a Node patch in that one file made all of
 `ci tooling` manual every week (#1289); an Action digest there would do the same to `digest pins`.
+
+Not routine either: **`openwiki generator` → `renovate/openwiki-generator`** (2026-12-26) takes the patch and minor
+updates of `tools/openwiki-generator/package.json` (openwiki, mermaid, jsdom) and the dev container's global openwiki
+install, together. openwiki is 0.x and `wiki-maintain.guard.test.mjs` pins its version on purpose: a bump lands only
+after its changes are read and one dispatched wiki-maintain run is reviewed, and the same PR moves that pin. Inside
+`patch and minor` the pin made the whole group red (PR #1355: openwiki 0.9.0 → 0.11.0 held Playwright 1.66.1). The
+policy does not admit the branch, so it always waits for a person.
 
 - **Why five, not research R5's four.** R5 folded digests into `docker images`. Renovate de-duplicates a branch's
   upgrades on `${packageFile}:${depName}:${currentValue}`, so a digest refresh sharing a branch with the same
@@ -1084,7 +1091,12 @@ Check it from a checkout at any time, writing nothing: `node scripts/digest-reco
 ### Matured digests: serving the record (feature 121)
 
 A regex manager in `renovate.json` reads each pinned tag's record as a list of releases, and Renovate's own 3-day
-`minimumReleaseAge` picks the newest one that has aged. Its refreshes join `digest pins`: same branch, same required
+`minimumReleaseAge` picks the newest one that has aged. The datasource itself, `format` and URL, is defined **only** in
+`renovate.yml` (`RENOVATE_CUSTOM_DATASOURCES`), because its URL names the forge and the verified ref. Never add a
+`digest-record` entry to `renovate.json`: Renovate merges `customDatasources` one level deep, so it would replace the
+workflow's entry whole, and every record lookup answers `no-result`. That is how no digest pin was proposed from
+2026-12-21 to 12-26 (27 `custom.digest-record … no-result` lines on the dashboard); `check-matured-digest-coverage.mjs`
+now fails such an entry. Its refreshes join `digest pins`: same branch, same required
 scans, same automerge policy. The docker managers still move tags; they no longer refresh a digest under an unchanged tag.
 
 **The stamp.** A digest cannot be ordered, so each pin carries its digest's time on the line **directly above** it:

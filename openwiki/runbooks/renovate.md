@@ -3,10 +3,10 @@ type: Runbook
 title: Renovate dependency bot
 description: Operating the Renovate dependency bot — the security, lockfile-refresh, docker-base-image, docker-digest-pin and routine channels with their Friday-window versus 12-hourly security-cron cadences and the prPriority ranking (5/3/2/0, and -1 for the OpenWiki generator's lock refresh) that allocates the six in-window PR slots, the CVE sweep's Friday-and-Tuesday slots ordered strictly ahead of the window, the one-runner Friday cron ladder, the PR budget that binds before the schedule and blocks branch creation too, the dispatch-and-verify procedure with the renovate/mode status, the Dependency Dashboard tick reference, the version holds and approval gates (including the item 912 upload-artifact ceiling and the item 913 java-jdk regex hold), the pinned toolchains and the answered python re-lock question, the floating-tag cooldown treadmill, the uv lockfile cooldown (cargo an accepted residual), the silent failure modes (pinDigest collisions, timestamp-pending registries, unmatched files, rules with no extractor), the accepted residuals, and the two-place config validator that is deliberately not path-gated, and the version-pin guard that fails any pin no manager captures and no reasoned exclusion excuses, and the feature 117 automerge controller with its policy, ledger, pause and stop, and the weekly triage of the #311 digest's feature 117 sections.
 resource: docs/runbooks/renovate.md
-resource-sha256: 33bd3f5dc789508b239e7b54de15679ce4ba473c67c8d0afead78243210c834d
+resource-sha256: c45dadf14b97711699b4dea58331861105610c6dec44be240140b0fb374758c8
 tags: [renovate, ci, dependencies, runbook]
 generated: { by: "openwiki/0.7.1", at: "2026-11-07T19:55:04.696Z" }
-timestamp: 2026-12-25T17:56:29.559Z
+timestamp: 2026-12-26T03:51:55.902Z
 ---
 
 # Renovate dependency bot
@@ -31,7 +31,9 @@ refresh. `ci tooling` takes Actions patch/minor, the checksum-pinned installers,
 version, uv (binary and image together), the rust toolchain and the pnpm pin — except anything in the controller's own
 workflow, which gets a person-gated `automerge controller` PR (item #1300). `docker images` takes docker patch/minor,
 with the python pin and images together. `patch and minor` takes npm, cargo and Python patch/minor, with each lockstep
-set (nx, Playwright, Tamagui, the openwiki generator) in one PR. Digests keep their own `digest pins` group because a
+set (nx, Playwright, Tamagui) in one PR. The openwiki generator (its manifest and the dev container's install) has a
+reviewed `openwiki generator` group outside the routine ones since 2026-12-26: its version is pinned on purpose until a
+person reviews a run, and inside `patch and minor` that pin held the whole group red (PR #1355). Digests keep their own `digest pins` group because a
 digest sharing a branch with the same image's version update is silently dropped (items #308, #350); that is why it
 is five, not research R5's four. The group rules come before every approval or `enabled: false` rule, so a hold wins.
 To hold one member of a failing group, add an `allowedVersions`, `enabled: false` or dashboard-approval rule after the
@@ -652,7 +654,10 @@ None of these produce a red build or a searchable error. They produce absence, a
   `scripts/check-matured-digest-coverage.mjs` in guardrails, because nothing would refresh it. A dispatched run
   cannot test these rules on a branch, since Renovate reads `renovate.json` from `main`; the runbook has the
   local dry run that can. A pin whose current digest the record does not list as served shows as a lookup
-  warning on the dashboard; it blocks nothing, and for a new pin it ends at the next recorder run.
+  warning on the dashboard; it blocks nothing, and for a new pin it ends at the next recorder run. **The datasource
+  (format and URL) lives only in `renovate.yml`**: Renovate merges `customDatasources` one level deep, so a
+  `digest-record` entry in `renovate.json` replaces it whole and every lookup answers `no-result`. That is why no digest
+  pin was proposed from 2026-12-21 to 12-26 (27 such dashboard lines), and the coverage gate now fails such an entry.
   **Renovate reads the record at the commit the recorder verified, never by branch name (item #1336).** The step
   outputs `ref`, and `renovate.yml` puts it in the record's URL. After a foreign commit, or when any record file is
   not JSON or breaks the contract, there is no ref (`unverified`), so Renovate reads no record that run. The author

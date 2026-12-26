@@ -56,7 +56,9 @@ test('a pin the Renovate manager would not extract fails, and so does a missing 
   const without = (mutate) => { const r = structuredClone(RENOVATE); mutate(r); return problems({ 'a/Dockerfile': STAMP + FROM }, { renovate: r }); };
   assert.match(without((r) => { r.customManagers = r.customManagers.filter((m) => m.datasourceTemplate !== 'custom.digest-record'); })[0], /customManagers/);
   assert.match(without((r) => { r.customManagers.find((m) => m.datasourceTemplate === 'custom.digest-record').managerFilePatterns = ['/^x$/']; })[0], /would not read/);
-  assert.match(without((r) => { delete r.customDatasources; })[0], /customDatasources/);
+  // The entry lives in renovate.yml; one here would replace it whole (Renovate merges one level deep).
+  assert.match(without((r) => { r.customDatasources = { ...r.customDatasources, 'digest-record': { format: 'json' } }; })[0], /must not define digest-record/);
+  assert.deepEqual(without((r) => { delete r.customDatasources; }), [], 'with no customDatasources at all nothing replaces renovate.yml\'s entry');
   assert.match(without((r) => { r.packageRules = r.packageRules.filter((p) => !p.matchDatasources?.includes('custom.digest-record')); })[0], /packageRules/);
 });
 

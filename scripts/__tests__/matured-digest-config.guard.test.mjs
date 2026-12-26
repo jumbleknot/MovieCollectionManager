@@ -62,17 +62,25 @@ function render(template, ctx) {
   return out.replace(/\{\{\{(\w+)\}\}\}/g, (_, key) => ctx[key] ?? '');
 }
 
-test('one manager extracts the stamp and the digest; it names no URL, because renovate.yml reads the record at a verified commit', () => {
+test('one manager extracts the stamp and the digest; it names no URL, and renovate.yml holds the whole datasource, read at a verified commit', () => {
   const m = manager();
   assert.equal(m.customType, 'regex');
   assert.equal(m.matchStrings.length, 1);
   // Item #1336: a URL here could only name the branch, so a commit the recorder never checked would be read.
   assert.equal(m.registryUrlTemplate, undefined, 'the URL lives in renovate.yml, where it can carry the verified ref');
-  assert.equal(config.customDatasources['digest-record'].format, 'json');
-  assert.equal(config.customDatasources['digest-record'].defaultRegistryUrlTemplate, undefined);
+  // Renovate merges customDatasources ONE level deep (mergeChildConfig: {...global, ...repo}), so a repository
+  // `digest-record` entry replaces the workflow's whole, URL included. Measured on 45.39.0, 2026-12-26: with
+  // renovate.json's `{"format":"json"}` every record lookup answered no-result and no digest pin was proposed.
+  assert.ok(!Object.hasOwn(config.customDatasources ?? {}, 'digest-record'),
+    'renovate.json must not define customDatasources.digest-record: it would replace renovate.yml\'s entry, URL and all');
   const recorder = parse(read('.forgejo/workflows/renovate.yml')).jobs.renovate.steps.find((s) => /digest-recorder\.mjs record/.test(s.run ?? ''));
   assert.equal(recorder.id, 'digest-record', 'the URL reads steps.digest-record.outputs.ref');
-  const url = JSON.parse(run().env.RENOVATE_CUSTOM_DATASOURCES)['digest-record'].defaultRegistryUrlTemplate;
+  const entry = JSON.parse(run().env.RENOVATE_CUSTOM_DATASOURCES)['digest-record'];
+  assert.equal(entry.format, 'json', 'the workflow carries the whole entry, format included');
+  // What Renovate does with the two halves: the repository's keys win per datasource NAME, not per field.
+  const merged = { ...JSON.parse(run().env.RENOVATE_CUSTOM_DATASOURCES), ...(config.customDatasources ?? {}) };
+  assert.ok(merged['digest-record']?.defaultRegistryUrlTemplate, 'after the merge Renovate would have no record URL');
+  const url = entry.defaultRegistryUrlTemplate;
   assert.equal(
     url,
     "${{ github.server_url }}/api/v1/repos/${{ github.repository }}/raw/records/{{{replace ':' '/' packageName}}}.json?ref=${{ steps.digest-record.outputs.ref || 'unverified' }}",

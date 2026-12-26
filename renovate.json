@@ -152,9 +152,6 @@
     "schedule": ["* 7 * * 5"]
   },
   "customDatasources": {
-    "digest-record": {
-      "format": "json"
-    },
     "rustup-dist": {
       "defaultRegistryUrlTemplate": "https://static.rust-lang.org/rustup/release-stable.toml",
       "format": "toml",
@@ -623,8 +620,9 @@
       "description": [
         "Feature 117 US3 (R5): ROUTINE GROUP 3 of 3, `patch and minor`. npm, cargo and Python patch and minor updates,",
         "in ONE branch (renovate/patch-and-minor). It replaces `js patch/minor`, `cargo deps`, `python deps`, `nx monorepo`,",
-        "`playwright pin`, `tamagui` and `openwiki generator` on the non-major tracks, so each lockstep set (nx + @nx/*,",
-        "@playwright/test with its image pin, Tamagui, the openwiki generator) lands in one PR by construction.",
+        "`playwright pin` and `tamagui` on the non-major tracks, so each lockstep set (nx + @nx/*, @playwright/test with",
+        "its image pin, Tamagui) lands in one PR by construction. The openwiki generator left it on 2026-12-26 for its own",
+        "reviewed `openwiki generator` group (below).",
         "The approval rules below (cargo 0.x minors, copilotkit) still win: they come later, and the last match wins."
       ],
       "matchManagers": ["npm", "cargo", "pep621", "pip_requirements", "poetry"],
@@ -644,6 +642,31 @@
       "matchUpdateTypes": ["patch", "minor"],
       "groupName": "patch and minor",
       "prPriority": 1,
+      "automerge": false
+    },
+    {
+      "description": [
+        "2026-12-26 (PR #1355): the openwiki generator's patch and minor updates leave `patch and minor` for a REVIEWED group",
+        "of their own, `openwiki generator` (renovate/openwiki-generator), outside the routine groups and the automerge policy.",
+        "openwiki is 0.x, so its minors may change the pages the okf gate checks, and wiki-maintain.guard.test.mjs pins the",
+        "version on purpose: a bump lands only after its changes are read and one dispatched wiki-maintain run is reviewed",
+        "(feature 078, research R15). Riding `patch and minor`, that pin turned the whole group red and held every other",
+        "npm, cargo and Python update with it (0.9.0 -> 0.11.0 held Playwright 1.66.1). By FILE, like the major track, so",
+        "mermaid and jsdom (the parser beside the generator) move with it; the next rule takes the dev container's half."
+      ],
+      "matchFileNames": ["tools/openwiki-generator/package.json"],
+      "matchUpdateTypes": ["patch", "minor"],
+      "groupName": "openwiki generator",
+      "prPriority": 0,
+      "automerge": false
+    },
+    {
+      "description": "The dev container's global openwiki install joins `openwiki generator` on the same tracks, so the two halves wiki-maintain.guard.test.mjs compares move in ONE PR.",
+      "matchManagers": ["custom.regex"],
+      "matchPackageNames": ["openwiki"],
+      "matchUpdateTypes": ["patch", "minor"],
+      "groupName": "openwiki generator",
+      "prPriority": 0,
       "automerge": false
     },
     {
