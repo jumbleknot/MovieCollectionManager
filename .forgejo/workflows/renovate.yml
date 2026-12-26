@@ -115,7 +115,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version: 26.15.0
+          node-version: 26.15.1
       - name: Decide whether this run is a catch-up (scripts/renovate-catch-up.mjs)
         id: decide
         env:
@@ -150,7 +150,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version: 26.15.0
+          node-version: 26.15.1
       - name: Install pnpm (version from package.json packageManager; Node 26 has no corepack)
         run: bash scripts/ci-log-step.sh advisory-install-pnpm sh scripts/install-pnpm.sh
       - name: Install JS dependencies (yaml for the scanners and gate; pnpm audit reads the lockfiles)
@@ -229,7 +229,7 @@ jobs:
       # ordering; `check-toolchain-consistency.mjs` validates the version against `engines.node`.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version: 26.15.0
+          node-version: 26.15.1
       # Renovate runs the manifest bump AND regenerates the lockfile ("artifacts" step) as child
       # processes using tools on PATH (binarySource=global for an npx install). The bare node:22-bookworm
       # runner has neither pnpm nor cargo, so lockfile regen failed → `renovate/artifacts` red and PRs

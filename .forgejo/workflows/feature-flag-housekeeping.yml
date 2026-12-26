@@ -48,7 +48,7 @@ jobs:
         with:
           fetch-depth: 0
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with: { node-version: 26.15.0 }
+        with: { node-version: 26.15.1 }
       - name: Install pnpm (version from package.json packageManager; Node 26 has no corepack)
         run: bash scripts/ci-log-step.sh flag-housekeeping-install-pnpm sh scripts/install-pnpm.sh
       - name: Install JS dependencies (the record loader needs yaml and ajv)
