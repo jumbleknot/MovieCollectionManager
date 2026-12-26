@@ -246,6 +246,14 @@ Two things to know before changing it again:
   container's global copy that other sessions are using is never touched — and run the guard with
   `OPENWIKI_ROOT=$PWD/tools/openwiki-generator/node_modules/openwiki`. The installed-generator
   assertions then read the new version instead of skipping; count them.
+- **A dispatched rebuild cannot review an unmerged bump.** The workflow moves to the current tip of
+  main before it installs, so a dispatch from the bump branch installs, verifies and runs MAIN's
+  generator, and every check agrees with itself. Run 38252 (2026-12-26) was dispatched from the
+  openwiki 0.11.0 branch and stamped its page `openwiki/0.9.0`. The step *Report the generator this
+  run executes* logs the binary, its installed and declared versions and the tree. It posts a notice
+  when the tree is not the dispatched commit, and fails when the installed version is not the
+  declared pin. To try a bump on a real page before merging, run the Nx target locally against the
+  side install. Otherwise the first dispatch after the merge is the review run: read its report line.
 - **On every generator bump, re-check the gaps we work around.** The table is in
   [`specs/078-wiki-generator-cost/research.md`](../../specs/078-wiki-generator-cost/research.md) R15: request-body
   options (`service_tier`), reasoning effort for `fireworks`, local token usage, and the managed `AGENTS.md`
@@ -358,7 +366,7 @@ PostHog, as with any HTTP request.
 
 **Decision: permanent, not one-off.** The tripwire is free, offline and already reads the
 record openwiki writes. What it guards against is an openwiki upgrade renaming or dropping the
-variables, which the 0.7.1 measurement above cannot rule out for a later version (0.9.0 is pinned now). If it fires, stop using that
+variables, which the 0.7.1 measurement above cannot rule out for a later version (0.11.0 is pinned now). If it fires, stop using that
 openwiki version until the change is understood. Do not allowlist it.
 
 > **Nx `--args` is appended to a shell command line unquoted.** Measured: `--args="--x=one two"`
@@ -794,8 +802,8 @@ pinned in CI's locked install (`tools/openwiki-generator/package.json`, §4), an
 `scripts/__tests__/wiki-maintain.guard.test.mjs` fails if either environment drops them — if only one
 environment has the parser, the two disagree about what a valid diagram is, and the one that writes
 the bundle wins. Both sat outside the peer range openwiki 0.7.1 declared (`mermaid ^11.16`,
-`jsdom ^29.1`) — the versions every CI run since mid-September actually resolved; openwiki 0.9.0
-declares `mermaid ^11.16.0 || ^12.0.0` and `jsdom ^29.1.1 || ^30.0.0`, which the pins satisfy — and the real parser was
+`jsdom ^29.1`) — the versions every CI run since mid-September actually resolved; openwiki 0.9.0 to 0.11.0
+declare `mermaid ^11.16.0 || ^12.0.0` and `jsdom ^29.1.1 || ^30.0.0`, which the pins satisfy — and the real parser was
 verified to load and reject a malformed fence from the locked install.
 
 ---

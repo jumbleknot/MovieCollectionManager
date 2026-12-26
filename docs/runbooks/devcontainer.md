@@ -1098,7 +1098,7 @@ nothing else would report it.
 
 ## OpenWiki — the OKF knowledge wiki (feature 043)
 
-`openwiki@0.9.0` is **baked into the toolchain image** (`.devcontainer/toolchain.Dockerfile`, beside
+`openwiki@0.11.0` is **baked into the toolchain image** (`.devcontainer/toolchain.Dockerfile`, beside
 the Claude Code CLI), together with its optional `mermaid` + `jsdom` peer dependencies, so it is
 present with no per-developer install. The two peers are installed because their absence is silent:
 OpenWiki embeds Mermaid diagrams by default from 0.5.0 and validates every fence after a run, and

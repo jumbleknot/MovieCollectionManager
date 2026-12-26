@@ -327,6 +327,17 @@ searched on 2026-10-07.
 - 0.9.0 still sends no `temperature`.
 - Telemetry: `isTelemetryDisabled` moved to `dist/telemetry/gates.js` and still honours both variables. It is still the first check in `recordRun`, which is still the only caller of `capture()`.
 
+**Re-checked against 0.11.0 (2026-12-26, from Renovate PR #1355; 0.10.0, 0.10.1 and 0.11.0 release notes read), from the installed `dist`:**
+- G1: `modelKwargs` still carries only `reasoning_effort` (`dist/agent/index.js`).
+- G2: `dist/config/reasoning.js` has no Fireworks row and still throws for a provider/model without one.
+- G3: nothing reads `usage_metadata`. 0.10.1 #1249 estimates usage locally for streamed OpenAI-compatible calls, but persists no per-run summary, so the tap stays.
+- G4: the managed blocks are unchanged in text. `createCodeModeAgentsSnippet` now takes the wiki directory (0.11.0 #994, configurable wiki directories) and interpolates it. With no `.openwiki.json` the generator uses its default, `openwiki` (`dist/repository-wiki/paths.js`), and writes no config file (`preparation.js`: `configAction: "none"` for the default). The guard now substitutes that default and fails if it is not `openwiki`; 32/32 passed with 0 skipped against the side install.
+- Still no `temperature`.
+- Telemetry: `isTelemetryDisabled` (`dist/telemetry/gates.js`) still honours both variables and is still the first check in `recordRun` (`dist/telemetry/senders.js`), still the only caller of `capture()`.
+- Peer ranges unchanged from 0.9.0 (`mermaid ^11.16.0 || ^12.0.0`, `jsdom ^29.1.1 || ^30.0.0`). The jsdom 31.3.0 pin was already outside it under 0.9.0.
+- OKF v0.3 (0.10.0 #1206): the root `index.md` will declare `okf_version: "0.3"`. `check-openwiki-okf.mjs` and the governance gate pass with it (tried on the bundle).
+- To watch: 0.10.1 #1266 drafts early and then researches and revises, which "can increase model calls … and cost per page"; #1254 caps an attempt at 100 model calls (`OPENWIKI_MAX_PAGE_MODEL_CALLS`); #1268 requires line ranges on new and revised Claims.
+
 ### What 0.6.1 → 0.7.1 change for this pipeline (read from the release notes and the unpacked 0.7.1 `dist`)
 
 | Change | Relevance here |

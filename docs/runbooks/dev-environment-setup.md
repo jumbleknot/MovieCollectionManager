@@ -112,7 +112,7 @@ toolchain image.
 version skew between the two workspaces can produce structurally different bundles:
 
 ```powershell
-pnpm add -g openwiki@0.9.0 mermaid jsdom
+pnpm add -g openwiki@0.11.0 mermaid jsdom
 ```
 
 `mermaid` and `jsdom` are the generator's **optional** peer dependencies, and leaving them out fails

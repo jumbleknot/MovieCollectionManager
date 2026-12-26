@@ -179,6 +179,29 @@ jobs:
           grep -qE '^# skipped 0$' /tmp/generator-guard.tap || { echo "::error::a generator check SKIPPED — a skip is not a pass here"; grep -B2 '# SKIP' /tmp/generator-guard.tap; exit 1; }
           CI_LOG_STEP
 
+      # Say which generator this run executes, and from which tree. Run 38252 (2026-12-26) was
+      # dispatched from an openwiki 0.11.0 bump branch to review it, passed every check, and stamped its
+      # page `openwiki/0.9.0`: "Move to the current tip of main" builds MAIN's tree, so it installed and
+      # verified main's pin, not the branch's. A dispatch cannot review an unmerged generator bump, and
+      # this line makes that visible instead of leaving the page stamp as the only evidence.
+      - name: Report the generator this run executes
+        run: |
+          bash scripts/ci-log-step.sh maintain-report-generator bash -e /dev/stdin <<'CI_LOG_STEP'
+          set -euo pipefail
+          GEN="$GITHUB_WORKSPACE/tools/openwiki-generator"
+          installed="$(node -p "require('$GEN/node_modules/openwiki/package.json').version")"
+          declared="$(node -p "require('$GEN/package.json').dependencies.openwiki")"
+          echo "openwiki binary:    $(command -v openwiki)"
+          echo "openwiki installed: $installed (declared in tools/openwiki-generator/package.json: $declared)"
+          echo "tree: origin/main at $(git rev-parse --short HEAD); dispatched ref ${GITHUB_REF_NAME} at ${GITHUB_SHA:0:8}"
+          if [ "$installed" != "$declared" ]; then
+            echo "::error::the installed openwiki ($installed) is not the declared pin ($declared)"; exit 1
+          fi
+          if [ "$(git rev-parse HEAD)" != "$GITHUB_SHA" ]; then
+            echo "::notice::this run generates with MAIN's generator ($installed), not the dispatched ref's — a generator change on ${GITHUB_REF_NAME} is not exercised until it merges"
+          fi
+          CI_LOG_STEP
+
       # Free, offline, and always safe: the run messages the generator will be given, and the second
       # half of property 2 — a canonical, unknown or missing-source page is refused here (exit 2).
       - name: Preview the rebuild (offline, no credential, no model)
