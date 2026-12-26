@@ -161,7 +161,7 @@ jobs:
       # the next deploy would have died at `pnpm install`. Found by check-toolchain-consistency.mjs
       # on its first run, before it fired. 24.14.1 matches the BFF runtime image and prod-apk.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with: { node-version: 26.15.0 }
+        with: { node-version: 26.15.1 }
       # pnpm into a JOB-PRIVATE prefix (item #1144), AFTER setup-node so its PATH entry wins over the
       # shared tool-cache Node's bin. This host runner shares $HOME and ~/.cache/act/tool_cache with
       # other projects' runners: a global install, pnpm/action-setup's ~/setup-pnpm, or setup-node's
@@ -505,7 +505,7 @@ jobs:
       - name: Install pnpm (version from package.json packageManager; one installer repo-wide)
         run: bash scripts/ci-log-step.sh prod-apk-install-pnpm sh scripts/install-pnpm.sh
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with: { node-version: 26.15.0, cache: pnpm }
+        with: { node-version: 26.15.1, cache: pnpm }
       # JDK from Azul Zulu, not Temurin: api.adoptium.net went offline on 2026-12-25 (a security incident)
       # and setup-java's temurin path cannot install without it. Both are TCK-certified OpenJDK 17 builds.
       # Moving back, or to Debian's openjdk-17-jdk, is the backlog item that follows up this change.

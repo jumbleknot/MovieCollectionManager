@@ -26,9 +26,9 @@
 #   MCM_RUST_PLATFORM     platform as `uname -s`-`uname -m`, default from uname
 set -euo pipefail
 
-RUSTUP_VERSION=1.29.3
-RUSTUP_INIT_SHA256_FOR=1.29.3
-RUSTUP_INIT_SHA256=b1c8cb14e30889e7e2999e6b69e62d9e9b9ffc0f4df8180564d306d9680e6c55
+RUSTUP_VERSION=1.29.4
+RUSTUP_INIT_SHA256_FOR=1.29.4
+RUSTUP_INIT_SHA256=dd881cd289f588cae10e098b675fe77e2dc66cba7246a2ef2381f33a0f363c13
 
 die() { echo "ci-install-rustup: $*" >&2; exit 1; }
 [ "$#" -eq 0 ] || { echo "usage: $0   (no arguments; the pin lives in this file)" >&2; exit 2; }
