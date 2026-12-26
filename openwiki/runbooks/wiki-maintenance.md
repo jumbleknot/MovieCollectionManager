@@ -192,7 +192,7 @@ all, but a property of the row, and one that may only ever *raise* the target's 
 **The reasoning-effort knob (item #525).** `scripts/wiki-provider.mjs` rejects any value Fireworks does
 not document for this model, so a bad value fails before any paid work. It cannot travel as openwiki's own
 `OPENWIKI_REASONING_EFFORT`, because openwiki refuses an effort for its `fireworks` provider — true in
-0.6.0 and 0.7.1 (078 research R15; not re-checked for the 0.9.0 now pinned) — so the **usage tap**
+0.6.0 and 0.7.1 (078 research R15; re-checked for 0.9.0 and for the 0.11.0 now pinned) — so the **usage tap**
 (`scripts/wiki-usage-tap.mjs`), loaded into the generator process, sets `reasoning_effort`
 on the Fireworks chat-completions request bodies instead — exactly the route `MCM_WIKI_SERVICE_TIER`
 already uses. The preflight sends it too, so a value the provider rejects fails before paid work. The
@@ -625,7 +625,7 @@ The figures in the example are illustrative.
   environment has the parser, they disagree about what a valid diagram is, and the environment that
   writes the bundle decides. Both sat **outside** the peer range openwiki 0.7.1 declared
   (`mermaid ^11.16`, `jsdom ^29.1`) — the versions every CI run since mid-September actually resolved;
-  openwiki 0.9.0 declares `mermaid ^11.16.0 || ^12.0.0` and `jsdom ^29.1.1 || ^30.0.0`, which the pins
+  openwiki 0.9.0 to 0.11.0 declare `mermaid ^11.16.0 || ^12.0.0` and `jsdom ^29.1.1 || ^30.0.0`, which the pins
   satisfy.
 
 - **Claims are retired, and a rebuild leaves none behind.** OpenWiki 0.5.2 records Claims — evidence
