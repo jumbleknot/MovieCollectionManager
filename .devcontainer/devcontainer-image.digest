@@ -7,5 +7,5 @@
 # - Bumped by a PR the `devcontainer-image` run on `main` opens itself (branch `devcontainer-image-pin`,
 #   item #1311); a person reviews and merges it. Never a branch build: those are not published (item #1312).
 #
-# Built from main @ cdb1b6c4 (devcontainer-image, 2026-12-26).
-sha256:3a2b08d0766d6c94a677865fad982d388a89005c800b9549eb0c3a069bb3bbbc
+# Built from main @ 15607981 (devcontainer-image, 2026-12-26).
+sha256:ee2bbf61c3d05fff94b517fe5cfb09f725f354514902bd5db6b02d3e41e496ba
