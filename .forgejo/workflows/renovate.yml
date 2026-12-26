@@ -407,11 +407,13 @@ jobs:
           # files and nothing else. (No `allowInternal`: Renovate always permits its own endpoint.)
           RENOVATE_HOST_RULES: '[{"hostType":"custom","matchHost":"${{ github.server_url }}/api/v1/repos/jumbleknot/mcm/raw/","token":"${{ secrets.RENOVATE_TOKEN }}"}]'
           # Item #1336: the record's URL, read at the commit the recorder step verified, never by branch name.
-          # Merged with renovate.json's `customDatasources.digest-record` (mergeable). `unverified` is no ref,
-          # so with no verified commit every record lookup fails and no record-served digest is proposed.
+          # The WHOLE `digest-record` entry, format included: renovate.json must define none. Renovate merges
+          # customDatasources one level deep, so a repository entry replaced this one, URL and all, and every
+          # record lookup answered no-result (2026-12-21 to 12-26; check-matured-digest-coverage.mjs now refuses
+          # one). `unverified` is no ref, so with no verified commit every lookup fails and nothing is proposed.
           # packageName is the record's path (renovate.json's packageNameTemplate).
           RENOVATE_CUSTOM_DATASOURCES: >-
-            {"digest-record": {"defaultRegistryUrlTemplate":
+            {"digest-record": {"format": "json", "defaultRegistryUrlTemplate":
             "${{ github.server_url }}/api/v1/repos/${{ github.repository }}/raw/records/{{{replace ':' '/' packageName}}}.json?ref=${{ steps.digest-record.outputs.ref || 'unverified' }}"}}
           # The TWO commands renovate.json may run as postUpgradeTasks. Feature 117 (US1, research R1): take a
           # bumped tool's sha256 from its publisher, so the bump arrives complete. Feature 121: rewrite the

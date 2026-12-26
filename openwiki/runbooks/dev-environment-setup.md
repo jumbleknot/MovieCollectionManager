@@ -95,7 +95,7 @@ version and the same peer set: `scripts/__tests__/wiki-maintain.guard.test.mjs` 
 container's *real* install command line — skipping comment lines, because the Dockerfile also names
 the install in prose and a whole-file regex happily matches the comment — and fails if the versions
 or the `mermaid`/`jsdom` set diverge, which is why Renovate moves both halves in one grouped
-PR (`patch and minor`, or `openwiki generator major`; feature 117). A host install that ignores the container's pin therefore diverges from
+PR (`openwiki generator`, or `openwiki generator major`; feature 117). A host install that ignores the container's pin therefore diverges from
 both the container and CI.
 
 ```mermaid

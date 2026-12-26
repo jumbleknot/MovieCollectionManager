@@ -192,7 +192,7 @@ breaks either one is refused before the run can propose it.
   floor in the same file requires, which admits that version and nothing else and goes moot once it
   clears the window; the guard fails a name-only or ranged entry, or one with no matching floor. The dev
   container still bakes a *global* install at image-build time (there is no checkout then), so the two
-  halves are kept in step by hand and by Renovate, which groups them together on every track (`patch and minor`,
+  halves are kept in step by hand and by Renovate, which groups them together on every track (the reviewed `openwiki generator`,
   or `openwiki generator major`; feature 117): a guard test reads the
   `npm install -g openwiki@<v>` command line from the Dockerfile and fails if it names a version other
   than the one in the locked manifest, since otherwise CI and local runs would silently run different

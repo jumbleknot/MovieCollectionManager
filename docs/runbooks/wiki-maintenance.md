@@ -581,8 +581,8 @@ On 2026-10-10 that exited 1 with `[ERR_PNPM_MINIMUM_RELEASE_AGE_VIOLATION] 203 l
 failed verification`; the same install with the committed window succeeds.
 
 **Bumping.** Renovate manages it: the manifest and the dev container's
-`npm install -g openwiki@<v>` (a `customManagers` regex entry) share one group on every track (`patch and minor`,
-or `openwiki generator major` for a major; feature 117), so
+`npm install -g openwiki@<v>` (a `customManagers` regex entry) share one group on every track (the reviewed `openwiki generator`,
+or `openwiki generator major` for a major; feature 117, own group since 2026-12-26), so
 both openwiki halves move in one PR — `wiki-maintain.guard.test.mjs` fails if they differ. To bump by
 hand, from the repository root:
 

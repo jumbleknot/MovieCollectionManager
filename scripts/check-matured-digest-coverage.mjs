@@ -47,7 +47,12 @@ export function check(root) {
 
   const manager = (renovate.customManagers ?? []).find((m) => m.datasourceTemplate === DATASOURCE);
   if (!manager) problems.push(`renovate.json: customManagers has no ${DATASOURCE} entry, so no pin is refreshed`);
-  if (!renovate.customDatasources?.['digest-record']) problems.push('renovate.json: customDatasources has no digest-record entry');
+  // The datasource lives WHOLLY in renovate.yml's RENOVATE_CUSTOM_DATASOURCES (its URL names the forge and the
+  // verified ref, which git cannot). Renovate merges customDatasources one level deep, so a digest-record entry
+  // here REPLACES that one, URL and all, and every record lookup answers no-result (2026-12-21 to 12-26).
+  if (renovate.customDatasources && Object.hasOwn(renovate.customDatasources, 'digest-record')) {
+    problems.push("renovate.json: customDatasources must not define digest-record — it replaces renovate.yml's whole entry, URL included (Renovate merges one level deep), and every record lookup answers no-result");
+  }
   const serving = rules.find((r) => r.matchDatasources?.includes(DATASOURCE));
   if (serving?.groupName !== 'digest pins' || serving?.minimumReleaseAge !== '3 days' || serving?.internalChecksFilter !== 'strict') {
     problems.push(`renovate.json: packageRules must route ${DATASOURCE} to "digest pins" with minimumReleaseAge "3 days" and internalChecksFilter "strict"`);

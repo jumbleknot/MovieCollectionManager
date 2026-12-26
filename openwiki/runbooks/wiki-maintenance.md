@@ -3,10 +3,10 @@ type: Runbook
 title: "OpenWiki knowledge-bundle maintenance"
 description: The derived summary of how the openwiki/ bundle is kept current since feature 098 — the coding session's duty to refresh a derived page in the same PR as its source, the source fingerprint and the V17 check that blocks a stale page, G14's single-human-written-file rule, the retired Claims bookkeeping and unattended machinery, and the generator's remaining role as a manual, dispatch-only rebuild of operator-named pages — with that rebuild's provider table and env-scoping rule, its locked install and release-age cooldown, its job deadline and exit codes, the per-page verification and restore machinery, the single long-lived proposal, the canonical-home rule, the provenance stamp, and the commands that verify the machinery itself.
 resource: docs/runbooks/wiki-maintenance.md
-resource-sha256: 7fa5c0f5f028669e6091fdc0d60ab91db547747052293fecb10e56a6770bd5ea
+resource-sha256: 81564768b0b1960ffbcad438d8984e01dc5af98672f6d2d3b38881f8f6cba989
 tags: [openwiki, okf, documentation, ci, maintenance, runbook]
 generated: { by: "openwiki/0.7.1", at: "2026-11-04T13:09:42.610Z" }
-timestamp: 2026-12-13T06:53:00.838Z
+timestamp: 2026-12-26T03:58:26.953Z
 ---
 
 
@@ -299,7 +299,7 @@ verification`; the same install with the committed window succeeds. Bumping by h
 `pnpm --dir tools/openwiki-generator add openwiki@<v> --save-exact` (or `mermaid`/`jsdom`), plus the
 same edit to the dev container's `npm install -g openwiki@<v>`, then the guard with
 `OPENWIKI_ROOT=$PWD/tools/openwiki-generator/node_modules/openwiki` — Renovate normally does both in one
-grouped PR (`patch and minor`, or `openwiki generator major` for a major; feature 117).
+grouped PR (the reviewed `openwiki generator`, or `openwiki generator major` for a major; feature 117, own group since 2026-12-26).
 
 0.6.0 was the first version with parallel page workers (`OPENWIKI_PAGE_CONCURRENCY`); the 2026-10-07
 amendment moved the pin to 0.7.1, which adds the worker retry (upstream #913) — a page worker that exits
