@@ -47,7 +47,7 @@
     "ioredis": "^6.0.0",
     "jsonwebtoken": "^9.0.2",
     "luxon": "^3.7.2",
-    "mongodb": "^7.3.0",
+    "mongodb": "^8.0.0",
     "openai": "^7.34.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",
