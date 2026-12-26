@@ -9,7 +9,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, realpathSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -274,7 +274,8 @@ test('the dev container installs the same generator version and the Mermaid pars
   // 078 FR-015: 0.6.0 was the first version with parallel page workers (OPENWIKI_PAGE_CONCURRENCY);
   // 0.7.1 (amendment 2026-10-07) adds the worker retry (#913) and scoped planning (#865), research R15.
   // 0.9.0 (2026-11-14, Renovate PR #1011): R15 gaps re-checked and one dispatched run reviewed before merge.
-  assert.equal(pinned.version, '0.9.0', 'the generator is pinned at 0.9.0 (feature 078 amendment, research R15)');
+  // 0.11.0 (2026-12-26, from Renovate PR #1355): the same review, recorded in research R15.
+  assert.equal(pinned.version, '0.11.0', 'the generator is pinned at 0.11.0 (feature 078 amendment, research R15)');
   // `mermaid` and `jsdom` are OPTIONAL peers and their absence is silent: without the real parser a
   // diagram that fails only the strict check is rewritten into a plain `text` fence, exit 0, gates
   // green. If only one environment has the parser, the two disagree about what a valid diagram is.
@@ -633,14 +634,30 @@ test('the installed generator still supports the concurrency range the launcher 
 
 const OPENWIKI_CODE_MODE = `${OPENWIKI_ROOT}/dist/ingestion/code-mode.js`;
 
+// 0.11.0 (configurable wiki directories, upstream #994) passes the wiki directory into the AGENTS.md snippet. With
+// no `.openwiki.json` the generator uses its DEFAULT, writes no config file (repository-wiki/preparation.js:
+// `configAction: "none"`), and the snippet names that default — which must be this repository's bundle directory.
+const BUNDLE_DIRECTORY = 'openwiki';
+function generatorDefaultWikiDirectory() {
+  const paths = `${OPENWIKI_ROOT}/dist/repository-wiki/paths.js`;
+  if (!existsSync(paths)) return BUNDLE_DIRECTORY; // before 0.11.0 the directory was a literal in the snippet
+  const found = readFileSync(paths, 'utf8').match(/export const DEFAULT_REPOSITORY_WIKI_DIRECTORY = "([^"]+)";/);
+  assert.ok(found, 'DEFAULT_REPOSITORY_WIKI_DIRECTORY not found in the installed generator — re-verify by hand');
+  return found[1];
+}
+
 function generatorSnippet(source, fn) {
-  const body = source.match(new RegExp(`function ${fn}\\(\\) \\{\\n\\s*return \`([\\s\\S]*?)\`;\\n\\}`));
+  const body = source.match(new RegExp(`function ${fn}\\((wikiDirectory)?\\) \\{\\n\\s*return \`([\\s\\S]*?)\`;\\n\\}`));
   assert.ok(body, `${fn} not found in the installed generator — re-verify the managed block by hand`);
   const start = source.match(/const OPENWIKI_AGENTS_SNIPPET_START = "([^"]+)";/)[1];
   const end = source.match(/const OPENWIKI_AGENTS_SNIPPET_END = "([^"]+)";/)[1];
-  return body[1]
+  const directory = generatorDefaultWikiDirectory();
+  assert.equal(directory, BUNDLE_DIRECTORY,
+    'the generator\'s default wiki directory is no longer openwiki/: every run would write a new bundle elsewhere');
+  return body[2]
     .replaceAll('${OPENWIKI_AGENTS_SNIPPET_START}', start)
     .replaceAll('${OPENWIKI_AGENTS_SNIPPET_END}', end)
+    .replaceAll('${wikiDirectory}', directory)
     .replaceAll('\\`', '`');
 }
 

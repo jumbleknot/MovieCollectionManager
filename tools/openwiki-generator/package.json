@@ -6,6 +6,6 @@
   "dependencies": {
     "jsdom": "31.3.0",
     "mermaid": "12.4.1",
-    "openwiki": "0.9.0"
+    "openwiki": "0.11.0"
   }
 }
