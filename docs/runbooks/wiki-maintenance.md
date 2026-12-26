@@ -246,6 +246,14 @@ Two things to know before changing it again:
   container's global copy that other sessions are using is never touched — and run the guard with
   `OPENWIKI_ROOT=$PWD/tools/openwiki-generator/node_modules/openwiki`. The installed-generator
   assertions then read the new version instead of skipping; count them.
+- **A dispatched rebuild cannot review an unmerged bump.** The workflow moves to the current tip of
+  main before it installs, so a dispatch from the bump branch installs, verifies and runs MAIN's
+  generator, and every check agrees with itself. Run 38252 (2026-12-26) was dispatched from the
+  openwiki 0.11.0 branch and stamped its page `openwiki/0.9.0`. The step *Report the generator this
+  run executes* logs the binary, its installed and declared versions and the tree. It posts a notice
+  when the tree is not the dispatched commit, and fails when the installed version is not the
+  declared pin. To try a bump on a real page before merging, run the Nx target locally against the
+  side install. Otherwise the first dispatch after the merge is the review run: read its report line.
 - **On every generator bump, re-check the gaps we work around.** The table is in
   [`specs/078-wiki-generator-cost/research.md`](../../specs/078-wiki-generator-cost/research.md) R15: request-body
   options (`service_tier`), reasoning effort for `fireworks`, local token usage, and the managed `AGENTS.md`

@@ -3,10 +3,10 @@ type: Runbook
 title: "OpenWiki knowledge-bundle maintenance"
 description: The derived summary of how the openwiki/ bundle is kept current since feature 098 — the coding session's duty to refresh a derived page in the same PR as its source, the source fingerprint and the V17 check that blocks a stale page, G14's single-human-written-file rule, the retired Claims bookkeeping and unattended machinery, and the generator's remaining role as a manual, dispatch-only rebuild of operator-named pages — with that rebuild's provider table and env-scoping rule, its locked install and release-age cooldown, its job deadline and exit codes, the per-page verification and restore machinery, the single long-lived proposal, the canonical-home rule, the provenance stamp, and the commands that verify the machinery itself.
 resource: docs/runbooks/wiki-maintenance.md
-resource-sha256: 81564768b0b1960ffbcad438d8984e01dc5af98672f6d2d3b38881f8f6cba989
+resource-sha256: 19e9aaae722a201101b54a8ae330feb480c3c3f8c2d522e31d2f61691caf05a5
 tags: [openwiki, okf, documentation, ci, maintenance, runbook]
 generated: { by: "openwiki/0.7.1", at: "2026-11-04T13:09:42.610Z" }
-timestamp: 2026-12-26T03:58:26.953Z
+timestamp: 2026-12-26T14:04:55.932Z
 ---
 
 
@@ -513,6 +513,12 @@ The figures in the example are illustrative.
   openwiki@<v> mermaid jsdom`) to make them run; the `claude-sonnet-5` bump was verified at 20 passed /
   0 failed / 0 skipped. The wiki-maintain CI job runs this guard after installing the generator and
   before any paid work, and **fails the step on a skip**, reading node's `# skipped 0` summary line.
+- **A dispatched rebuild cannot review an unmerged generator bump.** The job moves to the current tip
+  of main before installing, so a dispatch from a bump branch runs main's generator. Run 38252 stamped
+  `openwiki/0.9.0` from the 0.11.0 branch. The step *Report the generator this run executes* logs the
+  binary, its installed and declared versions and the tree, posts a notice when the tree is not the
+  dispatched commit, and fails on an installed/declared mismatch. Before a merge, try a bump through the
+  local Nx target against the side install; otherwise the first dispatch after the merge is the review.
 - **The managed `<!-- OPENWIKI:START -->…<!-- OPENWIKI:END -->` block is rewritten on every run, so the
   committed block must already be what the pinned generator writes.** OpenWiki rewrites that block in
   `AGENTS.md` and `CLAUDE.md` on every run, and 0.6.0 changed the `AGENTS.md` text (four lines about its
