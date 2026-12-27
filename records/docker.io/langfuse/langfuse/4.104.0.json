@@ -1,0 +1,23 @@
+{
+  "image": "docker.io/langfuse/langfuse:4.104.0",
+  "history": [
+    {
+      "version": "20261223111938",
+      "digest": "sha256:4f72a88205d13b84467f96565af8a587eac76f87831caa40bb56d5f5fea8a2ce",
+      "releaseTimestamp": "2026-12-23T11:19:38Z",
+      "pushedAt": null,
+      "firstSeenAt": "2026-12-27T03:04:47Z",
+      "source": "config-created"
+    }
+  ],
+  "releases": [
+    {
+      "version": "20261223111938",
+      "digest": "sha256:4f72a88205d13b84467f96565af8a587eac76f87831caa40bb56d5f5fea8a2ce",
+      "releaseTimestamp": "2026-12-23T11:19:38Z",
+      "pushedAt": null,
+      "firstSeenAt": "2026-12-27T03:04:47Z",
+      "source": "config-created"
+    }
+  ]
+}

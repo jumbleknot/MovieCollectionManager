@@ -1,0 +1,23 @@
+{
+  "image": "docker.io/langfuse/langfuse-worker:4.104.0",
+  "history": [
+    {
+      "version": "20261223111940",
+      "digest": "sha256:58e98e4bc370dabc22985d20ffc69d40d02cbf80ee1368d0484ea5ef4b904ac0",
+      "releaseTimestamp": "2026-12-23T11:19:40Z",
+      "pushedAt": null,
+      "firstSeenAt": "2026-12-27T03:04:47Z",
+      "source": "config-created"
+    }
+  ],
+  "releases": [
+    {
+      "version": "20261223111940",
+      "digest": "sha256:58e98e4bc370dabc22985d20ffc69d40d02cbf80ee1368d0484ea5ef4b904ac0",
+      "releaseTimestamp": "2026-12-23T11:19:40Z",
+      "pushedAt": null,
+      "firstSeenAt": "2026-12-27T03:04:47Z",
+      "source": "config-created"
+    }
+  ]
+}
