@@ -1,6 +1,12 @@
 {
   "runs": [
     {
+      "at": "2027-01-01T03:04:20Z",
+      "outcome": "ok",
+      "recorded": 0,
+      "errors": []
+    },
+    {
       "at": "2026-12-31T15:04:29Z",
       "outcome": "ok",
       "recorded": 2,
