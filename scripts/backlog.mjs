@@ -26,6 +26,7 @@ import { redactForPublication } from './ci-digest-redact.mjs';
 import { forgeEndpoint, stripControlChars } from './ci-status.mjs';
 import { countTestDeclarations } from './count-repo-metrics.mjs';
 import { join } from 'node:path';
+import { readAllPages } from './lib/forge-pages.mjs';
 import { checkStageRequest, moveProposalStage, ProposalStageRefusal } from './lib/proposal-stage.mjs';
 import { postTestCount } from './lib/proposal-test-count.mjs';
 import { STAGE_LABELS, readTrailers } from './lib/stage-trailer.mjs';
@@ -1076,15 +1077,9 @@ export function normalizeSpecDir(raw) {
   return spec;
 }
 
-/** Every comment on an issue, a page of 50 at a time (at most 1000). */
-async function allComments(c, n) {
-  const out = [];
-  for (let page = 1; page <= 20; page++) {
-    const rows = (await c.call(`${c.R}/issues/${n}/comments?page=${page}&limit=${PAGE_LIMIT_CAP}`)).data ?? [];
-    out.push(...rows);
-    if (rows.length < PAGE_LIMIT_CAP) break;
-  }
-  return out;
+/** Every comment on an issue, each once (the forge ignores `page` here: item #1384). */
+export function allComments(c, n) {
+  return readAllPages(async (page) => (await c.call(`${c.R}/issues/${n}/comments?page=${page}&limit=${PAGE_LIMIT_CAP}`)).data, { pageSize: PAGE_LIMIT_CAP });
 }
 
 /**

@@ -86,6 +86,7 @@ for flow in "${flows[@]}"; do
   while :; do
     fresh_app
     begin_attempt_device_log
+    forget_maestro_sessions
     if bash scripts/maestro-run.sh "frontend/mcm-app/tests/e2e/mobile/$flow.yaml" "${FIXTURE_ENV[@]}"; then
       break
     fi

@@ -19,7 +19,8 @@ Each automated act posts one comment: a human-readable sentence first, then exac
 <!-- dep-automerge: kind=<kind> pr=<n|-> branch=<renovate/…|-> head=<40-hex|-> updates=<12-hex|-> cause=<id|-> merge=<40-hex|-> outcome=<word|-> run=<id|-> base=<40-hex|-> -->
 ```
 
-`base` was appended on 2026-12-19 (item #1300); a trailer without it still parses, with `base` empty.
+`base` was appended on 2026-12-19 (item #1300); a trailer without it still parses, with `base` empty. Since 2027-01-01
+(item #1383) `shared-failure` and `re-requested` records carry it too: main's sha when the record was written.
 
 | kind | when | required fields |
 |---|---|---|
@@ -54,7 +55,8 @@ Keys per kind:
 - `rebased`: `(pr, head)`, capped at 3 per `(pr, updates)`. Each new conflict after a merge gets a
   rebase. A PR still conflicting after 3 rebases is reported and left to a person.
 - `shared-failure`: `(cause)`, while the failure lasts.
-- `re-requested`: `(cause, branch, updates)`.
+- `re-requested`: `(cause, branch, updates, base)`, capped at 3 per `(cause, branch, updates)` (amended 2027-01-01,
+  item #1383: without `base`, a re-request made before the fix landed blocked the one that would have worked).
 - `rebased` with `cause=main-advanced`: `(pr, base)`, inside the same cap.
 - `skipped`: once per state change; `merge-refused`: `(pr, head)`.
 - `failed`: `(pr, head)`. A new head after a rebase or a fix gets its own record.

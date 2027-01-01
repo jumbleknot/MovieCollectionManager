@@ -34,7 +34,7 @@ const GATE_FLOW = 'agent-navigate-collection';
  * Run the real script in a sandbox; `fail` names flows whose every attempt fails, `hang` flows whose every
  * attempt hangs (item #1270: a hung Maestro), with the per-flow limit cut to `flowTimeout` seconds.
  */
-function runScript({ fail = [], hang = [], event = 'push', flowTimeout } = {}) {
+function runScript({ fail = [], hang = [], event = 'push', flowTimeout, deviceDiesOnHang = false } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'mcm-117-mobile-'));
   try {
     mkdirSync(join(root, 'scripts'));
@@ -45,19 +45,34 @@ function runScript({ fail = [], hang = [], event = 'push', flowTimeout } = {}) {
     writeFileSync(join(root, 'scripts/maestro-run.sh'), [
       '#!/usr/bin/env bash',
       'name=$(basename "$1" .yaml)',
+      // Maestro's SessionStore (2.14.0, item #1385): a record with a heartbeat under 21 s old means another Maestro
+      // owns the driver, so this one never starts its own and every step is refused.
+      'sessions="$HOME/.maestro/sessions"; mkdir -p "$HOME/.maestro"',
+      'if [ -s "$sessions" ] && [ $(( $(date +%s) - $(cat "$sessions") )) -lt 21 ]; then echo "$name" >> "$STUB_LOG.refused"; echo "Connection refused"; exit 1; fi',
       'echo "$name" >> "$STUB_LOG"',
       'cat > /dev/null # as maestro does: a runner loop reading its rows from stdin would lose them here',
       'mkdir -p "$HOME/.maestro/tests/$name-$$" # as maestro does; capture_mobile_diagnostics lists it',
       'case ",$STUB_FAIL," in *",$name,"*) exit 1;; esac',
-      'case ",$STUB_HANG," in *",$name,"*) exec sleep 60;; esac',
+      // Hung while starting the driver: the record is written, and the hook that deletes it is not registered yet.
+      'case ",$STUB_HANG," in *",$name,"*) date +%s > "$sessions"; [ -z "${STUB_DEVICE_DIES:-}" ] || touch "$HOME/device-dead"; exec sleep 60;; esac',
       'exit 0',
     ].join('\n'));
     const bin = join(root, 'bin');
     mkdirSync(bin);
-    for (const tool of ['adb', 'maestro']) {
-      writeFileSync(join(bin, tool), '#!/usr/bin/env bash\nexit 0\n');
-      chmodSync(join(bin, tool), 0o755);
-    }
+    writeFileSync(join(bin, 'maestro'), '#!/usr/bin/env bash\nexit 0\n');
+    // adb: logs every call, answers getprop while the device lives, and has lost its reverse ports (the worst case).
+    writeFileSync(join(bin, 'adb'), [
+      '#!/usr/bin/env bash',
+      'echo "$*" >> "$HOME/adb.log"',
+      '[ ! -e "$HOME/device-dead" ] || exit 1',
+      'case "$*" in',
+      '  "shell getprop sys.boot_completed") echo 1;;',
+      '  "reverse --list") cat "$HOME/reverse" 2>/dev/null;;',
+      '  "reverse tcp:"*) echo "host-1 $2 $3" >> "$HOME/reverse";;',
+      'esac',
+      'exit 0',
+    ].join('\n'));
+    for (const tool of ['adb', 'maestro']) chmodSync(join(bin, tool), 0o755);
     const tsv = join(root, 'outcomes.tsv');
     const log = join(root, 'stub.log');
     const r = spawnSync('bash', ['scripts/ci-mobile-agent-flows.sh'], {
@@ -70,6 +85,7 @@ function runScript({ fail = [], hang = [], event = 'push', flowTimeout } = {}) {
         STUB_LOG: log,
         STUB_FAIL: fail.join(','),
         STUB_HANG: hang.join(','),
+        ...(deviceDiesOnHang ? { STUB_DEVICE_DIES: '1', MCM_DEVICE_RETRY_SECONDS: '0' } : {}),
         GITHUB_EVENT_NAME: event,
         ...(flowTimeout ? { MCM_FLOW_TIMEOUT_SECONDS: String(flowTimeout) } : {}),
       },
@@ -77,7 +93,8 @@ function runScript({ fail = [], hang = [], event = 'push', flowTimeout } = {}) {
     const read = (p) => (existsSync(p) ? readFileSync(p, 'utf8') : '');
     const rows = read(tsv).trim().split('\n').filter(Boolean).map((l) => l.split('\t'));
     const ran = [...new Set(read(log).trim().split('\n').filter(Boolean))];
-    return { status: r.status, out: r.stdout + r.stderr, rows, ran };
+    const lines = (p) => read(p).trim().split('\n').filter(Boolean);
+    return { status: r.status, out: r.stdout + r.stderr, rows, ran, refused: lines(`${log}.refused`), adb: lines(join(root, 'adb.log')), reverse: lines(join(root, 'reverse')) };
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -131,6 +148,37 @@ test('a hung gate flow times out per attempt and still fails the step', () => {
   const r = runScript({ hang: [GATE_FLOW], flowTimeout: 1 });
   assert.equal(r.status, 1, r.out);
   assert.deepEqual(r.rows.find(([f]) => f === GATE_FLOW), [GATE_FLOW, 'FAIL', '3', 'tier=gate']);
+});
+
+// Item #1385 (main f9e3e7a1, app-ci run 12939): the killed attempt left its session record, so the five attempts in
+// the next 15 s, three of them a gate flow's, never started a driver and failed without running a step.
+test('after a timed-out attempt the next attempt and the next flow start their own driver', () => {
+  const r = runScript({ hang: [MODEL_FLOW], flowTimeout: 1 });
+  assert.equal(r.status, 0, r.out);
+  assert.deepEqual(r.refused, [], 'a later attempt took the killed session for a live one');
+  for (const [flow, result, attempts] of r.rows) if (flow !== MODEL_FLOW) assert.deepEqual([result, attempts], ['PASS', '1'], flow);
+});
+
+test('the reset follows the device capture, removes the leftover driver and restores the app ports', () => {
+  const r = runScript({ hang: [MODEL_FLOW], flowTimeout: 1 });
+  const captured = r.adb.findIndex((l) => l.startsWith('logcat -d'));
+  const stopped = r.adb.findIndex((l) => l === 'shell am force-stop dev.mobile.maestro');
+  assert.ok(captured >= 0 && stopped > captured, `capture at ${captured}, reset at ${stopped}`);
+  for (const pkg of ['dev.mobile.maestro', 'dev.mobile.maestro.test']) assert.ok(r.adb.includes(`uninstall ${pkg}`), pkg);
+  assert.deepEqual(r.reverse, ['host-1 tcp:8082 tcp:8082', 'host-1 tcp:8099 tcp:8099'], 'each port restored once');
+});
+
+test('an ordinary failure resets nothing on the device', () => {
+  const r = runScript({ fail: [MODEL_FLOW] });
+  assert.ok(!r.adb.some((l) => /uninstall|force-stop dev\.mobile/.test(l)), r.adb.join('\n'));
+});
+
+test('a device that does not come back fails the step and says so, even under a model-decision flow', () => {
+  const r = runScript({ hang: [MODEL_FLOW], flowTimeout: 1, deviceDiesOnHang: true });
+  assert.equal(r.status, 1, r.out);
+  assert.match(r.out, /::error::the emulator did not recover after .* timed out.*did not run/);
+  assert.deepEqual(r.rows.find(([f]) => f === MODEL_FLOW), [MODEL_FLOW, 'FAIL', '1', 'tier=model-decision']);
+  assert.equal(r.ran.at(-1), MODEL_FLOW, 'no later flow is reported as an ordinary failure');
 });
 
 test('three timed-out attempts of one flow use less than half the step ceiling', () => {

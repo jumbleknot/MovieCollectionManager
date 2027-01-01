@@ -30,6 +30,7 @@
 // (reads), MCM_FORGE_ISSUE_TOKEN (ledger, dashboard) and the origin credential (merge).
 
 import { ArgvError, partitionArgs, wantsHelp } from './lib/argv-contract.mjs';
+import { readAllPages } from './lib/forge-pages.mjs';
 import { isMain } from './lib/is-main.mjs';
 import { forgeClient } from './forge-pr.mjs';
 import { parseOrigin, readOrigin } from './lib/forge-credential.mjs';
@@ -312,16 +313,8 @@ export function makeControllerIo(tokens, { log = console.log } = {}) {
     if (!accept.includes(res.status)) throw new Error(`${what} answered ${res.status}${res.data?.message ? ` ${res.data.message}` : ''}`);
     return res.data;
   };
-  const pages = async (path, what) => {
-    const all = [];
-    for (let page = 1; page < 50; page += 1) {
-      const sep = path.includes('?') ? '&' : '?';
-      const got = ok(await reader.request('GET', `${path}${sep}page=${page}&limit=50`), what) ?? [];
-      all.push(...got);
-      if (got.length < 50) break;
-    }
-    return all;
-  };
+  const pages = (path, what) => readAllPages(async (page) =>
+    ok(await reader.request('GET', `${path}${path.includes('?') ? '&' : '?'}page=${page}&limit=50`), what));
   let labelIds = null;
   const labelId = async (name) => {
     labelIds ??= new Map((await pages(`${R}/labels`, 'GET labels')).map((l) => [l.name, l.id]));

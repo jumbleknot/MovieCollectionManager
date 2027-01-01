@@ -3,10 +3,10 @@ type: Runbook
 title: Renovate dependency bot
 description: Operating the Renovate dependency bot — the security, lockfile-refresh, docker-base-image, docker-digest-pin and routine channels with their Friday-window versus 12-hourly security-cron cadences and the prPriority ranking (5/3/2/0, and -1 for the OpenWiki generator's lock refresh) that allocates the six in-window PR slots, the CVE sweep's Friday-and-Tuesday slots ordered strictly ahead of the window, the one-runner Friday cron ladder, the PR budget that binds before the schedule and blocks branch creation too, the dispatch-and-verify procedure with the renovate/mode status, the Dependency Dashboard tick reference, the version holds and approval gates (including the item 912 upload-artifact ceiling and the item 913 java-jdk regex hold), the pinned toolchains and the answered python re-lock question, the floating-tag cooldown treadmill, the uv lockfile cooldown (cargo an accepted residual), the silent failure modes (pinDigest collisions, timestamp-pending registries, unmatched files, rules with no extractor), the accepted residuals, and the two-place config validator that is deliberately not path-gated, and the version-pin guard that fails any pin no manager captures and no reasoned exclusion excuses, and the feature 117 automerge controller with its policy, ledger, pause and stop, and the weekly triage of the item 311 digest's feature 117 sections.
 resource: docs/runbooks/renovate.md
-resource-sha256: c45dadf14b97711699b4dea58331861105610c6dec44be240140b0fb374758c8
+resource-sha256: a69dbd25eea7a16c22f5fdf2fbe7d838c323d4a426cfd8715c7a65752e3496fe
 tags: [renovate, ci, dependencies, runbook]
 generated: { by: "openwiki/0.7.1", at: "2026-11-07T19:55:04.696Z" }
-timestamp: 2026-12-26T03:51:55.902Z
+timestamp: 2027-01-01T23:08:31.183Z
 ---
 
 # Renovate dependency bot
@@ -316,7 +316,9 @@ untenanted, and assert the resulting body differs by exactly the number of chara
 The automerge controller is the one automated ticker (`rebase-branch=` for a retry or rebase, and
 `unlimit-branch=` / `unschedule-branch=` after a shared failure is fixed); it ticks through
 `scripts/lib/renovate-dashboard.mjs`, which enforces exactly that rule, and `dependency-batch.mjs
-select-waiting` is the same tick for a person.
+select-waiting` is the same tick for a person. A shared failure opened while the advisory check was failing counts as
+fixed only when that check passes or a **newer** `main` commit is green on the context: `main`'s older green predates
+the advisories. Each branch is re-requested once per `main` commit, at most 3 times per cause and update set (item #1383).
 
 **A database MAJOR waits in Pending Approval, and ticking it is the migration decision.** Majors of
 `postgres`, `mongodb/mongodb-community-server`, `redis`, `clickhouse/clickhouse-server`,

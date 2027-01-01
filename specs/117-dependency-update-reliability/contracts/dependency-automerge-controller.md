@@ -32,7 +32,9 @@ node scripts/dependency-automerge.mjs pass [--dry-run]
      `rebase-branch=` and record `retried`;
    - a PR the forge reports not mergeable (a conflict): tick `rebase-branch=` and record `rebased` (at most 3 per update set, then report);
    - a shared failure: record `shared-failure` once; when its context is green on main, tick the
-     affected PRs and the waiting dashboard entries, then record `re-requested`;
+     affected PRs and the waiting dashboard entries, then record `re-requested`. (Amended 2027-01-01, item #1383)
+     If the advisory check was failing when the record was opened, green counts only from a main commit newer than
+     the record, or once the advisory check passes;
    - (amended 2026-12-19, item #1300) a red eligible PR that no retry covers (its change caused the failure, or its
      one retry is spent), on contexts main does not also fail: record `failed` once per head, naming the failing
      contexts. If main has moved past the PR's merge base, tick `rebase-branch=` once per (PR, main sha) and record

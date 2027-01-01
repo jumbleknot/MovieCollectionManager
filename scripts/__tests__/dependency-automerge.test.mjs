@@ -676,6 +676,83 @@ test('recovery: dependency-advisories going from failure to success also counts 
   assert.equal(records(f).filter((x) => x.kind === 're-requested').length, 2);
 });
 
+// Item #1383 (2027-01-01): main's last sast status predated six new advisories, so it was green while a fresh scan
+// failed. The controller called that fixed, re-requested before the fix, and its key then blocked the real one.
+const NEXT = sha('e');
+const mainAt = (over = {}) => ({ code: 0, settled: true, deploy: { state: 'passed', runId: 1 }, cd: null, failed: [], ...over });
+const reRequests = (f) => records(f).filter((x) => x.kind === 're-requested');
+
+test('item #1383: a stale green sast on main with a failing advisory check re-requests nothing, pass after pass', async () => {
+  const [a, b] = [sha('a'), sha('b')];
+  const f = recoveryForge({
+    prs: [pr(7, 'renovate/ci-tooling', a), pr(8, 'renovate/patch-and-minor', b)],
+    checks: { [a]: redOn(SAST), [b]: redOn(SAST), [MAIN]: mainAt({ advisories: 'failure' }) },
+    dashboard: DASH(['renovate/ci-tooling', 'renovate/patch-and-minor'], ['renovate/docker-images']),
+  });
+  for (let i = 0; i < 3; i += 1) await am.pass({}, f.io);
+  assert.deepEqual(ticked(f), []);
+  const shared = records(f).filter((x) => x.kind === 'shared-failure');
+  assert.equal(shared.length, 1);
+  assert.equal(shared[0].base, MAIN, 'the record names the main commit it was opened against');
+});
+
+test('item #1383: a newer main commit green on the cause re-requests every affected PR, one outside the policy included', async () => {
+  const [a, b, c] = [sha('a'), sha('b'), sha('c')];
+  const f = recoveryForge({
+    prs: [pr(7, 'renovate/ci-tooling', a), pr(8, 'renovate/patch-and-minor', b), pr(9, 'renovate/langfuse', c, { rows: [['langfuse/langfuse', 'minor', '4.104.0', '4.106.0']] })],
+    checks: {
+      [a]: redOn(SAST), [b]: redOn(SAST), [c]: redOn(SAST),
+      [MAIN]: mainAt({ advisories: 'failure' }),
+      // The fix landed: this commit's own sast ran after the advisories, and the daily check has not run on it yet.
+      [NEXT]: mainAt(),
+    },
+    dashboard: DASH(['renovate/ci-tooling', 'renovate/patch-and-minor', 'renovate/langfuse']),
+  });
+  await am.pass({}, f.io);
+  assert.equal(reRequests(f).length, 0);
+  f.mainHead = NEXT;
+  await am.pass({}, f.io);
+  assert.deepEqual(reRequests(f).map((x) => x.branch).sort(), ['renovate/ci-tooling', 'renovate/langfuse', 'renovate/patch-and-minor']);
+  assert.ok(reRequests(f).every((x) => x.base === NEXT));
+});
+
+test('item #1383: a newer main commit still red on the cause re-requests nothing', async () => {
+  const [a, b] = [sha('a'), sha('b')];
+  const shared = ledger.formatRecord('shared-failure', { cause: 'guardrails/sast', outcome: 'failure', base: MAIN }, 's');
+  const f = recoveryForge({
+    comments: [shared],
+    mainHead: NEXT,
+    prs: [pr(7, 'renovate/docker-images', a, { rows: [['postgres', 'major', '18', '19']] }), pr(8, 'renovate/langfuse', b, { rows: [['langfuse/langfuse', 'minor', '4.104.0', '4.106.0']] })],
+    checks: { [a]: redOn(SAST), [b]: redOn(SAST), [NEXT]: { ...mainAt(), code: 1, failed: ['guardrails / sast (push)'] } },
+    dashboard: DASH(['renovate/docker-images', 'renovate/langfuse']),
+  });
+  await am.pass({}, f.io);
+  assert.equal(reRequests(f).length, 0);
+});
+
+test('item #1383: a re-request for one main commit does not block one for a later commit; 3 per update set is the cap', async () => {
+  const [a, b] = [sha('a'), sha('b')];
+  const prs = [pr(7, 'renovate/docker-images', a, { rows: [['postgres', 'major', '18', '19']] }), pr(8, 'renovate/langfuse', b, { rows: [['langfuse/langfuse', 'minor', '4.104.0', '4.106.0']] })];
+  const updates = pol.updatesHash(pol.parseUpdateRows(prs[1].body));
+  const asked = (base) => ledger.formatRecord('re-requested', { cause: 'guardrails/sast', branch: 'renovate/langfuse', updates, base }, 'r');
+  const shared = ledger.formatRecord('shared-failure', { cause: 'guardrails/sast', outcome: 'success', base: MAIN }, 's');
+  const run = async (earlier) => {
+    const f = recoveryForge({
+      comments: [...earlier, shared],
+      mainHead: NEXT,
+      prs,
+      checks: { [a]: redOn(SAST), [b]: redOn(SAST), [NEXT]: mainAt({ advisories: 'success' }) },
+      dashboard: DASH(['renovate/docker-images', 'renovate/langfuse']),
+    });
+    await am.pass({}, f.io);
+    return ticked(f).includes('rebase-branch=renovate/langfuse');
+  };
+  assert.equal(await run([asked(MAIN)]), true, 'an earlier re-request was for another main commit');
+  assert.equal(await run([asked(undefined)]), true, 'a record from before the field existed does not block either');
+  assert.equal(await run([asked(NEXT)]), false, 'asked once per main commit');
+  assert.equal(await run([asked(sha('1')), asked(sha('2')), asked(MAIN)]), false, 'capped');
+});
+
 // ── item #1300: a red eligible PR is visible, a fix on main reaches it, a refused merge leaves a trace ─────────
 
 const COVERAGE = 'app-ci / coverage (pull_request)';
