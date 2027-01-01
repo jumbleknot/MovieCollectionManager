@@ -2,8 +2,8 @@ name: mc-service
 
 services:
   mc-service-store-mongo:
-    # renovate-matured: 20261208200230
-    image: mongodb/mongodb-community-server:9.0-ubi9@sha256:13d091562e9a19ac696af8a8f8c6bc22a73ea86268f344935e557f9c07d0b127
+    # renovate-matured: 20261228150431
+    image: mongodb/mongodb-community-server:9.0-ubi9@sha256:57b83a0dea494f67420afb8946a7639a4b52055f3c63a94145d706cc21ffed8d
     container_name: mc-service-store-mongo
     restart: unless-stopped
     # feature 081 US8a: 9.0-ubi9 runs mongod as uid 1000; 8.0.8-ubi9 ran it as uid 998, so every volume
@@ -120,8 +120,8 @@ services:
   # Idempotent: if rs0 is already initiated it exits cleanly.
   # mc-service waits for this to complete before starting.
   mc-service-store-mongo-rs-init:
-    # renovate-matured: 20261208200230
-    image: mongodb/mongodb-community-server:9.0-ubi9@sha256:13d091562e9a19ac696af8a8f8c6bc22a73ea86268f344935e557f9c07d0b127
+    # renovate-matured: 20261228150431
+    image: mongodb/mongodb-community-server:9.0-ubi9@sha256:57b83a0dea494f67420afb8946a7639a4b52055f3c63a94145d706cc21ffed8d
     container_name: mc-service-store-mongo-rs-init
     restart: "no"
     depends_on:

@@ -1,8 +1,8 @@
 # Agent Gateway (langgraph-api) image for the MCM conversational assistant.
 # Build context is the repo root (constitution: build from root with -f).
 # Multi-stage: install deps with uv, then run the langgraph-api server hosting the graph.
-# renovate-matured: 20261124045944
-FROM python:3.14-slim@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604 AS build
+# renovate-matured: 20261223150523
+FROM python:3.14-slim@sha256:6d1ef73b35eb9aa9e2e268517bc82e2e8ec7a74dbac397b46c70b020331084d0 AS build
 # renovate-matured: 20261221030415
 COPY --from=ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f /uv /usr/local/bin/uv
 # A C/C++ toolchain is required: nemoguardrails pulls `annoy`, which has no cp313 wheel
@@ -22,8 +22,8 @@ RUN uv sync --frozen --no-dev --no-install-package pip
 COPY agents/movie-assistant/src ./src
 COPY agents/movie-assistant/langgraph.json ./
 
-# renovate-matured: 20261124045944
-FROM python:3.14-slim@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604 AS runtime
+# renovate-matured: 20261223150523
+FROM python:3.14-slim@sha256:6d1ef73b35eb9aa9e2e268517bc82e2e8ec7a74dbac397b46c70b020331084d0 AS runtime
 
 # No pip in the runtime image (GHSA-6q48-6c7w-9gw2, cd-deploy run 5745). The python base ships pip,
 # and pip VENDORS its own certifi (pip/_vendor/certifi) — 2026.6.17 in this digest, a fixable Critical

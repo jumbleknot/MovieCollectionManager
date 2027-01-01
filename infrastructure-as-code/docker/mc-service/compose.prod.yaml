@@ -22,8 +22,8 @@
 name: prod-mc-service
 services:
   mc-service-store-mongo:
-    # renovate-matured: 20261208200230
-    image: mongodb/mongodb-community-server:9.0-ubi9@sha256:13d091562e9a19ac696af8a8f8c6bc22a73ea86268f344935e557f9c07d0b127
+    # renovate-matured: 20261228150431
+    image: mongodb/mongodb-community-server:9.0-ubi9@sha256:57b83a0dea494f67420afb8946a7639a4b52055f3c63a94145d706cc21ffed8d
     container_name: mc-service-store-mongo
     restart: always
     # --replSet rs0: single-member replica set required for multi-document transactions (cascade delete).

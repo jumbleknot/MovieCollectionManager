@@ -130,8 +130,8 @@ services:
     logging: *obs-logging
 
   langfuse-clickhouse:
-    # renovate-matured: 20261026000136
-    image: clickhouse/clickhouse-server:26.10@sha256:739e099abd1157390960a59e4532d21781d8fde57e6e4151cb920ea02c30b1ce
+    # renovate-matured: 20261228030412
+    image: clickhouse/clickhouse-server:26.10@sha256:943b21fbd5ce021a0b0a1863f681f7d7ff541e5b56fd83e7d7f8c9b7d2e069a5
     container_name: langfuse-clickhouse
     profiles: [observability]
     restart: unless-stopped
