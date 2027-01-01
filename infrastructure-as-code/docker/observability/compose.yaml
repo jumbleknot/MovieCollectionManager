@@ -21,8 +21,8 @@ name: observability
 services:
   # ── LangFuse v3 ───────────────────────────────────────────────────────────────────────────
   langfuse-web:
-    # renovate-matured: 20261223111938
-    image: langfuse/langfuse:4.104.0@sha256:4f72a88205d13b84467f96565af8a587eac76f87831caa40bb56d5f5fea8a2ce
+    # renovate-matured: 20261227072118
+    image: langfuse/langfuse:4.106.0@sha256:f5d2dcdb0aed496dd70d8fc38838e14742507de3ad3b8c0b9e136a91048e8a39
     container_name: langfuse-web
     profiles: [observability]
     restart: unless-stopped
@@ -84,8 +84,8 @@ services:
         max-file: "3"
 
   langfuse-worker:
-    # renovate-matured: 20261223111940
-    image: langfuse/langfuse-worker:4.104.0@sha256:58e98e4bc370dabc22985d20ffc69d40d02cbf80ee1368d0484ea5ef4b904ac0
+    # renovate-matured: 20261227072110
+    image: langfuse/langfuse-worker:4.106.0@sha256:af46f20f5961e8c56c77e2bf937f7f9134e39dbe65ac74a123e59bbe2b29c576
     container_name: langfuse-worker
     profiles: [observability]
     restart: unless-stopped
