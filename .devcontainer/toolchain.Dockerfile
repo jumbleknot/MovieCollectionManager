@@ -20,8 +20,8 @@
 # baked set. Inherits feature 037's base (apt deps, Claude Code CLI, non-root
 # `coder`, DinD-config dir) so the 037 verify scripts (host/engine isolation, SC-008) still pass.
 
-# renovate-matured: 20261201001919
-FROM node:26-bookworm@sha256:a267362a914c45558402f13d3060af8fabefaee587799f2bb03f688108779f4d
+# renovate-matured: 20261221030415
+FROM node:26-bookworm@sha256:46b1474ea201f33d5e7e48161021d9951de265d886ec0e638ebfb430ac3e84be
 
 # --- 037 base: apt deps + firewall/network tooling ---------------------------------------
 # iptables/ipset/dnsutils/iproute2 are consumed by init-firewall.sh; jq by the verify scripts

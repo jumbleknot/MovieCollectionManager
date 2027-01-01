@@ -1,6 +1,6 @@
 # spreadsheet-mcp MCP server. Build context = repo root (-f mcp-servers/spreadsheet-mcp/Dockerfile).
-# renovate-matured: 20261124045944
-FROM python:3.14-slim@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604 AS build
+# renovate-matured: 20261223150523
+FROM python:3.14-slim@sha256:6d1ef73b35eb9aa9e2e268517bc82e2e8ec7a74dbac397b46c70b020331084d0 AS build
 # renovate-matured: 20261221030415
 COPY --from=ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f /uv /usr/local/bin/uv
 WORKDIR /app
@@ -8,8 +8,8 @@ COPY mcp-servers/spreadsheet-mcp/pyproject.toml mcp-servers/spreadsheet-mcp/uv.l
 RUN uv sync --frozen --no-dev
 COPY mcp-servers/spreadsheet-mcp/src ./src
 
-# renovate-matured: 20261124045944
-FROM python:3.14-slim@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604 AS runtime
+# renovate-matured: 20261223150523
+FROM python:3.14-slim@sha256:6d1ef73b35eb9aa9e2e268517bc82e2e8ec7a74dbac397b46c70b020331084d0 AS runtime
 
 # No pip at runtime (GHSA-6q48-6c7w-9gw2): the base's pip vendors a stale certifi that Trivy flags,
 # and nothing here uses it — deps arrive as the uv-built /app/.venv. Rationale in full:
