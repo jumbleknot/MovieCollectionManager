@@ -38,7 +38,9 @@ Maestro and the readers use `~/.maestro` as before.
    gating → enable-anthropic → the agent flows → disable, then `admin-settings-access` last after a
    Chrome SSO reset (it logs in as the seeded mc-admin). Up to 3 attempts per flow, each capped at 420 s
    (`MCM_FLOW_TIMEOUT_SECONDS`): a hung Maestro is a failed attempt, retried, not a step-ceiling kill that
-   bypasses the tier rule below (item #1270, main run 9950). The list and each
+   bypasses the tier rule below (item #1270, main run 9950). After a timed-out attempt the script captures the
+   diagnostics, then resets Maestro (`reset_maestro_after_timeout` in `scripts/ci-mobile-lib.sh`, item #1385): see
+   [A flow fails in 3 seconds with "Connection refused"](#a-flow-fails-in-3-seconds-with-connection-refused). The list and each
    flow's tier live in `AGENT_FLOW_TIERS` in `scripts/mobile-flows.mjs` (`node scripts/mobile-flows.mjs
    ci-agent` prints them; feature 117). **Gate** flows fail the step, as every flow did before.
    **Model-decision** flows assert on what a live model or the movie database answers. They are skipped
@@ -305,6 +307,21 @@ pnpm exec expo start --port 8081
 # 4. Launch the app (triggers first Metro bundle compilation ~1-2 min)
 adb shell am start -n com.grumpyrobot.mcmapp/.MainActivity
 ```
+
+### A flow fails in 3 seconds with "Connection refused"
+
+`maestro.log` says `DeviceServerDiedException … UNAVAILABLE`, the device log says `adbd: failed to connect to socket
+'tcp:<port>': Connection refused`, and no driver install appears in it. The device is fine: Maestro never started its
+driver. It records each running session in `~/.maestro/sessions` (on CI under `MCM_MAESTRO_HOME`) and takes a record
+with a heartbeat under 21 s old for a live session whose driver it can share. It registers the hook that deletes the
+record only after its own driver has started, so a Maestro killed or failed during driver start leaves one behind, and
+every run in the next 21 s is refused. Measured on main run 12939: one hang in driver start, then five attempts in
+15 s, three of them a gate flow's, none of which ran a step.
+
+Both CI runners delete the record before every attempt. After a timed-out attempt the agent runner also checks that the
+device answers, removes the leftover driver and restores the `adb reverse` ports; if the device does not come back, the
+step fails with `the emulator did not recover after <flow> timed out`. Locally: make sure no other Maestro is running,
+then `rm ~/.maestro/sessions`, or wait 21 seconds.
 
 ### Rebuilding the Android APK after a native change (RN/SDK upgrade, new native module)
 

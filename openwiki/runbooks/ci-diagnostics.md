@@ -3,10 +3,10 @@ type: Runbook
 title: CI self-serve diagnostics
 description: How scripts/ci-status.mjs answers "is this commit mergeable" and "why did it fail" from a curated in-repo digest because the forge exposes no log, artifact or per-run-jobs endpoint and refuses actions/upload-artifact v4 or later — the four entry points and exit codes 0-4 including the item 823 exit 4 for a mergeable commit whose dispatched deploy failed, the derived check states and the skip-cause annotation model, exit 3 as runner starvation rather than failure, the advisory-versus-required divergence and the pipe-throws-the-exit-code trap, the dispatched-deploy resolver that reads runs because the deploy posts no commit status, the required app-ci / app-image-scan job that scans the six app images on the PR through the deploy gate's own scanner (spec 084 US3) with its exit 10 scanner-error versus exit 11 blocking-finding split, the one pinned Trivy installer all three scanning workflows share, and the labelled container holds that stop another run's prune deleting the scan tags, the event-versus-trigger_event split (including which run posted a check) and the measured quirks of GET /actions/runs including a queued run's epoch started, the bundle-named-after-the-job rule, the live-fetched required-check set, the read/write token split and the degraded fallback when the write token is empty, the container-registry credential trap where docker manifest inspect answers no such manifest when the CLI is unauthenticated, the AGit detached-head rule, the merge-verification traps, the item 879 branch reaper that deletes a merged branch heading no open PR on every push to main, on a daily 02:30 UTC cron and on dispatch, and the spec 084 US5 registry-retention posture — what the registry keeps, why children are kept by reference rather than by age, the two keys that gate a delete, and the generic packages that prune themselves at publish time.
 resource: docs/runbooks/ci-diagnostics.md
-resource-sha256: cd37ddcf2ee3f11db7e681ab83661dc7dc3ff484d15d62e73df40490587fb726
+resource-sha256: 2d21fabb0545c19d97c324e4e0d36daef29f2c831d86747d998c9323015c9fb3
 tags: [ci, forgejo, diagnostics, deploy, tooling, runbook]
 generated: { by: "openwiki/0.7.1", at: "2026-11-07T19:55:04.696Z" }
-timestamp: 2026-12-18T02:03:40.927Z
+timestamp: 2027-01-01T23:08:31.181Z
 ---
 
 # CI self-serve diagnostics
@@ -435,6 +435,9 @@ covers is the other end of `app-image-scan`: what the registry is allowed to **f
   checks. A filter that does nothing reads as "matched everything"; an empty array reads as "no CI
   ran". Treat "not found in the page" as **unknown**, never as a pass, and filter `trigger_event`
   client-side.
+- **`GET /issues/{n}/comments` ignores `page` and `limit` (measured 2027-01-01, item #1384).** Every call answers
+  the whole list, so a loop that stops on a short page adds it once per page: 6 automatic merges were reported as 120.
+  Read lists through `readAllPages` (`scripts/lib/forge-pages.mjs`), which keeps each row once.
 - **A queued run's `started` is the EPOCH, so any time filter hides it (measured 2026-09-26).** The
   fifth measured quirk of `GET /actions/runs`, and the one that bites hardest, because the obvious
   narrowing filter is exactly the wrong one: a run with `status: waiting` reports

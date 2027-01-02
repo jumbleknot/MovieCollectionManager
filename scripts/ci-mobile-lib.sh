@@ -38,13 +38,14 @@ capture_mobile_diagnostics() {
   local dest="mobile-diagnostics/${flow}-attempt${attempt}"
   mkdir -p "$dest" || return 0
   # ReactNativeJS carries a JS exception; AndroidRuntime carries a native crash. `-d` dumps and
-  # exits rather than streaming. Never fail the run on a diagnostic.
-  adb logcat -d -v time ReactNativeJS:V ReactNative:V AndroidRuntime:E '*:S'     > "$dest/logcat-react.log" 2>&1 || true
+  # exits rather than streaming. Never fail the run on a diagnostic, nor wait for a device that is gone:
+  # adb does that for ever, hence the limits.
+  timeout 60 adb logcat -d -v time ReactNativeJS:V ReactNative:V AndroidRuntime:E '*:S'     > "$dest/logcat-react.log" 2>&1 || true
   # `Maestro:S` silences Maestro's own on-device driver, which logs "Skipping invisible child" for
   # every node of every hierarchy poll — on run 7296 that was ~1900 of ~1910 lines and the dump
   # reached back barely a second, so the event that failed the flow (Chrome, ActivityManager, the
   # app) had already been overwritten. See begin_attempt_device_log for the other half of the fix.
-  adb logcat -d -v time 'Maestro:S' '*:V' > "$dest/logcat-full.log" 2>&1 || true
+  timeout 60 adb logcat -d -v time 'Maestro:S' '*:V' > "$dest/logcat-full.log" 2>&1 || true
   # Maestro writes a timestamped directory per flow run under its user.home (job-private on CI:
   # MCM_MAESTRO_HOME, item #1152); take the newest.
   local latest
@@ -66,7 +67,7 @@ prepare_device_log() {
 }
 
 begin_attempt_device_log() {
-  adb logcat -c >/dev/null 2>&1 || true
+  timeout 30 adb logcat -c >/dev/null 2>&1 || true
 }
 
 # Drop Chrome's persistent Keycloak SSO session (and with it the First-Run Experience, which is
@@ -80,4 +81,47 @@ reset_chrome_sso() {
   for _ in 1 2 3; do
     maestro test frontend/mcm-app/tests/e2e/mobile/_chrome-skip-fre.yaml && break || true
   done
+}
+
+# ── Recovery between attempts (item #1385) ────────────────────────────────────────────────────────
+#
+# Maestro records each running session in ~/.maestro/sessions and takes a record whose heartbeat is under 21 s old
+# for a live one: it then connects to that session's driver instead of starting its own. It registers the hook that
+# deletes its record only AFTER its driver has started (MaestroSessionManager.newSession, 2.14.0), so a Maestro that
+# dies while starting the driver leaves a fresh record behind. Measured on main f9e3e7a1, app-ci run 12939: a start
+# that hung was killed at the attempt limit, and the five attempts in the next 15 s, three of them a gate flow's, each
+# failed on "Connection refused" without running a step. Nothing else runs Maestro under this home, so before an
+# attempt every record is a leftover.
+forget_maestro_sessions() {
+  rm -f "${MCM_MAESTRO_HOME:-$HOME}/.maestro/sessions"
+}
+
+device_answers() {
+  [ "$(timeout 20 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]
+}
+
+# After an attempt was killed at its limit, and after its diagnostics were captured: make sure the device answers,
+# remove the driver the killed Maestro left on it (the next attempt installs its own), and put back any app port
+# that was lost. Returns 1 when the device cannot be recovered. It never kills processes by name: the CI host is
+# shared, and `timeout` has already ended the attempt's own process group.
+reset_maestro_after_timeout() {
+  echo "--- reset Maestro after a timed-out attempt ---"
+  local try port pkg
+  for try in 1 2 3; do
+    device_answers && break
+    echo "device does not answer (check $try/3) — adb reconnect"
+    timeout 30 adb reconnect >/dev/null 2>&1 || true
+    sleep "${MCM_DEVICE_RETRY_SECONDS:-10}"
+  done
+  device_answers || return 1
+  for pkg in dev.mobile.maestro dev.mobile.maestro.test; do
+    timeout 30 adb shell am force-stop "$pkg" >/dev/null 2>&1 || true
+    timeout 60 adb uninstall "$pkg" >/dev/null 2>&1 || true
+  done
+  # The app reaches the BFF and Keycloak through these; app-ci.yml sets them before the flows.
+  for port in 8082 8099; do
+    timeout 20 adb reverse --list 2>/dev/null | grep -q "tcp:$port tcp:$port" && continue
+    timeout 20 adb reverse "tcp:$port" "tcp:$port" >/dev/null || return 1
+  done
+  echo "--- device answers, leftover driver removed, app ports in place ---"
 }

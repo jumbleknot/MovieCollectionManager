@@ -3,9 +3,9 @@ type: Runbook
 title: Android emulator & APK builds (mobile E2E)
 description: The decision rule for where each mobile E2E flow runs — agent flows in the always-on agent half of CI's app-e2e job on the kvm host runner, non-agent flows for a native-layer change in the opt-in full suite on a second phone-sized AVD, everything else on a local or dev-container emulator — plus the Metro-less standalone release APK with its in-bundle localhost guard and explicit Gradle heap, the launch check that must pass before any flow and the app-ci / android-launch commit status that reports it, the per-service address split between Metro and Keycloak/BFF, why the job is a host job, the dev-container emulator that can emulate but not build, the Windows CMAKE_OBJECT_PATH_MAX wall, the job and per-step ceilings, the in-script device-evidence capture with its per-run maestro-debug staging, and the emulator-state traps that mimic app bugs.
 resource: docs/runbooks/android-emulator.md
-resource-sha256: 6cef58bc0a268f5ff53894b9efc8ad0fab056698ca21ea37c26e7e1f5bdddf0b
+resource-sha256: b56ae3b9c27a9ad4f4e93899a588ee14ff8356abe0ee55ef0523b9280876e4dc
 tags: [android, mobile, emulator, apk, ci, runbook]
-timestamp: 2026-12-14T12:17:13.646Z
+timestamp: 2027-01-01T23:08:31.177Z
 ---
 
 # Android emulator & APK builds (mobile E2E)
@@ -21,8 +21,10 @@ directly on the ci host — see below), and drives the flows per-file through
 `scripts/mobile-flows.mjs`, printed by `node scripts/mobile-flows.mjs ci-agent`; feature 117).
 Model-decision flows are skipped on `pull_request`, and their final failure never fails the step. Each attempt is
 capped at 420 s (`MCM_FLOW_TIMEOUT_SECONDS`), so a hung Maestro is a retried failed attempt rather than a
-step-ceiling kill that bypasses the tier rule (item #1270). On a main
-push they run only when `app-e2e` runs at all (the `app` path filter); then the emulator ignores the `mobile` filter. The
+step-ceiling kill that bypasses the tier rule (item #1270). After a timed-out attempt the runner captures diagnostics, then
+resets Maestro: a Maestro killed while starting its driver leaves a session record that makes every run in the next 21 s
+fail with "Connection refused", so both CI runners delete the record before each attempt (item #1385). On a main
+push the model-decision flows run only when `app-e2e` runs at all (the `app` path filter); then the emulator ignores the `mobile` filter. The
 `maestro-agent-results` step publishes the per-tier counts, green runs included. The reason for the split is not the emulator: the local Windows
 path runs agent flows against the **Metro dev server**, which OOM-crashes after only one or two agent
 `/run` calls (V8 heap dump in Metro's log) and then shows a black screen / `status 0` "RN networking

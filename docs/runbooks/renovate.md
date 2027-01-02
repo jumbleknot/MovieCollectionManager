@@ -1804,8 +1804,12 @@ resumes merging without that evidence: don't.
   lockfile (`scripts/lib/lockfile-diff.mjs`). Start triage there: on #1288 the two culprits ranked 6th and 8th;
 - none of these ticks ever reaches a PR labelled `automerge/non-bot-work` (below);
 - a required context failing on more than half of 2 or more open Renovate PRs is recorded as a
-  `shared-failure`. When it is green on `main` again, the affected PRs and the waiting Rate-Limited and
-  Awaiting Schedule boxes are ticked, and Renovate is dispatched once (`dryRun: false`).
+  `shared-failure`, with `main`'s commit and the advisory check's state at that moment. When it is fixed on `main`,
+  the affected PRs (in the policy or not) and the waiting Rate-Limited and Awaiting Schedule boxes are ticked, and
+  Renovate is dispatched once (`dryRun: false`). **Fixed** means the context is green on `main`; if the advisory
+  check was failing when the record was opened, `main`'s old green is not evidence (it predates the advisories), so
+  it takes a passing advisory check or a green on a newer `main` commit (item #1383). A branch is re-requested once
+  per `main` commit, at most 3 times per cause and update set, then left to a person.
 
 **Pause, resume, off.**
 

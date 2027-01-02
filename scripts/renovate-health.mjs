@@ -42,6 +42,7 @@ import { bundlePackagesFor, bundleVersion } from './ci-failure-digest.mjs';
 // Item #500 — the shared argument contract. THIS SCRIPT'S DEFAULT ACTION WRITES TO THE PUBLIC
 // TRACKER, so a silently-ignored flag is not a usability wart here: `--dryrun`, `--dry_run` and
 // `-dry-run` each used to mean "post the comment", with an exit code identical to the intended run's.
+import { readAllPages } from './lib/forge-pages.mjs';
 import { ArgvError, dieOnArgvError, partitionArgs, wantsHelp } from './lib/argv-contract.mjs';
 import { isMain } from './lib/is-main.mjs';
 import { parseWindow, inWindow } from './lib/renovate-window.mjs';
@@ -422,6 +423,11 @@ export function preWindowAdvisory({ job, status }) {
     error: 'an advisory source could not be read, so the check could not tell',
   }[status];
   return { state: status, text };
+}
+
+/** The automerge ledger's comments since `since`, each once (the forge ignores `page` here: item #1384). */
+export function readLedgerComments(call, base, item, since) {
+  return readAllPages((page) => call('GET', `${base}/issues/${item}/comments?since=${since}&limit=50&page=${page}`));
 }
 
 /**
@@ -1096,12 +1102,7 @@ async function main(command = 'post') {
     const { ledgerItem } = policy;
     const issue = await call('GET', `/repos/${owner}/${repo}/issues/${ledgerItem}`);
     const since = new Date(Date.now() - 7 * 864e5).toISOString();
-    const comments = [];
-    for (let page = 1; page <= 20; page++) {
-      const batch = await call('GET', `/repos/${owner}/${repo}/issues/${ledgerItem}/comments?since=${since}&limit=50&page=${page}`);
-      comments.push(...batch);
-      if (batch.length < 50) break;
-    }
+    const comments = await readLedgerComments(call, `/repos/${owner}/${repo}`, ledgerItem, since);
     automerge = automergeSection({ issue, comments, author: policy.accounts.automerge, openPrs });
     ledgerComments = comments;
   } catch (err) {

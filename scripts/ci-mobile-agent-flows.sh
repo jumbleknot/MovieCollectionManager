@@ -36,16 +36,16 @@ adb logcat -c 2>/dev/null || true
 dump_logcat() {
   rc=$?
   { echo "=== ci-mobile-agent-flows exit rc=$rc ==="
-    echo "=== adb reverse --list ==="; adb reverse --list 2>&1 || true
+    echo "=== adb reverse --list ==="; timeout 60 adb reverse --list 2>&1 || true
     echo "=== logcat: ReactNativeJS only (our console.error/logs live here) ==="
-    adb logcat -d -v time ReactNativeJS:V '*:S' 2>&1 || true
+    timeout 60 adb logcat -d -v time ReactNativeJS:V '*:S' 2>&1 || true
     echo "=== logcat: OAuth redirect handoff (does mcm-app:// intent ever fire back to the app?) ==="
-    adb logcat -d -v time 2>&1 | grep -iE "mcm-app://|native-auth-callback|com.grumpyrobot.mcmapp|ActivityTaskManager.*(VIEW|mcm-app|localhost:8099)|ERR_UNKNOWN_URL_SCHEME|RedirectUriReceiver|webview_shell|net::ERR" 2>&1 || true
+    timeout 60 adb logcat -d -v time 2>&1 | grep -iE "mcm-app://|native-auth-callback|com.grumpyrobot.mcmapp|ActivityTaskManager.*(VIEW|mcm-app|localhost:8099)|ERR_UNKNOWN_URL_SCHEME|RedirectUriReceiver|webview_shell|net::ERR" 2>&1 || true
     echo "=== logcat: network/auth/login keywords ==="
-    adb logcat -d -v time 2>&1 | grep -iE "login|ECONNRESET|ECONNREFUSED|ERR_NETWORK|ECONNABORTED|SocketException|broken pipe|reset by peer|okhttp|timeout|:8082|:8099" 2>&1 || true
+    timeout 60 adb logcat -d -v time 2>&1 | grep -iE "login|ECONNRESET|ECONNREFUSED|ERR_NETWORK|ECONNABORTED|SocketException|broken pipe|reset by peer|okhttp|timeout|:8082|:8099" 2>&1 || true
   } > "$LOGCAT_OUT" 2>&1 || true
   # Full unfiltered buffer too — the filtered greps above can miss the decisive line.
-  adb logcat -d -v time > "$HOME/ci-mobile-logcat-full.txt" 2>&1 || true
+  timeout 60 adb logcat -d -v time > "$HOME/ci-mobile-logcat-full.txt" 2>&1 || true
   return $rc
 }
 trap dump_logcat EXIT
@@ -93,6 +93,7 @@ run_flow() {
     extra=(--env "COLLECTION_NAME=t040own-$(date +%s)-${RANDOM}")
   fi
   begin_attempt_device_log
+  forget_maestro_sessions
   # Item #1270: each ATTEMPT has its own limit. A hung Maestro (main b0c37ffb, app-ci run 9950: 29 silent
   # minutes in agent-navigate-movie) otherwise runs into the whole step's ceiling, which kills the step with
   # 124: no retry, and a model-decision flow fails the required check. Timed out, it is an ordinary failed
@@ -100,9 +101,11 @@ run_flow() {
   # that run (52-180 s), and three timed-out attempts stay under half the step ceiling (guarded in
   # app-ci-mobile-tiers.guard.test.mjs). --kill-after: Maestro's JVM may ignore TERM while wedged.
   local limit="${MCM_FLOW_TIMEOUT_SECONDS:-420}" rc=0
+  attempt_timed_out=0
   timeout --kill-after=30 "$limit" bash scripts/maestro-run.sh "frontend/mcm-app/tests/e2e/mobile/$1.yaml" ${extra[@]+"${extra[@]}"} || rc=$?
   if [ "$rc" -eq 124 ] || [ "$rc" -eq 137 ]; then
     echo "::warning::flow $1 timed out after ${limit}s (attempt limit; exit $rc)"
+    attempt_timed_out=1
   fi
   return "$rc"
 }
@@ -150,6 +153,13 @@ while IFS=$'\t' read -r flow tier <&3; do
   prepare_attempt "$flow"
   until run_flow "$flow"; do
     capture_mobile_diagnostics "$flow" "$attempt"
+    # Item #1385: whatever this flow's tier, the flows after it need a working device. One that does not come back
+    # fails the step here and says why: a flow that could not run is neither a pass nor an ordinary failure.
+    if [ "$attempt_timed_out" -eq 1 ] && ! reset_maestro_after_timeout; then
+      record_outcome "$flow" FAIL "$attempt" "$tier"
+      echo "::error::the emulator did not recover after $flow timed out (attempt $attempt): the flows after it did not run"
+      exit 1
+    fi
     if [ "$attempt" -ge "$max" ]; then
       record_outcome "$flow" FAIL "$attempt" "$tier"
       if [ "$tier" = "model-decision" ]; then

@@ -14,6 +14,7 @@ export const PROTECTION_UNREADABLE = 'protection-unreadable';
 
 /** Trailer fields, in contract order. */
 // Item #1300: `base` (main's sha a main-advanced rebase was requested against) is last, so older trailers still parse.
+// Item #1383: on `shared-failure` and `re-requested` it is main's sha when the record was written.
 export const FIELDS = ['pr', 'branch', 'head', 'updates', 'cause', 'merge', 'outcome', 'run', 'base'];
 
 /** Item #1300: the `cause` of a rebase requested because main moved on under a red PR (not a conflict). */
@@ -36,6 +37,8 @@ export const KINDS = Object.freeze({
 
 /** At most this many rebases per (pr, updates); after that the conflict is reported and left to a person. */
 export const REBASE_CAP = 3;
+/** Item #1383: at most this many re-requests per (cause, branch, updates), each for a different main sha. */
+export const RE_REQUEST_CAP = 3;
 
 const TRAILER = /<[!]-- dep-automerge: kind=(\S+)((?: [a-z]+=\S+)*) -->/;
 const clean = (v) => String(v).replace(/\s+/g, '_').replace(/-->/g, '');
@@ -86,7 +89,7 @@ const KEYS = {
   retried: ['pr', 'branch', 'updates', 'cause'],
   rebased: ['pr', 'head'],
   'shared-failure': ['cause'],
-  're-requested': ['cause', 'branch', 'updates'],
+  're-requested': ['cause', 'branch', 'updates', 'base'],
   failed: ['pr', 'head'],
 };
 
@@ -105,6 +108,11 @@ export function hasMainAdvancedRebase(records, pr, base) {
 /** Item #1300: was a refused merge of this PR head already recorded? */
 export function hasMergeRefused(records, pr, head) {
   return records.some((r) => r.kind === 'skipped' && r.outcome === MERGE_REFUSED && String(r.pr) === String(pr) && r.head === head);
+}
+
+/** Item #1383: how many times one branch's update set was re-requested for one shared cause. */
+export function reRequestCount(records, { cause, branch, updates }) {
+  return records.filter((r) => r.kind === 're-requested' && r.cause === cause && r.branch === branch && r.updates === updates).length;
 }
 
 /** How many rebases were requested for one update set of one PR. */

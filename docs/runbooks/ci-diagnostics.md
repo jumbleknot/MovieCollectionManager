@@ -650,6 +650,14 @@ triggered nothing". This is the `/actions/tasks` trap in a new place: filter on 
 read `started` only **after** you know the run has begun. A sort by `Date.parse(started)` is safe (a
 queued run sorts oldest and so is never picked as "newest"), but a *filter* on it is not.
 
+### `GET /issues/{n}/comments` ignores `page` AND `limit` (item #1384)
+
+Measured 2027-01-01 on item #1253: with `limit=50`, page 1 and page 2 each returned the same 55 comments. `since` does
+filter. Every call answers the whole list, so a loop that stops on a page of fewer than 50 rows never stops early once
+there are 50 comments, and adds the whole list once per page: the weekly digest reported 6 automatic merges as 120, and
+the automerge controller counted every ledger record 49 times. Read a list through `readAllPages`
+(`scripts/lib/forge-pages.mjs`): it keeps each row once and stops when a page adds nothing new.
+
 ### A bundle is named after the JOB, which is not always the tail of the context (item #563)
 
 Evidence bundles are versioned `<runId>--<jobName>`. Two shapes of context reach a commit here and they

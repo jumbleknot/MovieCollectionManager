@@ -13,8 +13,8 @@
 //             (item #1304) A lock-file-maintenance PR also gets, with that first `failed` record per head, a comment
 //             on the PR listing the packages each lockfile moved, most likely culprit first (lib/lockfile-diff.mjs).
 //   shared    >=2 open Renovate PRs and MORE than half of them failing one required context: record `shared-failure`
-//             once; when that context passes on main (or dependency-advisories went failure → success), tick the
-//             affected PRs and the dashboard's waiting entries, and record `re-requested` per branch
+//             once; when main is fixed (isFixedOnMain below), tick the affected PRs and the dashboard's waiting
+//             entries, and record `re-requested` per branch: once per main sha, at most 3 times per update set
 //   dispatch  if anything was ticked in this pass, dispatch renovate.yml once with dryRun=false
 //
 // Recovery never edits renovate.json, an allowlist, an exemption or the policy, and never closes a PR (FR-039): its
@@ -44,6 +44,18 @@ function sharedOpen(records, cause) {
     else if (r.kind === 're-requested') open = null;
   }
   return open;
+}
+
+/**
+ * Is this open shared failure fixed on main? Green on main is enough, unless the advisory check was failing when the
+ * record was opened (item #1383): main's last status then predates the advisories and stays green while a fresh scan
+ * fails. In that case either the advisory check now passes, or a commit newer than the record is green on the cause.
+ */
+function isFixedOnMain(open, main, mainHead) {
+  if (open.outcome === 'failure' && main.advisories === 'success') return true;
+  const green = main.code !== 3 && main.settled !== false && !(main.failed ?? []).map(contextKey).includes(open.cause);
+  if (!green || open.outcome !== 'failure') return green;
+  return Boolean(open.base && mainHead && open.base !== mainHead);
 }
 
 /**
@@ -173,7 +185,7 @@ export async function recover(ctx, prs, main = {}) {
   // Shared failure: more than half of >=2 open Renovate PRs failing one required context.
   for (const { cause, count, of } of sharedFailures(prs.map((x) => x.check))) {
     if (sharedOpen(records, cause)) continue;
-    await ctx.record('shared-failure', { cause, outcome: main.advisories ?? '-' }, `Shared failure: ${count} of ${of} open Renovate PRs fail ${cause}. A fix on main re-requests them; until then nothing is retried for it.`);
+    await ctx.record('shared-failure', { cause, outcome: main.advisories ?? '-', base: ctx.mainHead }, `Shared failure: ${count} of ${of} open Renovate PRs fail ${cause}. A fix on main re-requests them; until then nothing is retried for it.`);
     log(`shared failure: ${count} of ${of} open Renovate PRs fail ${cause}`);
   }
 
@@ -181,9 +193,7 @@ export async function recover(ctx, prs, main = {}) {
   for (const cause of new Set(records.filter((r) => r.kind === 'shared-failure').map((r) => r.cause))) {
     const open = sharedOpen(records, cause);
     if (!open) continue;
-    const greenOnMain = main.code !== 3 && main.settled !== false && !(main.failed ?? []).map(contextKey).includes(cause);
-    const advisoriesFixed = open.outcome === 'failure' && main.advisories === 'success';
-    if (!greenOnMain && !advisoriesFixed) {
+    if (!isFixedOnMain(open, main, ctx.mainHead)) {
       log(`shared failure ${cause}: not fixed on main yet — nothing re-requested`);
       continue;
     }
@@ -196,9 +206,15 @@ export async function recover(ctx, prs, main = {}) {
       .filter((b) => !b.checked && (b.section === 'Rate-Limited' || b.section === 'Awaiting Schedule'))
       .map((b) => ({ branch: b.branch, key: b.key, updates: updatesHash([]) }));
     for (const t of [...targets, ...waiting]) {
-      if (ledger.hasKey(records, 're-requested', { cause, branch: t.branch, updates: t.updates })) continue;
+      const act = { cause, branch: t.branch, updates: t.updates, base: ctx.mainHead };
+      if (ledger.hasKey(records, 're-requested', act)) continue;
+      const n = ledger.reRequestCount(records, act);
+      if (n >= ledger.RE_REQUEST_CAP) {
+        log(`${t.branch}: already re-requested ${n} times for ${cause} with this update set — left to a person`);
+        continue;
+      }
       if (await tick(t.branch, t.key, `the shared failure ${cause} is fixed on main`)) {
-        await ctx.record('re-requested', { cause, branch: t.branch, updates: t.updates }, `Re-requested ${t.branch}: the shared failure ${cause} is fixed on main.`);
+        await ctx.record('re-requested', act, `Re-requested ${t.branch}: the shared failure ${cause} is fixed on main.`);
       }
     }
   }
