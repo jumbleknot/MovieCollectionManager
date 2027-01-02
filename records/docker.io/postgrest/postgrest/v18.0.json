@@ -1,0 +1,23 @@
+{
+  "image": "docker.io/postgrest/postgrest:v18.0",
+  "history": [
+    {
+      "version": "20261220171032",
+      "digest": "sha256:69ce4e101755c94fd8381ba9a1fc69793a1853fb53dc3482a0771da98205dcaa",
+      "releaseTimestamp": "2026-12-20T17:10:32Z",
+      "pushedAt": null,
+      "firstSeenAt": "2027-01-02T03:04:16Z",
+      "source": "config-created"
+    }
+  ],
+  "releases": [
+    {
+      "version": "20261220171032",
+      "digest": "sha256:69ce4e101755c94fd8381ba9a1fc69793a1853fb53dc3482a0771da98205dcaa",
+      "releaseTimestamp": "2026-12-20T17:10:32Z",
+      "pushedAt": null,
+      "firstSeenAt": "2027-01-02T03:04:16Z",
+      "source": "config-created"
+    }
+  ]
+}
